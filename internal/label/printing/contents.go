@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/text/collate"
@@ -22,13 +23,18 @@ type Contents struct {
 	Items     []catalog.TapeItem
 	Months    []catalog.TapeMonth
 	Snapshots []catalog.Snapshot // those on the tape, the oldest first
+	// With are the numbers of the volumes with files that these snapshots need too, the first one first.
+	With []int
 }
 
 // contentsOf reads what is on a tape.
 func contentsOf(in catalog.Tx, tapes *library.Tx, t library.Tape, kind string) (c Contents, err error) {
 	switch kind {
 	case "snapshot":
-		c.Snapshots, err = in.SnapshotsOnTape(t.Row)
+		if c.Snapshots, err = in.SnapshotsOnTape(t.Row); err != nil {
+			return c, err
+		}
+		c.With, err = needed(in, t.Row, c.Snapshots)
 	case "photos":
 		if c.Months, err = in.MonthsOnTape(t.Row); err != nil || len(c.Months) > 0 {
 			return c, err
@@ -42,6 +48,30 @@ func contentsOf(in catalog.Tx, tapes *library.Tx, t library.Tape, kind string) (
 		c.Items, err = in.ItemsOnTape(t.Row)
 	}
 	return c, err
+}
+
+// needed returns the volumes of the tapes, other than the tape itself, that some of its snapshots need.
+func needed(in catalog.Tx, tape int64, snapshots []catalog.Snapshot) (volumes []int, err error) {
+	chain, err := in.ChainUpTo(tape)
+	if err != nil || len(chain) < 2 {
+		return nil, err
+	}
+	needs := map[int64]bool{}
+	for _, s := range snapshots {
+		all, err := in.SnapshotNeeds(s.ID, tape)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range all {
+			needs[n.Tape] = true
+		}
+	}
+	for _, one := range chain[:len(chain)-1] {
+		if needs[one.Row] {
+			volumes = append(volumes, one.Volume)
+		}
+	}
+	return volumes, nil
 }
 
 // Describe adds to a label what an insert says about the contents of its tape, and what a
@@ -78,13 +108,40 @@ func Describe(l *label.Label, t library.Tape, c Contents) {
 		return
 	}
 	about += " · " + size(t.Usage.Used())
+	with := ""
+	if len(c.With) > 0 {
+		with = " Belongs with " + volumes(c.With) + "."
+	}
 	if t.Full {
 		l.Contents = about + " · " + l.Inside.Years
-		l.Inside.State = l.Contents
+		if l.Inside.State = l.Contents; with != "" {
+			l.Inside.State += "." + with
+		}
 		return
 	}
 	l.Inside.Years = ""
-	l.Inside.State = fmt.Sprintf("On %s: %s. More can follow.", day(*t.WrittenAt), about)
+	l.Inside.State = fmt.Sprintf("On %s: %s.%s More can follow.", day(*t.WrittenAt), about, with)
+}
+
+// volumes writes numbers in their order such as "Vol. 1–3 and 5".
+func volumes(all []int) string {
+	var parts []string
+	for from := 0; from < len(all); {
+		to := from
+		for to+1 < len(all) && all[to+1] == all[to]+1 {
+			to++
+		}
+		part := strconv.Itoa(all[from])
+		if to > from {
+			part += "–" + strconv.Itoa(all[to])
+		}
+		parts, from = append(parts, part), to+1
+	}
+	text := strings.Join(parts, ", ")
+	if i := strings.LastIndex(text, ", "); i >= 0 {
+		text = text[:i] + " and " + text[i+2:]
+	}
+	return "Vol. " + text
 }
 
 // items are in the order of an index: without regard to case, and 2 before 10.

@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -20,6 +21,7 @@ var readmeText string
 
 var readme = template.Must(template.New("README.txt").Funcs(template.FuncMap{
 	"quote": quote,
+	"words": wordsOf,
 	"bytes": sizeText,
 	"pattern": func(name string) bool {
 		return strings.ContainsFunc(name, func(r rune) bool { return r > '~' || strings.ContainsRune(`*?[]\`, r) })
@@ -44,10 +46,12 @@ type guide struct {
 	Copies                               bool
 	Outdated, Escaped, Unknown, Versions bool
 	Owners, Attributes                   bool
-	Page                                 bool       // the one with the photos
-	History                              bool       // manifests of older tapes
-	Zips, MoreZips                       bool       // with their previews
-	Newest                               []Snapshot // the last ones
+	Page                                 bool        // the one with the photos
+	History                              bool        // manifests of older tapes
+	Zips, MoreZips                       bool        // with their previews
+	Newest                               []Snapshot  // the last ones
+	Others                               []ChainTape // the tapes before this one that a snapshot needs
+	GoesOn                               bool        // later tapes can need files of this one
 }
 
 // maxSnapshots is how many the README lists.
@@ -61,6 +65,12 @@ func newGuide(info *Info, f *facts) guide {
 		Owners: f.owners, Attributes: f.attributes,
 	}
 	g.Newest = info.Snapshots[max(0, len(info.Snapshots)-maxSnapshots):]
+	for _, one := range info.Chain.before() {
+		if slices.ContainsFunc(info.Snapshots, func(s Snapshot) bool { return slices.Contains(s.Needs, one.Tape) }) {
+			g.Others = append(g.Others, one)
+		}
+	}
+	g.GoesOn = info.Chain != nil && (info.Chain.MayTake > 1 || info.Chain.Unfinished)
 	for _, file := range info.Files {
 		g.Page = g.Page || file.Name == pageFile
 		g.History = g.History || ofHistory(file.Name)
@@ -88,6 +98,14 @@ func newGuide(info *Info, f *facts) guide {
 
 // quote makes one word of a name for a shell.
 func quote(name string) string { return "'" + strings.ReplaceAll(name, "'", `'\''`) + "'" }
+
+// wordsOf makes "T001, T002 and T003" of the numbers.
+func wordsOf(tapes []string) string {
+	if n := len(tapes) - 1; n > 0 {
+		return strings.Join(tapes[:n], ", ") + " and " + tapes[n]
+	}
+	return strings.Join(tapes, "")
+}
 
 // sqlName makes text for SQLite of the last part of a path, inside double quotation marks
 // of a shell.

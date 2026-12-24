@@ -731,7 +731,10 @@ func reasonOf(err error) (reason string, more bool) {
 
 // written is how the catalog records a unit.
 func (f *finished) written(at tape.Position) catalog.Written {
-	w := catalog.Written{Partition: at.Partition, Block: at.Block, Size: f.size}
+	w := catalog.Written{Partition: at.Partition, Block: at.Block, Size: f.size, Name: catalog.NameOnTape(f.name, "")}
+	if f.u.pack == nil {
+		w.Name = catalog.NameOnTape(f.name, f.u.files[0].Path)
+	}
 	if p := f.u.piece; p != nil {
 		whole := f.u.files[0]
 		w.Content = &catalog.WrittenContent{File: whole.ID, Size: whole.Size, ModTime: f.source.ModTime, SHA256: *whole.sha256}

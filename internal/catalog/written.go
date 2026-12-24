@@ -17,6 +17,8 @@ type Written struct {
 	Partition string // as in tape.Position
 	Block     int64
 	Size      int64 // on this tape, so that of the part or of the tar file
+	// Name is what NameOnTape returns, or nil if nobody has noted it.
+	Name *string
 
 	Content *WrittenContent
 	// PartOffset is where this part of Content begins, if it is split.
@@ -33,6 +35,15 @@ type Written struct {
 	CopyOf int64
 	// Repacked means that it is a new pack with files of that one.
 	Repacked *Repacked
+}
+
+// NameOnTape makes Written.Name of the name of a file on a tape and the path of what is in it. For a pack
+// the path is "". The name is nearly always the path, so the catalog stores only one that is not.
+func NameOnTape(name, path string) *string {
+	if name == path {
+		name = ""
+	}
+	return &name
 }
 
 // Repacked is a pack that was made of another one, for example because some of its files cannot be
@@ -101,7 +112,7 @@ func (t Tx) RecordWritten(tape, job int64, at time.Time, written []Written) ([]i
 func recordWritten(ctx context.Context, q *gen.Queries, tape, job int64, at time.Time, w Written) (int64, error) {
 	row := gen.AddTapeFileParams{
 		TapeID: tape, Partition: w.Partition, StartBlock: w.Block, Size: w.Size, PartOffset: w.PartOffset,
-		JobID: pointer(job), WrittenAt: at.Unix(),
+		JobID: pointer(job), WrittenAt: at.Unix(), Name: w.Name,
 	}
 	switch {
 	case w.Content != nil:

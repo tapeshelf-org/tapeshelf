@@ -792,7 +792,7 @@ func toLocation(t gen.TapeFile, offset, file int64) Location {
 		TapeFile: t.ID, Tape: t.TapeID, Partition: t.Partition, Block: t.StartBlock,
 		Pack: value(t.PackID), Offset: offset, PartOffset: t.PartOffset, Size: t.Size, PartSHA256: hashOf(t.PartSha256),
 		WrittenAs: file, Job: value(t.JobID), WrittenAt: time.Unix(t.WrittenAt, 0), VerifiedAt: unixOrNil(t.VerifiedAt),
-		Readable: t.Readable != 0,
+		Readable: t.Readable != 0, Name: t.Name,
 	}
 }
 

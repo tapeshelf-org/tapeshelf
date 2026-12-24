@@ -26,19 +26,47 @@ On it:
 {{- if .More}}
   ... and more. The manifest has all of them; see step 2.
 {{- end}}
+{{else if .Others}}
+No file is on it itself. The tapes before it have everything that its snapshots need.
 {{else}}
 There are no files on it yet.
 {{end}}
 {{- if .Newest}}
 The tape has snapshots: the folders of the collection as they were at different times.
-The first one is a full copy. For each later one, the tape only got what was new or had
-changed, unless it says "full copy". Step 4 says how to get one of them.
+{{if .Others}}For each one, the tape only got what was new or had changed, unless it says "full copy".
+{{else}}The first one is a full copy. For each later one, the tape only got what was new or had
+changed, unless it says "full copy". {{end}}Step 4 says how to get one of them.
+{{- if .Others}}
+
+The snapshots go on from tapes that were written before this one. This is tape {{.Chain.Tape}} of a
+chain, and none of them has what an earlier one had already. So most snapshots here also
+need files from these tapes, and this tape alone does not have them:
+{{range .Others}}
+  {{.Tape}}, barcode {{.Barcode}}, volume {{.Volume}}
+{{- end}}
+
+If one of these tapes is lost, the snapshots that need it lack the files that are only
+there. Everything else still comes back.
+{{- end}}
+{{- if .Chain}}{{if .Chain.Unfinished}}
+
+This tape was full while one more snapshot was being written. That one is not in the list
+here. The tape that was written next for this collection can have it, and then it needs
+files from this one too. Keep both.
+{{- else if .GoesOn}}
+
+A tape that was written later can go on with these snapshots and need files from this one.
+Its own README says so. Keep this tape as long as you keep that one.
+{{- end}}{{end}}
 {{if gt (len .Snapshots) (len .Newest)}}
 These are the last ones. The file _tapeshelf/tape.json lists all of them.
 {{end}}
 {{- range .Newest}}
   snapshot {{.Number}}  {{.TakenAt.Format "2006-01-02 15:04 MST"}}, {{.Files}} files{{if .Full}}, full copy{{else}}: {{.New}} new, {{.Changed}} changed, {{.Deleted}} deleted{{end}}
 {{- if .LeftOut}}, {{.LeftOut}} could not be read{{end}}
+{{- if .Needs}}
+               needs {{words .Needs}} too
+{{- end}}
 {{- end}}
 {{end}}
 
@@ -152,6 +180,9 @@ And the kinds:
   pack     it is in a tar file
   part     one piece of a file that is larger than a tape; see step 3
   copy     it is not there itself, because another file has the same content
+{{- if .Others}}
+  earlier  it is on the tape in the last column, "tape", and a snapshot here has it
+{{- end}}
   unknown  something that does not belong to the archive
 {{- if .Outdated}}
 
@@ -178,6 +209,9 @@ open index.html in the folder "page", which is next to "files":
 
 Take the line of the file from the list. From byte "offset" on, "length" bytes of
 "file" are the content, whatever kind it is.
+{{- if .Others}} For a line of the kind "earlier", that is
+on the tape in the column "tape".
+{{- end}}
 {{with .Whole}}
 A line of the kind "file" needs no more than a copy. An example from this tape:
 
@@ -223,13 +257,51 @@ of the file again; if not, a piece is missing or damaged:
 {{if .Newest}}Most likely you do not want everything, but one of the snapshots. This gets the one whose
 number is in the first line, also those of its files that were written for an earlier
 one. They go into the folder "snapshot" with that number, which is next to "files". The
-column "snapshots" at the end of the list has the numbers of the snapshots that have the
+column "snapshots" near the end of the list has the numbers of the snapshots that have the
 file with this content, such as 1-3 5 for the snapshots 1, 2, 3 and 5. A file that was
 deleted before a snapshot does not have its number.
 
     N={{len .Snapshots}}
     awk -F'"' -v n="$N" '{ split($9, e, ","); m = split(e[6], r, " "); for (i = 1; i <= m; i++) { c = split(r[i], to, "-"); if (n + 0 >= to[1] + 0 && n + 0 <= to[c] + 0) { print; break } } }' ../manifest.csv > ../snapshot.csv
     mkdir -p "../snapshot$N"
+{{- if .Others}}
+
+Its files can be on several tapes. This tells the shell how to get those from one tape. It
+gets nothing yet:
+
+    get() {
+      case $(head -n 1 "$TAPE/_tapeshelf/README.txt" 2>/dev/null) in
+        "TAPE $1 "*|"") ;;
+        *) echo "The tape in $TAPE is not $1."; return ;;
+      esac
+      awk -F'"' -v t="$1" '{ split($9, e, ","); at = e[7] == "" ? "{{.Tape}}" : e[7]; if (at == t) print }' ../snapshot.csv > ../now.csv
+      while IFS='"' read -r numbers file _ path _; do
+        case $numbers in *,1,) file=$(printf '%b.' "$file"); file=${file%.}
+                               path=$(printf '%b.' "$path"); path=${path%.} ;; esac
+        to=../snapshot$N/$path
+        mkdir -p "$(dirname "$to")"
+        offset=$(echo "$numbers" | cut -d, -f4)
+        length=$(echo "$numbers" | cut -d, -f5)
+        case $numbers in file,*) cp -p "$TAPE/$file" "$to"; continue ;; esac
+        if [ "$length" = 0 ]; then : > "$to"; continue; fi
+        tail -c +$((offset + 1)) "$TAPE/$file" | head -c "$length" > "$to"
+      done < ../now.csv
+    }
+
+Now get what is on this tape:
+
+    get {{.Tape}}
+
+Then the rest from the other tapes. The list at the top says which ones your snapshot
+needs; leave out the others. For each tape, one after the other: "umount /mnt/tape", take
+the tape out, insert the one that the next line names, and show it with ltfs as before.
+Then give the command. If a tape is in another folder, change TAPE first. Stay in this
+shell, and use the list of files that you have: those on the other tapes are older and
+do not know this snapshot.
+{{range .Others}}
+    get {{.Tape}}
+{{- end}}
+{{- else}}
     while IFS='"' read -r numbers file _ path _; do
       case $numbers in *,1,) file=$(printf '%b.' "$file"); file=${file%.}
                              path=$(printf '%b.' "$path"); path=${path%.} ;; esac
@@ -241,6 +313,7 @@ deleted before a snapshot does not have its number.
       if [ "$length" = 0 ]; then : > "$to"; continue; fi
       tail -c +$((offset + 1)) "$TAPE/$file" | head -c "$length" > "$to"
     done < ../snapshot.csv
+{{- end}}
 
 This compares the files with their checksums, and prints only what is wrong:
 
@@ -249,6 +322,8 @@ This compares the files with their checksums, and prints only what is wrong:
 
 And this is for really everything, in the newest version that the tape has of each file, also
 of those that were deleted.
+{{- if .Others}} It is only for files that are on this tape itself.
+{{- end}}
 
 {{end}}This goes through the tape once and writes all files into the folder that you are in,
 with their names and dates.{{if .Packed}} It opens the tar files on the way. If tar says something
@@ -256,7 +331,7 @@ about an unknown keyword, that does no harm.{{end}}
 
     last=
     tail -n +2 ../manifest.csv | while IFS='"' read -r numbers file _ path _; do
-      case $numbers in copy,*|unknown,*|file,*,1,?,|part,*,1,?,) continue ;; esac
+      case $numbers in copy,*|unknown,*|{{if .Others}}earlier,*|{{end}}file,*,1,?,|part,*,1,?,) continue ;; esac
       case $numbers in *,1,) file=$(printf '%b.' "$file"); file=${file%.} ;; esac
       if [ "$file" = "$last" ]; then continue; fi
       last=$file
@@ -296,12 +371,12 @@ This compares what you have now with the checksums of the day on which the files
 archived. It prints only what is wrong. On a Mac without sha256sum, use
 "shasum -a 256" instead.
 
-    awk -F'"' '{ split($1, n, ","); if (n[1] != "unknown" && n[5] == n[6] && n[13] == "0" && n[14] == "0") print n[8] "  " $4 }' ../manifest.csv > ../SHA256SUMS
+    awk -F'"' '{ split($1, n, ","); if (n[1] != "unknown" && {{if .Others}}n[1] != "earlier" && {{end}}n[5] == n[6] && n[13] == "0" && n[14] == "0") print n[8] "  " $4 }' ../manifest.csv > ../SHA256SUMS
     test -s ../SHA256SUMS && sha256sum -c ../SHA256SUMS | grep -v ': OK$'
 {{- if .Part}}
 
-The same for the pieces of step 3. Each has a checksum of its own in the last column of
-the list, "part_sha256":
+The same for the pieces of step 3. Each has a checksum of its own in the column
+"part_sha256" of the list:
 
     awk -F'"' '{ split($1, n, ","); split($9, e, ","); if (n[1] == "part" && n[8] == "{{.Part.SHA256}}") printf "%s  %015d\n", e[5], n[7] }' ../manifest.csv > ../one/SHA256SUMS
     (cd ../one/parts && sha256sum -c ../SHA256SUMS | grep -v ': OK$')

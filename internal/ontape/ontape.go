@@ -111,7 +111,9 @@ type Info struct {
 	Summary *SummaryInfo `json:"summary,omitempty"`
 	// Snapshots are those of a collection of snapshots, the oldest first.
 	Snapshots []Snapshot `json:"snapshots,omitempty"`
-	Files     []File     `json:"files"` // of the folder, except for tape.json
+	// Chain is nil on a tape that is not for snapshots.
+	Chain *Chain `json:"chain,omitempty"`
+	Files []File `json:"files"` // of the folder, except for tape.json
 }
 
 // OwnBytes returns how many bytes the files of the folder have, without the little of tape.json.
@@ -135,14 +137,67 @@ type Content struct {
 	Bytes int64 `json:"bytes"` // of these files
 }
 
+// Chain says which tapes belong together because the snapshots on one build on what the ones before it have.
+type Chain struct {
+	Tape int `json:"tape"` // its place, from 1 on
+	// Tapes are those up to this one, which is the last of them. No tape can name the ones after it.
+	Tapes []ChainTape `json:"tapes"`
+	// MayTake is how many tapes the chain could have when this was written. Nothing says that they exist.
+	MayTake int `json:"may_take,omitempty"`
+	// Unfinished means that the tape was full while a snapshot was written to it. The next tape of the
+	// chain has that snapshot, if there is one, and needs files of this one for it.
+	Unfinished bool `json:"unfinished,omitempty"`
+}
+
+// ChainTape is a tape in a chain.
+type ChainTape struct {
+	Tape       string `json:"tape"` // its number, such as "T007"
+	Barcode    string `json:"barcode"`
+	Volume     int    `json:"volume"`
+	VolumeUUID string `json:"volume_uuid"`
+}
+
+// before returns the tapes of the chain before this one.
+func (c *Chain) before() []ChainTape {
+	if c == nil {
+		return nil
+	}
+	return c.Tapes[:len(c.Tapes)-1]
+}
+
+// names says whether one of the tapes before this one has a number.
+func (c *Chain) names(tape string) bool {
+	return slices.ContainsFunc(c.before(), func(t ChainTape) bool { return t.Tape == tape })
+}
+
+// checkChain says what is wrong with the chain. The rest of tape.json can be trusted only if nothing is.
+func (i *Info) checkChain() error {
+	if c := i.Chain; c != nil {
+		if n := len(c.Tapes); n == 0 || c.Tape != n || c.Tapes[n-1].Tape != i.Tape || c.Tapes[n-1].VolumeUUID != i.VolumeUUID || c.names(i.Tape) {
+			return fmt.Errorf("%s is not the last of the %d tapes in its chain", i.Tape, n)
+		}
+	}
+	for _, s := range i.Snapshots {
+		for _, tape := range s.Needs {
+			if !i.Chain.names(tape) {
+				return fmt.Errorf("snapshot %d needs %s, which is no tape before it in its chain", s.Number, tape)
+			}
+		}
+	}
+	return nil
+}
+
 // Snapshot is the folders of the collection at one time. The manifest says which lines belong to
 // it, by its Number.
 type Snapshot struct {
 	Number  int       `json:"number"` // on this tape, from 1 on
 	TakenAt time.Time `json:"taken_at"`
 	Full    bool      `json:"full"`  // everything was written again for it
-	Files   int64     `json:"files"` // that it has
-	Bytes   int64     `json:"bytes"` // written for it
+	Files   int64     `json:"files"` // that it has, on this tape and on those that it needs
+	// Needs are the numbers of the other tapes that have files of it, the earliest one first.
+	Needs     []string `json:"needs,omitempty"`
+	FilesHere int64    `json:"files_here"` // of Files, those on this tape
+	Bytes     int64    `json:"bytes"`      // written for it
 	// New, Changed and Deleted compare it with the one before, which can be on another tape.
 	New     int64 `json:"new"`
 	Changed int64 `json:"changed"`
@@ -236,6 +291,9 @@ func open(ctx context.Context, v pack.Volume, name string) (*Folder, error) {
 	}
 	f := &Folder{volume: v, name: name, names: map[string]string{}}
 	if err := json.Unmarshal(content, &f.Info); err != nil {
+		return nil, damaged(name, err)
+	}
+	if err := f.checkChain(); err != nil {
 		return nil, damaged(name, err)
 	}
 	for _, file := range f.Files {

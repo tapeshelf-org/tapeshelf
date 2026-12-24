@@ -409,7 +409,7 @@ func (l *learning) progress(ctx context.Context, read int64) error {
 func (l *learning) described(f tape.File, name string, size int64, at time.Time, hash catalog.SHA256) catalog.Described {
 	return catalog.Described{
 		WrittenContent: catalog.WrittenContent{Size: size, ModTime: at, SHA256: hash}, Path: name, Unseen: true,
-		Partition: f.Position.Partition, Block: f.Position.Block, WrittenAt: *l.t.WrittenAt, VerifiedAt: time.Now(),
+		Partition: f.Position.Partition, Block: f.Position.Block, Name: f.Path, WrittenAt: *l.t.WrittenAt, VerifiedAt: time.Now(),
 	}
 }
 

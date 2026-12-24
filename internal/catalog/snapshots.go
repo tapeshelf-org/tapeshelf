@@ -392,6 +392,40 @@ func (t Tx) ChainOf(tape int64) (Chain, error) {
 	return c, err
 }
 
+// ChainTape is a tape of a chain, as another one of it names it.
+type ChainTape struct {
+	Row         int64  // its number in the catalog
+	ID, Barcode string // on its label, such as "T007"
+	UUID        string // of the LTFS volume
+	Volume      int
+}
+
+// ChainUpTo returns the tapes of the chain to which a tape belongs, from the first one up to itself. It is empty
+// for a tape that is not for snapshots.
+func (t Tx) ChainUpTo(tape int64) ([]ChainTape, error) {
+	rows, err := t.q.ListChainUpTo(t.ctx, tape)
+	all := make([]ChainTape, len(rows))
+	for i, r := range rows {
+		all[i] = ChainTape{Row: r.ID, ID: fmt.Sprintf("%s%0*d", r.Prefix, int(r.Digits), r.Number), Barcode: r.Barcode, UUID: r.VolumeUuid, Volume: int(r.Volume)}
+	}
+	return all, err
+}
+
+// ChainUpTo is the method of Tx without a transaction.
+func (c *Catalog) ChainUpTo(ctx context.Context, tape int64) ([]ChainTape, error) {
+	return In(ctx, c.store.Read()).ChainUpTo(tape)
+}
+
+// KnowsNames says whether the catalog has the names of everything on the tapes of a chain. Otherwise a new
+// tape could not say where the files are that it does not get.
+func (t Tx) KnowsNames(c Chain) (bool, error) {
+	if len(c.Tapes) == 0 {
+		return true, nil
+	}
+	lacks, err := t.q.ChainLacksNames(t.ctx, &c.Tapes[0])
+	return !lacks, err
+}
+
 // BeginChain lets a tape that was to go on with a chain begin one instead. It must have no files yet.
 func (t Tx) BeginChain(tape int64) error {
 	n, err := t.q.BeginChain(t.ctx, tape)

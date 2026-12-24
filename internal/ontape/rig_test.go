@@ -51,11 +51,14 @@ type household struct {
 	seen       map[string]catalog.Seen // what a scan sees of them, if it is in here
 	keep       filemeta.Keep
 	kind       string // of the collection
+	chainTapes int    // that a chain may have
 }
 
-func newHousehold(t *testing.T) *household {
+func newHousehold(t *testing.T) *household { t.Helper(); return newHouseholdOf(t, "archive") }
+
+func newHouseholdOf(t *testing.T, kind string) *household {
 	t.Helper()
-	h := &household{T: t, kind: "archive", store: storetest.New(t), dir: t.TempDir(), files: map[string]string{}, times: map[string]time.Time{}}
+	h := &household{T: t, kind: kind, store: storetest.New(t), dir: t.TempDir(), files: map[string]string{}, times: map[string]time.Time{}}
 	h.catalog = catalog.New(h.store)
 	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
 	h.ok(err)
@@ -70,7 +73,7 @@ func newHousehold(t *testing.T) *household {
 	h.shelf, err = fake.Open(t.TempDir())
 	h.ok(err)
 	h.collection, err = h.catalog.AddCollection(t.Context(), catalog.Collection{
-		Slug: "games", Name: "PS1 & PS2 <games>", Kind: "archive", LabelName: "Games", CreatedAt: noon,
+		Slug: "games", Name: "PS1 & PS2 <games>", Kind: kind, LabelName: "Games", CreatedAt: noon,
 	})
 	h.ok(err)
 	return h
@@ -151,11 +154,17 @@ type written struct {
 	entries []catalog.Written
 	at      []string
 	ids     map[string]int64 // what the catalog has, by name
+	// want is what each of its snapshots has, and unfinished what the job knows about another one.
+	want       []map[string]string
+	unfinished bool
 }
 
 var capacity int64 = 20e6
 
-func (h *household) newTape() *written {
+func (h *household) newTape() *written { h.Helper(); return h.tapeAfter(nil) }
+
+// tapeAfter is a new tape that goes on with the chain of another one, or begins one.
+func (h *household) tapeAfter(first *written) *written {
 	h.Helper()
 	w := &written{h: h, ids: map[string]int64{}}
 	var err error
@@ -177,7 +186,11 @@ func (h *household) newTape() *written {
 	h.ok(w.drive.Format(h.Context(), tape.FormatOptions{Name: w.made.Name, Barcode: w.made.Barcode}))
 	w.mount()
 	h.ok(h.library.Change(h.Context(), func(t *library.Tx) (err error) {
-		w.made, err = t.Formatted(job, w.volume.Info(), tape.Usage{Capacity: capacity, Free: capacity})
+		var chain int64
+		if first != nil {
+			chain = first.made.Row
+		}
+		w.made, err = t.FormattedAfter(job, w.volume.Info(), tape.Usage{Capacity: capacity, Free: capacity}, chain)
 		return err
 	}))
 	return w
@@ -219,7 +232,7 @@ func (w *written) add(paths ...string) {
 	for _, path := range paths {
 		c, name := w.content(path), w.names.File(path)
 		w.put(name, c.ModTime, []byte(w.h.files[path]))
-		w.entries, w.at = append(w.entries, catalog.Written{Size: c.Size, Content: &c}), append(w.at, name)
+		w.entries, w.at = append(w.entries, catalog.Written{Size: c.Size, Name: catalog.NameOnTape(name, path), Content: &c}), append(w.at, name)
 	}
 }
 
@@ -229,7 +242,7 @@ func (w *written) part(path string, from, to int) {
 	c, name := w.content(path), w.names.Part(path, int64(from))
 	w.put(name, c.ModTime, []byte(w.h.files[path][from:to]))
 	hash := catalog.SHA256(sha256.Sum256([]byte(w.h.files[path][from:to])))
-	w.entries = append(w.entries, catalog.Written{Size: int64(to - from), PartOffset: int64(from), PartSHA256: &hash, Content: &c})
+	w.entries = append(w.entries, catalog.Written{Size: int64(to - from), Name: catalog.NameOnTape(name, path), PartOffset: int64(from), PartSHA256: &hash, Content: &c})
 	w.at = append(w.at, name)
 }
 
@@ -256,7 +269,7 @@ func (w *written) pack(paths ...string) {
 	name := w.names.Pack(filepath.Dir(paths[0]))
 	w.put(name, noon, content)
 	item := w.h.file(paths[0]).Item
-	w.entries = append(w.entries, catalog.Written{Size: int64(len(content)), Pack: &catalog.WrittenPack{Item: item, Members: members}})
+	w.entries = append(w.entries, catalog.Written{Size: int64(len(content)), Name: catalog.NameOnTape(name, ""), Pack: &catalog.WrittenPack{Item: item, Members: members}})
 	w.at = append(w.at, name)
 }
 
@@ -279,7 +292,11 @@ func (w *written) record() {
 }
 
 func (w *written) describe(ctx context.Context, v tape.Volume) (Info, error) {
-	return w.h.writer.Write(ctx, v, w.made, Collection{ID: "games", Name: "PS1 & PS2 <games>", Kind: w.h.kind})
+	c := Collection{ID: "games", Name: "PS1 & PS2 <games>", Kind: w.h.kind}
+	if w.h.kind == "snapshot" {
+		return w.h.writer.WriteInChain(ctx, v, w.made, c, ChainState{MayTake: w.h.chainTapes, Unfinished: w.unfinished})
+	}
+	return w.h.writer.Write(ctx, v, w.made, c)
 }
 
 // finish records and describes the tape, and mounts it again.

@@ -14,6 +14,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog/catalogtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
@@ -180,6 +181,7 @@ func TestAChainOnThreeTapes(t *testing.T) {
 			t.Errorf("the tapes are %s", got)
 		}
 		r.described("docs")
+		r.checkAll(1, want...)
 	})
 }
 
@@ -200,6 +202,10 @@ func TestTapeEndsInAChain(t *testing.T) {
 				r.put("docs/zwei/new", 300_000)
 				r.must(endings(tp)[how](750_000))
 				id := r.queueSnapshot()
+				if how == "full" { // a real tape has some room left behind its early end, which is enough for a description
+					r.until(id, job.StepVerify)
+					r.must(tp.EndAt(5_000_000))
+				}
 				r.untilNext(id)
 				r.wantAsOf(1, want...)
 				r.check(tp, want...)
@@ -216,6 +222,12 @@ func TestTapeEndsInAChain(t *testing.T) {
 				}
 				if how == "full" && (second.Bytes < 670_000 || second.Bytes > 760_000) {
 					t.Errorf("%d bytes were written for it", second.Bytes)
+				}
+				r.checkAll(1, want...)
+				folder, err := ontape.Open(t.Context(), shelved{tp})
+				r.must(err)
+				if want := how == "full"; folder.Chain.Unfinished != want { // the others have no new description
+					t.Errorf("the first tape says that a snapshot is unfinished: %t", folder.Chain.Unfinished)
 				}
 				if how != "damaged" { // the next one has everything once more
 					r.compare("docs")
@@ -308,6 +320,9 @@ func TestInterruptedBetweenTwoTapes(t *testing.T) {
 				}
 				r.compare("docs")
 				r.described("docs", "T001") // which had no room for a new manifest
+				if how == "restart" {
+					r.checkAll(1, want...) // the second tape says where everything on the first one is all the same
+				}
 			})
 		})
 	}

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -38,6 +39,87 @@ func (c *Catalog) TapePaths(ctx context.Context, tape int64, each func(TapePath)
 	if err != nil {
 		return err
 	}
+	return c.pathsOn(ctx, tape, tape, snapshots, each)
+}
+
+// EarlierPath is a file that a snapshot on a tape has, and only an earlier tape of the same chain.
+type EarlierPath struct {
+	TapePath
+	From ChainTape // the tape of Location
+	Name string    // of the file or of the pack on that tape
+}
+
+// EarlierPaths calls each for every file that a snapshot on a tape has, but the tape itself does not. The
+// tapes before it in its chain have these files, and chain is what ChainUpTo returns. If several of them have one,
+// only the newest counts. A file has one path for each content that such a snapshot has of it. The order is that of the tapes and
+// then as in TapePaths, so everything can be read without winding back. Snapshots are those on
+// the tape itself.
+//
+// It is an error if the catalog does not know the name of such a file on its tape, because nobody
+// else knows it either while that tape is not in the drive.
+func (c *Catalog) EarlierPaths(ctx context.Context, tape int64, chain []ChainTape, each func(EarlierPath) error) error {
+	snapshots, err := c.store.Read().ListSnapshotsOnTape(ctx, tape)
+	if err != nil || len(snapshots) == 0 {
+		return err
+	}
+	place := map[int64]int{}
+	for i, t := range chain {
+		place[t.Row] = i + 1
+	}
+	for _, from := range chain {
+		if from.Row == tape {
+			return nil
+		}
+		err := c.pathsOn(ctx, from.Row, tape, snapshots, func(p TapePath) error {
+			if len(p.Snapshots) == 0 || p.Location.TapeFile != p.newestOn(place, place[tape]) {
+				return nil
+			}
+			written := cmp.Or(p.WrittenAs, p.File.Path)
+			if p.Location.Name == nil {
+				return fmt.Errorf("catalog: nobody has noted under which name %q is on %s", written, from.ID)
+			}
+			name := *p.Location.Name
+			if name == "" {
+				name = written
+			}
+			return each(EarlierPath{TapePath: p, From: from, Name: name})
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// newestOn returns the number of the place from which a file is read, or 0 if the tape itself has it. place has the
+// tapes of its chain, from 1 on, and itself is that of the tape. What can be read comes before what cannot.
+func (p *TapePath) newestOn(place map[int64]int, itself int) int64 {
+	var best *Location
+	better := func(a, b *Location) int {
+		readable := func(l *Location) int { return int(number(l.Readable)) }
+		own := func(l *Location) int { return int(number(l.WrittenAs == p.File.ID)) } // see tapePaths
+		return cmp.Or(cmp.Compare(readable(a), readable(b)), cmp.Compare(place[a.Tape], place[b.Tape]), cmp.Compare(own(a), own(b)), cmp.Compare(a.TapeFile, b.TapeFile))
+	}
+	version := p.Version()
+	for i := range version.Locations {
+		l := &version.Locations[i]
+		switch at := place[l.Tape]; {
+		case at == itself:
+			return 0
+		case at == 0 || at > itself || l.VerifiedAt == nil || l.Size != version.Size: // on no tape of the chain, or not as a whole
+		case best == nil || better(l, best) > 0:
+			best = l
+		}
+	}
+	if best == nil {
+		return 0
+	}
+	return best.TapeFile
+}
+
+// pathsOn is TapePaths for what one tape has. Outdated and Snapshots are about another one, on which
+// these snapshots are.
+func (c *Catalog) pathsOn(ctx context.Context, tape, about int64, snapshots []gen.ListSnapshotsOnTapeRow, each func(TapePath) error) error {
 	for after, last := (afterBlock{}), false; !last; {
 		var entries []TapeEntry
 		var paths []pathOf
@@ -67,7 +149,7 @@ func (c *Catalog) TapePaths(ctx context.Context, tape int64, each func(TapePath)
 					continue
 				}
 				p.Outdated = slices.ContainsFunc(p.File.Versions, func(v Version) bool {
-					return v.N > p.N && slices.ContainsFunc(v.Locations, func(l Location) bool { return l.Tape == tape })
+					return v.N > p.N && slices.ContainsFunc(v.Locations, func(l Location) bool { return l.Tape == about })
 				})
 				if err := each(p); err != nil {
 					return err

@@ -270,8 +270,8 @@ func (q *Queries) AddScan(ctx context.Context, startedAt int64) (int64, error) {
 }
 
 const addTapeFile = `-- name: AddTapeFile :one
-INSERT INTO tape_files (tape_id, partition, start_block, size, pack_id, content_id, file_id, part_offset, part_sha256, hash_state, job_id, written_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+INSERT INTO tape_files (tape_id, partition, start_block, size, pack_id, content_id, file_id, part_offset, part_sha256, hash_state, job_id, written_at, name)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
 `
 
 type AddTapeFileParams struct {
@@ -287,6 +287,7 @@ type AddTapeFileParams struct {
 	HashState  []byte
 	JobID      *int64
 	WrittenAt  int64
+	Name       *string
 }
 
 func (q *Queries) AddTapeFile(ctx context.Context, arg AddTapeFileParams) (int64, error) {
@@ -303,6 +304,7 @@ func (q *Queries) AddTapeFile(ctx context.Context, arg AddTapeFileParams) (int64
 		arg.HashState,
 		arg.JobID,
 		arg.WrittenAt,
+		arg.Name,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -1096,7 +1098,7 @@ func (q *Queries) GetRootDir(ctx context.Context, collectionID int64) (Dir, erro
 }
 
 const getTapeFile = `-- name: GetTapeFile :one
-SELECT id, tape_id, "partition", start_block, size, pack_id, content_id, file_id, part_offset, job_id, written_at, verified_at, readable, part_sha256, hash_state FROM tape_files WHERE id = ?
+SELECT id, tape_id, "partition", start_block, size, pack_id, content_id, file_id, part_offset, job_id, written_at, verified_at, readable, part_sha256, hash_state, name FROM tape_files WHERE id = ?
 `
 
 func (q *Queries) GetTapeFile(ctx context.Context, id int64) (TapeFile, error) {
@@ -1118,6 +1120,7 @@ func (q *Queries) GetTapeFile(ctx context.Context, id int64) (TapeFile, error) {
 		&i.Readable,
 		&i.PartSha256,
 		&i.HashState,
+		&i.Name,
 	)
 	return i, err
 }
@@ -1533,7 +1536,7 @@ func (q *Queries) ListDirTree(ctx context.Context, arg ListDirTreeParams) ([]Lis
 }
 
 const listDirectLocations = `-- name: ListDirectLocations :many
-SELECT id, tape_id, "partition", start_block, size, pack_id, content_id, file_id, part_offset, job_id, written_at, verified_at, readable, part_sha256, hash_state FROM tape_files WHERE tape_id NOT IN (SELECT x.id FROM tapes x WHERE x.moved_by IS NOT NULL AND x.id <> ?1)
+SELECT id, tape_id, "partition", start_block, size, pack_id, content_id, file_id, part_offset, job_id, written_at, verified_at, readable, part_sha256, hash_state, name FROM tape_files WHERE tape_id NOT IN (SELECT x.id FROM tapes x WHERE x.moved_by IS NOT NULL AND x.id <> ?1)
     AND content_id IN (/*SLICE:contents*/?)
 `
 
@@ -1580,6 +1583,7 @@ func (q *Queries) ListDirectLocations(ctx context.Context, arg ListDirectLocatio
 			&i.Readable,
 			&i.PartSha256,
 			&i.HashState,
+			&i.Name,
 		); err != nil {
 			return nil, err
 		}
@@ -2782,7 +2786,7 @@ func (q *Queries) ListMisplacedFiles(ctx context.Context, arg ListMisplacedFiles
 }
 
 const listPackLocations = `-- name: ListPackLocations :many
-SELECT t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, m.offset, m.content_id, m.file_id FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id
+SELECT t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, t.name, m.offset, m.content_id, m.file_id FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id
 WHERE t.tape_id NOT IN (SELECT x.id FROM tapes x WHERE x.moved_by IS NOT NULL AND x.id <> ?1)
     AND m.content_id IN (/*SLICE:contents*/?)
 `
@@ -2835,6 +2839,7 @@ func (q *Queries) ListPackLocations(ctx context.Context, arg ListPackLocationsPa
 			&i.TapeFile.Readable,
 			&i.TapeFile.PartSha256,
 			&i.TapeFile.HashState,
+			&i.TapeFile.Name,
 			&i.Offset,
 			&i.ContentID,
 			&i.FileID,
@@ -3094,7 +3099,7 @@ func (q *Queries) ListSubdirs(ctx context.Context, parentID *int64) ([]ListSubdi
 }
 
 const listTapeFiles = `-- name: ListTapeFiles :many
-SELECT id, tape_id, "partition", start_block, size, pack_id, content_id, file_id, part_offset, job_id, written_at, verified_at, readable, part_sha256, hash_state FROM tape_files
+SELECT id, tape_id, "partition", start_block, size, pack_id, content_id, file_id, part_offset, job_id, written_at, verified_at, readable, part_sha256, hash_state, name FROM tape_files
 WHERE tape_id = ?1 AND (partition <> ?2 OR start_block >= ?3) AND id <> ?4
     AND (partition, start_block, id) > (?2, ?3, ?4)
 ORDER BY partition, start_block, id LIMIT ?5
@@ -3141,6 +3146,7 @@ func (q *Queries) ListTapeFiles(ctx context.Context, arg ListTapeFilesParams) ([
 			&i.Readable,
 			&i.PartSha256,
 			&i.HashState,
+			&i.Name,
 		); err != nil {
 			return nil, err
 		}
@@ -3255,7 +3261,7 @@ func (q *Queries) ListUnreadFiles(ctx context.Context, arg ListUnreadFilesParams
 }
 
 const listUnverified = `-- name: ListUnverified :many
-SELECT t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, c.sha256, c.size AS content_size, f.item_id AS file_item, p.item_id AS pack_item
+SELECT t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, t.name, c.sha256, c.size AS content_size, f.item_id AS file_item, p.item_id AS pack_item
 FROM tape_files t
 LEFT JOIN contents c ON c.id = t.content_id
 LEFT JOIN files f ON f.id = t.file_id
@@ -3315,6 +3321,7 @@ func (q *Queries) ListUnverified(ctx context.Context, arg ListUnverifiedParams) 
 			&i.TapeFile.Readable,
 			&i.TapeFile.PartSha256,
 			&i.TapeFile.HashState,
+			&i.TapeFile.Name,
 			&i.Sha256,
 			&i.ContentSize,
 			&i.FileItem,
@@ -3419,7 +3426,7 @@ func (q *Queries) ListWriteHolds(ctx context.Context) ([]WriteHold, error) {
 }
 
 const listWritten = `-- name: ListWritten :many
-SELECT t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, m.offset AS member_offset, m.content_id AS member_content, m.file_id AS member_file
+SELECT t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, t.name, m.offset AS member_offset, m.content_id AS member_content, m.file_id AS member_file
 FROM tape_files t
 LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset > CASE WHEN t.id = ?1 THEN CAST(?2 AS INTEGER) ELSE -1 END
 WHERE t.tape_id = ?3 AND (t.partition <> ?4 OR t.start_block >= ?5) -- as in ListTapeFiles
@@ -3478,6 +3485,7 @@ func (q *Queries) ListWritten(ctx context.Context, arg ListWrittenParams) ([]Lis
 			&i.TapeFile.Readable,
 			&i.TapeFile.PartSha256,
 			&i.TapeFile.HashState,
+			&i.TapeFile.Name,
 			&i.MemberOffset,
 			&i.MemberContent,
 			&i.MemberFile,

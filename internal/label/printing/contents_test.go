@@ -51,6 +51,8 @@ func TestWhatInsertsSay(t *testing.T) {
 		{Month: day(2010, 11, 1), Files: 900}, {Month: day(2010, 12, 1), Files: 1200}, {Month: day(2012, 1, 1), Files: 7},
 	}}
 	docs := printing.Contents{Snapshots: []catalog.Snapshot{{TakenAt: day(2026, 3, 31), Full: true, Bytes: 322_000_000_000}, {TakenAt: day(2026, 6, 30), Bytes: 28_000_000_000}}}
+	later, last := docs, docs
+	later.With, last.With = []int{1}, []int{1, 2, 3, 5}
 	for name, tt := range map[string]struct {
 		tape                          library.Tape
 		on                            printing.Contents
@@ -63,6 +65,8 @@ func TestWhatInsertsSay(t *testing.T) {
 			"Nov 2010=900, Dec 2010=1,200, Jan 2012=7 / 2010=2,100, 2012=7"},
 		"snapshots":             {full, docs, "2 snapshots · 1.47 TB · 2026", "2026", "2 snapshots · 1.47 TB · 2026", "31 Mar 2026 · full copy=322 GB, 30 Jun 2026=28 GB"},
 		"an open chain":         {made, docs, "", "", "On 18 Dec 2026: 2 snapshots · 1.47 TB. More can follow.", "31 Mar 2026 · full copy=322 GB, 30 Jun 2026=28 GB"},
+		"a full second tape":    {full, later, "2 snapshots · 1.47 TB · 2026", "2026", "2 snapshots · 1.47 TB · 2026. Belongs with Vol. 1.", "31 Mar 2026 · full copy=322 GB, 30 Jun 2026=28 GB"},
+		"an open sixth tape":    {made, last, "", "", "On 18 Dec 2026: 2 snapshots · 1.47 TB. Belongs with Vol. 1–3 and 5. More can follow.", "31 Mar 2026 · full copy=322 GB, 30 Jun 2026=28 GB"},
 		"a tape without a file": {made, printing.Contents{}, "", "", "", ""},
 		"a new tape":            {library.Tape{FormattedAt: day(2026, 1, 1)}, games, "", "", "", ""},
 	} {
@@ -123,6 +127,46 @@ func TestInsertsOfATapeThatBecomesFull(t *testing.T) {
 			t.Errorf("after two prints, the layout is %+v, %v", l, err)
 		}
 	})
+}
+
+// A tape in the middle of a chain says which other ones somebody has to take from the shelf with it.
+func TestInsertOfATapeOfAChain(t *testing.T) {
+	t.Parallel()
+	d := newDesk(t)
+	ctx, c := t.Context(), catalog.New(d.store)
+	docs, err := c.AddCollection(ctx, catalog.Collection{Slug: "docs", Name: "Docs", LabelName: "Docs", Kind: "snapshot", Colour: "green", CreatedAt: catalogtest.Now})
+	d.must(err)
+	first := catalogtest.ChainTape(t, d.store, docs, 1, 0)
+	scan, err := c.StartScan(ctx, catalogtest.Now)
+	d.must(err)
+	_, err = c.RecordScan(ctx, catalog.Batch{Scan: scan, Collection: docs})
+	d.must(err)
+	for i := range 2 {
+		on := first
+		if i > 0 {
+			on = catalogtest.ChainTape(t, d.store, docs, 1, first)
+		}
+		d.must(d.store.WriteTx(ctx, func(q *gen.Queries) error {
+			tx := catalog.In(ctx, q)
+			id, err := tx.Freeze("docs", 1, catalogtest.Now.AddDate(0, i, 0))
+			if err != nil {
+				return err
+			}
+			if _, err = tx.PutSnapshotOnTape(id, on, 0, i == 0); err != nil || i == 0 {
+				return errors.Join(err, tx.SnapshotDone(id))
+			}
+			return errors.Join(q.SetSnapshotNeed(ctx, gen.SetSnapshotNeedParams{SnapshotID: id, TapeID: on, Needs: first, Files: 5, Bytes: 50}), tx.SnapshotDone(id))
+		}))
+	}
+	used := tape.Usage{Capacity: 100_000_000_000, Free: 4_000_000_000}
+	d.change(func(t *library.Tx) error { return errors.Join(t.Written("T001", used), t.Written("T002", used)) })
+	sheets, err := d.Preview(ctx, printing.Request{Select: printing.All, Kinds: []label.Kind{label.Insert}})
+	d.must(err)
+	for i, belongs := range []bool{false, true} {
+		if text := strings.Join(sheets[i].Cells[0].Lines, " "); !strings.Contains(text, "1 snapshot · 96 GB.") || strings.Contains(text, "Belongs with Vol. 1. More can follow.") != belongs {
+			t.Errorf("the insert of tape %d says %s", i+1, text)
+		}
+	}
 }
 
 // The catalog counts a photo only on the first tape that has it, so the list of the copy

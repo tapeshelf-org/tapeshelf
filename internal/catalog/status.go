@@ -184,6 +184,7 @@ type Location struct {
 	Size       int64
 	PartSHA256 *SHA256 // of the part itself; nil for a whole content
 	WrittenAs  int64   // the File whose path it has on the tape or in the pack
+	Name       *string // as in Written
 	Job        int64   // 0 if it is not known
 	WrittenAt  time.Time
 	// VerifiedAt is when it was read back first, or nil.

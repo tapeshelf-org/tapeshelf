@@ -912,6 +912,7 @@ type TapeFile struct {
 	Readable   int64
 	PartSha256 []byte
 	HashState  []byte
+	Name       *string
 }
 
 type TapeMark struct {

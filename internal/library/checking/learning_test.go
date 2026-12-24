@@ -1,7 +1,9 @@
 package checking
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
@@ -234,7 +238,8 @@ func TestADeadTapeWithoutAList(t *testing.T) {
 // somebody has put an old backup in place. The list on the tape says what they are.
 func TestATapeThatIsNewerThanTheCatalog(t *testing.T) {
 	t.Parallel()
-	for name, damaged := range map[string]bool{"a good list": false, "a damaged list": true} {
+	for _, name := range []string{"a good list", "a damaged list", "a list with files of another tape"} {
+		damaged := name == "a damaged list"
 		t.Run(name, func(t *testing.T) {
 			with(t, func(t *testing.T, r *rig) {
 				tp, number := r.tape(1, func(h *hand) {
@@ -242,7 +247,9 @@ func TestATapeThatIsNewerThanTheCatalog(t *testing.T) {
 					h.put("left/over", []byte("from a job that was interrupted"))
 				})
 				r.wait(time.Minute)
-				r.describe(tp, number)
+				if r.describe(tp, number); strings.HasSuffix(name, "another tape") {
+					r.needsAnother(tp)
+				}
 				// The catalog goes back to a time before two of them were written.
 				ids := map[string]int64{}
 				page, err := r.catalog.ToCheck(t.Context(), r.tapeOf(number).Row, catalog.Recorded{}, 100)
@@ -267,9 +274,71 @@ func TestATapeThatIsNewerThanTheCatalog(t *testing.T) {
 						t.Errorf("%s is %+v", name, f)
 					}
 				}
+				if got := r.at("on/another"); len(got) != 0 {
+					t.Errorf("the catalog has a file of another tape: %+v", got)
+				}
 			})
 		})
 	}
+}
+
+// needsAnother lets a tape have a snapshot with a file on an earlier tape of its chain, T009.
+func (r *rig) needsAnother(tp *fake.Tape) {
+	r.t.Helper()
+	read := func(name string) []byte {
+		content, err := tp.ReadFile("_tapeshelf/" + name)
+		r.must(err)
+		return content
+	}
+	z, err := zstd.NewReader(nil)
+	r.must(err)
+	defer z.Close()
+	list, err := z.DecodeAll(read("manifest.csv.zst"), nil)
+	r.must(err)
+	var line string
+	for l := range strings.Lines(string(list)) {
+		if strings.HasPrefix(l, "file,") && strings.Contains(l, `"b/two"`) {
+			line = strings.TrimPrefix(strings.ReplaceAll(l, "b/two", "on/another"), "file")
+		}
+	}
+	line = "earlier" + strings.TrimSuffix(line, ",,\n") + ",1,T009\n" // the last columns are snapshots and tape
+	var packed bytes.Buffer
+	out, err := zstd.NewWriter(&packed)
+	r.must(err)
+	_, err = out.Write(append(list, line...))
+	r.must(errors.Join(err, out.Close()))
+
+	var info ontape.Info
+	r.must(json.Unmarshal(read("tape.json"), &info))
+	info.ManifestLines++
+	info.Chain = &ontape.Chain{Tape: 2, Tapes: []ontape.ChainTape{{Tape: "T009", Volume: 1, VolumeUUID: "another"}, {Tape: info.Tape, Volume: 2, VolumeUUID: info.VolumeUUID}}}
+	info.Snapshots = []ontape.Snapshot{{Number: 1, Needs: []string{"T009"}, Files: 1}}
+	for i := range info.Files {
+		if info.Files[i].Name == "manifest.csv.zst" {
+			info.Files[i].Size, info.Files[i].SHA256 = int64(packed.Len()), sha256.Sum256(packed.Bytes())
+		}
+	}
+	said, err := json.Marshal(info)
+	r.must(err)
+	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "ANOTHER", Generation: 5, Speed: fake.Instant})
+	r.must(err)
+	r.must(errors.Join(drive.Insert(tp), drive.Load(r.t.Context())))
+	v, err := drive.Mount(r.t.Context(), tape.ReadWrite)
+	r.must(err)
+	for name, content := range map[string][]byte{"manifest.csv.zst": packed.Bytes(), "tape.json": said} {
+		w, err := v.Create(r.t.Context(), "_tapeshelf/"+name+".x", time.Time{})
+		r.must(err)
+		_, err = w.Write(content)
+		r.must(errors.Join(err, w.Close(), v.Rename("_tapeshelf/"+name+".x", "_tapeshelf/"+name)))
+	}
+	folder, err := ontape.Open(r.t.Context(), v)
+	r.must(err)
+	earlier := 0
+	r.must(folder.Earlier(r.t.Context(), func(ontape.Line) error { earlier++; return nil }))
+	if earlier != 1 {
+		r.t.Fatalf("the tape names %d files on another one, want 1", earlier)
+	}
+	r.must(errors.Join(v.Unmount(), drive.Eject(), drive.TakeOut()))
 }
 
 // describe writes the description to a tape.

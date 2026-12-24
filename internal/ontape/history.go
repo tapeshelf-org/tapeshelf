@@ -35,7 +35,7 @@ type Manifests map[string]string
 
 // WriteMoved is Write for a tape that has now everything that older ones had, with their manifests.
 func (w *Writer) WriteMoved(ctx context.Context, v tape.Volume, t library.Tape, c Collection, old Manifests) (Info, error) {
-	return w.writeAll(ctx, v, t, c, false, old)
+	return w.writeAll(ctx, v, t, c, ChainState{}, false, old)
 }
 
 // addHistory writes the manifests of other tapes under their first names.

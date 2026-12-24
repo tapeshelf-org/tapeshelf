@@ -162,7 +162,7 @@ func TestLinesOfOthers(t *testing.T) {
 		err = f.lines(t.Context(), strings.NewReader(text), func(l Line) error { lines = append(lines, l); return nil })
 		return lines, err
 	}
-	header := strings.Join(columns, ",")
+	header := strings.Join(columns[:len(columns)-1], ",") // tape is missing, as in the first manifests
 
 	for name, tt := range map[string]struct {
 		line, want string
@@ -904,7 +904,7 @@ func TestTheSpecificationIsComplete(t *testing.T) {
 		string(NotMade), string(Unreadable), string(Elsewhere), string(NoRoom),
 		entriesFile, summaryFolder,
 	})
-	for _, kind := range []Kind{Whole, Packed, Part, Same, Unknown} {
+	for _, kind := range []Kind{Whole, Packed, Part, Same, Unknown, Earlier} {
 		want = append(want, string(kind))
 	}
 	var fields func(prefix string, of reflect.Type)
@@ -913,7 +913,7 @@ func TestTheSpecificationIsComplete(t *testing.T) {
 			name := prefix + strings.TrimSuffix(of.Field(i).Tag.Get("json"), ",omitempty")
 			want = append(want, name)
 			switch inner := of.Field(i).Type; {
-			case inner == reflect.TypeFor[[]File](), inner == reflect.TypeFor[[]Snapshot]():
+			case inner == reflect.TypeFor[[]File](), inner == reflect.TypeFor[[]Snapshot](), inner == reflect.TypeFor[[]ChainTape]():
 				fields(name+"[].", inner.Elem())
 			case inner.Kind() == reflect.Pointer:
 				fields(name+".", inner.Elem())

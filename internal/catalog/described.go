@@ -36,6 +36,7 @@ type Described struct {
 
 	Partition string
 	Block     int64
+	Name      string // of the file or of the pack on the tape
 	// Pack is set for a file in a pack. The others in the same one follow each other.
 	Pack bool
 	// Offset is where the file begins in the pack, and PackSize how large the pack is. All
@@ -134,7 +135,7 @@ func (s *scanWriter) described(tape int64, lines []Described) error {
 		if f.File.ItemID == nil {
 			return errors.New("it is in a pack, but belongs to no item")
 		}
-		w.Size, w.Pack = first.PackSize, &WrittenPack{Item: *f.File.ItemID}
+		w.Size, w.Pack, w.Name = first.PackSize, &WrittenPack{Item: *f.File.ItemID}, &first.Name
 		for _, l := range lines {
 			if !l.Duplicate {
 				w.Pack.Members = append(w.Pack.Members, PackMember{l.WrittenContent, l.Offset})
@@ -142,6 +143,7 @@ func (s *scanWriter) described(tape int64, lines []Described) error {
 		}
 	} else {
 		w.Size, w.PartOffset, w.PartSHA256, w.Content = first.Length, first.PartOffset, first.PartSHA256, &first.WrittenContent
+		w.Name = NameOnTape(first.Name, first.Path)
 	}
 	id, err := recordWritten(s.ctx, s.q, tape, 0, first.WrittenAt, w)
 	if err != nil || first.VerifiedAt.IsZero() {

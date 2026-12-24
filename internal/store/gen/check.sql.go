@@ -103,7 +103,7 @@ func (q *Queries) ListTapeReadings(ctx context.Context) ([]ListTapeReadingsRow, 
 
 const listToCheck = `-- name: ListToCheck :many
 
-SELECT t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, c.sha256, c.size AS content_size,
+SELECT t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, t.name, c.sha256, c.size AS content_size,
     CAST(EXISTS (SELECT 1 FROM unreadable_files u WHERE u.tape_file = t.id) AS INTEGER) AS failed
 FROM tape_files t LEFT JOIN contents c ON c.id = t.content_id
 WHERE t.tape_id = ?1
@@ -161,6 +161,7 @@ func (q *Queries) ListToCheck(ctx context.Context, arg ListToCheckParams) ([]Lis
 			&i.TapeFile.Readable,
 			&i.TapeFile.PartSha256,
 			&i.TapeFile.HashState,
+			&i.TapeFile.Name,
 			&i.Sha256,
 			&i.ContentSize,
 			&i.Failed,
@@ -179,7 +180,7 @@ func (q *Queries) ListToCheck(ctx context.Context, arg ListToCheckParams) ([]Lis
 }
 
 const listUnreadableFiles = `-- name: ListUnreadableFiles :many
-SELECT u.offset, t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, m.content_id AS member_content, m.file_id AS member_file
+SELECT u.offset, t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, t.name, m.content_id AS member_content, m.file_id AS member_file
 FROM unreadable_files u JOIN tape_files t ON t.id = u.tape_file
 LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset
 WHERE u.tape_id = ?1 AND u.tape_file >= ?2 AND (u.tape_file, u.offset) > (?2, ?3)
@@ -231,6 +232,7 @@ func (q *Queries) ListUnreadableFiles(ctx context.Context, arg ListUnreadableFil
 			&i.TapeFile.Readable,
 			&i.TapeFile.PartSha256,
 			&i.TapeFile.HashState,
+			&i.TapeFile.Name,
 			&i.MemberContent,
 			&i.MemberFile,
 		); err != nil {

@@ -15,6 +15,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
+	"github.com/tapeshelf-org/tapeshelf/internal/ontape/ontapetest"
 	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
@@ -135,20 +136,55 @@ func (r *rig) rebuild(tp *fake.Tape) (all []map[string]string) {
 	for range folder.Snapshots {
 		all = append(all, map[string]string{})
 	}
-	r.must(folder.Manifest(r.t.Context(), func(l ontape.Line) error {
+	put := func(l ontape.Line, from *fake.Tape) error {
 		for i := range all {
 			if !l.Snapshots.Has(i + 1) {
 				continue
 			}
-			content, err := tp.ReadFile(l.Name)
+			content, err := from.ReadFile(l.Name)
 			if err != nil {
 				return err
 			}
 			all[i][l.Path] = string(content[l.Offset:][:l.Length])
 		}
 		return nil
+	}
+	r.must(folder.Manifest(r.t.Context(), func(l ontape.Line) error { return put(l, tp) }))
+	r.must(folder.Earlier(r.t.Context(), func(l ontape.Line) error {
+		uuid := folder.Chain.Tapes[slices.IndexFunc(folder.Chain.Tapes, func(t ontape.ChainTape) bool { return t.Tape == l.Tape })].VolumeUUID
+		return put(l, r.shelf.Tapes()[slices.IndexFunc(r.shelf.Tapes(), func(t *fake.Tape) bool { return t.State().Volume.UUID == uuid })])
 	}))
 	return all
+}
+
+// checkAll is check for all tapes of a copy, one after the other. The last snapshot of each tape also comes back
+// with the README of that tape, for which nobody needs a list of another one.
+func (r *rig) checkAll(copy int, want ...map[string]string) {
+	r.t.Helper()
+	dirs := map[string]string{}
+	for _, known := range r.tapes() {
+		i := slices.IndexFunc(r.shelf.Tapes(), func(t *fake.Tape) bool { return t.State().Volume.UUID == known.UUID })
+		if known.Collection != "docs" || known.Copy != copy || i < 0 {
+			continue
+		}
+		tp := r.shelf.Tapes()[i]
+		dirs[known.ID] = tp.FilesDir()
+		n := len(r.rebuild(tp))
+		if n > len(want) {
+			r.t.Fatalf("%s has %d snapshots, and only %d are left", known.ID, n, len(want))
+		}
+		r.check(tp, want[:n]...)
+		if n > 0 {
+			files, _, said := ontapetest.Snapshot(r.t, dirs, known.ID, n)
+			if said != "" || !maps.Equal(files, want[n-1]) {
+				r.t.Errorf("with the README of %s, snapshot %d has %v, want %v. The commands say %q", known.ID, n, sizes(files), sizes(want[n-1]), said)
+			}
+		}
+		want = want[n:]
+	}
+	if len(want) > 0 {
+		r.t.Errorf("no tape has the last %d snapshots", len(want))
+	}
 }
 
 // check compares the snapshots on a tape with what they must have.

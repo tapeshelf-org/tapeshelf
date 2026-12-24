@@ -499,7 +499,7 @@ func (q *Queries) ListFilesOnNASWithContents(ctx context.Context, contents []*in
 }
 
 const listMissingFiles = `-- name: ListMissingFiles :many
-SELECT u.offset, u.own, u.state, t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, m.content_id AS member_content, m.file_id AS member_file,
+SELECT u.offset, u.own, u.state, t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, t.name, m.content_id AS member_content, m.file_id AS member_file,
     CAST(EXISTS (SELECT 1 FROM unreadable_files x WHERE x.tape_file = u.tape_file AND x.offset = u.offset) AS INTEGER) AS unreadable
 FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
 LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset
@@ -563,6 +563,7 @@ func (q *Queries) ListMissingFiles(ctx context.Context, arg ListMissingFilesPara
 			&i.TapeFile.Readable,
 			&i.TapeFile.PartSha256,
 			&i.TapeFile.HashState,
+			&i.TapeFile.Name,
 			&i.MemberContent,
 			&i.MemberFile,
 			&i.Unreadable,
@@ -649,7 +650,7 @@ WITH entries AS (
         FROM json_each(CAST(?1 AS TEXT)) one CROSS JOIN tape_files t ON t.tape_id = one.value WHERE t.file_id IS NOT NULL
     UNION ALL SELECT u.tape_id, 1, u.tape_file FROM json_each(CAST(?1 AS TEXT)) one CROSS JOIN missing_files u ON u.tape_id = one.value
 )
-SELECT CAST(e.tape AS INTEGER) AS on_tape, CAST(e.lacks AS INTEGER) AS lacks, t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, c.size AS whole,
+SELECT CAST(e.tape AS INTEGER) AS on_tape, CAST(e.lacks AS INTEGER) AS lacks, t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, t.name, c.size AS whole,
     CAST(CASE WHEN f.content_id = t.content_id THEN f.n
         ELSE coalesce((SELECT max(v.n) FROM past_versions v WHERE v.file_id = f.id AND v.content_id = t.content_id), 0) END AS INTEGER) AS n
 FROM entries e CROSS JOIN tape_files t ON t.id = e.entry CROSS JOIN files f ON f.id = t.file_id CROSS JOIN contents c ON c.id = t.content_id
@@ -693,6 +694,7 @@ func (q *Queries) ListSeveralVersions(ctx context.Context, tapes string) ([]List
 			&i.TapeFile.Readable,
 			&i.TapeFile.PartSha256,
 			&i.TapeFile.HashState,
+			&i.TapeFile.Name,
 			&i.Whole,
 			&i.N,
 		); err != nil {

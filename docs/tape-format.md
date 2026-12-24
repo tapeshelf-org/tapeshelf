@@ -149,13 +149,24 @@ A JSON object. Times are in UTC, as in RFC 3339. A reader looks at `format` and 
 | `snapshots` | Only on a tape with snapshots: all of them, the oldest first. See "Tapes with snapshots" |
 | `snapshots[].number` | Its number on this tape, from 1 on. The column `snapshots` of the manifest has these numbers |
 | `snapshots[].taken_at` | When the folders were as the snapshot has them |
-| `snapshots[].full` | `true` if every file was written for it. The first one on a tape always has `true` |
-| `snapshots[].files` | How many files it has on this tape |
+| `snapshots[].full` | `true` if every file was written for it. The first one of a chain always has `true`, and the first one on a tape only if the tape begins a chain or got a full copy |
+| `snapshots[].files` | How many files it has, on this tape and on the tapes in `needs` together |
+| `snapshots[].needs` | The numbers of the other tapes that have files of it, the earliest one first. Each of them is in `chain.tapes`. Missing if this tape has everything |
+| `snapshots[].files_here` | How many of its files are on this tape itself |
 | `snapshots[].bytes` | How many bytes were written for it |
 | `snapshots[].new` | How many of its files were not in the snapshot before, which can be on another tape |
 | `snapshots[].changed` | How many files were there with another content or another time |
 | `snapshots[].deleted` | How many files of the snapshot before it does not have, because they were deleted |
 | `snapshots[].left_out` | How many files were there and are not in the snapshot, because they could not be read or were changed at that moment. On a tape of copy 2 or 3, also those that had changed before they were written to it |
+| `chain` | Only on a tape of a collection of the kind `snapshot`: which tapes belong together. See "A chain on several tapes" |
+| `chain.tape` | The place of this tape in its chain, from 1 on |
+| `chain.tapes` | The tapes of the chain up to this one, in the order in which they were written. This one is the last |
+| `chain.tapes[].tape` | The number of that tape, such as `T007` |
+| `chain.tapes[].barcode` | Its barcode |
+| `chain.tapes[].volume` | The number of its volume in the collection |
+| `chain.tapes[].volume_uuid` | The UUID of its LTFS volume. This decides whether a tape is the one that is meant |
+| `chain.may_take` | How many tapes the chain could have when this was written. It does not say that they exist |
+| `chain.unfinished` | `true` if the tape was full while a snapshot was written to it. This tape does not have that snapshot, but files of it. The next tape of the chain has it, if there is one |
 | `files` | The other files of the folder, without those in `versions` |
 | `files[].name` | The name in the folder. It has no folder itself, except for `photos/` and `summary/`, below which there can be more folders |
 | `files[].size` | The size in bytes |
@@ -192,6 +203,7 @@ A reader finds the columns by their names in the header. Later writers can add c
 | `attributes` | Its extended attributes with names that begin with `user.`, see below |
 | `part_sha256` | For a part of a file: the SHA-256 of these `length` bytes, in hexadecimal digits. Otherwise nothing |
 | `snapshots` | The numbers of the snapshots on this tape in which the file at `path` had this content, such as `1-3 5` for 1, 2, 3 and 5. Nothing on a tape without snapshots, and for a content that is in none. See "Tapes with snapshots" |
+| `tape` | For the kind `earlier`: the number of the tape that has the content, which is one of `chain.tapes` before this one. Nothing on every other line. If it names another tape, the manifest is damaged |
 
 | Kind | Meaning |
 | --- | --- |
@@ -200,8 +212,9 @@ A reader finds the columns by their names in the header. Later writers can add c
 | `part` | `file` is one part of the content |
 | `copy` | The file at `path` was not written, because `written_as` has the same content: it is a duplicate, or the file was moved. The line says where that content is. These lines come right after the one of the file that was written. A path that the file has left, and under which no tape has anything, has no line, unless a snapshot on this tape has it. The first tapes can have such lines |
 | `unknown` | Something is on the tape that tapeshelf did not write, or that does not count and could not be deleted. `path` is the same as `file` |
+| `earlier` | A snapshot on this tape has the file at `path`, but only an earlier tape of the chain has its content: the one in the column `tape`. See "A chain on several tapes" |
 
-Whatever the kind is, `length` bytes of `file` from `offset` on are the content or the part of it. A reader skips lines of a kind that it does not know.
+Whatever the kind is, `length` bytes of `file` from `offset` on are the content or the part of it, for `earlier` on the tape in the column `tape`. A reader skips lines of a kind that it does not know.
 
 If `escaped` is 1, `\\` in the names means a backslash and `\0` with three octal digits means the byte with that number. `printf %b` in a shell understands it. It is used for a line with a name that has control characters, quotation marks, or bytes that are not UTF-8. Otherwise a backslash is a backslash.
 
@@ -219,17 +232,17 @@ Tapes are kept by other people at other places, so this is not in it: API tokens
 
 ## Tapes with snapshots
 
-A tape of a collection of the kind `snapshot` has one or more snapshots: the folders of the collection as they were at different times. Together they are a chain, which is never on two tapes. The first snapshot is a full copy. For a later one, the tape gets only the files whose content it does not have, or everything again if the user wants that. So every snapshot can be put together from its own tape alone.
+A tape of a collection of the kind `snapshot` has one or more snapshots: the folders of the collection as they were at different times. They belong to a chain, which is on one tape or on several that were written one after the other. The first snapshot of a chain is a full copy. For a later one, a tape gets only the files whose content no tape of the chain has, or everything again if the user wants that. So a snapshot can be put together from its own tape and the tapes in its `needs`, and never needs a tape that was written later.
 
-If the collection keeps two copies, the second one is another chain, which was written from the NAS after the first one, and not a copy of the tape. Both have the same snapshots with the same `taken_at`, but their tapes may begin with different ones, so one snapshot can have another number on each. A file that had changed between the two writes is only on the tape of the first copy, and `left_out` of the second one counts it. Everything in this section is true for each of the two tapes alone.
+If the collection keeps two copies, the second one is another chain, which was written from the NAS after the first one, and not a copy of the tape. Both have the same snapshots with the same `taken_at`, but their tapes may begin with different ones, so one snapshot can have another number on each. A file that had changed between the two writes is only on the tape of the first copy, and `left_out` of the second one counts it. Everything in this section is true for each of the two chains alone, and a tape names only tapes of its own chain. The two can be divided among their tapes in different ways.
 
-There is no other layout for them. The files have the names that they have on every tape: the first version of a file is at its path, and later ones are in `_tapeshelf/versions`. What belongs together is only in the manifest:
+There is no other layout for them. The files have the names that they have on every tape: the first version of a file is at its path, and later ones are in `_tapeshelf/versions`. What belongs together is only in the manifest of the tape that has the snapshot:
 
-- Snapshot N is all lines that have N in the column `snapshots`. `length` bytes of `file` from `offset` on are the file at `path`, as in every manifest. Nothing has to be put on top of something else.
+- Snapshot N is all lines that have N in the column `snapshots`, also those of the kind `earlier`. `length` bytes of `file` from `offset` on are the file at `path`, as in every manifest. Nothing has to be put on top of something else.
 - A file that did not change is in many snapshots, and its line has all of their numbers. A file that was moved or that has a duplicate has a line of the kind `copy` for each path.
 - A file that was deleted does not have the numbers of the snapshots after that. It still has its line, so nothing says "deleted" besides the missing number and `snapshots[].deleted`.
 - If a content was written twice, such as for a full copy, there are several lines with the same `path`, `sha256` and numbers. Each of them will do.
-- A content without a number is the rest of a job that was cancelled.
+- A content without a number is the rest of a job that was cancelled, or belongs to a snapshot that is on the next tape; see `chain.unfinished`.
 
 Example: `report.txt` was changed before snapshot 3 and deleted before snapshot 5.
 
@@ -238,16 +251,42 @@ Example: `report.txt` was changed before snapshot 3 and deleted before snapshot 
 | docs/report.txt | docs/report.txt | 1-2 |
 | _tapeshelf/versions/2/docs/report.txt | docs/report.txt | 3-4 |
 
-The tape describes a snapshot only after everything that it needs was read back from the tape. If the tape ends before that, the snapshot goes as a whole on the next tape, and this one keeps those that it had.
+The tape describes a snapshot only after everything that was written for it was read back from the tape. If the tape ends before that, the snapshot is on the next tape, and this one keeps those that it had. If the chain goes on there, what this tape has got for the snapshot stays, and the next tape needs it. Otherwise the snapshot goes as a whole on the next tape, which begins another chain.
 
 With the standard tools, the files of snapshot 3 of a tape at `$TAPE`:
 
 ```sh
 zstd -dc "$TAPE/_tapeshelf/manifest.csv.zst" | awk -F'"' -v n=3 '{ split($9, e, ","); m = split(e[6], r, " ");
-  for (i = 1; i <= m; i++) { c = split(r[i], to, "-"); if (n >= to[1] + 0 && n <= to[c] + 0) print $2, "has", $4 } }'
+  for (i = 1; i <= m; i++) { c = split(r[i], to, "-"); if (n >= to[1] + 0 && n <= to[c] + 0) print (e[7] == "" ? "this tape" : e[7]) ":", $2, "has", $4 } }'
 ```
 
-The README of each tape with snapshots has the complete commands, also for the names that are escaped.
+The README of each tape with snapshots has the complete commands, also for the names that are escaped and for all tapes of the chain.
+
+### A chain on several tapes
+
+Tape 2 of a chain does not have what tape 1 has. So its manifest says for each file of its snapshots that only an earlier tape has where that is, in a line of the kind `earlier`:
+
+- `partition`, `block`, `offset`, `length`, `file`, `written_at` and `verified_at` are about the tape in the column `tape`. The other columns mean the same as in every line: `path`, `size`, `sha256`, `modified`, `version` and `snapshots`, whose numbers are those of the snapshots on this tape. `outdated` is 1 if this tape has content of a newer version of `path`.
+- `written_as` is the path under which the content was written, if that is another one, as for the kind `copy`. A line of the kind `earlier` does not say whether `file` is a pack.
+- The file is not on this tape. `content` in `tape.json` does not count it, `manifest_lines` does. A program that checks or copies this tape ignores these lines, and so does one that asks what is on it.
+- There is one such line for each path and content. If several earlier tapes have the content, it names the newest one of them. If this tape has it too, there is no such line.
+- These lines come after all others, by the order of the tapes in `chain.tapes` and then by the place there. So whoever reads them in this order needs each tape once and never winds back.
+- `length` can be less than `size` in a later version of the program: then the line is about a part of the file, as for the kind `part`. Version 1 of the format allows it, but no program has written it yet.
+
+Example: the third tape of a chain, with one snapshot. `needs` of the snapshot is `["T001", "T002"]`, and `files_here` is 1.
+
+| kind | file | path | snapshots | tape |
+| --- | --- | --- | --- | --- |
+| file | docs/plan.txt | docs/plan.txt | 1 | |
+| earlier | docs/pack-0001.tar | docs/letter.txt | 1 | T001 |
+| earlier | docs/report.txt | docs/report.txt | 1 | T002 |
+
+Only the tapes before a tape are in its `chain`. Nothing on a tape says which ones came after it. The copy of the catalog on the newest tape knows all of them.
+
+A tape is never written again after the next one of its chain has begun. And if it was full, there can be no room for a new description. Then the old one stays, which is whole but does not have the files that the last job wrote. So:
+
+- To get a snapshot, use the manifest of the tape that has it, and never that of an earlier tape. It has every file that the snapshot needs, with its place, also those that the earlier tape does not list itself.
+- To find out whether the manifest of a tape is complete, compare it with the volume. Every file of the volume outside `_tapeshelf`, and every one in `_tapeshelf/versions`, is in the column `file` of a line that is not of the kind `earlier`. If one is not there, the job that wrote it could not describe the tape any more. Nothing else on the tape says so. An empty file can have a line with another name.
 
 ## Tapes with photos
 

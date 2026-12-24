@@ -55,10 +55,21 @@ type Writer struct {
 // after a power cut, the old one or the new one is there, and whole. Whatever the result
 // is, it never touches a file outside its folder.
 func (w *Writer) Write(ctx context.Context, v tape.Volume, t library.Tape, c Collection) (Info, error) {
-	return w.writeAll(ctx, v, t, c, t.Condition == library.Standby, nil)
+	return w.writeAll(ctx, v, t, c, ChainState{}, t.Condition == library.Standby, nil)
 }
 
-func (w *Writer) writeAll(ctx context.Context, v tape.Volume, t library.Tape, c Collection, incomplete bool, old Manifests) (Info, error) {
+// ChainState is what the catalog does not know about the chain of a tape for snapshots; see Chain.
+type ChainState struct {
+	MayTake    int
+	Unfinished bool
+}
+
+// WriteInChain is Write for a tape of a collection of snapshots.
+func (w *Writer) WriteInChain(ctx context.Context, v tape.Volume, t library.Tape, c Collection, state ChainState) (Info, error) {
+	return w.writeAll(ctx, v, t, c, state, false, nil)
+}
+
+func (w *Writer) writeAll(ctx context.Context, v tape.Volume, t library.Tape, c Collection, state ChainState, incomplete bool, old Manifests) (Info, error) {
 	if uuid := v.Info().UUID; uuid != t.UUID || uuid == "" {
 		return Info{}, fmt.Errorf("%w: the volume %s is not that of %s", tape.ErrWrongTape, uuid, t.ID)
 	}
@@ -74,12 +85,22 @@ func (w *Writer) writeAll(ctx context.Context, v tape.Volume, t library.Tape, c 
 		Tape: t.ID, Barcode: t.Barcode, Generation: t.Generation, VolumeUUID: t.UUID, VolumeName: t.Name,
 		FormattedAt: t.FormattedAt.UTC(), Collection: c, Volume: t.Volume, FirstVolume: t.FirstVolume, Copy: t.Copy, Full: t.Full, Incomplete: incomplete,
 	}
+	chain, err := w.Catalog.ChainUpTo(ctx, t.Row)
+	if err != nil {
+		return Info{}, err
+	}
+	if len(chain) > 0 {
+		info.Chain = &Chain{Tape: len(chain), MayTake: state.MayTake, Unfinished: state.Unfinished}
+		for _, one := range chain {
+			info.Chain.Tapes = append(info.Chain.Tapes, ChainTape{Tape: one.ID, Barcode: one.Barcode, Volume: one.Volume, VolumeUUID: one.UUID})
+		}
+	}
 	photos, err := w.newPhotos(v, c, before)
 	if err != nil {
 		return Info{}, err
 	}
 	defer photos.close()
-	facts, err := w.write(ctx, v, t.Row, &info, before, photos, old)
+	facts, err := w.write(ctx, v, t.Row, chain, &info, before, photos, old)
 	if err != nil {
 		if errors.Is(err, tape.ErrNoSpace) {
 			// A volume with a spool tells once more that it has dropped files, at the next Sync or
@@ -124,7 +145,7 @@ func (w *Writer) writeAll(ctx context.Context, v tape.Volume, t library.Tape, c 
 
 // write writes everything that every tape has and the manifests of old tapes, and lists the files with
 // photos and those of the summary and of other old tapes that are there already.
-func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info, before *Folder, photos *photoWork, old Manifests) (*facts, error) {
+func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, chain []catalog.ChainTape, info *Info, before *Folder, photos *photoWork, old Manifests) (*facts, error) {
 	add := func(name string, write func(io.Writer) error) error {
 		f, err := create(ctx, v, name, info.WrittenAt, write)
 		info.Files = append(info.Files, f)
@@ -149,7 +170,7 @@ func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info
 		return nil, err
 	}
 	for i, s := range snapshots {
-		// Whoever has nothing but this tape wants to know what is on it, and not on another one.
+		// Whoever has nothing but the tapes of this chain wants to know what is on them, and not on others.
 		s.Files, s.LeftOut = s.Files-s.Lacks, s.LeftOut+s.Lacks
 		info.Snapshots = append(info.Snapshots, Snapshot{
 			Number: i + 1, TakenAt: s.TakenAt.UTC(), Full: s.Full, Files: s.Files, Bytes: s.Bytes, New: s.New, Changed: s.Changed, Deleted: s.Deleted, LeftOut: s.LeftOut,
@@ -163,7 +184,7 @@ func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info
 		return nil, err
 	}
 	defer temp.Close()
-	facts, err := w.manifest(ctx, v, row, keep, temp, photos)
+	facts, err := w.manifest(ctx, v, row, chain, keep, temp, photos)
 	if err != nil {
 		return nil, err
 	}
@@ -174,6 +195,18 @@ func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info
 		return nil, err
 	}
 	info.ManifestLines, info.Content = facts.lines, facts.Content
+	for i := range info.Snapshots {
+		s := &info.Snapshots[i]
+		s.FilesHere = s.Files
+		for _, one := range chain {
+			if n := facts.earlier[i+1][one.ID]; n > 0 {
+				s.Needs, s.FilesHere = append(s.Needs, one.ID), s.FilesHere-n
+			}
+		}
+		if s.FilesHere < 0 {
+			return nil, fmt.Errorf("the tapes before %s have more files of its snapshot %d than there are", info.Tape, s.Number)
+		}
+	}
 	if photos != nil && slices.Contains(namesOf(photos.carry), pageFile) {
 		info.Photos = photos.before.Photos
 	}
@@ -370,6 +403,9 @@ type facts struct {
 	// What the tape has at least one of.
 	copies, outdated, escaped, unknown, versions, owners, attributes bool
 
+	// How many files of each snapshot on the tape are on each earlier tape of its chain, by the number of that.
+	earlier map[int]map[string]int64
+
 	// The last part: its file, and where it ends there.
 	partOf Hash
 	end    int64
@@ -383,6 +419,17 @@ func (f *facts) add(l *Line) {
 	switch l.Kind {
 	case Unknown:
 		f.unknown = true
+		return
+	case Earlier:
+		for _, r := range l.Snapshots {
+			for n := r.First; n <= r.Last; n++ {
+				if f.earlier[n] == nil {
+					f.earlier[n] = map[string]int64{}
+				}
+				f.earlier[n][l.Tape]++
+			}
+		}
+		f.escaped = f.escaped || l.escaped()
 		return
 	case Same:
 		f.copies = true
@@ -413,8 +460,8 @@ func (f *facts) add(l *Line) {
 }
 
 // manifest writes the manifest of a tape to out. The names are from the volume, because the
-// catalog has only positions.
-func (w *Writer) manifest(ctx context.Context, v tape.Volume, row int64, keep filemeta.Keep, out io.Writer, photos *photoWork) (*facts, error) {
+// catalog has only positions. What only the tapes before it in its chain have comes last.
+func (w *Writer) manifest(ctx context.Context, v tape.Volume, row int64, chain []catalog.ChainTape, keep filemeta.Keep, out io.Writer, photos *photoWork) (*facts, error) {
 	files, err := v.List(ctx)
 	if err != nil {
 		return nil, err
@@ -424,7 +471,7 @@ func (w *Writer) manifest(ctx context.Context, v tape.Volume, row int64, keep fi
 		return nil, err
 	}
 	defer z.Close() // a second time is no error
-	found, buffer := &facts{}, appendHeader(nil)
+	found, buffer := &facts{earlier: map[int]map[string]int64{}}, appendHeader(nil)
 	put := func(l Line) error {
 		found.add(&l)
 		buffer = l.appendTo(buffer)
@@ -447,6 +494,14 @@ func (w *Writer) manifest(ctx context.Context, v tape.Volume, row int64, keep fi
 	})
 	for _, f := range at.rest() {
 		err = errors.Join(err, put(unknownLine(f)))
+	}
+	if err == nil {
+		err = w.Catalog.EarlierPaths(ctx, row, chain, func(p catalog.EarlierPath) error {
+			l := p.Location
+			line := lineOf(p.TapePath, tape.File{Path: p.Name, Position: tape.Position{Partition: l.Partition, Block: l.Block}}, keep)
+			line.Kind, line.Tape = Earlier, p.From.ID
+			return put(line)
+		})
 	}
 	if err == nil && len(buffer) > 0 { // nothing is on the tape yet
 		_, err = z.Write(buffer)

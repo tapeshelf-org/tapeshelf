@@ -117,9 +117,9 @@ func (r *rig) onTapes() string {
 	for _, query := range []string{
 		`SELECT t.prefix, t.number, t.volume_uuid, t.formatted_at, t.written_at, t.generation, t.cartridge, t.used_bytes, t.own_bytes, t.full_at, v.number AS volume, c.slug
 			FROM tapes t JOIN volumes v ON v.id = t.volume_id JOIN collections c ON c.id = v.collection_id`,
-		`SELECT t.number, tf.partition, tf.start_block, tf.size, tf.part_offset, hex(tf.part_sha256) AS part, tf.written_at, tf.verified_at, n.path, hex(c.sha256) AS sha, c.size AS whole
+		`SELECT t.number, tf.partition, tf.start_block, tf.name, tf.size, tf.part_offset, hex(tf.part_sha256) AS part, tf.written_at, tf.verified_at, n.path, hex(c.sha256) AS sha, c.size AS whole
 			FROM tape_files tf JOIN tapes t ON t.id = tf.tape_id JOIN named n ON n.id = tf.file_id JOIN contents c ON c.id = tf.content_id`,
-		`SELECT t.number, tf.partition, tf.start_block, tf.size, tf.written_at, tf.verified_at, m.offset, n.path, hex(c.sha256) AS sha
+		`SELECT t.number, tf.partition, tf.start_block, tf.name, tf.size, tf.written_at, tf.verified_at, m.offset, n.path, hex(c.sha256) AS sha
 			FROM tape_files tf JOIN tapes t ON t.id = tf.tape_id JOIN pack_members m ON m.pack_id = tf.pack_id
 			JOIN named n ON n.id = m.file_id JOIN contents c ON c.id = m.content_id`,
 		`SELECT n.path, n.nas, n.n, n.size, n.mtime, hex(c.sha256) AS sha, i.name AS item, i.files, i.unsaved_files, i.gone_files

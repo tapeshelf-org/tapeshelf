@@ -259,7 +259,7 @@ A snapshot is the state of all folders of the collection at one moment. Each one
 - The first snapshot of a chain is a full copy. A later one adds each content that the chain does not have yet. A file that was moved, or is as it was in an older snapshot, is not written again. If nothing has changed, there is a snapshot all the same, and only the description of the tape is written.
 - With "everything" in the settings, each snapshot writes all files, also to a tape that has them. A new tape then always begins a new chain, except for the rest of a snapshot for which the tape before had no room.
 - **A chain takes as many tapes as the setting "Tapes of a snapshot chain" says, at first one.** Before anything is written, the job decides whether the snapshot fits on the last tape of the chain, with the same rule for the room as every other job. If not, a new tape begins, and the old one is closed and kept. The new tape goes on with the chain and gets only what the chain lacks, if the chain may take another tape. Otherwise it begins a new chain with a full copy. So with the setting at 1, a chain never spans two tapes.
-- **A chain does not go on** when one of its tapes is lost, damaged, suspect or has failed its check, when the user wants nothing more on its last tape, or when the next tape is of another generation. It does not matter where the earlier tapes are, because nothing is read from them. A lower number in the setting ends a chain that has more tapes than that. A higher one lets the newest chain go on.
+- **A chain does not go on** when one of its tapes is lost, damaged, suspect or has failed its check, when the catalog does not know the names of the files on one of them, when the user wants nothing more on its last tape, or when the next tape is of another generation. It does not matter where the earlier tapes are, because nothing is read from them. A lower number in the setting ends a chain that has more tapes than that. A higher one lets the newest chain go on.
 - A file that a check could not read on an earlier tape is written again with the next snapshot, as on a chain of one tape.
 - If the last tape has no room and nothing at all has changed, no new tape begins, and there is no snapshot. The log says so. If something was only deleted or moved, there is a snapshot on a new tape, although no file is written for it.
 - If the tape ends earlier than expected and the chain may go on, what the job has written and read back stays there, and the next tape of the chain gets the rest. The snapshot then needs both tapes. If the chain may not go on, what the job has written is taken off the tape, and the whole snapshot goes on a new one. In both cases, the old tape keeps its snapshots, and each of them is whole. If the tape is damaged, it can keep files that belong to no snapshot.
@@ -592,6 +592,13 @@ So the pages say which snapshots are safe, and offer what helps:
 - `tape.json` — which tape this is and the version of the format, for programs;
 - only on tapes with Photos: `previews.zip` and a standalone `index.html` (the same month grid, by file name). See "Previews on tape";
 - only on tapes of a collection with an exporter: `summary.jsonl.zst`, which says what the files are, and `summary/index.html`, a page that shows it in any browser, with the pictures. See "Summaries".
+
+A tape with snapshots also says which other tapes belong to it. `tape.json` and the README name the tapes of the chain up to this one, and for each snapshot those that it needs. The manifest has a line for each file of a snapshot that is on an earlier tape, with the number of that tape and the place there. So the list of one tape is enough to put each of its snapshots together, and the README has the commands for that, one tape after the other. A tape names only tapes of its own chain: one of copy 2 never names one of copy 1.
+
+- It cannot name later tapes, because nothing is written to it afterwards. It says how many tapes the chain can have, and that a later tape can need it.
+- Files that are only on earlier tapes do not count as files of this one. A check, a copy, a restore and the recovery ignore these lines.
+- A tape that was full while a snapshot was written has files of it, but not the snapshot. It says so if it still has room for a new description. If not, it keeps the old one, which does not have the newest files, and the README of the next tape names them and says where they are.
+- If the catalog does not know the names of the files on the tapes of a chain, because they were written by an older version of tapeshelf, the chain does not go on on another tape. The next one begins with a full copy.
 
 The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The on-tape format has its own `format_version`, and `docs/tape-format.md` describes it. tapeshelf does not touch a tape that a newer version has written.
 
@@ -1241,7 +1248,7 @@ An insert is one sheet of paper that goes around the case, with a front, a spine
 - **The back** lists what is on the tape, with sizes, in one, two or three columns:
   - **Archive:** the items in the order of an index, with the title from the summary of the collection if it has one, and otherwise the name of the file or folder. Of an item on several tapes, the size is the part on this tape. If there are too many, the last line is "and 1,791 more".
   - **Photos:** the months with the number of photos and videos, or the years if the months do not fit. A second copy has the numbers of its original.
-  - **Snapshots:** the date and the size of each one, and which one is a full copy.
+  - **Snapshots:** the date and the size of each one, and which one is a full copy. If they need files on earlier tapes of the chain, the line above the list says "Belongs with Vol. 1".
 - **Reading the tape without tapeshelf:** the back ends with two lines that name the drives that can read the tape, the free program LTFS and `_tapeshelf/README.txt`.
 - **The smallest text** has a size of 2.75 mm, so its capital letters are 2 mm high. It is for long lists, the two lines at the end and narrow spines. A short list has 3.4 mm. A longer list never makes the text smaller; it says how many entries are missing. A name that does not fit is cut with "…".
 - **A copy** says "copy 2 of T001" on all three sides.

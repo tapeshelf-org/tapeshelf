@@ -219,7 +219,15 @@ func (w *work) describe(ctx context.Context, v *mounted) (ontape.Info, error) {
 	if err != nil {
 		return ontape.Info{}, err
 	}
-	info, err := w.Writer.Write(ctx, v, *v.known, ontape.Collection{ID: c.ID, Name: c.Name, Kind: string(c.Kind)})
+	about := ontape.Collection{ID: c.ID, Name: c.Name, Kind: string(c.Kind)}
+	var info ontape.Info
+	if c.Settings.Snapshot == nil {
+		info, err = w.Writer.Write(ctx, v, *v.known, about)
+	} else {
+		info, err = w.Writer.WriteInChain(ctx, v, *v.known, about, ontape.ChainState{
+			MayTake: c.Settings.Snapshot.ChainTapes, Unfinished: w.p.snapshot && w.c.End == noSpace && w.c.Read != (job.Amount{}),
+		})
+	}
 	if err == nil {
 		if err = w.Library.Change(ctx, func(tx *library.Tx) error { return tx.Describes(w.c.Tape, info.OwnBytes()) }); err == nil {
 			return info, nil

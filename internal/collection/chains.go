@@ -60,11 +60,12 @@ type newestChain struct {
 }
 
 // newestChain returns that of the copy to which the tapes in own belong, all of tapesOfCopy, for a job
-// that writes with tapes. A chain ends when it has as
-// many tapes as it may take, when one of them does not count any more, is suspect or has failed its
-// check, and when its last tape is of another generation than the next one, or gets nothing more by the
-// choice of the user. That the last one is full ends nothing. Where the tapes are does not matter, because
-// nothing is read from them.
+// that writes with tapes. A chain ends when it has as many tapes as it may take, when one of them does not
+// count any more, is suspect or has failed its check, and when its last tape is of another generation than
+// the next one, or gets nothing more by the choice of the user. It does not go on either if the catalog
+// lacks the name of a file on one of its tapes, as from before the catalog had these names, because the
+// next tape could not say where that file is. That the last one is full ends nothing. Where the tapes are
+// does not matter, because nothing is read from them.
 func (s *state) newestChain(row catalog.Collection, tapes Tapes, own []library.Tape) (newestChain, error) {
 	settings, err := decode(Kind(row.Kind), row.Settings)
 	if err != nil {
@@ -91,8 +92,11 @@ func (s *state) newestChain(row catalog.Collection, tapes Tapes, own []library.T
 	if last := good(n.tapes[len(n.tapes)-1]); n.whole && last != nil {
 		n.complete = len(n.tapes) == n.may && !last.Leaving
 		n.goesOn = !n.complete && !last.Leaving && last.Generation == tapes.New && tapes.Append != nil && tapes.Append(last.Generation)
+		if n.goesOn {
+			n.goesOn, err = s.tx.KnowsNames(chains[len(chains)-1])
+		}
 	}
-	return n, nil
+	return n, err
 }
 
 // ChainNow is what a job that writes to the newest chain of a copy asks while it does that.

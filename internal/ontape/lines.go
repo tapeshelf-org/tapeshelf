@@ -125,7 +125,7 @@ func describedOf(l Line, versions []versionOn) catalog.Described {
 		d.Duplicate = true
 		return d
 	}
-	d.Partition, d.Block, d.Length, d.VerifiedAt = l.Partition, l.Block, l.Length, l.VerifiedAt
+	d.Partition, d.Block, d.Name, d.Length, d.VerifiedAt = l.Partition, l.Block, l.Name, l.Length, l.VerifiedAt
 	switch l.Kind {
 	case Packed:
 		d.Pack, d.Offset = true, l.Offset

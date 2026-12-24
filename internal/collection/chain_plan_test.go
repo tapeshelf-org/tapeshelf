@@ -25,10 +25,12 @@ type chains struct {
 	files    map[string]docFile
 	copy     int
 	// full is SnapshotWork.Full.
-	full    bool
-	job     int64
-	block   int64
-	changes int
+	full bool
+	// nameless writes without a note of the names, as before the catalog had them.
+	nameless bool
+	job      int64
+	block    int64
+	changes  int
 }
 
 type docFile struct {
@@ -209,7 +211,11 @@ func (c *chains) records(row int64, which func(catalog.File) bool) (bytes int64)
 		}
 		c.block++
 		w := catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: *catalogtest.Hash(c.files[name].content)}
-		written, bytes = append(written, catalog.Written{Partition: "b", Block: c.block, Size: f.Size, Content: &w}), bytes+f.Size
+		one := catalog.Written{Partition: "b", Block: c.block, Size: f.Size, Content: &w}
+		if !c.nameless {
+			one.Name = catalog.NameOnTape("", "")
+		}
+		written, bytes = append(written, one), bytes+f.Size
 	}
 	entries, err := c.catalog.RecordWritten(c.t.Context(), row, c.job, catalogtest.Now, written)
 	c.must(errors.Join(err, c.catalog.Verified(c.t.Context(), entries, catalogtest.Now)))
@@ -246,6 +252,24 @@ func (c *chains) needs(snapshot, tape int64) string {
 		all = append(all, fmt.Sprintf("%d: %d files, %d GB", n.Tape, n.Files, n.Bytes/gb))
 	}
 	return strings.Join(all, "; ")
+}
+
+// A tape names its files on earlier tapes, so all of these names must be known. The catalog of a tape that was
+// written before the names were noted lacks them, and then a full copy begins a new chain. The old one still
+// takes snapshots as long as it has room.
+func TestAChainWithoutNamesDoesNotGoOn(t *testing.T) {
+	t.Parallel()
+	c := newDocs(t, 3)
+	c.nameless = true
+	c.takes("Vol. 1, tape 1 of 3, 1300 GB, new, full copy")
+	c.nameless = false
+	for range 3 {
+		c.change()
+		c.takes("Vol. 1, tape 1 of 3, 30 GB")
+	}
+	delete(c.files, "docs/00/f")
+	c.change()
+	c.takes("Vol. 2, tape 1 of 3, 1320 GB, new, full copy")
 }
 
 // The case for which there are chains on several tapes: 1,300 GB on LTO-5 with changes of 30 GB. A tape has

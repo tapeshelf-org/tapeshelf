@@ -74,6 +74,18 @@ func (q *Queries) AddSnapshotFolder(ctx context.Context, arg AddSnapshotFolderPa
 	return err
 }
 
+const chainLacksNames = `-- name: ChainLacksNames :one
+SELECT EXISTS (SELECT 1 FROM tapes CROSS JOIN tape_files t ON t.tape_id = tapes.id AND t.name IS NULL WHERE tapes.chain = ?)
+`
+
+// Whether nobody has noted the name of something on a tape of a chain.
+func (q *Queries) ChainLacksNames(ctx context.Context, chain *int64) (bool, error) {
+	row := q.db.QueryRowContext(ctx, chainLacksNames, chain)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const countLacking = `-- name: CountLacking :one
 SELECT count(*) AS files, CAST(coalesce(sum(s.size), 0) AS INTEGER) AS bytes FROM snapshot_files s
 WHERE s.snapshot_id = ?1 AND s.state = 0
@@ -386,6 +398,56 @@ func (q *Queries) ListChainOfTape(ctx context.Context, tape int64) ([]ListChainO
 	for rows.Next() {
 		var i ListChainOfTapeRow
 		if err := rows.Scan(&i.ID, &i.Chain, &i.Volume); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChainUpTo = `-- name: ListChainUpTo :many
+SELECT tapes.id, tapes.prefix, tapes.number, tapes.digits, CAST(coalesce(tapes.barcode, '') AS TEXT) AS barcode,
+    CAST(coalesce(tapes.volume_uuid, '') AS TEXT) AS volume_uuid, v.number AS volume
+FROM tapes CROSS JOIN volumes v ON v.id = tapes.volume_id
+WHERE tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = ?1)
+    AND v.number <= (SELECT y.number FROM tapes z JOIN volumes y ON y.id = z.volume_id WHERE z.id = ?1) ORDER BY v.number, +tapes.id
+`
+
+type ListChainUpToRow struct {
+	ID         int64
+	Prefix     string
+	Number     int64
+	Digits     int64
+	Barcode    string
+	VolumeUuid string
+	Volume     int64
+}
+
+// What a tape says about each tape of its chain up to itself.
+func (q *Queries) ListChainUpTo(ctx context.Context, tape int64) ([]ListChainUpToRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChainUpTo, tape)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChainUpToRow
+	for rows.Next() {
+		var i ListChainUpToRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Prefix,
+			&i.Number,
+			&i.Digits,
+			&i.Barcode,
+			&i.VolumeUuid,
+			&i.Volume,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

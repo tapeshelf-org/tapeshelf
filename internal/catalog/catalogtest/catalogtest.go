@@ -275,11 +275,12 @@ func pack(item int64, files []catalog.File, hash func(catalog.File) catalog.SHA2
 	for _, f := range files {
 		content := catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: hash(f), Type: Type(f.Path)}
 		if f.Size >= packed {
-			large = append(large, catalog.Written{Size: f.Size, Content: &content})
+			large = append(large, catalog.Written{Size: f.Size, Name: catalog.NameOnTape(f.Path, f.Path), Content: &content})
 			continue
 		}
 		if len(packs) == 0 || packs[len(packs)-1].Size > packSize {
-			packs = append(packs, catalog.Written{Pack: &catalog.WrittenPack{Item: item}})
+			name := fmt.Sprintf("_packs/item-%d-%04d.tar", item, len(packs)+1)
+			packs = append(packs, catalog.Written{Name: catalog.NameOnTape(name, ""), Pack: &catalog.WrittenPack{Item: item}})
 		}
 		last := &packs[len(packs)-1]
 		// A header of 512 bytes, then the content in whole blocks.

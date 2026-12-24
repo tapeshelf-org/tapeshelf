@@ -424,8 +424,8 @@ INSERT INTO pack_members (pack_id, offset, content_id, file_id) VALUES (?, ?, ?,
 DELETE FROM packs WHERE packs.id = ? AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.pack_id = packs.id);
 
 -- name: AddTapeFile :one
-INSERT INTO tape_files (tape_id, partition, start_block, size, pack_id, content_id, file_id, part_offset, part_sha256, hash_state, job_id, written_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
+INSERT INTO tape_files (tape_id, partition, start_block, size, pack_id, content_id, file_id, part_offset, part_sha256, hash_state, job_id, written_at, name)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
 
 -- name: GetTapeFile :one
 SELECT * FROM tape_files WHERE id = ?;

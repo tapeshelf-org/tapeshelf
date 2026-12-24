@@ -4,54 +4,18 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"io/fs"
 	"maps"
 	"math/rand/v2"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
+	"github.com/tapeshelf-org/tapeshelf/internal/ontape/ontapetest"
 )
-
-// searched is the part of a title that the commands look for.
-const searched = "it's ZAż"
-
-// commands returns the commands of a README as a script. Before the output of each step is
-// a line with its number.
-func commands(t *testing.T, text, tape, out string) string {
-	t.Helper()
-	_, steps, found := strings.Cut(text, "\n1. PREPARE\n")
-	if !found {
-		t.Fatalf("there are no steps in\n%s", text)
-	}
-	var script strings.Builder
-	for line := range strings.SplitSeq(steps, "\n") {
-		if step := regexp.MustCompile(`^[2-7]\. `).FindString(line); step != "" {
-			script.WriteString("echo '=== " + step[:1] + "'\n")
-		} else if line == "WHAT IS ON THIS TAPE" {
-			script.WriteString("echo '=== W'\n")
-		}
-		command, ok := strings.CutPrefix(line, "    ")
-		switch {
-		case !ok || command == "sh": // it is run by one
-		case strings.HasPrefix(command, "TAPE="):
-			script.WriteString("TAPE=" + quote(tape) + "\n")
-		case strings.HasPrefix(command, "TITLE="):
-			script.WriteString("TITLE=" + quote(searched) + "\n")
-		case strings.HasPrefix(command, "OUT="):
-			script.WriteString("OUT=" + quote(out) + "\n")
-		default:
-			script.WriteString(command + "\n")
-		}
-	}
-	return script.String()
-}
 
 // follow does what the README of a tape says, with nothing but its files. It returns the
 // output of each step. The commands must not complain about anything.
@@ -67,49 +31,15 @@ func follow(t *testing.T, w *written, out string) map[string]string {
 // try is follow for a tape that may be damaged. It also returns the error messages.
 func try(t *testing.T, w *written, out string) (steps map[string]string, complaints string) {
 	t.Helper()
-	for _, tool := range []string{"sh", "zstd", "tar", "dd", "awk", "sqlite3", "sha256sum"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Fatalf("this test follows the README of a tape, which needs %s: install it", tool)
-		}
-	}
 	dir := w.tape.FilesDir()
 	text, err := os.ReadFile(filepath.Join(dir, "_tapeshelf", "README.txt"))
 	w.h.ok(err)
-	script := commands(t, string(text), dir, out)
-	cmd := exec.CommandContext(t.Context(), "sh")
-	cmd.Stdin = strings.NewReader(script)
-	cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
-	var output, problems bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &output, &problems
-	if err := cmd.Run(); err != nil && !strings.Contains(err.Error(), "exit status 1") {
-		t.Errorf("%v", err) // 1 is from a grep that finds nothing
-	}
-	t.Logf("the commands\n%s\nprint\n%s\n%s", script, &output, &problems)
-	steps = map[string]string{}
-	for part := range strings.SplitSeq(output.String(), "=== ") {
-		if part != "" {
-			steps[part[:1]] = part[2:]
-		}
-	}
-	return steps, problems.String()
+	return ontapetest.Run(t, ontapetest.Commands(t, string(text), dir, out))
 }
 
-// readTree returns the content of all files below a folder by their paths.
 func readTree(t *testing.T, dir string) map[string]string {
 	t.Helper()
-	files := map[string]string{}
-	err := fs.WalkDir(os.DirFS(dir), ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		content, err := os.ReadFile(filepath.Join(dir, path))
-		files[path] = string(content)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return files
+	return ontapetest.ReadTree(t, dir)
 }
 
 func noise(seed uint64, n int) string {

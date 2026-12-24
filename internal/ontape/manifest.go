@@ -29,6 +29,10 @@ const (
 	Part    Kind = "part"    // a part of a file that is larger than a tape
 	Same    Kind = "copy"    // a file that is not there itself; another one has the same content
 	Unknown Kind = "unknown" // something on the tape that tapeshelf has not written
+	// Earlier is a file that a snapshot on this tape has, and only an earlier tape of its chain. Everything
+	// about the place is about that tape. Such a line says nothing about this one, so only
+	// Folder.Earlier returns it.
+	Earlier Kind = "earlier"
 )
 
 // Line is a line of the manifest: a path of the NAS, and where its content is on the tape.
@@ -68,6 +72,8 @@ type Line struct {
 	PartSHA256 Hash
 	// Snapshots are those on the tape that have the file at Path with this content.
 	Snapshots catalog.SnapshotNumbers
+	// Tape is the number of the tape that has the content, for Earlier. It is "" for this tape.
+	Tape string
 }
 
 // columns are the header. The columns with names are together and in quotation marks, and no name has one
@@ -76,7 +82,7 @@ type Line struct {
 var columns = []string{
 	"kind", "partition", "block", "offset", "length", "size", "part_offset", "sha256", "modified",
 	"written_at", "verified_at", "version", "outdated", "escaped", "file", "path", "written_as", "item",
-	"owner", "mode", "attributes", "part_sha256", "snapshots",
+	"owner", "mode", "attributes", "part_sha256", "snapshots", "tape",
 }
 
 // alwaysThere is how many of the columns a manifest must have. Older ones have only these.
@@ -139,6 +145,7 @@ func (l *Line) appendTo(b []byte) []byte {
 		b = append(b, l.PartSHA256.String()...)
 	}
 	b = append(append(b, ','), l.Snapshots.String()...)
+	b = append(append(b, ','), l.Tape...)
 	return append(b, '\n')
 }
 
@@ -204,11 +211,33 @@ const maxLine = 1 << 18
 const maxWindow = 128 << 20
 
 // Manifest calls each for every line, in the order of the tape. An error of each ends it.
-// Lines of a kind that this version does not know are left out.
+// Lines of a kind that this version does not know are left out, and so are those of the kind Earlier, because
+// they are about files that are not on this tape.
 //
 // If the result is an ErrDamaged, the lines before the damage were read all the same. They
 // can be used if there is nothing better, because a file is known by its SHA256.
 func (f *Folder) Manifest(ctx context.Context, each func(Line) error) error {
+	return f.manifest(ctx, func(l Line) error {
+		if l.Kind == Earlier {
+			return nil
+		}
+		return each(l)
+	})
+}
+
+// Earlier calls each for every file that a snapshot on this tape has and only an earlier tape of its chain. Together
+// with what Manifest says for the same number, this is the whole snapshot. The errors are those of
+// Manifest.
+func (f *Folder) Earlier(ctx context.Context, each func(Line) error) error {
+	return f.manifest(ctx, func(l Line) error {
+		if l.Kind != Earlier {
+			return nil
+		}
+		return each(l)
+	})
+}
+
+func (f *Folder) manifest(ctx context.Context, each func(Line) error) error {
 	return f.file(ctx, manifestFile, func(in io.Reader) error {
 		z, err := zstd.NewReader(in, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(maxWindow))
 		if err != nil {
@@ -253,6 +282,9 @@ func (f *Folder) lines(ctx context.Context, in io.Reader, each func(Line) error)
 		}
 		if !known {
 			continue
+		}
+		if line.Kind == Earlier != (line.Tape != "") || line.Tape != "" && !f.Chain.names(line.Tape) {
+			return damaged(manifestFile, fmt.Errorf("line %d: the tape %q cannot have what the kind %q says", n, line.Tape, line.Kind))
 		}
 		if err := each(line); err != nil {
 			return err
@@ -350,7 +382,7 @@ func parse(fields []string, places []int) (l Line, known bool, err error) {
 	}
 
 	l.Kind = Kind(next())
-	if err != nil || !slices.Contains([]Kind{Whole, Packed, Part, Same, Unknown}, l.Kind) {
+	if err != nil || !slices.Contains([]Kind{Whole, Packed, Part, Same, Unknown, Earlier}, l.Kind) {
 		return l, false, err
 	}
 	l.Partition = next()
@@ -395,6 +427,7 @@ func parse(fields []string, places []int) (l Line, known bool, err error) {
 			wrong(text)
 		}
 	}
+	l.Tape = next()
 	if err != nil {
 		return l, false, err
 	}
@@ -405,7 +438,7 @@ func parse(fields []string, places []int) (l Line, known bool, err error) {
 		err = fmt.Errorf("%d bytes from %d on are not in a file of %d", l.Length, l.PartOffset, l.Size)
 	case l.Offset+l.Length < l.Offset:
 		err = fmt.Errorf("%d bytes from %d on are too many", l.Length, l.Offset)
-	case l.Length != l.Size && l.Kind != Part && l.Kind != Same:
+	case l.Length != l.Size && l.Kind != Part && l.Kind != Same && l.Kind != Earlier:
 		err = fmt.Errorf("only %d of %d bytes are there", l.Length, l.Size)
 	}
 	return l, err == nil, err

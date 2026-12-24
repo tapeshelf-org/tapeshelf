@@ -177,6 +177,18 @@ WHERE v.collection_id = ? AND tapes.copy = ? AND tapes.chain IS NOT NULL ORDER B
 SELECT tapes.id, CAST(tapes.chain AS INTEGER) AS chain, v.number AS volume FROM tapes CROSS JOIN volumes v ON v.id = tapes.volume_id
 WHERE tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = @tape) ORDER BY v.number, +tapes.id;
 
+-- What a tape says about each tape of its chain up to itself.
+-- name: ListChainUpTo :many
+SELECT tapes.id, tapes.prefix, tapes.number, tapes.digits, CAST(coalesce(tapes.barcode, '') AS TEXT) AS barcode,
+    CAST(coalesce(tapes.volume_uuid, '') AS TEXT) AS volume_uuid, v.number AS volume
+FROM tapes CROSS JOIN volumes v ON v.id = tapes.volume_id
+WHERE tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = @tape)
+    AND v.number <= (SELECT y.number FROM tapes z JOIN volumes y ON y.id = z.volume_id WHERE z.id = @tape) ORDER BY v.number, +tapes.id;
+
+-- Whether nobody has noted the name of something on a tape of a chain.
+-- name: ChainLacksNames :one
+SELECT EXISTS (SELECT 1 FROM tapes CROSS JOIN tape_files t ON t.tape_id = tapes.id AND t.name IS NULL WHERE tapes.chain = ?);
+
 -- name: SetSnapshotNeed :exec
 INSERT INTO snapshot_needs (snapshot_id, tape_id, needs, files, bytes) VALUES (?, ?, ?, ?, ?)
 ON CONFLICT (snapshot_id, tape_id, needs) DO UPDATE SET files = excluded.files, bytes = excluded.bytes;
