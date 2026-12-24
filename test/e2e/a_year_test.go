@@ -59,7 +59,7 @@ func TestAYear(t *testing.T) {
 				send[api.Collection](s, http.MethodPatch, "/api/v1/collections/"+id, settings)
 				return id
 			}
-			docs = add("Projects & docs", collection.Snapshot, "docs", object{"copies": 2, "copy_places": []string{place}})
+			docs = add("Projects & docs", collection.Snapshot, "docs", object{"copies": 2, "copy_places": []string{place}, "snapshot": object{"chain_tapes": 2}})
 			photos = add("Photos", collection.Photos, "photos", object{"archive": object{"start_volume_at_bytes": 800_000, "keep_open_above_bytes": 1_000_000}})
 			films = add("Films", collection.Archive, "films", object{"archive": object{"start_volume_at_bytes": 2_000_000, "keep_open_above_bytes": 1_000_000}})
 			games = add("Games", collection.Archive, "games", object{"copies": 2, "copy_places": []string{place}, "exporter": object{"address": summarytest.Address},
@@ -207,6 +207,7 @@ func TestAYear(t *testing.T) {
 			y.told(noCopy, "T001 is out of the drive")
 			y.lose("T001")
 			s.snapshot(docs)
+			y.capacity = tapeSize / 2 // so that its chain needs a second tape in January
 			y.serve("T007")
 			y.evening()
 			y.told(blank, "T007 is out of the drive")
@@ -323,19 +324,25 @@ func TestAYear(t *testing.T) {
 			s.must(bad.ClearFaults())
 		}, outcome{})
 
-		y.phase("January: the next snapshot follows on those before the recovery, and everything comes back from the tapes", func() {
+		y.phase("January: the chain from before the recovery goes on on a second tape, and everything comes back from the tapes", func() {
 			s.nas.write("docs/plan.txt", noise("winter", 1400))
+			s.nas.write("docs/talk.mp4", noise("talk", 3_000_000)) // for which T007 has no room, and T101 has
 			y.goTo(time.January, 25, 1, 59)
 			y.told()
-			y.put(y.cartridge("T007"))
-			y.pass(2 * time.Minute)
+			y.pass(2 * time.Minute) // the drive is empty, because the page asks for a blank tape
 			y.goTo(time.January, 25, 6, 59)
 			y.pass(2 * time.Minute)
-			y.told("Insert T101")
+			y.told(blank)
+			s.wait(y.next("T011").ID, "done")
+			last := get[[]api.Snapshot](s, "/api/v1/collections/"+docs+"/snapshots")[0]
+			if last.Tape != "T011" || !slices.Equal(last.Needs, []string{"T007"}) || last.Kind != "changes" {
+				t.Errorf("the last snapshot is %+v, want the changes on T011, which needs T007", last)
+			}
+			s.restoreAsOf(docs, "docs", last.TakenAt, s.nas.content("docs"), y.cartridge("T007")) // T011 is in the drive
 			y.serve("T101")
 			s.restoreAsOf(docs, "docs", inMarch, march)
 			y.evening()
-			y.told("Finished: Projects & docs: snapshot → Vol. 1, copy 2", "T101 is out of the drive")
+			y.told("Insert T101", "Finished: Projects & docs: snapshot, changes only → Vol. 3", "Insert T007", "T101 is out of the drive")
 
 			want := map[string]string{}
 			for n := range 16 {

@@ -134,7 +134,7 @@ An old tape whose files are on a newer one has the button **Nobody needs it** on
 2. Press the button below. Nothing can undo this. The tape is not checked any more, and tapeshelf does not restore from it.
 3. Insert the tape when a job needs a blank one, and type ERASE. Only that erases it. If it is in the drive already, press **Eject now** and insert it again.
 
-If there is a sentence in place of the button, a job needs the tape, or the tape may be the last one with its files.
+If there is a sentence in place of the button, a job needs the tape, snapshots on later tapes have files on it, or it may be the last one with its files.
 
 ## A tape that may have more files
 

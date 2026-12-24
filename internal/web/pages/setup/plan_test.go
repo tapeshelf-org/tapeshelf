@@ -309,6 +309,27 @@ func TestPlanItems(t *testing.T) {
 	}
 }
 
+// Only a chain of one tape gets its changes on the same tape.
+func TestPlanOfSnapshots(t *testing.T) {
+	p, all, s := sample(t)
+	i := slices.IndexFunc(all, func(c collection.Collection) bool { return c.Kind == collection.Snapshot })
+	row := slices.IndexFunc(p.Order, func(r app.FirstPlanRow) bool { return r.Collection == all[i].ID })
+	for _, tt := range []struct {
+		mode  string
+		tapes int
+		want  string
+	}{
+		{"incremental", 1, "322 GB full copy now, then only changes every 3 months, on the same tape"},
+		{"incremental", 2, "322 GB full copy now, then only changes every 3 months, on up to 2 tapes"},
+		{collection.SnapshotFull, 2, "322 GB full copy now, then one every 3 months"},
+	} {
+		all[i].Settings.Snapshot = &collection.SnapshotSettings{EveryMonths: 3, Mode: tt.mode, ChainTapes: tt.tapes}
+		if got := newPlan(p, all, s).Rows[row].Facts; got != tt.want {
+			t.Errorf("%s on %d tapes: %q, want %q", tt.mode, tt.tapes, got, tt.want)
+		}
+	}
+}
+
 // What is not scanned yet is not empty.
 func TestPlanWithoutAScan(t *testing.T) {
 	p, all, s := sample(t)

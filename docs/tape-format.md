@@ -10,7 +10,7 @@ Every tape has a file `_tapeshelf/README.txt` with commands that get everything 
 
 - A tape is one LTFS volume. Its name is that of the volume in tapeshelf, such as "Retro Games Vol. 1", and its barcode is the tape number, such as `T00007L5`.
 - It has files of one collection.
-- Everything of an item is on one tape, unless the item is a single file that is larger than a tape. A later tape can have more of an item only if its tape was closed before: new files, or single ones that could not be read or were not right at first.
+- Everything of an item is on one tape, unless the item is a single file that is larger than a tape. A later tape can have more of an item only if its tape was closed before: new files, or single ones that could not be read or were not right at first. In a chain of snapshots, a later tape has what changed in an item since; see "Tapes with snapshots".
 - A tape that has the beginning of such a large file, but not its end, gets nothing more. See "Files that are larger than a tape".
 - The files of the user are on the volume as they are, or in tar files, which are called packs. There is no compression and no encryption.
 - Nothing is ever overwritten, except for the files of the folder `_tapeshelf`.

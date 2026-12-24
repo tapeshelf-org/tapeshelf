@@ -98,6 +98,7 @@ func TestEachCheckFindsItsMistake(t *testing.T) {
 		"hardware-empty": "says nothing about what has to be measured",
 		"unlisted":       "README.md does not list hidden.md",
 		"release":        `"simulated" is a note about how tapeshelf was tested`,
+		"chain":          `"never on two tapes" is not true for every collection`,
 	}
 	cases, err := os.ReadDir(filepath.Join("testdata", "bad"))
 	if err != nil {
@@ -158,7 +159,9 @@ var (
 	headingRE  = regexp.MustCompile(`^#{1,6}\s+(.*?)\s*#*\s*$`)
 	fenceRE    = regexp.MustCompile("^ {0,3}(```|~~~)")
 	// The pages are for the users of a released version, not about how it was tested.
-	testedRE  = regexp.MustCompile(`(?i)\bsimulated\b|\bnever used a real\b|\bwhat was tried\b`)
+	testedRE = regexp.MustCompile(`(?i)\bsimulated\b|\bnever used a real\b|\bwhat was tried\b`)
+	// A chain of snapshots can take as many tapes as the settings of its collection say.
+	oneTapeRE = regexp.MustCompile(`(?i)\bnever (?:is |goes )?on (?:two|several) tapes\b|\bnever spans two tapes\b|\bone tape holds the whole chain\b`)
 	pictureRE = regexp.MustCompile(`^screenshots/([^/]+\.png)$`)
 )
 
@@ -206,6 +209,9 @@ func check(t *testing.T, dir string) result {
 			}
 			if note := testedRE.FindString(bare); note != "" {
 				report(path, n, "%q is a note about how tapeshelf was tested; it goes into docs/hardware-runs.md", note)
+			}
+			if claim := oneTapeRE.FindString(bare); claim != "" {
+				report(path, n, "%q is not true for every collection: its settings say how many tapes a chain may take", claim)
 			}
 			for _, m := range boldRE.FindAllStringSubmatch(text, -1) {
 				for part := range strings.SplitSeq(m[1], " › ") {

@@ -60,7 +60,7 @@ A collection is a set of folders under `/storage` that share their own tapes and
 | Kind | What it does | Typical use |
 | --- | --- | --- |
 | Archive | Every file that ever appeared is kept. New files go to the open volume until it is full, then Vol. N+1 starts. | Things that arrive and don't change |
-| Snapshot | A chain starts with one full copy; later snapshots add only what changed (deletions recorded). The whole chain lives on one tape; when the next snapshot won't fit, a new chain starts on a new tape. The settings of the collection say how many tapes a chain may take. | Work in progress you may want to roll back |
+| Snapshot | A chain starts with one full copy; later snapshots add only what changed (deletions recorded). The settings of the collection say how many tapes a chain may take, at first one. When its tapes have no room for the next snapshot, a new chain starts on a new tape. | Work in progress you may want to roll back |
 | Photos | An Archive plus a small preview of every image and video, kept in tapeshelf and on each tape. | Photos and home videos you look for by eye |
 
 Two collections never have the same name, because their tapes would look the same on the shelf. Capital letters, the number of spaces and the way an accent is stored make no other name: "PS5 Games" and "ps5  games" are the same, "Zdjęcia" and "Zdjecia" are not. A stopped collection keeps its name, because its tapes stay. The message about a taken name is next to the field, and what was typed stays there. A catalog from before this rule can have the same name twice. Both collections work as before, and all their other settings can be changed; only a new name has to be a free one. The name on the labels is a setting of its own and is not checked.
@@ -147,7 +147,7 @@ Caches of programs, the bins of desktops and the notes that file browsers leave 
 - The depth counts from the folder of the collection. At depth 1, every folder directly in it is an item with everything inside, and every file directly in it is one too. At depth 2, the items are one level further down, and every file above that level is an item of its own.
 - A marker always wins. The nearest folder above a file with a `.tapeshelf-item` decides, whether it is above or below the depth. Its content does not matter. A marker in the folder of the collection itself makes all of it one item. The marker is archived like any other file.
 - If a collection has two folders inside each other, the nearer one counts for the depth. What lies in between and belongs to another collection, or is left out, is not a part of the item.
-- Snapshot collections have items of depth 1 and the default packs. There is no setting for it. An item says only which small files share a pack: the whole snapshot goes on one tape or on none.
+- Snapshot collections have items of depth 1 and the default packs. There is no setting for it. An item says only which small files share a pack: what a snapshot writes is planned for one tape as a whole, never item by item for several.
 
 **When the depth, a marker or a folder changes**
 
@@ -277,7 +277,7 @@ More tapes for a chain mean a full copy less often, and more snapshots that need
 - **The same number of snapshots can lack files if one tape is lost**, because all of them may need the tape with the full copy.
 - **A new full copy comes after that many snapshots**, so with one every 3 months every year, every 12 and every 24 years. From this follows how often each copy takes a new tape.
 - **What a snapshot adds** is the average of what the last snapshots of changes wrote, at most 8 of them, on whatever tape they are. If there is none yet, but one full copy, it is what has changed since then, as soon as half of the time to the next snapshot has passed, counted for the whole time. Before that nobody can know it, and tapeshelf says so.
-- With "everything" in the settings, a chain never has more than one tape, so the number of tapes changes nothing.
+- With "everything" in the settings, every snapshot is a full copy, so the number of tapes changes nothing in these numbers.
 - **The size of a tape** is that of the generation that the drive writes. Without such a drive, everything is counted with LTO-5, and tapeshelf says that this is an assumption.
 - **A collection that is larger than one tape gets no snapshot**, whatever the number of tapes says, because a full copy is not divided. The numbers then say how many tapes it would take, and from which generation on it fits on one.
 - **Little room for changes** means that a chain has 8 snapshots or fewer. As long as nobody knows how much changes, it means that less than a quarter of a tape is left for changes, which is so from about 1,060 GB on LTO-5.
@@ -289,7 +289,7 @@ More tapes for a chain mean a full copy less often, and more snapshots that need
 - **Before another number is saved**, the settings say what the next snapshot does then, if it is something else than now: it goes on on a new tape with only the changes, or a new chain begins with a full copy. A higher number while the last tape has room says that the chain goes on when that tape is full.
 - **If a full copy fits on no tape**, the settings and the dialog say so, how large it is, how much a tape holds and what helps: fewer folders, two collections, the kind Archive while the kind can still change, or a larger tape with the first generation that is enough. The dialog says the same when it adds folders to a collection of snapshots. The collection can be stored all the same: a larger tape may come.
 - **If a chain has little room for changes**, they name more tapes for a chain, a longer interval, two collections and a larger tape. The number stays at 1 until the user changes it.
-- The setup does not ask for the number. The page Snapshots shows it among the settings.
+- The setup does not ask for the number, and its plan says on how many tapes the changes go if somebody has chosen more than one. The page Snapshots shows the number among the settings.
 
 **When it counts**
 
@@ -319,7 +319,7 @@ More tapes for a chain mean a full copy less often, and more snapshots that need
 
 **The page Snapshots**
 
-- It shows each tape with its chain: what every snapshot has added, how full the tape is, and how many more snapshots like the last ones fit. The newest chain comes first. The chain on a tape that was retired or replaced stays in the list, because it is history.
+- It shows each chain with its tapes: what every snapshot has added, how full each tape is, and how many more snapshots like the last ones fit. The newest chain comes first. The chain on a tape that was retired or replaced stays in the list, because it is history.
 - **A chain on several tapes is one chain.** It has a bar for each of its tapes and one table, in which the snapshots stand below the tape on which they are. There the page says which other tapes of the chain they need, as the catalog counts it: a snapshot whose files are all on two tapes does not name the third. The page also says how many tapes the chain has and may have, and whether the next tape goes on with the chain or begins a new one with a full copy, for the same reasons as the job.
 - **"If one tape is lost"** says for each tape of the last chain how many snapshots would be gone and how many would lack files, with a link to the page that marks it as lost. "Most files" is said only if the catalog counts more than half. With a second chain, a lost tape costs no snapshot that the other one has, so the page only names the snapshots with one copy.
 - **The form for a restore names the tapes** in the order in which the job asks for them, also for a folder inside a folder of the collection if the address has one. If the chain has a tape that is not needed, the page says that too.
@@ -332,7 +332,7 @@ More tapes for a chain mean a full copy less often, and more snapshots that need
 - A page that stays open shows each new snapshot by itself. What somebody has chosen in the form for a restore stays.
 - **Each number of files is a link to these files:** what was new, changed or deleted, what was left out, and the folders as they were. "Looking at the past" says how that works. A full copy on a new tape is compared with the snapshot before too. Only the very first one has nothing to be compared with, and says "everything".
 
-`docs/tape-format.md`, "Tapes with snapshots", says how each one can be put together from its tape without tapeshelf.
+`docs/tape-format.md`, "Tapes with snapshots", says how each one can be put together without tapeshelf, from its tape and the others that this one names.
 
 ### The second copy of snapshots
 
@@ -439,7 +439,7 @@ With 2 copies in the settings, each snapshot goes on two tapes, and each of them
 - **A tape on the way counts in both places**, where it was and where it goes, because nobody knows in which one it is. So packing a copy does not make anything look safer; only its arrival does. With a copy at home, the volume still has every copy in one place until then.
 - The size is that of the first copy, so every volume counts once.
 - **A file that only an old tape has counts for itself.** After a recovery of the catalog, or when somebody has kept a replaced tape, an old tape can have files that the newer one lacks. They are at risk if all tapes that have them are in one place, wherever the copies of the newer tape are. Their size is added to that of the volume. The volume counts once, but it can be in the numbers of two places. If only some files of a volume are at risk, Places & trips says so. "Only one copy" on Overview counts copies of volumes, so it does not change: one more copy of the newer tape would not have these files either. The next move brings them; see "What only another copy has comes along".
-- For a tape with snapshots, the tapes that have the newest snapshot of it are its copies.
+- For a tape with snapshots, the chains that have its newest snapshot whole are its copies.
 - "After the next trip" is what stays when everything on the way and everything on the next trip has arrived, also the copies that are still being made.
 - **"Keep 2 copies" of a collection** is a button on Tapes and on Places & trips. It asks first, and says what follows: which place the second copies get, how many full volumes are copied at once, how many blank tapes that takes, how many to buy, and how long the drive is busy with it. It leaves out what nobody knows. The place is the one in the settings of the collection, or else the first one without the drive. Snapshot collections have no such button.
 
@@ -563,7 +563,7 @@ Nothing rebuilds such a tape. This is a decision and not a gap:
 
 - **What matters after a loss is on the NAS**, and the next snapshot puts all of it on a new tape. With two chains, the second one gets it too. That takes one blank tape and the time of one full copy. A rebuild would take the same, and a whole tape of room in `/staging`, only for old states that are still on another tape.
 - A rebuilt tape gets no more files. So the chain would need one more tape at the next snapshot all the same.
-- Where no other tape has an old state, a rebuild has nothing to take it from. What still reads on a damaged tape would give snapshots with gaps. Every other snapshot of tapeshelf needs only its tape and is whole, and that is worth more.
+- Where no other tape has an old state, a rebuild has nothing to take it from. What still reads on a damaged tape would give snapshots with gaps. A snapshot that is written has everything on the tapes of its chain, except for the files that it names as left out, and that is worth more.
 - Whoever wants to be sure of an old state restores it to the NAS. In a folder of a collection of archives, it goes on a tape and stays there.
 
 So the pages say which snapshots are safe, and offer what helps:

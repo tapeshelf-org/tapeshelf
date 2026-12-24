@@ -230,11 +230,15 @@ func newPlanRow(r app.FirstPlanRow, c collection.Collection) PlanRowVM {
 	case collection.Snapshot:
 		row.Kind, row.KindTone, row.Stripe = copy.OverviewSnapshot, ui.Warn, ui.FillAccent
 		if s := c.Settings.Snapshot; s != nil {
-			say := copy.PlanSnapshotGrows
-			if s.Mode == "full" {
-				say = copy.PlanSnapshotFull
+			size, every := format.Bytes(r.Bytes), everyMonths(s.EveryMonths)
+			switch {
+			case s.Mode == collection.SnapshotFull:
+				facts = []string{copy.PlanSnapshotFull(size, every)}
+			case s.ChainTapes > 1:
+				facts = []string{copy.PlanSnapshotOnTapes(size, every, format.Count(s.ChainTapes))}
+			default:
+				facts = []string{copy.PlanSnapshotGrows(size, every)}
 			}
-			facts = []string{say(format.Bytes(r.Bytes), everyMonths(s.EveryMonths))}
 		}
 	default: // collection.Archive
 		row.Kind, row.KindTone, row.Stripe = copy.OverviewArchive, ui.Ok, ui.FillGreen

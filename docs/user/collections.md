@@ -106,7 +106,7 @@ Take the level on which one folder is one thing. Below the field you see what th
 - Small files are packed together into tar files, because a tape writes many small files very slowly. A pack never has files of two items, and any computer can open it.
 - Another level counts only for what is not on tape yet.
 
-A Snapshot collection has no such setting, because a snapshot is the state of everything. All its folders together must fit on one tape. If they do not, or if they fill most of one, the page says so before you create the collection, and what helps.
+A Snapshot collection has no such setting, because a snapshot is the state of everything. All its folders together must fit on one tape, also if [a chain may take more tapes](snapshots.md#how-many-tapes-a-chain-may-take). If they do not, or if they fill most of one, the page says so before you create the collection. It also says what helps, such as fewer folders, two collections or a larger tape.
 
 ## Choose what goes on tape
 

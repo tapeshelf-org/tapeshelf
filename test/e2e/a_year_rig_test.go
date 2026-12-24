@@ -40,6 +40,8 @@ type year struct {
 	shelf map[string]string
 	// blanks are the tapes that the owner has bought and not used.
 	blanks int
+	// capacity is that of the next blank tape, or 0 for the usual one.
+	capacity int64
 	// kept is everything that a collection had on a tape after a phase, with a path for messages.
 	// It has to stay on one for good.
 	kept map[string]map[hash]string
@@ -213,7 +215,8 @@ func (y *year) give(j api.Job) {
 	number := wanted(j)
 	var t *fake.Tape
 	if j.Wait.Reason == job.ReasonBlankTape {
-		t = y.blank()
+		t = y.tape(fake.TapeOptions{Capacity: y.capacity})
+		y.capacity = 0
 		y.blanks--
 		y.shelf[number] = home
 	} else {
@@ -314,10 +317,11 @@ type outcome struct {
 
 // copied is a content on a tape.
 type copied struct {
-	tape, name, path string
-	copy             int
-	offset, size     int64
-	closed           bool // nothing more gets on this tape
+	tape, chain  string // chain is the first tape of its chain
+	name, path   string
+	copy         int
+	offset, size int64
+	closed       bool // nothing more gets on this tape
 }
 
 // compare looks at everything after a phase. Whatever the catalog says is compared with the files
@@ -391,7 +395,7 @@ func (y *year) onTapes() map[string]map[hash][]copied {
 			if l.Kind == ontape.Part {
 				return fmt.Errorf("%s has a part of %s, and no file is so large", k.ID, l.Path)
 			}
-			one := copied{tape: k.ID, copy: k.Copy, name: l.Name, path: l.Path, offset: l.Offset, size: l.Size, closed: folder.Full}
+			one := copied{tape: k.ID, chain: k.Chain, copy: k.Copy, name: l.Name, path: l.Path, offset: l.Offset, size: l.Size, closed: folder.Full}
 			if sum := hash(sha256.Sum256(content)); !slices.ContainsFunc(on[sum], func(c copied) bool { return c.tape == one.tape && c.name == one.name && c.offset == one.offset }) {
 				on[sum] = append(on[sum], one)
 			}
@@ -457,16 +461,17 @@ func (y *year) compareCollection(c api.Collection, on map[hash][]copied, want ou
 		if all[0].size == 0 {
 			continue
 		}
-		// A chain of snapshots begins with a full copy, so only one tape has something once.
+		// A chain of snapshots begins with a full copy, so only one chain has something once, on
+		// however many tapes it is.
 		type where struct {
-			copy int
-			tape string
+			copy  int
+			chain string
 		}
 		times := map[where]int{}
 		for _, one := range all {
 			w := where{copy: one.copy}
 			if c.Snapshot != nil {
-				w.tape = one.tape
+				w.chain = one.chain
 			}
 			times[w]++
 		}

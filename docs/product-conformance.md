@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1517 decisions; 1494 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1518 decisions; 1495 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -58,7 +58,7 @@ As of December 24, 2026: 1517 decisions; 1494 with a test, 23 not testable here;
 | A tape never holds two collections. | `internal/library` `TestDescribe` (case "another collection") |
 | The kind is fixed once anything is on tape, also unverified or on a lost tape. | `internal/collection` `TestKind` |
 | Archive keeps every file; new files go to the open volume until it is full, then Vol. N+1. | `test/e2e` `TestAppendToAnOpenVolume`, `TestThreeVolumes` |
-| Snapshot: a full copy, then only changes, on one tape; a new chain when the next does not fit. | `internal/collection/archiving` `TestSnapshots`, `TestNextChain` |
+| Snapshot: a full copy, then only changes, on as many tapes as the settings allow, at first one; then a new chain on a new tape. | `internal/collection/archiving` `TestSnapshots`, `TestNextChain`, `TestAChainOnThreeTapes` |
 | Photos keeps a preview of every image and video in tapeshelf and on each tape. | `test/e2e` `TestPreviewsOnTheTape` |
 | Two collections never share a name; case, spaces and accent encoding do not make another name, other letters do. | `internal/collection` `TestNamesAreUnique`, `TestNamesAtTheSameTime` |
 | A stopped collection keeps its name; a deleted one frees it. | `internal/collection` `TestNamesAreUnique` |
@@ -142,7 +142,7 @@ As of December 24, 2026: 1517 decisions; 1494 with a test, 23 not testable here;
 | A marker always wins; at the top it makes one item; the marker is archived. | `internal/collection` `TestItemOfAFile`, `TestMarkersComeAndGo` |
 | With nested folders the nearer one counts; another collection or exclusion in between is not part of the item. | `internal/collection` `TestItemsOfFoldersInsideEachOther` |
 | Snapshot collections have depth 1 and default packs, with no setting. | `internal/collection` `TestSnapshotsHaveTheDefaultItems`, `TestSettingsAreChecked` (case "snapshot" with archive) |
-| A whole snapshot goes on one tape or on none. | `internal/collection/archiving` `TestNextChain` |
+| What a snapshot writes is planned for one tape as a whole. | `internal/collection/archiving` `TestNextChain`, `TestAChainOnThreeTapes`, `TestAChainDoesNotUseUpTapes` |
 | An item with nothing on tape is made anew by the current rules. | `internal/collection` `TestTheDepthChanges`, `TestAnItemThatIsForgotten` |
 | An item partly written keeps all its files; the rest goes to the same tape if it fits, else together to the next. | `internal/collection` `TestTheDepthChanges`; `internal/plan` `TestRules` (cases "an addition goes to the tape of its item", "an addition without room goes to the next tape as a whole") |
 | A new file follows the current rules; nothing on tape is written again. | `internal/collection` `TestTheDepthChanges` |
@@ -248,6 +248,7 @@ As of December 24, 2026: 1517 decisions; 1494 with a test, 23 not testable here;
 | What a number of tapes means: the room for changes, whole snapshots tape by tape, how many one lost tape can damage, how often a full copy and a new tape. | `internal/collection` `TestChainOutlook`, `TestChainOutlookOfALowerNumber`, `TestChainOutlookWithoutChanges` |
 | What a snapshot adds comes from the last ones; before that nobody knows it, except from what changed in a long enough time. | `internal/collection` `TestChainOutlook`, `TestChainOutlookBeforeTheChanges` |
 | The numbers follow from the drive, or from LTO-5 as an assumption; a collection larger than a tape gets no snapshot. | `internal/collection` `TestChainOutlook`, `TestChainOutlookOfOtherSizes`, `TestPreviewOfAChain`; `internal/api` `TestChainInAPreview` |
+| The plan of the setup says on how many tapes the changes of a chain go. | `internal/web/pages/setup` `TestPlanOfSnapshots` |
 | The settings say what a number of tapes means before it is saved, and what the next snapshot does with it. | `internal/web/pages/collections` `TestSettingsOfAChain`; `test/browser` `TestCollectionSettings` |
 | New collection, the settings and the dialog that adds folders warn of a full copy that fits on no tape or fills most of one, and say what helps. | `internal/collection` `TestChainOutlookBeforehand`; `internal/web/pages/collections` `TestChainOfANewCollection`, `TestChainOfMoreFolders`, `TestChainOfOtherKinds` |
 | If even a new tape has no room, the job fails and says so. | `internal/collection/archiving` `TestSnapshotLargerThanATape`, `TestAChainDoesNotUseUpTapes` |
@@ -267,7 +268,7 @@ As of December 24, 2026: 1517 decisions; 1494 with a test, 23 not testable here;
 | The first snapshot has no date; it is added once there are files, a scan, a blank tape and a started library. | `internal/collection/snapshotting` `TestFirstSnapshot`, `TestNotDuringTheSetup` |
 | The user is asked for the tape in the morning, also without quiet hours. | `internal/app` `TestTellingInTheMorning` |
 | A snapshot dated more than a day ahead does not count for the schedule. | `internal/collection/snapshotting` `TestWrongClock` |
-| The page shows each tape's chain, how full it is and how many more fit, newest first; old chains stay. | `internal/web/pages/snapshots` `TestOneChain`, `TestTapeOfAChain`, `TestChains` |
+| The page shows each chain with its tapes, how full they are and how many more snapshots fit, newest first; old chains stay. | `internal/web/pages/snapshots` `TestOneChain`, `TestTapeOfAChain`, `TestChains` |
 | A chain on several tapes is one chain with a bar for each tape, and its table says which other tapes the snapshots need. | `internal/web/pages/snapshots` `TestChainOnThreeTapes`, `TestCopyWithOtherTapes`, `TestNeedsOf` |
 | The page says how many tapes a chain has and may have, and whether the next one goes on with it or begins a new one. | `internal/web/pages/snapshots` `TestChainOnThreeTapes`, `TestAfterTheLastTape`; `internal/collection` `TestChainOutlook` |
 | "If one tape is lost" counts for each tape what would be gone and what would lack files. | `internal/web/pages/snapshots` `TestChainOnThreeTapes`, `TestCopyWithOtherTapes` |
@@ -396,7 +397,7 @@ As of December 24, 2026: 1517 decisions; 1494 with a test, 23 not testable here;
 | Each volume counts once, with its size. | `internal/library` `TestExposureOfTheOverview` (bytes checked per volume in `exposed`) |
 | A file that only an old tape has is at risk if all tapes that have it are in one place; it adds to the size, and the volume counts once. | `internal/library` `TestExposureOfAKeptTape`, `TestExposureOfTwoKeptTapes`, `TestExposureOfAFileOnTwoKeptTapes`, `TestExposureAfterKeepIt`; `internal/web/pages/trips` `TestExposure` ("some-files") |
 | If only old tapes of a volume count, it is in the sum with what they have, once, and has a single copy. | `internal/library` `TestExposureWithoutTheNewerTape`, `TestExposureWithACopyThatWasBegun`; `internal/app` `TestVolumesWithOnlyOldTapesCount`; `test/e2e` `TestOnlyAKeptTapeIsLeft` |
-| For snapshots, the tapes with the newest snapshot are the copies. | `internal/library` `TestExposureOfChains` |
+| For snapshots, the chains that have the newest snapshot whole are the copies. | `internal/library` `TestExposureOfChains`, `TestCopiesOfALongChain` |
 | "After the next trip" assumes everything on the way, on the next trip and still being copied has arrived. | `internal/library` `TestExposureOfTheOverview` ("after 6" once T106 is queued) |
 | "Keep 2 copies" asks first and says place, volumes, blank tapes, what to buy and drive time; no button for snapshots. | `internal/web/pages/collections` `TestWhatFollowsFromTwoCopies`, `TestCanKeepTwo`; `internal/web/pages/trips` `TestWhoCouldKeepTwo` |
 
@@ -950,7 +951,7 @@ As of December 24, 2026: 1517 decisions; 1494 with a test, 23 not testable here;
 | FRESH or ejecting the tape gives the normal setup back. | `internal/recovery` `TestStartFresh`; `test/e2e` `TestStartFreshWithAUsedTape` |
 | Tapes are only read; a tape that needs a repair is ejected and asked for write-protected. | `internal/recovery` `TestNeedsRepair`, `TestRecoverInAnyOrder` |
 | Any order: the newest copy counts by the times on the tapes. | `internal/recovery` `TestRecoverInAnyOrder`, `TestAddsTheOldestFirst`; `internal/library` `TestTheOrderOfRecoveredTapes` |
-| A chain on several tapes comes back as one in every order, with its snapshots, and the next snapshot goes on on its last tape. | `internal/recovery` `TestRecoverAChain`, `TestRecoverTheBeginningOfAChain` |
+| A chain on several tapes comes back as one in every order, with its snapshots, and the next snapshot goes on on its last tape. | `internal/recovery` `TestRecoverAChain`, `TestRecoverTheBeginningOfAChain`; `test/e2e` `TestAYear` |
 | What the tapes are after a recovery depends only on which ones were read; every file on them counts, and no replaced tape has the only copy of one. | `internal/library` `TestTheOrderOfRecoveredTapes` (copies of several volumes, second moves, tapes that are missing, damaged lists), `TestRecoveredBesideWhatTheCatalogKnows`; `internal/recovery` `TestRecoverAfterAMove` (also after the setup) |
 | An old first copy that goes on counting beside the new tape says why on the page Tapes, and when somebody wants to copy or rebuild it. | `internal/web/pages/tapes` `TestAnOlderCopy`; `internal/web/pages/tapecopy` `TestAnOlderCopy`; `internal/collection/copying` `TestRefusesAnOlderCopy`; `internal/collection/rebuilding` `TestRefusesAnOlderCopy` |
 | Every unread tape of an open volume is asked for; the page says to read tapes not in the list. | `internal/recovery` `TestAsksForNewerTapes`; `internal/web/pages/recovery` `TestSteps` (golden `tapes-another-tape.html`) |
@@ -1733,7 +1734,7 @@ As of December 24, 2026: 1517 decisions; 1494 with a test, 23 not testable here;
 | The page of a collection follows its newest move job, also after the replacement, and says before what each old tape becomes. | `internal/web/pages/migration` `TestMove` (case "replaced long ago"); `internal/library` `TestOldTapesAfterTheReplacement` |
 | Files that no new tape has are listed with a link; Replace asks first and sends their number. | `internal/web/pages/migration` `TestReplaceAndMarks` |
 | "change" switches to a replacement that keeps no old tape as a copy, in the address and in what the button sends. | `internal/web/pages/migration` `TestReplaceAndMarks` |
-| After the replacement every old tape has a row with its note, also while it is being written; "Mark later" and "Print stickers" exist only then. | `internal/web/pages/migration` `TestReplaceAndMarks`, `TestMove` (case "marking"); `internal/app` `TestTheNoteIsBeingWritten`; `test/browser` `TestMoveAndReplace`; `test/e2e` `TestMoveToTwoNewTapes` (labels) |
+| After the replacement every old tape has a row with its note, also while it is being written; "Mark later" and "Print stickers" exist only then. | `internal/web/pages/migration` `TestReplaceAndMarks`, `TestMove` (case "marking"); `internal/app` `TestTheNoteOfAnOldTape`; `test/browser` `TestMoveAndReplace`; `test/e2e` `TestMoveToTwoNewTapes` (labels) |
 | The row of an old tape promises only what happens: it says to use the other drive if this one only reads by its role, and what is missing for good. | `internal/web/pages/migration` `TestReplaceAndMarks`; `internal/app` `TestTheRestOfANote` |
 | The tape panel shows the note of an old tape and whether it is written. | `internal/web/pages/tapes` `TestTheNoteOnAnOldTape` |
 

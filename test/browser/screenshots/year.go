@@ -30,7 +30,6 @@ func Year(storage string) []Screen {
 		mockup(16, routes.TapeFiles("T006")),
 		mockup(17, routes.Photos("photos")),
 		mockup(18, routes.RestoreWith(routes.RestoreView{Text: "DSC_0001"})),
-		mockup(19, routes.Snapshots("projects-docs")),
 		mockup(20, routes.TapeCopy("T010")), // Films have one copy
 		mockup(21, routes.Trips()),
 		mockup(22, routes.Labels()),
@@ -52,6 +51,8 @@ func Year(storage string) []Screen {
 		mockup(46, routes.CollectionSummaryEntryOpen("games", "", "games/Game 08 (Europe)")),
 		mockup(48, routes.RestoreWith(routes.RestoreView{Text: "game"})),
 		mockup(50, routes.RestoreWith(routes.RestoreView{Collection: "projects-docs", AsOf: "2025-12-29T08:01:03Z", Only: "deleted"})),
+		mockup(54, routes.Snapshots("projects-docs")), // on T007 and T011, and the second copy on T101
+		mockup(55, routes.TapeLost("T007")),
 
 		// Other states, which no mockup shows.
 		beside(routes.TapesWith(routes.TapesView{Tape: "T001"}), ""), // lost
@@ -61,7 +62,7 @@ func Year(storage string) []Screen {
 		beside(routes.Tape("T001"), ""),
 		beside(routes.JobHistory(""), in(fixture.Everyday, routes.JobHistory(""))),
 		beside(routes.JobLog(30), in(fixture.Everyday, routes.JobLog(56))), // a rebuild
-		beside(routes.JobLog(33), ""),                                      // a restore of an old state
+		beside(routes.JobLog(34), ""),                                      // a restore of an old state
 		beside(routes.CollectionSettings("projects-docs"), in(fixture.Everyday, routes.CollectionSettings("projects-docs"))),
 		beside(routes.CollectionSettings("photos"), in(fixture.Everyday, routes.CollectionSettings("photos"))),
 		beside(routes.CollectionFilesWith("projects-docs", routes.FilesView{Folder: docs}), ""),

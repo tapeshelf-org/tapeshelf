@@ -117,6 +117,11 @@ func PlanLaterAre(collections string) string { return "Later: " + collections + 
 func PlanSnapshotGrows(size, every string) string {
 	return size + " full copy now, then only changes " + every + ", on the same tape"
 }
+
+// PlanSnapshotOnTapes is PlanSnapshotGrows for a collection whose chains may take several tapes.
+func PlanSnapshotOnTapes(size, every, tapes string) string {
+	return size + " full copy now, then only changes " + every + ", on up to " + tapes + " tapes"
+}
 func PlanSnapshotFull(size, every string) string { return size + " full copy now, then one " + every }
 func PlanItems(n string) string                  { return n + ", each whole on one tape" }
 func PlanItemsSplit(n string) string             { return n + ", split only where a file is bigger than a tape" }

@@ -1856,6 +1856,7 @@ Rules for a page:
 | links | a relative link to no file, or with `#` to no heading; a path that begins with `/` |
 | pictures | a path other than `screenshots/<name>.png`, a name that `make screenshots` does not make, or no text |
 | HTML | anything but the hardware comment outside of code, and a hardware comment without text |
+| chains | a text that says of every chain that it is on one tape, such as "never on two tapes"; the settings of a collection decide that |
 | for a release | a text about a simulated drive, a drive that was never used, or "What was tried", outside of code and comments |
 | list | a page that `docs/user/README.md` does not link to |
 
