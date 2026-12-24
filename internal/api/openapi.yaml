@@ -4092,10 +4092,11 @@ components:
         kind: { $ref: "#/components/schemas/CollectionKind" }
         folders: { type: array, items: { $ref: "#/components/schemas/NewFolder" }, description: "All folders, instead of those that the collection has." }
         archive: { $ref: "#/components/schemas/ArchiveChanges" }
+        snapshot: { $ref: "#/components/schemas/SnapshotChanges" }
     PlanPreview:
       type: object
       description: Every number counts what is on the NAS, also what is on tape already. It is null as long as no scan has found it out.
-      required: [folders, estimated, files, bytes, waiting_bytes, later_bytes, items, marked_items, largest_item_bytes, packed_files, packs, tapes_needed, tape_generation, too_large_items]
+      required: [folders, estimated, files, bytes, waiting_bytes, later_bytes, items, marked_items, largest_item_bytes, packed_files, packs, tapes_needed, tape_generation, too_large_items, chain]
       properties:
         folders:
           type: array
@@ -4123,9 +4124,32 @@ components:
         largest_item_bytes: { type: [integer, "null"], format: int64 }
         packed_files: { type: [integer, "null"], format: int64, description: The files that go into packs. }
         packs: { type: [integer, "null"], format: int64 }
-        tapes_needed: { type: [integer, "null"], format: int64, description: "How many new tapes one copy of `waiting_bytes` takes besides the volumes that are open, also if it has to wait for the threshold first. With `estimated` it goes by the size alone. Null without a drive that writes." }
+        tapes_needed: { type: [integer, "null"], format: int64, description: "How many new tapes one copy of `waiting_bytes` takes besides the volumes that are open, also if it has to wait for the threshold first. With `estimated` it goes by the size alone. Null without a drive that writes. For the kind snapshot, a full copy that is larger than a tape cannot be written; then this is how many tapes it would take." }
         tape_generation: { type: [string, "null"], description: "The generation of `tapes_needed`.", examples: [lto5] }
-        too_large_items: { type: [integer, "null"], format: int64, description: "The items that fit on no tape and are never written. Null with `estimated` or without a drive that writes." }
+        too_large_items: { type: [integer, "null"], format: int64, description: "The items that fit on no tape and are never written. For the kind snapshot, all folders together count as one. Null with `estimated` or without a drive that writes." }
+        chain:
+          description: What the settings mean for the chains of a snapshot collection. Null for another kind, and as long as `bytes` is null.
+          anyOf: [{ $ref: "#/components/schemas/ChainOutlook" }, { type: "null" }]
+    ChainOutlook:
+      type: object
+      description: |
+        The numbers are for one copy, and hold as long as the folders stay as large as they are and
+        change as much as lately.
+      required: [chain_tapes, tape_generation, assumed_generation, full_copy_bytes, full_copy_tapes, full_copy_fits_from, too_large, change_bytes, room_bytes, snapshots, more_snapshots, full_copy_every_months, new_tape_every_months]
+      properties:
+        chain_tapes: { type: integer, description: The setting that the numbers are for. }
+        tape_generation: { type: string, description: The generation of the tapes with which this is counted., examples: [lto5] }
+        assumed_generation: { type: boolean, description: "Whether no drive writes a new tape, so that `tape_generation` is only an assumption." }
+        full_copy_bytes: { type: integer, format: int64 }
+        full_copy_tapes: { type: integer, description: How many tapes a full copy takes. }
+        full_copy_fits_from: { type: [string, "null"], description: "The first generation of which one tape has room for a full copy. Null if none has.", examples: [lto7] }
+        too_large: { type: boolean, description: "Whether a full copy is larger than a tape. Then no snapshot can be taken, whatever `chain_tapes` says." }
+        change_bytes: { type: [integer, "null"], format: int64, description: "About what each snapshot adds. Null as long as nobody can know it." }
+        room_bytes: { type: [integer, "null"], format: int64, description: "What the tapes of a chain hold besides the full copy. Null if that does not fit on `chain_tapes` tapes." }
+        snapshots: { type: [integer, "null"], description: "How many snapshots a chain has, the full copy among them. As many of them can lack files if one tape is lost. Null as long as `change_bytes` is null, and with `too_large`." }
+        more_snapshots: { type: boolean, description: "Whether there are more than `snapshots`, which does not count further than 100." }
+        full_copy_every_months: { type: [integer, "null"], description: "After how many months a new chain begins with a full copy, or later with `more_snapshots`." }
+        new_tape_every_months: { type: [integer, "null"], description: "After how many months each copy takes another tape, on the average." }
     ItemEntry:
       type: object
       description: A folder that has items inside, or an item. The other one is null.

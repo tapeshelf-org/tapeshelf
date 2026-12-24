@@ -548,6 +548,15 @@ type PlanPreview struct {
     Files, Bytes, WaitingBytes, LaterBytes, Items, MarkedItems, LargestItemBytes *int64
     PackedFiles, Packs, TapesNeeded, TooLargeItems *int64
     TapeGeneration *string // "lto5"
+    Chain *ChainOutlook    // only of the kind snapshot, else null
+}
+type ChainOutlook struct { // what the settings mean for the chains of a snapshot collection
+    ChainTapes int; TapeGeneration string; AssumedGeneration bool // assumed: no drive writes
+    FullCopyBytes int64; FullCopyTapes int; TooLarge bool
+    FullCopyFitsFrom *string // "lto7"
+    // Each is null if it is not known.
+    ChangeBytes, RoomBytes *int64
+    Snapshots, FullCopyEveryMonths, NewTapeEveryMonths *int; MoreSnapshots bool // more than Snapshots
 }
 type Buffer struct {
     // State: available|missing|read_only|unreachable
@@ -698,7 +707,7 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 | POST `/collections` | create | `Collection` without ID → `Collection` | M |
 | GET `/collections/{id}` | one, with volumes | → `Collection` | R |
 | PATCH `/collections/{id}` | name, label name, color, kind, state, settings, copies, places | partial + `version` → `Collection` | M |
-| POST `/collections/preview` | dry-run item, pack and tape counts for unsaved settings | `{collection, kind, folders, archive}` → `PlanPreview` | R |
+| POST `/collections/preview` | dry-run item, pack and tape counts for unsaved settings | `{collection, kind, folders, archive, snapshot}` → `PlanPreview` | R |
 | POST `/collections/{id}/folders`, DELETE `/collections/{id}/folders/{fid}` | add or remove a folder | `{path, include_subfolders}` → `Folder` | M |
 | POST `/collections/{id}/folders/batch` | add several folders, or none | `{folders}` → `[]Folder` | M |
 | POST `/collections/{id}/stop` | stop archiving; tapes remain | none | M |
@@ -738,6 +747,7 @@ What [product.md](product.md#collections), "Collections", does not say:
 ```
 
 - **Preview.** Send `collection` with what changes, or `kind` and `folders` for a collection that does not exist. `folders` replaces all folders. The numbers count everything on the NAS, also what is on tape, except `waiting_bytes`, `later_bytes` and `tapes_needed`. `later_bytes` is what is kept for later; files that would be new in the collection follow `archive.new_items`. `marked_items` is a part of `items`. The numbers are exact if `estimated` is `false`, which needs a complete scan of every folder. `known` says for each folder what there is instead: `totals` from the first three levels of the storage folder, the `part` that a scan has found so far, or `nothing`. A number that cannot be told is `null`: with `totals`, that is always `marked_items`, `items` when they begin below the third level, and `packs` when the limit for small files is none of 0, 64 KiB, 1 MiB and 16 MiB. `tapes_needed` follows the rules of "Filling tapes" in [product.md](product.md#filling-tapes) for everything that waits, whether enough waits or not, and counts only new tapes. With `estimated` it goes by size. `too_large_items` are the items that fit on no tape.
+- **Preview of a snapshot collection.** `chain` says what the block `snapshot` means: how much room for changes a chain of `chain_tapes` tapes has after the full copy, how many snapshots it gets, and how often there is a new full copy and a new tape. [product.md](product.md#taking-a-snapshot), "What the number of tapes means", has the rules. `snapshots` is also how many of them can lack files if one tape is lost. Without a drive that writes, the numbers are for LTO-5 and `assumed_generation` is `true`. If `too_large` is `true`, the collection gets no snapshot, and `tapes_needed` says how many tapes a full copy would take. `chain` is `null` for the other kinds and as long as `bytes` is `null`.
 - **Exporter.** The block `exporter` is `{address, time_limit_minutes, max_bundle_bytes}`, for the kinds `archive` and `photos`. It is `null` without an exporter, and `"exporter": null` in a PATCH removes it. [exporters.md](exporters.md) says what an exporter is, and [product.md](product.md#summaries), "Summaries", what tapeshelf does with it. After a change of the block, a write job in the queue gets or loses its step `summary`.
 - **`GET /collections/{id}/summary/entry?path=`** is the panel of an entry on the page Summary. `path` is below the storage folder, exactly as the summary has it, and a path without an entry is `404 not_found`. `on_tapes` has every tape with something of the files, also one that is lost: first those that count, and `counts` says which. `restore_tapes` are those for which a restore of the path asks, in its order, by the rules of `POST /jobs`; it is empty if `restorable` is `false`. Of a folder, the sizes are an estimate, as on the page Find and restore. `versions` are the entries of the same group with this one, in the order of their editions, at most 200; it is empty for an entry that stands for itself. To restore it, send `POST /jobs` with `file_id` and `version` in `files`, or with the collection and the path of the folder, with the storage folder before it, in `folders`.
 - **`POST /collections/{id}/summary/update`** answers `202` before the exporter does; `running` in the answer says so, and `summary.updated` comes at the end. It is `409 conflict` without an exporter, and while the exporter is being asked already, also by a write job. It needs `queue`, like `POST /scan` and `archive`: it begins work that changes no setting and nothing of the user.

@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1502 decisions; 1479 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1505 decisions; 1482 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -243,6 +243,9 @@ As of December 24, 2026: 1502 decisions; 1479 with a test, 23 not testable here;
 | If the tape ends early, the whole snapshot goes on a new tape and the old keeps whole ones. | `internal/collection/archiving` `TestTapeEndsDuringSnapshot` |
 | If the chain may go on then, the old tape keeps what was written and the next one gets the rest. | `internal/collection/archiving` `TestTapeEndsInAChain`, `TestLessRoomAfterAPauseInAChain`, `TestInterruptedBetweenTwoTapes` |
 | An earlier tape that is lost while the job writes ends the chain: a full copy on a new tape. | `internal/collection/archiving` `TestAChainEndsWhileTheJobWrites` |
+| What a number of tapes means: the room for changes, whole snapshots tape by tape, how many one lost tape can damage, how often a full copy and a new tape. | `internal/collection` `TestChainOutlook`, `TestChainOutlookOfALowerNumber`, `TestChainOutlookWithoutChanges` |
+| What a snapshot adds comes from the last ones; before that nobody knows it, except from what changed in a long enough time. | `internal/collection` `TestChainOutlook`, `TestChainOutlookBeforeTheChanges` |
+| The numbers follow from the drive, or from LTO-5 as an assumption; a collection larger than a tape gets no snapshot. | `internal/collection` `TestChainOutlook`, `TestChainOutlookOfOtherSizes`, `TestPreviewOfAChain`; `internal/api` `TestChainInAPreview` |
 | If even a new tape has no room, the job fails and says so. | `internal/collection/archiving` `TestSnapshotLargerThanATape`, `TestAChainDoesNotUseUpTapes` |
 | A snapshot exists once read back and described; after a restart the job goes on with the same one. | `internal/collection/archiving` `TestInterruptedSnapshot`; `internal/catalog` `TestSnapshotCountsWhenItIsDone` |
 | A cancelled job leaves no snapshot. | `internal/collection/archiving` `TestInterruptedSnapshot` (case "cancel"), `TestEverythingIsThereAlready` |

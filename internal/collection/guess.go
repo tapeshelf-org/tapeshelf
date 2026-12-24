@@ -100,8 +100,9 @@ const (
 	seldomEdited = 16 << 20
 	// aFewOld is how many old folders there must be to say that they stay as they are.
 	aFewOld = 5
-	// oneChain is what a snapshot collection can have at most. A full copy and the changes
-	// after it have to fit on one tape. This is right for the smallest tape that LTFS can
+	// oneChain is what a suggested snapshot collection can have at most. A new collection has one
+	// tape for a chain, so a full copy and the changes after it have to fit on one tape. It stays the
+	// limit for a suggestion although the setting ChainTapes can be higher. This is right for the smallest tape that LTFS can
 	// use, LTO-5 with 1.5 TB, because the guess must not depend on which drive is connected at
 	// this moment. Who has larger tapes can choose a snapshot for more.
 	oneChain = 1000 * gb

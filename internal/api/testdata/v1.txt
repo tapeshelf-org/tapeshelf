@@ -2588,6 +2588,42 @@ answer CatalogStatus.previews[]: object
 answer CatalogStatus.size_bytes: always there
 answer CatalogStatus.size_bytes: integer
 answer CatalogStatus: object
+answer ChainOutlook.assumed_generation: always there
+answer ChainOutlook.assumed_generation: boolean
+answer ChainOutlook.chain_tapes: always there
+answer ChainOutlook.chain_tapes: integer
+answer ChainOutlook.change_bytes: always there
+answer ChainOutlook.change_bytes: can be null !
+answer ChainOutlook.change_bytes: format int64
+answer ChainOutlook.change_bytes: integer
+answer ChainOutlook.full_copy_bytes: always there
+answer ChainOutlook.full_copy_bytes: format int64
+answer ChainOutlook.full_copy_bytes: integer
+answer ChainOutlook.full_copy_every_months: always there
+answer ChainOutlook.full_copy_every_months: can be null !
+answer ChainOutlook.full_copy_every_months: integer
+answer ChainOutlook.full_copy_fits_from: always there
+answer ChainOutlook.full_copy_fits_from: can be null !
+answer ChainOutlook.full_copy_fits_from: string
+answer ChainOutlook.full_copy_tapes: always there
+answer ChainOutlook.full_copy_tapes: integer
+answer ChainOutlook.more_snapshots: always there
+answer ChainOutlook.more_snapshots: boolean
+answer ChainOutlook.new_tape_every_months: always there
+answer ChainOutlook.new_tape_every_months: can be null !
+answer ChainOutlook.new_tape_every_months: integer
+answer ChainOutlook.room_bytes: always there
+answer ChainOutlook.room_bytes: can be null !
+answer ChainOutlook.room_bytes: format int64
+answer ChainOutlook.room_bytes: integer
+answer ChainOutlook.snapshots: always there
+answer ChainOutlook.snapshots: can be null !
+answer ChainOutlook.snapshots: integer
+answer ChainOutlook.tape_generation: always there
+answer ChainOutlook.tape_generation: string
+answer ChainOutlook.too_large: always there
+answer ChainOutlook.too_large: boolean
+answer ChainOutlook: object
 answer ChainWithout.gone: always there
 answer ChainWithout.gone: integer
 answer ChainWithout.lacking: always there
@@ -4451,6 +4487,9 @@ answer PlanPreview.bytes: always there
 answer PlanPreview.bytes: can be null !
 answer PlanPreview.bytes: format int64
 answer PlanPreview.bytes: integer
+answer PlanPreview.chain: ChainOutlook
+answer PlanPreview.chain: always there
+answer PlanPreview.chain: can be null !
 answer PlanPreview.estimated: always there
 answer PlanPreview.estimated: boolean
 answer PlanPreview.files: always there
@@ -6167,6 +6206,8 @@ request PlanRequest.folders: can be left out
 request PlanRequest.folders[]: NewFolder
 request PlanRequest.kind: CollectionKind
 request PlanRequest.kind: can be left out
+request PlanRequest.snapshot: SnapshotChanges
+request PlanRequest.snapshot: can be left out
 request PlanRequest: object
 request Scope: only some values !
 request Scope: string

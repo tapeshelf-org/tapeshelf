@@ -240,6 +240,49 @@ type PlanPreview struct {
 	TapesNeeded    *int64          `json:"tapes_needed"`
 	TapeGeneration *string         `json:"tape_generation"`
 	TooLargeItems  *int64          `json:"too_large_items"`
+	Chain          *ChainOutlook   `json:"chain"` // only of the kind snapshot
+}
+
+// ChainOutlook is what settings mean for the chains of a snapshot collection, in JSON. A number
+// that nobody can know yet is null.
+type ChainOutlook struct {
+	ChainTapes          int     `json:"chain_tapes"`
+	TapeGeneration      string  `json:"tape_generation"`
+	AssumedGeneration   bool    `json:"assumed_generation"`
+	FullCopyBytes       int64   `json:"full_copy_bytes"`
+	FullCopyTapes       int     `json:"full_copy_tapes"`
+	FullCopyFitsFrom    *string `json:"full_copy_fits_from"`
+	TooLarge            bool    `json:"too_large"`
+	ChangeBytes         *int64  `json:"change_bytes"`
+	RoomBytes           *int64  `json:"room_bytes"`
+	Snapshots           *int    `json:"snapshots"`
+	MoreSnapshots       bool    `json:"more_snapshots"`
+	FullCopyEveryMonths *int    `json:"full_copy_every_months"`
+	NewTapeEveryMonths  *int    `json:"new_tape_every_months"`
+}
+
+func toChainOutlook(o *collection.ChainOutlook) *ChainOutlook {
+	if o == nil {
+		return nil
+	}
+	chosen := o.Chosen
+	result := &ChainOutlook{
+		ChainTapes: chosen.Tapes, TapeGeneration: o.Generation.String(), AssumedGeneration: o.Assumed,
+		FullCopyBytes: o.Full.Bytes, FullCopyTapes: o.FullTapes, TooLarge: o.TooLarge, MoreSnapshots: chosen.More,
+	}
+	if o.FitsFrom != 0 {
+		result.FullCopyFitsFrom = new(o.FitsFrom.String())
+	}
+	if o.Each != nil {
+		result.ChangeBytes = &o.Each.Bytes
+	}
+	if chosen.Fits {
+		result.RoomBytes = &chosen.Room
+	}
+	if chosen.Snapshots > 0 {
+		result.Snapshots, result.FullCopyEveryMonths, result.NewTapeEveryMonths = &chosen.Snapshots, &chosen.Months, &chosen.TapeMonths
+	}
+	return result
 }
 
 // PreviewFolder says how much of a folder a PlanPreview is based on, in JSON.
@@ -256,6 +299,7 @@ func toPlanPreview(p app.CollectionPreview) PlanPreview {
 		}),
 		Estimated: !p.Exact(), Files: p.Files, Bytes: p.Bytes, WaitingBytes: p.Waiting, LaterBytes: p.Later, Items: p.Items, MarkedItems: p.Marked,
 		LargestItem: p.LargestItem, PackedFiles: p.Packed, Packs: p.Packs, TapesNeeded: p.TapesNeeded, TooLargeItems: p.TooLarge,
+		Chain: toChainOutlook(p.Chain),
 	}
 	if p.Generation != 0 {
 		result.TapeGeneration = new(p.Generation.String())
@@ -269,11 +313,12 @@ func (a *API) previewCollection(r *http.Request) (*response, error) {
 		Kind       *collection.Kind `json:"kind"`
 		Folders    *[]newFolder     `json:"folders"`
 		Archive    *archiveChanges  `json:"archive"`
+		Snapshot   *snapshotChanges `json:"snapshot"`
 	}
 	if err := readBody(r, &body); err != nil {
 		return nil, err
 	}
-	request := collection.PreviewRequest{Collection: body.Collection, Kind: body.Kind, Archive: (*collection.ArchiveChanges)(body.Archive)}
+	request := collection.PreviewRequest{Collection: body.Collection, Kind: body.Kind, Archive: (*collection.ArchiveChanges)(body.Archive), Snapshot: (*collection.SnapshotChanges)(body.Snapshot)}
 	if body.Folders != nil {
 		request.Folders = new(each(*body.Folders, newFolder.toDomain))
 	}

@@ -44,7 +44,7 @@ func TestPlanOfASnapshot(t *testing.T) {
 	}
 }
 
-// The preview of the settings says the same about the tapes.
+// The preview of the settings says the same about the tapes, and how many a full copy needs that is too large.
 func TestPreviewOfSnapshots(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t, "docs")
@@ -52,7 +52,7 @@ func TestPreviewOfSnapshots(t *testing.T) {
 	for _, tt := range []struct {
 		sizes           []int
 		tapes, tooLarge int64
-	}{{[]int{700, 700}, 1, 0}, {[]int{700, 900}, 0, 1}} {
+	}{{[]int{700, 700}, 1, 0}, {[]int{700, 900}, 2, 1}} {
 		l.sizes("docs", tt.sizes...)
 		l.complete("docs")
 		if p := l.preview(collection.PreviewRequest{Collection: "docs", Tapes: lto5}); p.TapesNeeded == nil || *p.TapesNeeded != tt.tapes || *p.TooLarge != tt.tooLarge {

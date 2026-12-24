@@ -268,6 +268,20 @@ A snapshot is the state of all folders of the collection at one moment. Each one
 - What is written for one snapshot has to fit on one new tape, also in a chain of several. If even a new tape has no room for that, the job fails and says so. What helps is a larger tape, or fewer folders in the collection.
 - If an earlier tape of the chain is lost while the job writes, the snapshot would lack files there. So it goes as a full copy on a new tape.
 
+**What the number of tapes means**
+
+More tapes for a chain mean a full copy less often, and more snapshots that need the same tapes. So tapeshelf says in numbers what a choice means, from the catalog alone:
+
+- **The room for changes** is what the tapes of a chain hold, by the rules of "How much fits", less one full copy as large as the folders are now.
+- **The snapshots of a chain** are counted whole, tape by tape: the full copy, then as many snapshots of changes as fit after it, then as many as fit on each further tape. The end of a tape stays empty. For 1,300 GB on LTO-5 with 30 GB of changes each time, these are 4, 51 and 98 snapshots on 1, 2 and 3 tapes. More than 100 are not counted.
+- **The same number of snapshots can lack files if one tape is lost**, because all of them may need the tape with the full copy.
+- **A new full copy comes after that many snapshots**, so with one every 3 months every year, every 12 and every 24 years. From this follows how often each copy takes a new tape.
+- **What a snapshot adds** is the average of what the last snapshots of changes wrote, at most 8 of them, on whatever tape they are. If there is none yet, but one full copy, it is what has changed since then, as soon as half of the time to the next snapshot has passed, counted for the whole time. Before that nobody can know it, and tapeshelf says so.
+- With "everything" in the settings, a chain never has more than one tape, so the number of tapes changes nothing.
+- **The size of a tape** is that of the generation that the drive writes. Without such a drive, everything is counted with LTO-5, and tapeshelf says that this is an assumption.
+- **A collection that is larger than one tape gets no snapshot**, whatever the number of tapes says, because a full copy is not divided. The numbers then say how many tapes it would take, and from which generation on it fits on one.
+- **Little room for changes** means that a chain has 8 snapshots or fewer. As long as nobody knows how much changes, it means that less than a quarter of a tape is left for changes, which is so from about 1,060 GB on LTO-5.
+
 **When it counts**
 
 - A snapshot exists when everything was read back from the tape and the tape describes it. Until then no page shows it. After a restart or a power cut, the job goes on with the same snapshot.

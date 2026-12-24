@@ -276,7 +276,7 @@ func TestCollectionPreview(t *testing.T) {
 		retro := w.storage + "/games/retro"
 		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"Retro","kind":"archive","folders":[{"path":%q}]}`, retro))
 		unknown := fmt.Sprintf(`{"folders":[{"path":%q,"known":"nothing","scanned_at":null}],"estimated":true,"files":null,"bytes":null,"waiting_bytes":null,"later_bytes":null,`+
-			`"items":null,"marked_items":null,"largest_item_bytes":null,"packed_files":null,"packs":null,"tapes_needed":null,"tape_generation":"lto5","too_large_items":null}`, retro)
+			`"items":null,"marked_items":null,"largest_item_bytes":null,"packed_files":null,"packs":null,"tapes_needed":null,"tape_generation":"lto5","too_large_items":null,"chain":null}`, retro)
 		w.want(200, unknown, "POST", url, `{"collection":"retro"}`)
 
 		cat, ctx := catalog.New(w.store), t.Context()
@@ -290,7 +290,7 @@ func TestCollectionPreview(t *testing.T) {
 		w.must(err)
 		w.must(cat.FinishScan(ctx, scan, catalogtest.Now, []int64{1}))
 		known := fmt.Sprintf(`{"folders":[{"path":%q,"known":"files","scanned_at":"2026-12-18T21:05:00Z"}],"estimated":false,"files":6,"bytes":1600000000605,"waiting_bytes":1600000000605,"later_bytes":0,`+
-			`"items":4,"marked_items":1,"largest_item_bytes":1400000000100,"packed_files":4,"packs":3,"tapes_needed":2,"tape_generation":"lto5","too_large_items":0}`, retro)
+			`"items":4,"marked_items":1,"largest_item_bytes":1400000000100,"packed_files":4,"packs":3,"tapes_needed":2,"tape_generation":"lto5","too_large_items":0,"chain":null}`, retro)
 		w.want(200, known, "POST", url, `{"collection":"retro"}`)
 		w.want(200, strings.NewReplacer(`"items":4`, `"items":5`, `1400000000100`, `1400000000000`, `"packed_files":4,"packs":3`, `"packed_files":0,"packs":0`).Replace(known),
 			"POST", url, fmt.Sprintf(`{"kind":"archive","folders":[{"path":%q}],"archive":{"item_depth":2,"pack_below_bytes":0}}`, retro))
@@ -346,9 +346,51 @@ func TestCollectionPreview(t *testing.T) {
 		if body := w.call("GET", url1, "").Body.String(); !strings.Contains(body, fmt.Sprintf(`"too_large":[{"path":"%s/ff7","size_bytes":1500`, retro)) {
 			t.Errorf("the collection with an item that fits on no tape is %s", body)
 		}
-		if body := w.call("POST", url, `{"collection":"retro"}`).Body.String(); !strings.HasSuffix(body, `"tapes_needed":1,"tape_generation":"lto5","too_large_items":1}`) {
+		if body := w.call("POST", url, `{"collection":"retro"}`).Body.String(); !strings.HasSuffix(body, `"tapes_needed":1,"tape_generation":"lto5","too_large_items":1,"chain":null}`) {
 			t.Errorf("the preview with an item that fits on no tape is %s", body)
 		}
+	})
+}
+
+// The preview of a snapshot collection says what the tapes of a chain mean.
+func TestChainInAPreview(t *testing.T) {
+	t.Parallel()
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		const url = "/api/v1/collections/preview"
+		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"Docs","kind":"snapshot","folders":[{"path":%q}]}`, w.storage+"/games/retro"))
+		if body := w.call("POST", url, `{"collection":"docs"}`).Body.String(); !strings.Contains(body, `"chain":null`) {
+			t.Errorf("before a scan, the preview knows a chain: %s", body)
+		}
+		cat, ctx := catalog.New(w.store), t.Context()
+		scan, err := cat.StartScan(ctx, catalogtest.Now)
+		w.must(err)
+		found := func(name string, size int64) {
+			_, err := cat.RecordScan(ctx, catalog.Batch{Scan: scan, Collection: 1, Belongs: collection.Owns(1), Found: []catalog.Found{{Path: "games/retro/" + name, Size: size, ModTime: catalogtest.Now}}})
+			w.must(err)
+		}
+		found("a", 1.3e12)
+		var p struct {
+			TapesNeeded int           `json:"tapes_needed"`
+			Chain       *ChainOutlook `json:"chain"`
+		}
+		preview := func(set string) ChainOutlook {
+			p.Chain = nil
+			w.must(json.Unmarshal(w.call("POST", url, `{"collection":"docs","snapshot":{`+set+`}}`).Body.Bytes(), &p))
+			return *p.Chain
+		}
+		c := preview(`"chain_tapes":2`)
+		if c.ChainTapes != 2 || c.TapeGeneration != "lto5" || c.AssumedGeneration || c.FullCopyBytes != 1.3e12 || c.FullCopyTapes != 1 || c.TooLarge ||
+			*c.RoomBytes/1e9 != 1535 || c.ChangeBytes != nil || c.Snapshots != nil || c.FullCopyEveryMonths != nil || c.NewTapeEveryMonths != nil {
+			t.Errorf("1.3 TB on 2 tapes: %+v", c)
+		}
+		if c := preview(`"mode":"full","every_months":6`); *c.ChangeBytes != 1.3e12 || *c.Snapshots != 1 || *c.FullCopyEveryMonths != 6 || *c.NewTapeEveryMonths != 6 {
+			t.Errorf("everything each time: %+v", c)
+		}
+		found("b", 1.3e12)
+		if c := preview(""); !c.TooLarge || c.FullCopyTapes != 2 || *c.FullCopyFitsFrom != "lto7" || c.RoomBytes != nil || p.TapesNeeded != 2 {
+			t.Errorf("2.6 TB: %+v, %d tapes", c, p.TapesNeeded)
+		}
+		w.wantError(400, "bad_request", "POST", url, `{"collection":"docs","snapshot":{"chain_tapes":33}}`)
 	})
 }
 

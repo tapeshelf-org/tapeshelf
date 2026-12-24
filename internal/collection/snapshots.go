@@ -240,7 +240,7 @@ func (c *Collections) UnseenFolder(ctx context.Context, id string) (folder strin
 
 // RoomForSnapshots returns how many more snapshots fit on the newest tape of a collection if
 // each of them is as large as each. It looks at no drive, so it is an estimate from what the
-// library knows about the tape.
+// library knows about the tape. RoomInChain counts the tapes that the chain may still take too.
 func (c *Collections) RoomForSnapshots(ctx context.Context, id string, each catalog.Amount) (int, error) {
 	var in plan.Input
 	var open map[int64]int
@@ -262,10 +262,5 @@ func (c *Collections) RoomForSnapshots(ctx context.Context, id string, each cata
 	if err != nil || len(in.Open) == 0 {
 		return 0, err
 	}
-	in.Rules, in.Items = plan.Rules{FillGaps: true}, []plan.Item{rules.asOne(each)}
-	v := plan.Make(in).Volumes[0]
-	if !v.Used() {
-		return 0, nil
-	}
-	return 1 + int(max(v.Free-v.Keeps, 0)/max(v.Size, 1)), nil
+	return snapshotsOn(in, &in.Open[0], rules.asOne(each)), nil
 }

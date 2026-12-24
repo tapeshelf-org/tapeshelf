@@ -23,9 +23,10 @@ type Snapshots struct {
 	// Next is nil if nothing is scheduled; see collection.Collection.NextSnapshot.
 	Next *NextSnapshot
 	// EachBytes is about how large the next ones are, or 0 if nobody can know yet. Room is
-	// how many more of these fit on the newest tape.
-	EachBytes int64
-	Room      int
+	// how many more of these fit on the newest tape, and RoomInChain counts the tapes too that
+	// its chain may still take.
+	EachBytes         int64
+	Room, RoomInChain int
 	// Job takes a snapshot or is in the queue for one, so that no other can be taken now. It is
 	// nil if there is none, or if it is only scheduled.
 	Job *job.Job
@@ -134,6 +135,9 @@ func (a *App) Snapshots(ctx context.Context, id string) (Snapshots, error) {
 	each := eachSnapshot(*c, taken)
 	if all.EachBytes = each.Bytes; each.Bytes > 0 {
 		if all.Room, err = a.collections.RoomForSnapshots(ctx, id, each); err != nil {
+			return Snapshots{}, err
+		}
+		if all.RoomInChain, err = a.collections.RoomInChain(ctx, id, each); err != nil {
 			return Snapshots{}, err
 		}
 	}
@@ -281,19 +285,13 @@ func (a *App) isScheduled(ctx context.Context, refused *fault.Error) bool {
 }
 
 // eachSnapshot estimates the next snapshots: as large as everything if each one is a full copy,
-// and otherwise like those with changes on the newest tape.
+// and otherwise like the last ones with changes.
 func eachSnapshot(c collection.Collection, taken []catalog.Snapshot) (each catalog.Amount) {
 	if c.Settings.Snapshot.Mode == collection.SnapshotFull {
 		return catalog.Amount{Files: c.Statistics.Files, Bytes: c.Statistics.Bytes}
 	}
-	n := int64(0)
-	for _, s := range taken {
-		if s.Volume == taken[0].Volume && !s.Full {
-			each.Files, each.Bytes, n = each.Files+s.New+s.Changed, each.Bytes+s.Bytes, n+1
-		}
+	if lately := collection.Lately(taken); lately != nil {
+		return *lately
 	}
-	if n == 0 {
-		return catalog.Amount{}
-	}
-	return catalog.Amount{Files: each.Files / n, Bytes: each.Bytes / n}
+	return catalog.Amount{}
 }

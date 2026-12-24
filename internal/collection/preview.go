@@ -22,7 +22,10 @@ type PreviewRequest struct {
 	Kind       *Kind
 	Folders    *[]NewFolder
 	Archive    *ArchiveChanges
-	// Tapes are for TapesNeeded.
+	// Snapshot and Copies are for Preview.Chain.
+	Snapshot *SnapshotChanges
+	Copies   *int
+	// Tapes are for TapesNeeded and Chain.
 	Tapes Tapes
 }
 
@@ -44,11 +47,14 @@ type Preview struct {
 	Packed, Packs *int64
 	// TapesNeeded is how many new tapes one copy of what waits takes, besides the open
 	// volumes. It does not matter whether enough waits to begin a volume. It is nil if no
-	// drive writes a new tape.
+	// drive writes a new tape. If a collection of snapshots needs a full copy that is larger than a tape,
+	// it is how many tapes that would take, although it cannot be written.
 	TapesNeeded *int64
-	// TooLarge is how many items no tape has room for. It is nil if the preview is not
-	// Exact or if no drive writes a new tape.
+	// TooLarge is how many items no tape has room for. The folders of a collection of snapshots count as
+	// one. It is nil if the preview is not Exact or if no drive writes a new tape.
 	TooLarge *int64
+	// Chain is there for a collection of snapshots if Bytes is known, also without a drive.
+	Chain *ChainOutlook
 }
 
 // PreviewFolder is what a Preview is based on.
@@ -99,6 +105,8 @@ func (c *Collections) Preview(ctx context.Context, request PreviewRequest) (*Pre
 	var now Layout
 	var stats []catalog.FolderStats
 	var in plan.Input
+	var outlook outlookInput
+	var chain newestChain
 	err := c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
 		var s *state
 		if request.Collection == "" {
@@ -114,10 +122,20 @@ func (c *Collections) Preview(ctx context.Context, request PreviewRequest) (*Pre
 			return err
 		}
 		// The name is not a part of the request, and apply leaves it alone.
-		if err := apply(&row, Changes{Kind: request.Kind, Archive: request.Archive}); err != nil {
+		if err := apply(&row, Changes{Kind: request.Kind, Archive: request.Archive, Snapshot: request.Snapshot, Copies: request.Copies}); err != nil {
 			return err
 		}
-		in, _, err = s.planInput(row, request.Tapes)
+		if in, _, err = s.planInput(row, request.Tapes); err != nil || Kind(row.Kind) != Snapshot {
+			return err
+		}
+		if outlook, err = s.outlookInput(row, request.Tapes); err != nil || row.ID == unsaved {
+			return err
+		}
+		own, err := s.tapesOfCopy(row, 1)
+		if err != nil {
+			return err
+		}
+		chain, err = s.newestChain(row, request.Tapes, own)
 		return err
 	})
 	if err != nil {
@@ -144,23 +162,49 @@ func (c *Collections) Preview(ctx context.Context, request PreviewRequest) (*Pre
 	}
 	p.tally.finish()
 	result := p.result()
+	if Kind(row.Kind) == Snapshot && result.Bytes != nil {
+		outlook.full = catalog.Amount{Files: *result.Files, Bytes: *result.Bytes}
+		result.Chain = outlook.outlook()
+	}
 	if in.Capacity > 0 && result.Waiting != nil {
-		if result.Exact() {
-			in.Items, in.Force = p.tally.waits, true
-			if Kind(row.Kind) == Snapshot && len(in.Items) > 0 {
-				in.Items = []plan.Item{together(in.Items)}
+		in.Items, in.Force = p.tally.waits, true
+		switch {
+		case Kind(row.Kind) == Snapshot:
+			waits := together(in.Items)
+			if !result.Exact() {
+				waits = settings.Items().asOne(catalog.Amount{Files: *result.Files, Bytes: *result.Waiting})
 			}
+			result.tapesOfSnapshot(in, waits, chain)
+		case result.Exact():
 			made := plan.Make(in)
 			_, tapes := made.NewTapes()
 			result.TapesNeeded, result.TooLarge = new(int64(tapes)), new(int64(len(made.TooLarge)))
-		} else {
+		default:
 			result.TapesNeeded = new(in.TapesFor(*result.Waiting))
-			if Kind(row.Kind) == Snapshot {
-				*result.TapesNeeded = min(*result.TapesNeeded, 1)
-			}
 		}
 	}
 	return result, nil
+}
+
+// tapesOfSnapshot fills in TapesNeeded and TooLarge for what the next snapshot lacks. It goes on an open tape,
+// or on a new one of the same chain. Otherwise a new chain begins, and that needs a full copy.
+func (p *Preview) tapesOfSnapshot(in plan.Input, waits plan.Item, chain newestChain) {
+	tapes, tooLarge := 0, 0
+	if *p.Waiting > 0 {
+		in.Items = []plan.Item{waits}
+		made := plan.Make(in)
+		_, tapes = made.NewTapes()
+		if goesOn := tapes == 1 && chain.goesOn; !goesOn && (tapes > 0 || len(made.TooLarge) > 0) {
+			tapes = p.Chain.FullTapes
+			if p.Chain.TooLarge {
+				tooLarge = 1
+			}
+		}
+	}
+	p.TapesNeeded = new(int64(tapes))
+	if p.Exact() {
+		p.TooLarge = new(int64(tooLarge))
+	}
 }
 
 // withFolders returns the layout in which a collection has other folders. If one belongs

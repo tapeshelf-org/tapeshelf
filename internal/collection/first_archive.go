@@ -359,7 +359,7 @@ func (c *Collections) firstTapes(ctx context.Context, in firstInput) (firstTapes
 	row := in.key.row
 	if Kind(row.Kind) == Snapshot {
 		// A snapshot is all files at one moment. It waits for no threshold, and goes on one tape
-		// or on none.
+		// or on none, also if a chain may take several: a full copy is not divided.
 		if row.Statistics.WaitingBytes == 0 {
 			return firstTapes{}, nil
 		}
