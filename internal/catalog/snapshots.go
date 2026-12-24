@@ -20,8 +20,8 @@ import (
 // The tables have for each snapshot only what is not as in the one before. A chain is a full copy
 // with the snapshots that build on it, on one or more tapes that were written one after the other;
 // see Chain. One tape has a snapshot: the last one that was written for it. SnapshotNeeds says from
-// which tapes of the chain its files are read. So far each tape begins a chain of its own, and
-// every snapshot needs only the tape that has it.
+// which tapes of the chain its files are read. So what a tape gets for a snapshot, and what is missing
+// there, always follows from its whole chain, and never from the tape alone.
 //
 // A collection that keeps two or three copies has chains of its own for each, on tapes of their
 // own. Those of copy 1 decide what a snapshot has and when it counts. The others get the same list
@@ -54,7 +54,7 @@ type SnapshotTape struct {
 	Tape  int64 // by its number in the catalog
 	Full  bool  // everything was written for it there
 	Bytes int64 // that were written
-	// Lacks is how many files of the snapshot are not on this tape. It is 0 in the first chain.
+	// Lacks is how many files of the snapshot are on no tape of this chain. It is 0 in the first one.
 	Lacks int64
 }
 
@@ -81,10 +81,22 @@ type SnapshotItem struct {
 	Amount
 }
 
-// SnapshotItems returns what a snapshot needs that a tape does not have, by the age of the
-// items. tape is 0 for a new one. If job is not 0, only what it has written there counts.
+// SnapshotItems returns what has to be written to a tape for a snapshot, by the age of the items:
+// what neither the tape nor an earlier one of its chain has. The tape is the last one of its chain, or
+// 0 for a new one that begins a chain and gets everything. What the tape has and nobody has read back
+// yet counts as there. If job is not 0, only what that one has written counts.
 func (t Tx) SnapshotItems(snapshot, tape, job int64) ([]SnapshotItem, error) {
-	rows, err := t.q.ListSnapshotItems(t.ctx, gen.ListSnapshotItemsParams{Snapshot: snapshot, Tape: tape, Job: job})
+	return t.snapshotItems(gen.ListSnapshotItemsParams{Snapshot: snapshot, Chain: tape, Tape: tape, Job: job})
+}
+
+// SnapshotItemsAfter is SnapshotItems for a new tape that goes on with the chain of the tape last. What
+// was never read back there does not count, because nobody comes back to that tape.
+func (t Tx) SnapshotItemsAfter(snapshot, last, job int64) ([]SnapshotItem, error) {
+	return t.snapshotItems(gen.ListSnapshotItemsParams{Snapshot: snapshot, Chain: last, Job: job})
+}
+
+func (t Tx) snapshotItems(p gen.ListSnapshotItemsParams) ([]SnapshotItem, error) {
+	rows, err := t.q.ListSnapshotItems(t.ctx, p)
 	items := make([]SnapshotItem, len(rows))
 	for i, r := range rows {
 		items[i] = SnapshotItem{ID: r.Item, Single: r.Single, Amount: Amount{Files: r.Files, Bytes: r.Bytes}}
@@ -173,10 +185,15 @@ func (t Tx) WrittenForSnapshot(snapshot int64, written []Written) error {
 	return nil
 }
 
-// PutSnapshotOnTape completes a snapshot: everything that it needs is on a tape and was read
-// back. Files that are not there are left out of it. bytes is what was written for it. From now
-// on the tape describes the snapshot, but it only counts after SnapshotDone.
+// PutSnapshotOnTape completes a snapshot: everything that it needs is on the chain of a tape and was
+// read back. Files that no tape of the chain has are left out of it. The tape has to be the last one of
+// its chain. bytes is what was written for the snapshot, and full means that this is everything. From
+// now on the tape describes the snapshot, but it only counts after SnapshotDone.
 func (t Tx) PutSnapshotOnTape(snapshot, tape, bytes int64, full bool) (Snapshot, error) {
+	chain, err := t.chainUpTo(tape)
+	if err != nil {
+		return Snapshot{}, err
+	}
 	if err := t.q.LeaveOutOfSnapshot(t.ctx, gen.LeaveOutOfSnapshotParams{Snapshot: snapshot, Tape: tape}); err != nil {
 		return Snapshot{}, err
 	}
@@ -195,12 +212,61 @@ func (t Tx) PutSnapshotOnTape(snapshot, tape, bytes int64, full bool) (Snapshot,
 	}
 	return Snapshot{
 		ID: snapshot, Full: full, Bytes: bytes, Files: p.Files, New: p.New, Changed: p.Changed, Deleted: p.Deleted, LeftOut: p.LeftOut,
-	}, t.needsOnly(snapshot, tape, Amount{Files: here.Files, Bytes: here.Bytes})
+	}, t.setNeeds(snapshot, chain, Amount{Files: here.Files, Bytes: here.Bytes})
 }
 
-// needsOnly notes that a snapshot on a tape needs nothing but that tape, which has so much of it.
-func (t Tx) needsOnly(snapshot, tape int64, has Amount) error {
-	return t.q.SetSnapshotNeed(t.ctx, gen.SetSnapshotNeedParams{SnapshotID: snapshot, TapeID: tape, Needs: tape, Files: has.Files, Bytes: has.Bytes})
+// chainUpTo returns the chain of a tape that gets a snapshot. It has to be the last one there, because
+// no snapshot may need a tape that was written after its own.
+func (t Tx) chainUpTo(tape int64) ([]gen.ListChainOfTapeRow, error) {
+	chain, err := t.q.ListChainOfTape(t.ctx, tape)
+	if err != nil {
+		return nil, err
+	}
+	if len(chain) == 0 {
+		return []gen.ListChainOfTapeRow{{ID: tape, Chain: tape}}, nil
+	}
+	if chain[len(chain)-1].ID != tape {
+		return nil, fmt.Errorf("catalog: the tape %d gets no snapshot, because its chain has gone on on the tape %d", tape, chain[len(chain)-1].ID)
+	}
+	return chain, nil
+}
+
+// setNeeds notes from which tapes of its chain the files of a snapshot are read that is on the last one.
+// has is what the chain has of it, which is all there is to say about a chain of one tape.
+func (t Tx) setNeeds(snapshot int64, chain []gen.ListChainOfTapeRow, has Amount) error {
+	tape := chain[len(chain)-1]
+	if len(chain) == 1 {
+		return t.q.SetSnapshotNeed(t.ctx, gen.SetSnapshotNeedParams{SnapshotID: snapshot, TapeID: tape.ID, Needs: tape.ID, Files: has.Files, Bytes: has.Bytes})
+	}
+	rows, err := t.q.SumSnapshotOnChain(t.ctx, gen.SumSnapshotOnChainParams{Chain: &tape.Chain, Snapshot: snapshot})
+	if err != nil {
+		return err
+	}
+	// A tape that was needed before may not be any more.
+	if err := t.q.DeleteSnapshotNeedsOnTape(t.ctx, gen.DeleteSnapshotNeedsOnTapeParams{SnapshotID: snapshot, TapeID: tape.ID}); err != nil {
+		return err
+	}
+	for _, on := range chain {
+		p := gen.SetSnapshotNeedParams{SnapshotID: snapshot, TapeID: tape.ID, Needs: on.ID}
+		for _, r := range rows {
+			if r.Volume == on.Volume {
+				p.Files, p.Bytes = r.Files, r.Bytes
+			}
+		}
+		if p.Files == 0 && on.ID != tape.ID {
+			continue
+		}
+		if err := t.q.SetSnapshotNeed(t.ctx, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SnapshotDiffers says whether a snapshot has anything that is not as in the one before: a file that is
+// new, was changed, moved or deleted, or could not be read then.
+func (t Tx) SnapshotDiffers(snapshot int64) (bool, error) {
+	return t.q.HasSnapshotChanges(t.ctx, snapshot)
 }
 
 // sumSnapshotFolders stores how the folders of a snapshot differ from the snapshot before, and
@@ -256,10 +322,14 @@ func (t Tx) TakeSnapshotOffTape(snapshot int64) error {
 func (t Tx) ForgetSnapshotOf(job int64) error { return t.q.DeleteUnfinishedSnapshot(t.ctx, &job) }
 
 // PutSnapshotCopy says that the tape of another chain has a snapshot now, as far as the files could
-// still be read: everything that it needs was written and read back. bytes is what was written
-// for it there. It returns how many files the tape lacks. From now on the tape describes the
+// still be read: everything that it needs was written and read back. The tape is the last one of its
+// chain. bytes is what was written for it there. It returns how many files the chain lacks. From now on the tape describes the
 // snapshot, but it only counts there after SnapshotCopyDone.
 func (t Tx) PutSnapshotCopy(snapshot, tape, job, bytes int64, full bool) (lacks int64, err error) {
+	chain, err := t.chainUpTo(tape)
+	if err != nil {
+		return 0, err
+	}
 	p := gen.PutSnapshotCopyParams{SnapshotID: snapshot, TapeID: tape, JobID: &job, Bytes: bytes}
 	if full {
 		p.Full = 1
@@ -287,7 +357,7 @@ func (t Tx) PutSnapshotCopy(snapshot, tape, job, bytes int64, full bool) (lacks 
 		if err != nil {
 			return 0, err
 		}
-		if err := t.needsOnly(id, tape, Amount{Files: all.Files - lacking.Files, Bytes: all.Bytes - lacking.Bytes}); err != nil {
+		if err := t.setNeeds(id, chain, Amount{Files: all.Files - lacking.Files, Bytes: all.Bytes - lacking.Bytes}); err != nil {
 			return 0, err
 		}
 	}
@@ -310,6 +380,16 @@ type Chain struct {
 	// Tapes are their numbers in the catalog, in the order in which they were written, also of
 	// those that do not count any more or have no complete snapshot. There is always a first one.
 	Tapes []int64
+}
+
+// ChainOf returns the chain to which a tape belongs.
+func (t Tx) ChainOf(tape int64) (Chain, error) {
+	rows, err := t.q.ListChainOfTape(t.ctx, tape)
+	var c Chain
+	for _, r := range rows {
+		c.Tapes = append(c.Tapes, r.ID)
+	}
+	return c, err
 }
 
 // Chains returns the chains of one copy of a collection, the oldest first. A tape that is only

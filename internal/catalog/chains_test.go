@@ -3,6 +3,8 @@ package catalog_test
 import (
 	"fmt"
 	"maps"
+	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 
@@ -169,4 +171,156 @@ func TestSnapshotNeeds(t *testing.T) {
 	if got, want := c.needs(one, last), fmt.Sprintf("%d: 5 files, 50 bytes; %d: 0 files, 0 bytes", c.tape, last); got != want {
 		t.Errorf("a snapshot on two tapes needs %q, want %q", got, want)
 	}
+}
+
+// A chain on three tapes, with files that are changed, moved, deleted and come back. Every snapshot has
+// exactly what was there, and all of it is on the tapes that it needs, none of which was written later.
+func TestAChainOnThreeTapes(t *testing.T) {
+	t.Parallel()
+	c := newChain(t)
+	r := rand.New(rand.NewPCG(3, 3))
+	tapes := []int64{c.tape}
+	files, trash := map[string]then{}, map[string]then{}
+	for i := range 40 {
+		files[fmt.Sprintf("%c/%d", 'a'+i%5, i)] = then{content: fmt.Sprint("first ", i)}
+	}
+	on := map[int]int{}      // the snapshot to its tape in tapes
+	at := map[string]int64{} // a content to the only tape that has it
+	for n := range 12 {
+		if n > 0 && n%4 == 0 {
+			c.tape = catalogtest.ChainTape(t, c.st, c.collection, 1, tapes[0])
+			tapes = append(tapes, c.tape)
+		}
+		names := slices.Sorted(maps.Keys(files))
+		r.Shuffle(len(names), func(i, k int) { names[i], names[k] = names[k], names[i] })
+		if n > 0 {
+			files[names[0]] = then{content: fmt.Sprint("changed ", n)}
+			files["m/"+strings.ReplaceAll(names[1], "/", " ")] = files[names[1]]
+			trash[names[2]] = files[names[2]]
+			files[fmt.Sprint("n/", n)] = then{content: fmt.Sprint("new ", n)}
+			delete(files, names[1])
+			delete(files, names[2])
+			if back := slices.Sorted(maps.Keys(trash)); n%3 == 0 {
+				files[back[0]] = trash[back[0]]
+			}
+		}
+		for _, f := range files {
+			if at[f.content] == 0 {
+				at[f.content] = c.tape
+			}
+		}
+		c.take(files, n == 0)
+		on[n] = len(tapes) - 1
+	}
+	needed := map[int]bool{}
+	for n, s := range c.taken {
+		if s.LeftOut != 0 || s.Files != int64(len(s.files)) {
+			t.Errorf("snapshot %d has %d files and leaves out %d, want all %d", n, s.Files, s.LeftOut, len(s.files))
+		}
+		// By hand: each file is on the only tape that has its content.
+		want := map[int64]catalog.Amount{tapes[on[n]]: {}}
+		for name, f := range c.ids() {
+			had, there := s.files[name]
+			var in []catalog.File
+			c.read(func(tx catalog.Tx) (err error) { in, _, err = tx.AsOf(s.ID, []catalog.File{f}); return err })
+			if !there && len(in) == 0 {
+				continue
+			}
+			if !there || len(in) != 1 || *in[0].SHA256 != *catalogtest.Hash(had.content) {
+				t.Fatalf("snapshot %d has %v of %s, want %q", n, in, name, had.content)
+			}
+			a := want[at[had.content]]
+			a.Add(catalog.Amount{Files: 1, Bytes: had.size()})
+			want[at[had.content]] = a
+		}
+		var parts []string
+		for i, tape := range tapes {
+			if a, there := want[tape]; there {
+				parts = append(parts, fmt.Sprintf("%d: %d files, %d bytes", tape, a.Files, a.Bytes))
+				needed[i] = needed[i] || i < on[n]
+			}
+		}
+		if got, want := c.needs(s.ID, tapes[on[n]]), strings.Join(parts, "; "); got != want {
+			t.Errorf("snapshot %d needs %q, want %q", n, got, want)
+		}
+	}
+	if !needed[0] || !needed[1] {
+		t.Errorf("only the tapes %v are needed by later ones", needed)
+	}
+}
+
+func TestWhatAChainLacks(t *testing.T) {
+	t.Parallel()
+	c := newChain(t)
+	files := map[string]then{"a": {content: "a"}, "b": {content: "bb"}, "c": {content: "ccc"}}
+	c.take(files, true)
+	first := c.tape
+	files["d"], files["e"] = then{content: "dddd"}, then{content: "eeeee"}
+	id := c.freeze(files)
+	ids := c.ids()
+	entries, err := c.cat.RecordWritten(t.Context(), first, 1, catalogtest.Now, []catalog.Written{{Partition: "b", Block: 99, Size: files["d"].size(),
+		Content: &catalog.WrittenContent{File: ids["d"].ID, Size: files["d"].size(), ModTime: files["d"].time("d"), SHA256: *catalogtest.Hash("dddd")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lacks := func(when string, want int64, items func(catalog.Tx) ([]catalog.SnapshotItem, error)) {
+		t.Helper()
+		c.read(func(tx catalog.Tx) error {
+			all, err := items(tx)
+			var got catalog.Amount
+			for _, i := range all {
+				got.Add(i.Amount)
+			}
+			if got.Files != want {
+				t.Errorf("%s, %d files have to be written, want %d", when, got.Files, want)
+			}
+			return err
+		})
+	}
+	on := func(tape, job int64) func(catalog.Tx) ([]catalog.SnapshotItem, error) {
+		return func(tx catalog.Tx) ([]catalog.SnapshotItem, error) { return tx.SnapshotItems(id, tape, job) }
+	}
+	after := func(tx catalog.Tx) ([]catalog.SnapshotItem, error) { return tx.SnapshotItemsAfter(id, first, 0) }
+	lacks("to the same tape", 1, on(first, 0))
+	lacks("to a new chain", 5, on(0, 0))
+	// Nobody reads back what is on a tape that the chain has left.
+	lacks("to the next tape", 2, after)
+	second := catalogtest.ChainTape(t, c.st, c.collection, 1, first)
+	lacks("to the next tape, when it is there", 2, on(second, 0))
+	lacks("for a full copy there", 5, on(second, 77))
+	if err := c.cat.Verified(t.Context(), entries, catalogtest.Now); err != nil {
+		t.Fatal(err)
+	}
+	lacks("to the next tape, after the file was read back", 1, on(second, 0))
+	c.write(func(tx catalog.Tx) error { return tx.Checked(entries[0], []int64{0}, true) })
+	lacks("to the next tape, after a check could not read the file", 2, on(second, 0))
+
+	c.write(func(tx catalog.Tx) error {
+		if _, err := tx.PutSnapshotOnTape(id, first, 1, false); err == nil || !strings.Contains(err.Error(), "has gone on") {
+			t.Errorf("a snapshot on a tape that the chain has left: %v", err)
+		}
+		if _, err := tx.PutSnapshotCopy(id, first, 5, 1, false); err == nil || !strings.Contains(err.Error(), "has gone on") {
+			t.Errorf("a copy on a tape that the chain has left: %v", err)
+		}
+		return nil
+	})
+	differs := func(when string, snapshot int64, want bool) {
+		t.Helper()
+		c.read(func(tx catalog.Tx) error {
+			got, err := tx.SnapshotDiffers(snapshot)
+			if got != want {
+				t.Errorf("%s: a snapshot differs from the one before: %v", when, got)
+			}
+			return err
+		})
+	}
+	differs("with new files", id, true)
+	c.tape = second
+	c.put(id, false)
+	c.write(func(tx catalog.Tx) error { return tx.SnapshotDone(id) })
+	c.write(func(tx catalog.Tx) error { return tx.ForgetSnapshotOf(1) })
+	differs("with the same files", c.freeze(files), false)
+	c.write(func(tx catalog.Tx) error { return tx.ForgetSnapshotOf(1) })
+	delete(files, "a")
+	differs("without a file", c.freeze(files), true)
 }

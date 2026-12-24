@@ -77,9 +77,11 @@ func (q *Queries) AddSnapshotFolder(ctx context.Context, arg AddSnapshotFolderPa
 const countLacking = `-- name: CountLacking :one
 SELECT count(*) AS files, CAST(coalesce(sum(s.size), 0) AS INTEGER) AS bytes FROM snapshot_files s
 WHERE s.snapshot_id = ?1 AND s.state = 0
-    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.tape_id = ?2 AND t.readable = 1)
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.readable = 1
+        AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = ?2 OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = ?2)))
     AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
-        WHERE m.content_id = s.content_id AND t.tape_id = ?2 AND t.readable = 1)
+        WHERE m.content_id = s.content_id AND t.readable = 1
+        AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = ?2 OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = ?2)))
 `
 
 type CountLackingParams struct {
@@ -92,7 +94,7 @@ type CountLackingRow struct {
 	Bytes int64
 }
 
-// The files of a snapshot that a tape lacks.
+// The files of a snapshot that the chain of a tape lacks. The tape is the last one of it.
 func (q *Queries) CountLacking(ctx context.Context, arg CountLackingParams) (CountLackingRow, error) {
 	row := q.db.QueryRowContext(ctx, countLacking, arg.Snapshot, arg.Tape)
 	var i CountLackingRow
@@ -171,6 +173,20 @@ DELETE FROM snapshot_needs WHERE snapshot_id = ?
 
 func (q *Queries) DeleteSnapshotNeeds(ctx context.Context, snapshotID int64) error {
 	_, err := q.db.ExecContext(ctx, deleteSnapshotNeeds, snapshotID)
+	return err
+}
+
+const deleteSnapshotNeedsOnTape = `-- name: DeleteSnapshotNeedsOnTape :exec
+DELETE FROM snapshot_needs WHERE snapshot_id = ? AND tape_id = ?
+`
+
+type DeleteSnapshotNeedsOnTapeParams struct {
+	SnapshotID int64
+	TapeID     int64
+}
+
+func (q *Queries) DeleteSnapshotNeedsOnTape(ctx context.Context, arg DeleteSnapshotNeedsOnTapeParams) error {
+	_, err := q.db.ExecContext(ctx, deleteSnapshotNeedsOnTape, arg.SnapshotID, arg.TapeID)
 	return err
 }
 
@@ -314,13 +330,26 @@ func (q *Queries) GetRootDirOfSnapshot(ctx context.Context, id int64) (int64, er
 	return id_2, err
 }
 
+const hasSnapshotChanges = `-- name: HasSnapshotChanges :one
+SELECT EXISTS (SELECT 1 FROM snapshot_changes WHERE snapshot_id = ?)
+`
+
+func (q *Queries) HasSnapshotChanges(ctx context.Context, snapshotID int64) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasSnapshotChanges, snapshotID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const leaveOutOfSnapshot = `-- name: LeaveOutOfSnapshot :exec
 INSERT INTO snapshot_changes (file_id, snapshot_id, state, content_id, size, mtime)
 SELECT s.file_id, s.snapshot_id, 2, NULL, s.size, s.mtime FROM snapshot_files s
 WHERE s.snapshot_id = ?1 AND s.state = 0
-    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.tape_id = ?2 AND t.readable = 1)
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.readable = 1
+        AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = ?2 OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = ?2)))
     AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
-        WHERE m.content_id = s.content_id AND t.tape_id = ?2 AND t.readable = 1)
+        WHERE m.content_id = s.content_id AND t.readable = 1
+        AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = ?2 OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = ?2)))
 ON CONFLICT (file_id, snapshot_id) DO UPDATE SET state = 2, content_id = NULL
 `
 
@@ -329,10 +358,45 @@ type LeaveOutOfSnapshotParams struct {
 	Tape     int64
 }
 
-// The files of which the tape has not got the content that they had.
+// The files of which no tape of the chain has the content that they had. The tape is the last one of it.
 func (q *Queries) LeaveOutOfSnapshot(ctx context.Context, arg LeaveOutOfSnapshotParams) error {
 	_, err := q.db.ExecContext(ctx, leaveOutOfSnapshot, arg.Snapshot, arg.Tape)
 	return err
+}
+
+const listChainOfTape = `-- name: ListChainOfTape :many
+SELECT tapes.id, CAST(tapes.chain AS INTEGER) AS chain, v.number AS volume FROM tapes CROSS JOIN volumes v ON v.id = tapes.volume_id
+WHERE tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = ?1) ORDER BY v.number, +tapes.id
+`
+
+type ListChainOfTapeRow struct {
+	ID     int64
+	Chain  int64
+	Volume int64
+}
+
+// The tapes of the chain to which a tape belongs, in the same order.
+func (q *Queries) ListChainOfTape(ctx context.Context, tape int64) ([]ListChainOfTapeRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChainOfTape, tape)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChainOfTapeRow
+	for rows.Next() {
+		var i ListChainOfTapeRow
+		if err := rows.Scan(&i.ID, &i.Chain, &i.Volume); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listChains = `-- name: ListChains :many
@@ -915,15 +979,18 @@ SELECT CAST(f.item_id AS INTEGER) AS item, i.name <> '' AS single, count(*) AS f
 FROM snapshot_files s CROSS JOIN files f ON f.id = s.file_id CROSS JOIN items i ON i.id = f.item_id
 WHERE s.snapshot_id = ?1 AND s.state = 0 AND f.nas = 0
     AND iif(s.content_id IS NULL, f.size = s.size AND f.mtime = s.mtime, f.content_id = s.content_id)
-    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.tape_id = ?2
-        AND (t.readable = 1 OR t.verified_at IS NULL) AND (CAST(?3 AS INTEGER) = 0 OR t.job_id = ?3))
-    AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = s.content_id AND t.tape_id = ?2
-        AND (t.readable = 1 OR t.verified_at IS NULL) AND (CAST(?3 AS INTEGER) = 0 OR t.job_id = ?3))
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id
+        AND (t.readable = 1 AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = ?2 OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = ?2))
+            OR +t.tape_id = ?3 AND t.verified_at IS NULL) AND (CAST(?4 AS INTEGER) = 0 OR t.job_id = ?4))
+    AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = s.content_id
+        AND (t.readable = 1 AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = ?2 OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = ?2))
+            OR +t.tape_id = ?3 AND t.verified_at IS NULL) AND (CAST(?4 AS INTEGER) = 0 OR t.job_id = ?4))
 GROUP BY f.item_id ORDER BY f.item_id
 `
 
 type ListSnapshotItemsParams struct {
 	Snapshot int64
+	Chain    int64
 	Tape     int64
 	Job      int64
 }
@@ -935,12 +1002,18 @@ type ListSnapshotItemsRow struct {
 	Bytes  int64
 }
 
-// What has to be written for a snapshot, by items: what tape does not have. With a job, only
-// what that one has written counts as there, for a full copy next to an older one. A file that
+// What has to be written for a snapshot, by items: what no tape has of the chain to which a tape
+// belongs. On the tape that is written, what was not read back yet counts as there too. With a job, only
+// what that one has written counts, for a full copy next to an older one. A file that
 // is not on the NAS any more cannot be written, and neither can one that has changed since, as far
-// as the last scan knows; see Catalog.InSnapshot.
+// as the last scan knows; see Catalog.InSnapshot. The + keeps the query on the index of the contents.
 func (q *Queries) ListSnapshotItems(ctx context.Context, arg ListSnapshotItemsParams) ([]ListSnapshotItemsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listSnapshotItems, arg.Snapshot, arg.Tape, arg.Job)
+	rows, err := q.db.QueryContext(ctx, listSnapshotItems,
+		arg.Snapshot,
+		arg.Chain,
+		arg.Tape,
+		arg.Job,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1511,6 +1584,53 @@ func (q *Queries) SumSnapshotFolders(ctx context.Context, snapshot int64) ([]Sum
 			&i.DeletedBytes,
 			&i.LeftOut,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sumSnapshotOnChain = `-- name: SumSnapshotOnChain :many
+SELECT CAST(h.volume AS INTEGER) AS volume, count(*) AS files, CAST(sum(h.size) AS INTEGER) AS bytes FROM (
+    SELECT s.size, max(
+        coalesce((SELECT max(v.number) FROM tape_files t CROSS JOIN tapes l ON l.id = t.tape_id CROSS JOIN volumes v ON v.id = l.volume_id
+            WHERE t.content_id = s.content_id AND t.readable = 1 AND l.chain = ?1), 0),
+        coalesce((SELECT max(v.number) FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id CROSS JOIN tapes l ON l.id = t.tape_id CROSS JOIN volumes v ON v.id = l.volume_id
+            WHERE m.content_id = s.content_id AND t.readable = 1 AND l.chain = ?1), 0)) AS volume
+    FROM snapshot_files s WHERE s.snapshot_id = ?2 AND s.state = 0) h
+WHERE h.volume > 0 GROUP BY h.volume ORDER BY h.volume
+`
+
+type SumSnapshotOnChainParams struct {
+	Chain    *int64
+	Snapshot int64
+}
+
+type SumSnapshotOnChainRow struct {
+	Volume int64
+	Files  int64
+	Bytes  int64
+}
+
+// What the tapes of a chain have of a snapshot, by the numbers of their volumes. A file that several of
+// them have counts for the newest one, so that a snapshot needs an old tape only if it has to.
+func (q *Queries) SumSnapshotOnChain(ctx context.Context, arg SumSnapshotOnChainParams) ([]SumSnapshotOnChainRow, error) {
+	rows, err := q.db.QueryContext(ctx, sumSnapshotOnChain, arg.Chain, arg.Snapshot)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SumSnapshotOnChainRow
+	for rows.Next() {
+		var i SumSnapshotOnChainRow
+		if err := rows.Scan(&i.Volume, &i.Files, &i.Bytes); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -43,6 +43,63 @@ func lastVolume(own []library.Tape) int {
 	return own[len(own)-1].Volume
 }
 
+// newestChain is the last chain of one copy of a collection. The ones before it have ended, whatever the
+// settings are now.
+type newestChain struct {
+	tapes []int64 // by their numbers in the catalog, the first one first. There are none before the first chain
+	may   int     // how many tapes it may take
+	// whole means that a snapshot may still need all of its tapes. So if the last one takes more, the
+	// next snapshot can go there.
+	whole bool
+	// goesOn means that a new tape can be the next one of the chain.
+	goesOn bool
+}
+
+// newestChain returns that of the copy to which the tapes in own belong, all of tapesOfCopy, for a job
+// that writes with tapes. A chain ends when it has as
+// many tapes as it may take, when one of them does not count any more, is suspect or has failed its
+// check, and when its last tape is of another generation than the next one, or gets nothing more by the
+// choice of the user. That the last one is full ends nothing. Where the tapes are does not matter, because
+// nothing is read from them.
+func (s *state) newestChain(row catalog.Collection, tapes Tapes, own []library.Tape) (newestChain, error) {
+	settings, err := decode(Kind(row.Kind), row.Settings)
+	if err != nil {
+		return newestChain{}, err
+	}
+	n := newestChain{may: settings.Snapshot.ChainTapes, whole: true}
+	if tapes.Snapshot != nil && !tapes.Snapshot.GoesOn {
+		n.may = 1
+	}
+	if len(own) == 0 {
+		return n, nil
+	}
+	chains, err := s.tx.Chains(row.ID, own[0].Copy)
+	if err != nil || len(chains) == 0 {
+		return n, err
+	}
+	n.tapes = chains[len(chains)-1].Tapes
+	good := func(id int64) *library.Tape {
+		i := slices.IndexFunc(own, func(t library.Tape) bool { return t.Row == id })
+		if i < 0 || own[i].Condition != library.OK || own[i].Suspect || own[i].CheckFailedAt != nil {
+			return nil
+		}
+		return &own[i]
+	}
+	n.whole = len(n.tapes) <= n.may && !slices.ContainsFunc(n.tapes[:len(n.tapes)-1], func(id int64) bool { return good(id) == nil })
+	if last := good(n.tapes[len(n.tapes)-1]); n.whole && len(n.tapes) < n.may && last != nil {
+		n.goesOn = !last.Leaving && last.Generation == tapes.New && tapes.Append != nil && tapes.Append(last.Generation)
+	}
+	return n, nil
+}
+
+// copy is the number of the copy to which the job writes, 1 for a plan without a job.
+func (w *SnapshotWork) copy() int {
+	if w == nil {
+		return 1
+	}
+	return max(1, w.Copy)
+}
+
 // WorkOnCopy is what a job asks Plan for that is going to write a snapshot to another chain.
 func WorkOnCopy(snapshot int64, copy int, set Settings) *SnapshotWork {
 	// With the mode full, nothing that is on the tape counts. No job has the number -1.
@@ -92,6 +149,7 @@ func (c *Collections) ChainsDue(ctx context.Context, tapes Tapes) ([]ChainDue, e
 		work  *SnapshotWork
 		in    plan.Input
 		open  map[int64]int
+		chain newestChain
 		own   []library.Tape // of the copy
 		scan  int64
 	}
@@ -133,6 +191,9 @@ func (c *Collections) ChainsDue(ctx context.Context, tapes Tapes) ([]ChainDue, e
 				if f.in, f.open, err = s.planInput(row, on); err != nil {
 					return err
 				}
+				if f.chain, err = s.newestChain(row, on, f.own); err != nil {
+					return err
+				}
 				all = append(all, f)
 			}
 		}
@@ -143,8 +204,8 @@ func (c *Collections) ChainsDue(ctx context.Context, tapes Tapes) ([]ChainDue, e
 	}
 	var due []ChainDue
 	for _, f := range all {
-		p, err := c.chains.plan(f.row.ID*library.MaxCopies+int64(f.Copy-1), fmt.Sprint(f.row.ID, f.row.Version, f.scan, *f.work, dueRules(f.row, f.in), f.in.Open), func() (duePlan, error) {
-			_, p, err := c.planSnapshot(ctx, f.row.Statistics, f.rules, *f.work, f.in, f.open)
+		p, err := c.chains.plan(f.row.ID*library.MaxCopies+int64(f.Copy-1), fmt.Sprint(f.row.ID, f.row.Version, f.scan, *f.work, dueRules(f.row, f.in), f.in.Open, f.chain), func() (duePlan, error) {
+			_, p, err := c.planSnapshot(ctx, f.row.Statistics, f.rules, *f.work, f.in, f.open, f.chain)
 			d := toDue(p)
 			for _, v := range p.Volumes {
 				if v.Starts && v.Used() {

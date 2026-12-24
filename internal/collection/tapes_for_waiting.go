@@ -127,8 +127,8 @@ func (l *looking) waitingKey(row catalog.Collection, in plan.Input) (string, err
 }
 
 // tapesForSnapshot is for what a collection of snapshots has that no tape has. It has no items
-// and waits for no threshold. Its changes go to the last tape of each copy, if there is room, and
-// otherwise a copy needs a new one. What copy 2 and 3 lack of the newest snapshot is not in it:
+// and waits for no threshold. Its changes go to the last tape of each copy, if there is room and its chain
+// goes on there. Otherwise a copy needs a new one, for the changes or for a full copy. What copy 2 and 3 lack of the newest snapshot is not in it:
 // see ChainsDue.
 func (l *looking) tapesForSnapshot(row catalog.Collection, tapes Tapes) (needed int, err error) {
 	in, _, err := l.planInput(row, tapes)
@@ -152,7 +152,11 @@ func (l *looking) tapesForSnapshot(row catalog.Collection, tapes Tapes) (needed 
 		if err != nil {
 			return 0, err
 		}
-		if len(own) > 0 {
+		chain, err := l.newestChain(row, tapes, own)
+		if err != nil {
+			return 0, err
+		}
+		if len(own) > 0 && chain.whole {
 			last := own[len(own)-1]
 			if last.GetsMore() && row.Statistics.WaitingBytes <= last.Usage.Free {
 				continue
@@ -162,7 +166,7 @@ func (l *looking) tapesForSnapshot(row catalog.Collection, tapes Tapes) (needed 
 			return v.Collection == row.Slug && slices.ContainsFunc(v.Copies, func(one library.Copy) bool { return one.Number == n && one.State == library.CopyQueued })
 		})
 		if !promised {
-			needed++ // a snapshot never goes on two
+			needed++ // what is written for a snapshot never goes on two
 		}
 	}
 	return needed, nil

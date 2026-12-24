@@ -84,6 +84,7 @@ func (c *Collections) Plan(ctx context.Context, id string, tapes Tapes, force bo
 	var rules ItemRules
 	var in plan.Input
 	var open map[int64]int
+	var chain newestChain
 	err := c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
 		var s *state
 		if s, row, err = c.one(ctx, q, id); err != nil {
@@ -94,7 +95,12 @@ func (c *Collections) Plan(ctx context.Context, id string, tapes Tapes, force bo
 			return err
 		}
 		result.Collection, rules = *view, view.Settings.Items()
-		in, open, err = s.planInput(row, tapes)
+		if in, open, err = s.planInput(row, tapes); err == nil && Kind(row.Kind) == Snapshot {
+			var own []library.Tape
+			if own, err = s.tapesOfCopy(row, tapes.Snapshot.copy()); err == nil {
+				chain, err = s.newestChain(row, tapes, own)
+			}
+		}
 		return err
 	})
 	if err != nil {
@@ -105,7 +111,7 @@ func (c *Collections) Plan(ctx context.Context, id string, tapes Tapes, force bo
 	if kind == Snapshot && tapes.Snapshot != nil && state != Stopped {
 		work := *tapes.Snapshot
 		work.Full = work.Full || work.ID == 0 && result.Collection.Settings.Snapshot.Mode == SnapshotFull
-		if result.Snapshot, result.Plan, err = c.planSnapshot(ctx, row.Statistics, rules, work, in, open); err != nil {
+		if result.Snapshot, result.Plan, err = c.planSnapshot(ctx, row.Statistics, rules, work, in, open, chain); err != nil {
 			return nil, err
 		}
 		result.Volumes = withPlan(result.Collection, result.Plan)
@@ -204,19 +210,20 @@ func startsNow(row catalog.Collection, tapes Tapes) bool {
 }
 
 // chainInput is the part of planInput about the volumes for one copy of the snapshots. Only its last
-// volume is in open, and only that one gets something; the others in in.Open are there so that
+// volume is in open, and only if its chain goes on there. The others in in.Open are there so that
 // they are closed. The copies count their volumes by themselves. But copy 2 and 3 never begin one
 // before the last one of copy 1, so that both have the same number if they can.
 func (s *state) chainInput(row catalog.Collection, tapes Tapes, files map[int64]int64, in *plan.Input, open map[int64]int) error {
-	copy := 1
-	if tapes.Snapshot != nil {
-		copy = max(1, tapes.Snapshot.Copy)
-	}
+	copy := tapes.Snapshot.copy()
 	first, err := s.tapesOfCopy(row, 1)
 	if err != nil {
 		return err
 	}
 	own, err := s.tapesOfCopy(row, copy)
+	if err != nil {
+		return err
+	}
+	chain, err := s.newestChain(row, tapes, own)
 	if err != nil {
 		return err
 	}
@@ -238,7 +245,7 @@ func (s *state) chainInput(row catalog.Collection, tapes Tapes, files map[int64]
 		in.Open = append(in.Open, plan.Open{
 			Number: t.Volume, Capacity: usage.Capacity, Free: usage.Free, Files: files[t.Row], Empty: plan.Empty(usage.Capacity, usage.Free, files[t.Row]), Leaving: t.Leaving,
 		})
-		if t.Volume == lastVolume(own) {
+		if chain.whole && t.Volume == lastVolume(own) {
 			open[t.Row] = t.Volume
 		}
 	}

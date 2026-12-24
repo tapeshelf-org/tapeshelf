@@ -33,6 +33,9 @@ type SnapshotWork struct {
 	Job int64
 	// Not is a volume that has turned out to have no room, or 0.
 	Not int
+	// GoesOn means that the job can go on with a chain on a new tape, as far as the settings let it.
+	// Without it, every new tape begins a chain, whatever they say. No job can do that yet.
+	GoesOn bool
 }
 
 // PlannedSnapshot is what a snapshot needs on its volume.
@@ -41,63 +44,107 @@ type PlannedSnapshot struct {
 	// Items are those with files that have to be written. It is nil in an estimate.
 	Items []int64
 	catalog.Amount
-	// First means that it is the first snapshot on its tape, so a full copy.
+	// First means that it is the first snapshot of its chain, so a full copy. A new tape alone does not
+	// mean that: see Chain.
 	First bool
+	// Chain is the first tape of the chain that goes on on a new tape, by its number in the catalog. It
+	// is 0 if a new tape begins a chain, and if there is no new tape.
+	Chain int64
+	// Place says which tape of its chain the volume has, from 1 on, and May how many the chain may take.
+	Place, May int
 }
 
-// planSnapshot says where a snapshot goes: on the newest volume of its chain if everything that this one
-// lacks fits there, and otherwise as a full copy on a new one. So a chain never spans two tapes.
-// For the plan, all that has to be written is one item, because only that is never divided. So
+// planSnapshot says where a snapshot goes:
+//
+//   - on the last tape of its chain, if everything that the chain lacks fits there;
+//   - otherwise on a new tape that goes on with the chain and gets only what that lacks, if the chain may
+//     take another tape;
+//   - otherwise as a full copy on a new tape, which begins a new chain.
+//
+// So everything that is written for it goes on one tape. The end of the tape before stays empty then. For
+// the plan, all that has to be written is one item, because only that is never divided. So
 // the room on a tape is judged as for every other collection.
-func (c *Collections) planSnapshot(ctx context.Context, all catalog.Statistics, rules ItemRules, work SnapshotWork, in plan.Input, open map[int64]int) (*PlannedSnapshot, plan.Plan, error) {
+func (c *Collections) planSnapshot(ctx context.Context, all catalog.Statistics, rules ItemRules, work SnapshotWork, in plan.Input, open map[int64]int, chain newestChain) (*PlannedSnapshot, plan.Plan, error) {
 	in.Rules = plan.Rules{FillGaps: true}
-	var chain int64
+	var last int64
 	spaces := in.Open
 	in.Open = nil
 	for tape, number := range open {
 		if number != work.Not {
-			chain = tape
+			last = tape
 			in.Open = []plan.Open{spaces[slices.IndexFunc(spaces, func(o plan.Open) bool { return o.Number == number })]}
 		}
 	}
-	s := &PlannedSnapshot{ID: work.ID}
-	if chain != 0 {
-		taken, err := catalog.In(ctx, c.store.Read()).SnapshotsOnTape(chain)
-		if err != nil {
-			return nil, plan.Plan{}, err
-		}
-		s.First = len(taken) == 0
-		job := int64(0)
-		if work.Full {
-			job = work.Job
-		}
-		estimate := catalog.Amount{Files: all.WaitingFiles, Bytes: all.WaitingBytes}
-		if work.Full || s.First {
-			estimate = catalog.Amount{Files: all.Files, Bytes: all.Bytes}
-		}
-		p, err := c.placeSnapshot(ctx, s, estimate, rules, work.ID, chain, job, in)
+	s := &PlannedSnapshot{ID: work.ID, May: chain.may}
+	everything := catalog.Amount{Files: all.Files, Bytes: all.Bytes}
+	estimate, job := catalog.Amount{Files: all.WaitingFiles, Bytes: all.WaitingBytes}, int64(0)
+	begun, err := c.hasSnapshot(ctx, chain.tapes)
+	if err != nil {
+		return nil, plan.Plan{}, err
+	}
+	if work.Full {
+		job = work.Job
+	}
+	if work.Full || !begun {
+		estimate = everything
+	}
+	if last != 0 {
+		s.First, s.Place = !begun, len(chain.tapes)
+		p, err := c.placeSnapshot(ctx, s, estimate, rules, in, func(tx catalog.Tx) ([]catalog.SnapshotItem, error) {
+			return tx.SnapshotItems(work.ID, last, job)
+		})
 		if err != nil || p.Volumes[0].Used() {
 			return s, p, err
 		}
 	}
-	in.Open, s.First = nil, true
-	p, err := c.placeSnapshot(ctx, s, catalog.Amount{Files: all.Files, Bytes: all.Bytes}, rules, work.ID, 0, 0, in)
-	for _, o := range slices.Backward(spaces) {
-		// A new chain begins, so nothing is added to the old ones.
-		p.Volumes = slices.Insert(p.Volumes, 0, plan.Volume{Number: o.Number, Capacity: o.Capacity, Free: o.Free, Closes: true})
+	in.Open = nil
+	closing := func(p plan.Plan) plan.Plan {
+		for _, o := range slices.Backward(spaces) {
+			// A new tape begins, so nothing is added to the old ones.
+			p.Volumes = slices.Insert(p.Volumes, 0, plan.Volume{Number: o.Number, Capacity: o.Capacity, Free: o.Free, Closes: true})
+		}
+		return p
 	}
-	return s, p, err
+	full := *s
+	full.First, full.Place = true, 1
+	fromScratch, err := c.placeSnapshot(ctx, &full, everything, rules, in, func(tx catalog.Tx) ([]catalog.SnapshotItem, error) {
+		return tx.SnapshotItems(work.ID, 0, 0)
+	})
+	if err != nil || !chain.goesOn {
+		return &full, closing(fromScratch), err
+	}
+	s.First, s.Place, s.Chain = !begun, len(chain.tapes)+1, chain.tapes[0]
+	p, err := c.placeSnapshot(ctx, s, estimate, rules, in, func(tx catalog.Tx) ([]catalog.SnapshotItem, error) {
+		return tx.SnapshotItemsAfter(work.ID, chain.tapes[len(chain.tapes)-1], job)
+	})
+	// If the chain has nothing that saves writing it again, such as in the mode SnapshotFull, the snapshot is
+	// better off without it.
+	if spares := s.Files < full.Files; err != nil || spares && slices.ContainsFunc(p.Volumes, func(v plan.Volume) bool { return v.Used() }) {
+		return s, closing(p), err
+	}
+	return &full, closing(fromScratch), nil
 }
 
-// placeSnapshot makes the plan for what a tape lacks, or for everything if it is 0.
-func (c *Collections) placeSnapshot(ctx context.Context, s *PlannedSnapshot, estimate catalog.Amount, rules ItemRules, snapshot, tape, job int64, in plan.Input) (plan.Plan, error) {
+// hasSnapshot says whether one of these tapes has a snapshot.
+func (c *Collections) hasSnapshot(ctx context.Context, tapes []int64) (bool, error) {
+	for _, tape := range slices.Backward(tapes) {
+		taken, err := catalog.In(ctx, c.store.Read()).SnapshotsOnTape(tape)
+		if err != nil || len(taken) > 0 {
+			return err == nil, err
+		}
+	}
+	return false, nil
+}
+
+// placeSnapshot makes the plan for what lacking returns, or for the estimate if the files are not frozen yet.
+func (c *Collections) placeSnapshot(ctx context.Context, s *PlannedSnapshot, estimate catalog.Amount, rules ItemRules, in plan.Input, lacking func(catalog.Tx) ([]catalog.SnapshotItem, error)) (plan.Plan, error) {
 	s.Items, s.Amount = nil, estimate
 	all := []plan.Item{rules.asOne(estimate)}
-	if snapshot != 0 {
+	if s.ID != 0 {
 		all = nil
 		var items []catalog.SnapshotItem
 		err := c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
-			items, err = catalog.In(ctx, q).SnapshotItems(snapshot, tape, job)
+			items, err = lacking(catalog.In(ctx, q))
 			return err
 		})
 		if err != nil {

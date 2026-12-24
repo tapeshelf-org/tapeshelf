@@ -14,20 +14,26 @@ FROM dirs d CROSS JOIN files f ON f.dir_id = d.id
 WHERE d.collection_id = @collection
     AND CASE f.nas WHEN 0 THEN c.state IS NOT 0 OR f.content_id IS NULL OR c.content_id IS NOT f.content_id ELSE c.state <> 1 END;
 
--- What has to be written for a snapshot, by items: what tape does not have. With a job, only
--- what that one has written counts as there, for a full copy next to an older one. A file that
+-- What has to be written for a snapshot, by items: what no tape has of the chain to which a tape
+-- belongs. On the tape that is written, what was not read back yet counts as there too. With a job, only
+-- what that one has written counts, for a full copy next to an older one. A file that
 -- is not on the NAS any more cannot be written, and neither can one that has changed since, as far
--- as the last scan knows; see Catalog.InSnapshot.
+-- as the last scan knows; see Catalog.InSnapshot. The + keeps the query on the index of the contents.
 -- name: ListSnapshotItems :many
 SELECT CAST(f.item_id AS INTEGER) AS item, i.name <> '' AS single, count(*) AS files, CAST(sum(s.size) AS INTEGER) AS bytes
 FROM snapshot_files s CROSS JOIN files f ON f.id = s.file_id CROSS JOIN items i ON i.id = f.item_id
 WHERE s.snapshot_id = @snapshot AND s.state = 0 AND f.nas = 0
     AND iif(s.content_id IS NULL, f.size = s.size AND f.mtime = s.mtime, f.content_id = s.content_id)
-    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.tape_id = @tape
-        AND (t.readable = 1 OR t.verified_at IS NULL) AND (CAST(@job AS INTEGER) = 0 OR t.job_id = @job))
-    AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = s.content_id AND t.tape_id = @tape
-        AND (t.readable = 1 OR t.verified_at IS NULL) AND (CAST(@job AS INTEGER) = 0 OR t.job_id = @job))
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id
+        AND (t.readable = 1 AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = @chain OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = @chain))
+            OR +t.tape_id = @tape AND t.verified_at IS NULL) AND (CAST(@job AS INTEGER) = 0 OR t.job_id = @job))
+    AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = s.content_id
+        AND (t.readable = 1 AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = @chain OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = @chain))
+            OR +t.tape_id = @tape AND t.verified_at IS NULL) AND (CAST(@job AS INTEGER) = 0 OR t.job_id = @job))
 GROUP BY f.item_id ORDER BY f.item_id;
+
+-- name: HasSnapshotChanges :one
+SELECT EXISTS (SELECT 1 FROM snapshot_changes WHERE snapshot_id = ?);
 
 -- The state of some files in a snapshot.
 -- name: ListSnapshotFiles :many
@@ -47,14 +53,16 @@ WHERE c.snapshot_id <= @snapshot AND c.file_id IN (sqlc.slice(files)) ORDER BY c
 INSERT INTO snapshot_changes (file_id, snapshot_id, state, content_id, size, mtime) VALUES (?, ?, 0, ?, ?, ?)
 ON CONFLICT (file_id, snapshot_id) DO UPDATE SET state = 0, content_id = excluded.content_id, size = excluded.size, mtime = excluded.mtime;
 
--- The files of which the tape has not got the content that they had.
+-- The files of which no tape of the chain has the content that they had. The tape is the last one of it.
 -- name: LeaveOutOfSnapshot :exec
 INSERT INTO snapshot_changes (file_id, snapshot_id, state, content_id, size, mtime)
 SELECT s.file_id, s.snapshot_id, 2, NULL, s.size, s.mtime FROM snapshot_files s
 WHERE s.snapshot_id = @snapshot AND s.state = 0
-    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.tape_id = @tape AND t.readable = 1)
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.readable = 1
+        AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = @tape OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = @tape)))
     AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
-        WHERE m.content_id = s.content_id AND t.tape_id = @tape AND t.readable = 1)
+        WHERE m.content_id = s.content_id AND t.readable = 1
+        AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = @tape OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = @tape)))
 ON CONFLICT (file_id, snapshot_id) DO UPDATE SET state = 2, content_id = NULL;
 
 -- The sums of a snapshot for each directory in which something differs, as in the migration
@@ -134,13 +142,27 @@ INSERT OR REPLACE INTO snapshot_copies (snapshot_id, tape_id, job_id, full, byte
 -- name: ListUncertainCopies :many
 SELECT snapshot_id FROM snapshot_copies WHERE tape_id = ? AND (lacks > 0 OR job_id IS NOT NULL);
 
--- The files of a snapshot that a tape lacks.
+-- The files of a snapshot that the chain of a tape lacks. The tape is the last one of it.
 -- name: CountLacking :one
 SELECT count(*) AS files, CAST(coalesce(sum(s.size), 0) AS INTEGER) AS bytes FROM snapshot_files s
 WHERE s.snapshot_id = @snapshot AND s.state = 0
-    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.tape_id = @tape AND t.readable = 1)
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.readable = 1
+        AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = @tape OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = @tape)))
     AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
-        WHERE m.content_id = s.content_id AND t.tape_id = @tape AND t.readable = 1);
+        WHERE m.content_id = s.content_id AND t.readable = 1
+        AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = @tape OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = @tape)));
+
+-- What the tapes of a chain have of a snapshot, by the numbers of their volumes. A file that several of
+-- them have counts for the newest one, so that a snapshot needs an old tape only if it has to.
+-- name: SumSnapshotOnChain :many
+SELECT CAST(h.volume AS INTEGER) AS volume, count(*) AS files, CAST(sum(h.size) AS INTEGER) AS bytes FROM (
+    SELECT s.size, max(
+        coalesce((SELECT max(v.number) FROM tape_files t CROSS JOIN tapes l ON l.id = t.tape_id CROSS JOIN volumes v ON v.id = l.volume_id
+            WHERE t.content_id = s.content_id AND t.readable = 1 AND l.chain = @chain), 0),
+        coalesce((SELECT max(v.number) FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id CROSS JOIN tapes l ON l.id = t.tape_id CROSS JOIN volumes v ON v.id = l.volume_id
+            WHERE m.content_id = s.content_id AND t.readable = 1 AND l.chain = @chain), 0)) AS volume
+    FROM snapshot_files s WHERE s.snapshot_id = @snapshot AND s.state = 0) h
+WHERE h.volume > 0 GROUP BY h.volume ORDER BY h.volume;
 
 -- name: SetLacking :exec
 UPDATE snapshot_copies SET lacks = ? WHERE snapshot_id = ? AND tape_id = ?;
@@ -149,6 +171,11 @@ UPDATE snapshot_copies SET lacks = ? WHERE snapshot_id = ? AND tape_id = ?;
 -- name: ListChains :many
 SELECT tapes.id, CAST(tapes.chain AS INTEGER) AS chain FROM tapes CROSS JOIN volumes v ON v.id = tapes.volume_id
 WHERE v.collection_id = ? AND tapes.copy = ? AND tapes.chain IS NOT NULL ORDER BY v.number, +tapes.id;
+
+-- The tapes of the chain to which a tape belongs, in the same order.
+-- name: ListChainOfTape :many
+SELECT tapes.id, CAST(tapes.chain AS INTEGER) AS chain, v.number AS volume FROM tapes CROSS JOIN volumes v ON v.id = tapes.volume_id
+WHERE tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = @tape) ORDER BY v.number, +tapes.id;
 
 -- name: SetSnapshotNeed :exec
 INSERT INTO snapshot_needs (snapshot_id, tape_id, needs, files, bytes) VALUES (?, ?, ?, ?, ?)
@@ -161,6 +188,9 @@ WHERE n.snapshot_id = ? AND n.tape_id = ? ORDER BY v.number, t.id;
 
 -- name: DeleteSnapshotNeeds :exec
 DELETE FROM snapshot_needs WHERE snapshot_id = ?;
+
+-- name: DeleteSnapshotNeedsOnTape :exec
+DELETE FROM snapshot_needs WHERE snapshot_id = ? AND tape_id = ?;
 
 -- name: DeleteNeedsOfUnfinishedCopy :exec
 DELETE FROM snapshot_needs WHERE (snapshot_id, tape_id) IN (SELECT snapshot_copies.snapshot_id, snapshot_copies.tape_id FROM snapshot_copies WHERE snapshot_copies.job_id = ?);
