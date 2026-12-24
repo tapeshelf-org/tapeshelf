@@ -34,12 +34,11 @@ const (
 	CollectionSettingsBigNote       = " are the only thing that is ever split: such a file continues on the next volume, and both tapes say so."
 	CollectionSettingsFillPart      = "This counts for the next time that tapeshelf writes. A volume that is closed already stays closed."
 
-	CollectionSettingsSnapshots     = "Snapshots"
-	CollectionSettingsSnapshotsPart = "This counts for the next snapshot. Those that are on tape stay as they are."
+	CollectionSettingsSnapshots = "Snapshots"
 
 	CollectionSettingsCopies      = "Copies"
 	CollectionSettingsCopiesHow   = "Full volumes are copied from tape to tape, and an open one when it is full."
-	CollectionSettingsCopiesChain = "The second copy of a snapshot collection is a chain of its own. Each snapshot is written there from the NAS, after the first copy. It begins with the next snapshot, so the older ones stay on one tape."
+	CollectionSettingsCopiesChain = "The second copy of a snapshot collection is a chain of its own, with the same number of tapes. If one tape is lost, the other chain can fill the gap."
 	CollectionSettingsCopiesFewer = "With 1 copy, tapes that exist stay and still count. Only missing copies are no longer made."
 
 	// The suggestion of a second copy, for the kinds that get one (collection.SuggestedCopies).
@@ -257,8 +256,12 @@ func QuickWithout(size, folders string) string {
 func QuickInside(collection string) string { return "in " + collection }
 
 // QuickGrows says how a collection that nobody suggested fills its volumes, where a suggestion
-// says why. this is the number of the volume that new files go to, and next the one after it.
-func QuickGrows(kind, this, next string) string {
+// says why. this is the number of the volume that new files go to, and next the one after it. tapes is how
+// many a chain of snapshots may take, or "" for one.
+func QuickGrows(kind, this, next, tapes string) string {
+	if kind == "snapshot" && tapes != "" {
+		return "A chain starts with a full copy, then gets only the changes, on up to " + tapes + " tapes. When they are full, the next one starts with a full copy again."
+	}
 	if kind == "snapshot" {
 		return "Vol. " + this + " starts with a full copy, then gets only the changes. When the next snapshot doesn't fit, Vol. " + next + " starts with a full copy again."
 	}

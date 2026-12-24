@@ -43,7 +43,7 @@ Each number of files is a link to these files.
 
 The snapshots on a tape belong together, as a chain. The first one is a full copy, and each later one adds only the content that the tape does not have. A file that was only moved or renamed is not written again. So a snapshot of a large folder is small if little has changed.
 
-A chain is never on two tapes. If the next snapshot does not fit any more, a new tape begins with a full copy, and the old one is kept. To get back any day, you need one tape. The page says how many more snapshots about as large as the last ones fit.
+At first, a chain is never on two tapes. If the next snapshot does not fit any more, a new tape begins with a full copy, and the old one is kept. To get back any day, you need one tape. You can [let a chain take more tapes](#how-many-tapes-a-chain-may-take). The page says how many more snapshots about as large as the last ones fit.
 
 The other side of it: if that tape breaks, all its snapshots are gone. Your files are still on the NAS as they are today. If the old states matter to you, keep [a second copy](#a-second-copy).
 
@@ -86,9 +86,23 @@ Afterwards, the page has two tapes, the second with "copy 2" beside it. Each has
 | **Take a snapshot** | every month, every 3 months or every 6 months |
 | **Each snapshot has** | **Only what changed**, or **Everything**: a full copy each time, which fills the tape faster |
 | **Command before each snapshot** | one line, or empty for none |
+| **A chain may take** | 1 to 32 tapes; see below |
 | **Copies** | 1 or 2 |
 
 You cannot leave out single items of a Snapshot collection. To keep a folder out of it, [leave the folder out](collections.md#what-is-left-out), or give it to another collection.
+
+### How many tapes a chain may take
+
+If your folders fill most of a tape, nearly every snapshot needs a new tape with a full copy. Let a chain take 2 tapes then: when the first one is full, the next tape gets only what changed.
+
+The other side of it: later snapshots need the earlier tapes too. If one tape is lost, more snapshots lack files. The table below the number says both for 1, 2 and 3 tapes, with the size of your folders:
+
+| Column | What it says |
+| --- | --- |
+| **New full copy** | how often everything is written again |
+| **One lost tape damages** | how many snapshots can lack files if one tape of the chain is lost |
+
+Before the first snapshots, nobody knows how much changes. The table has **Room for changes** then. When you type another number, the page also says what the next snapshot does. Nothing counts until you press **Save**. If the number is lower than the tapes that the chain has, the next snapshot begins a new chain with a full copy. What is on tape stays as it is.
 
 ## If a tape is lost or damaged
 

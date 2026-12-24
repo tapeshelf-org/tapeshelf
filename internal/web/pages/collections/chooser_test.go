@@ -627,6 +627,9 @@ func TestPreview(t *testing.T) {
 	if rec := preview(); rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `<div id="`+newPreviewID+`"`) || !strings.Contains(rec.Body.String(), "18,707 files · 610 GB") {
 		t.Errorf("%d %s", rec.Code, rec.Body)
 	}
+	if a.asked.Snapshot == nil || *a.asked.Snapshot.ChainTapes != 1 || a.asked.Copies == nil {
+		t.Errorf("the preview does not know the settings of the snapshots: %+v", a.asked)
+	}
 	v = typed()
 	v.Set(fieldKind, "archive")
 	v[fieldNew], v[fieldInclude] = []string{"now", "later"}, []string{"false"}

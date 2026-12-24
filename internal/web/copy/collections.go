@@ -70,6 +70,9 @@ func CollectionEvery(months string, one bool) string {
 	return "every " + months + " months"
 }
 
+// CollectionChain is for a chain of snapshots that may take more than one tape.
+func CollectionChain(tapes string) string { return "up to " + tapes + " tapes for a chain" }
+
 // CollectionPreviews says which previews stay on the NAS: "previews: last 10 years kept here,
 // 160 MB". code is the value of the setting, and label its name from CollectionKeep. size is
 // "" if nobody knows it.
@@ -306,7 +309,7 @@ func CollectionKindFor(kind string) string {
 func CollectionKindText(kind string) string {
 	switch kind {
 	case "snapshot":
-		return "How the folders looked on each date, deletions included. One full copy per tape, then only changes."
+		return "How the folders looked on each date, deletions included. One full copy, which must fit on one tape, then only changes."
 	case "photos":
 		return "Written like an Archive, plus a small preview of every image and video, 96 to 400 px, in tapeshelf and on each tape."
 	}
@@ -411,5 +414,5 @@ const (
 	CollectionNextTicked   = "If you choose the items first, that counts only what you have ticked."
 	CollectionNextZip      = "Each tape gets its own previews.zip and index.html."
 	CollectionNextSnapshot = "The first snapshot is a full copy on a tape of its own."
-	CollectionNextChanges  = "Later ones add only what changed, until the tape is full."
+	CollectionNextChanges  = "Later ones add only what changed, until the tapes of a chain are full."
 )

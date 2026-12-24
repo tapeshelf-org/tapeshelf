@@ -69,6 +69,10 @@ type ChosenVM struct {
 	New    *NewVM  // the fields of a new collection
 	Sub    FieldVM // the question about the subfolders
 
+	// Warning is about a collection of snapshots that is too large for a tape, or nearly.
+	Warning *ChainNoteVM
+	to      string // who gets the folders, or ""
+
 	Wrong   string // why the button does nothing
 	Summary string
 	Action  ui.Action
@@ -93,7 +97,9 @@ type NewVM struct {
 	Suggested, SuggestedKind string
 	Kinds                    []KindVM
 	Fields                   FieldsVM
-	MoreOpen                 bool // because an error is there
+	Chain                    ChainVM
+	values                   url.Values // of the fields
+	MoreOpen                 bool       // because an error is there
 	// SuggestTwo is for the kinds Archive and Photos, which have the same suggestion.
 	SuggestTwo  *SuggestVM
 	ShowPreview ui.Action
@@ -136,6 +142,7 @@ func newChosen(v url.Values, k knownFolders, wrong problem) ChosenVM {
 	}
 	guess := alike(guesses)
 	to := vm.offer(v, k, guess)
+	vm.to = to
 	vm.act(v, k, to, guess, wrong)
 	if wrong.field == fieldFolder {
 		vm.Wrong = wrong.message
@@ -398,6 +405,7 @@ func newNew(given url.Values, k knownFolders, guess *collection.FolderGuess, wro
 	for _, c := range k.all {
 		used[string(c.Colour)] = append(used[string(c.Colour)], c.Name)
 	}
+	vm.values = v
 	vm.Kinds, vm.Fields = newKinds(kindOf(v)), newFields("collections-new", v, used, wrong)
 	vm.MoreOpen = wrong.field != "" && wrong.field != fieldName && wrong.field != fieldKind
 	vm.ShowPreview = ui.Action{Label: copy.CollectionPreviewShow, URL: routes.CollectionPreview(), Target: "#" + newPreviewID}

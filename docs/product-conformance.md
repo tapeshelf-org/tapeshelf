@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1505 decisions; 1482 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1507 decisions; 1484 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -122,7 +122,7 @@ As of December 24, 2026: 1505 decisions; 1482 with a test, 23 not testable here;
 | A volume stays open above 50 GB free by default. | `internal/collection` `TestCreateWithDefaults` |
 | Fill gaps is on by default. | `internal/collection` `TestCreateWithDefaults` |
 | Snapshots every 1, 3 or 6 months, changes or everything; default 3 months, only changes. | `internal/collection` `TestSettingsAreChecked`, `TestKind`; `internal/web/pages/collections` `TestOptions` |
-| Tapes of a snapshot chain: 1 to 32, default 1, only through the API. | `internal/collection` `TestSettingsAreChecked`, `TestChainTapesOfStoredSettings`; `internal/api` `TestChainTapesInJSON` |
+| Tapes of a snapshot chain: 1 to 32, default 1, on the settings page and in the dialog for a new collection. | `internal/collection` `TestSettingsAreChecked`, `TestChainTapesOfStoredSettings`; `internal/api` `TestChainTapesInJSON`; `internal/web/pages/collections` `TestSettingsWithTheRealApplication`; `test/browser` `TestCollectionSettings` |
 | Previews only in Photos: 96 to 400 px, kept all, 10, 5, 1 years or none; default 256 px, all. | `internal/collection` `TestSettingsAreChecked`; `internal/web/pages/collections` `TestOptions` |
 | GPS positions of photos are not saved by default. | `internal/preview` `TestSettingsChange` |
 | Exporter not for Snapshot; 1 to 60 minutes; defaults none, 10 minutes, 8 GiB. | `internal/api` `TestExporterSettings` |
@@ -246,6 +246,8 @@ As of December 24, 2026: 1505 decisions; 1482 with a test, 23 not testable here;
 | What a number of tapes means: the room for changes, whole snapshots tape by tape, how many one lost tape can damage, how often a full copy and a new tape. | `internal/collection` `TestChainOutlook`, `TestChainOutlookOfALowerNumber`, `TestChainOutlookWithoutChanges` |
 | What a snapshot adds comes from the last ones; before that nobody knows it, except from what changed in a long enough time. | `internal/collection` `TestChainOutlook`, `TestChainOutlookBeforeTheChanges` |
 | The numbers follow from the drive, or from LTO-5 as an assumption; a collection larger than a tape gets no snapshot. | `internal/collection` `TestChainOutlook`, `TestChainOutlookOfOtherSizes`, `TestPreviewOfAChain`; `internal/api` `TestChainInAPreview` |
+| The settings say what a number of tapes means before it is saved, and what the next snapshot does with it. | `internal/web/pages/collections` `TestSettingsOfAChain`; `test/browser` `TestCollectionSettings` |
+| New collection, the settings and the dialog that adds folders warn of a full copy that fits on no tape or fills most of one, and say what helps. | `internal/collection` `TestChainOutlookBeforehand`; `internal/web/pages/collections` `TestChainOfANewCollection`, `TestChainOfMoreFolders`, `TestChainOfOtherKinds` |
 | If even a new tape has no room, the job fails and says so. | `internal/collection/archiving` `TestSnapshotLargerThanATape`, `TestAChainDoesNotUseUpTapes` |
 | A snapshot exists once read back and described; after a restart the job goes on with the same one. | `internal/collection/archiving` `TestInterruptedSnapshot`; `internal/catalog` `TestSnapshotCountsWhenItIsDone` |
 | A cancelled job leaves no snapshot. | `internal/collection/archiving` `TestInterruptedSnapshot` (case "cancel"), `TestEverythingIsThereAlready` |

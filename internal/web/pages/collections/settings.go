@@ -13,6 +13,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/describing"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
@@ -38,6 +39,8 @@ type SettingsApp interface {
 	Summary(ctx context.Context, id string) (*describing.Summary, error)
 
 	PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error)
+	ChainOutlook(ctx context.Context, id string, set collection.Changes, more catalog.Amount) (*collection.ChainOutlook, error)
+	Snapshots(ctx context.Context, id string) (app.Snapshots, error)
 	UpdateCollection(ctx context.Context, id string, version int64, set collection.Changes) (*collection.Collection, error)
 	StopCollection(ctx context.Context, id string) error
 	DeleteCollection(ctx context.Context, id string) error
@@ -129,6 +132,7 @@ type known struct {
 	places     []library.Place
 	choice     *app.ItemChoice // nil for a collection of snapshots
 	summary    describing.Summary
+	chain      chainFacts // for what is in the form
 	now        time.Time
 }
 
@@ -160,7 +164,19 @@ func (h *SettingsHandler) form(ctx context.Context, id string) (templ.Component,
 	if err != nil {
 		return nil, err
 	}
-	return SettingsForm(newSettings(k, nil, problem{})), nil
+	vm, err := h.newForm(ctx, k, nil, problem{})
+	return SettingsForm(vm), err
+}
+
+// newForm is newSettings with the numbers for a chain of snapshots. They are not there if somebody has typed what
+// cannot be counted with.
+func (h *SettingsHandler) newForm(ctx context.Context, k known, typed url.Values, wrong problem) (vm SettingsVM, err error) {
+	if err := h.countChain(ctx, &k, merge(typed, k)); err != nil {
+		if _, ok := problemOf(err, nil); !ok {
+			return vm, err
+		}
+	}
+	return newSettings(k, typed, wrong), nil
 }
 
 // counts goes through all files of the collection, which can take some seconds. So the
@@ -186,7 +202,15 @@ func (h *SettingsHandler) side(ctx context.Context, id string) (templ.Component,
 	if err := k.WhyNoCopies(ctx, h.app); err != nil {
 		return nil, err
 	}
-	return Side(newSide(*c, k)), nil
+	vm := newSide(*c, k)
+	if c.Kind == collection.Snapshot {
+		all, err := h.app.Snapshots(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		vm.count(all.Taken)
+	}
+	return Side(vm), nil
 }
 
 // The actions. Each has a twin in the API that calls the same method of app.
@@ -278,37 +302,39 @@ func (h *SettingsHandler) saved(w http.ResponseWriter, r *http.Request, s submit
 		h.live.Answer(w, r, fragment, failed)
 		return
 	}
-	if err == nil {
-		vm := newSettings(now, nil, problem{})
-		vm.Saved = savedAt(h.now())
-		if s.typed.Has(fieldNoExporter) {
-			vm = newSettings(now, s.typed, problem{})
-			vm.Saved = copy.ExporterRemoved
-		}
-		h.render.OK(w, r, SettingsForm(vm))
-		return
-	}
-	var vm SettingsVM
-	wrong, ok := problemOf(err, nil)
-	clash := changedSince(s.typed, now)
+	typed, wrong, clash, said := s.typed, problem{}, "", ""
+	changed := changedSince(s.typed, now)
+	of, ok := problemOf(err, nil)
 	switch {
+	case err == nil && typed.Has(fieldNoExporter):
+		said = copy.ExporterRemoved
+	case err == nil:
+		typed, said = nil, savedAt(h.now())
 	case ok:
-		vm = newSettings(now, s.typed, wrong)
-	case app.IsStale(err) && len(clash) > 0:
-		vm = newSettings(now, s.typed, problem{})
-		vm.Clash = clashOf(clash)
+		wrong = of
+	case app.IsStale(err) && len(changed) > 0:
+		clash = clashOf(changed)
 	case app.Explain(err).Code == fault.KindImmutable:
 		// The first tape came after the page. The form has the kind of now, and everything
 		// else that was typed.
-		typed := maps.Clone(s.typed)
+		typed = maps.Clone(s.typed)
 		typed.Del(fieldKind)
-		vm = newSettings(now, typed, problem{})
-		vm.Clash = copy.CollectionSettingsKindFixed(app.Explain(err).Message, copy.CollectionKind(string(now.collection.Kind)))
+		clash = copy.CollectionSettingsKindFixed(app.Explain(err).Message, copy.CollectionKind(string(now.collection.Kind)))
 	default:
 		h.live.Answer(w, r, fragment, err)
 		return
 	}
-	h.render.FailPage(w, r, err, func(string) templ.Component { return SettingsForm(vm) })
+	vm, failed := h.newForm(r.Context(), now, typed, wrong)
+	if failed != nil {
+		h.live.Answer(w, r, fragment, failed)
+		return
+	}
+	vm.Saved, vm.Clash = said, clash
+	if err != nil {
+		h.render.FailPage(w, r, err, func(string) templ.Component { return SettingsForm(vm) })
+		return
+	}
+	h.render.OK(w, r, SettingsForm(vm))
 }
 
 // answerOther answers a form that does not have the page for itself.

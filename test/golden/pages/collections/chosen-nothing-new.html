@@ -41,7 +41,7 @@
               <span class="pill pill--warn">Snapshot</span>
               <span class="muted">you edit and delete</span>
             </span>&#32;
-            <span>How the folders looked on each date, deletions included. One full copy per tape, then only changes.</span>&#32;
+            <span>How the folders looked on each date, deletions included. One full copy, which must fit on one tape, then only changes.</span>&#32;
             <span class="hint">For work in progress you may want to roll back.</span>
           </span>
         </label>
@@ -162,6 +162,20 @@
               <input id="collections-new-snapshot-pre_command" class="mono" name="snapshot.pre_command" value="" autocomplete="off" spellcheck="false">
               <span class="hint">Such as a database dump. Empty for none</span>
             </label>
+          </div>
+        </div>
+        <div class="for-snapshot">
+          <div id="collections-new-chain" class="chain">
+            <div class="chain-field">
+              <label class="field field--inline">
+                A chain may take
+                <input id="collections-new-snapshot-chain_tapes" type="number" name="snapshot.chain_tapes" value="1" min="1" max="32" autocomplete="off">
+                &#32;
+                <span>tape</span>
+              </label>
+              <p class="caption">A chain is one full copy and the snapshots after it, which add only what changed.</p>
+            </div>
+            <div class="chain-notes" role="status"></div>
           </div>
         </div>
         <div class="collection-fields for-archive">
@@ -373,7 +387,7 @@
         <li class="for-archive">The first volume is queued when enough is waiting, or when you start it. If you choose the items first, that counts only what you have ticked.</li>
         <li class="for-photos">Each tape gets its own previews.zip and index.html.</li>
         <li class="for-snapshot">The first snapshot is a full copy on a tape of its own.</li>
-        <li class="for-snapshot">Later ones add only what changed, until the tape is full.</li>
+        <li class="for-snapshot">Later ones add only what changed, until the tapes of a chain are full.</li>
       </ol>
     </details>
   </div>

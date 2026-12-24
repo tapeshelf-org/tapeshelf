@@ -41,6 +41,7 @@ const (
 	fieldEvery   = "snapshot.every_months"
 	fieldMode    = "snapshot.mode"
 	fieldCommand = "snapshot.pre_command"
+	fieldChain   = "snapshot.chain_tapes"
 	fieldPreview = "photos.preview_px"
 	fieldKeep    = "photos.keep_local"
 	fieldGPS     = "photos.save_gps"
@@ -54,7 +55,7 @@ type FieldsVM struct {
 	Depth, Pack, PackMax, Start    FieldVM // Archive and Photos
 	KeepOpen, Fill                 FieldVM
 	ChooseFirst                    FieldVM // the same; New items as a checkbox
-	Every, Mode, Command           FieldVM // Snapshot
+	Every, Mode, Command, Tapes    FieldVM // Snapshot
 	PreviewSize, KeepPreviews, GPS FieldVM // Photos
 	ColourName, ColourError        string
 }
@@ -109,7 +110,7 @@ func problemOf(err error, folders []string) (problem, bool) {
 		return problem{fieldFolder, strings.Replace(f.Message, field+" ", copy.CollectionNewFolderWord+" ", 1)}, true
 	case slices.Contains([]string{
 		fieldName, fieldColour, fieldCopies, fieldDepth, fieldPack, fieldPackMax, fieldStart, fieldOpen, fieldFill, fieldNew,
-		fieldEvery, fieldMode, fieldCommand, fieldPreview, fieldKeep, fieldGPS, fieldLabelName, fieldCopyPlaces,
+		fieldEvery, fieldMode, fieldCommand, fieldChain, fieldPreview, fieldKeep, fieldGPS, fieldLabelName, fieldCopyPlaces,
 		fieldAddress, fieldMinutes,
 	}, field):
 		return problem{field, f.Message}, true
@@ -157,6 +158,7 @@ func valuesOf(s collection.Settings) url.Values {
 		number(fieldEvery, int64(n.EveryMonths))
 		v.Set(fieldMode, n.Mode)
 		v.Set(fieldCommand, n.PreCommand)
+		number(fieldChain, int64(n.ChainTapes))
 	}
 	if p := s.Photos; p != nil {
 		number(fieldPreview, int64(p.PreviewPx))
@@ -228,6 +230,7 @@ func changes(v url.Values, kind collection.Kind) collection.Changes {
 	case collection.Snapshot:
 		set.Snapshot = &collection.SnapshotChanges{
 			EveryMonths: number[int](v, fieldEvery), Mode: text[string](v, fieldMode), PreCommand: text[string](v, fieldCommand),
+			ChainTapes: number[int](v, fieldChain),
 		}
 	case collection.Photos:
 		set.Photos = &collection.PhotoChanges{
@@ -322,6 +325,7 @@ func newFields(idPrefix string, v url.Values, used map[string][]string, wrong pr
 			return copy.CollectionFieldIncremental
 		}, "incremental", "full"),
 		Command: field(fieldCommand, copy.CollectionFieldCommand, copy.CollectionFieldCommandHint),
+		Tapes:   field(fieldChain, copy.CollectionFieldChain, copy.ChainIs),
 
 		PreviewSize: choice(fieldPreview, copy.CollectionFieldPreview, "", func(n int64) string {
 			return copy.CollectionFieldPixels(format.Count(n), format.Bytes(previewBytes[n]))

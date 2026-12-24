@@ -116,6 +116,7 @@ type SettingsVM struct {
 	// all are, and app.css shows those of the chosen one.
 	Archive, Snapshot, Photos bool
 
+	Chain     ChainVM // of a collection of snapshots
 	Counts    ui.LazyProps
 	Waiting   string
 	NewItems  *FieldVM // nil for a collection of snapshots
@@ -186,6 +187,7 @@ func settingFields() []ui.Link {
 		{Href: fieldEvery, Label: copy.CollectionFieldEvery},
 		{Href: fieldMode, Label: copy.CollectionFieldMode},
 		{Href: fieldCommand, Label: copy.CollectionFieldCommand},
+		{Href: fieldChain, Label: copy.CollectionFieldChain},
 		{Href: fieldCopies, Label: copy.CollectionFieldCopies},
 		{Href: fieldCopyPlaces, Label: copy.CollectionSettingsPlaces},
 		{Href: fieldPreview, Label: copy.CollectionFieldPreview},
@@ -306,6 +308,7 @@ func newSettings(k known, typed url.Values, wrong problem) SettingsVM {
 		Value: valueOf(v, fieldLabelName), Error: wrong.in(fieldLabelName, copy.CollectionSettingsLabelName),
 	}
 	vm.kind(c, kindOf(v))
+	vm.Chain = k.newChain(vm.Fields)
 	vm.choice(k, v, wrong)
 	vm.copies(k, v, wrong)
 	vm.next(c)
@@ -476,7 +479,7 @@ func (vm *SettingsVM) linkTo(wrong problem) *ui.Link {
 		return &ui.Link{Label: vm.NewItems.Error, Href: "#" + vm.NewItems.ID}
 	}
 	for _, field := range append([]FieldVM{
-		f.Name, f.Copies, f.Depth, f.Pack, f.PackMax, f.Start, f.KeepOpen, f.Fill, f.Every, f.Mode, f.Command, f.PreviewSize, f.KeepPreviews, f.GPS,
+		f.Name, f.Copies, f.Depth, f.Pack, f.PackMax, f.Start, f.KeepOpen, f.Fill, f.Every, f.Mode, f.Command, f.Tapes, f.PreviewSize, f.KeepPreviews, f.GPS,
 		vm.LabelName, vm.Exporter.Address, vm.Exporter.Minutes,
 	}, vm.Places...) {
 		if field.Name == wrong.field {
@@ -590,6 +593,21 @@ func newSide(c collection.Collection, k jobspage.Known) SideVM {
 	}
 	vm.Delete = deleteAction(c, target)
 	return vm
+}
+
+// count adds how many snapshots each tape has.
+func (vm *SideVM) count(taken []app.Snapshot) {
+	for i, t := range vm.Tapes {
+		n := 0
+		for _, s := range taken {
+			if s.Tape == t.Tape {
+				n++
+			}
+		}
+		if n > 0 {
+			vm.Tapes[i].Text = copy.CollectionVolumeSnapshots(t.Text, format.Count(n), n == 1)
+		}
+	}
 }
 
 // deleteAction returns nil for a collection that has a tape.

@@ -13,6 +13,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
@@ -32,6 +33,7 @@ type ChooserApp interface {
 	Suggestions(ctx context.Context) (*collection.Suggestions, error)
 	FoldersInfo(ctx context.Context, folders []collection.NewFolder) (*collection.FoldersInfo, error)
 	PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error)
+	ChainOutlook(ctx context.Context, id string, set collection.Changes, more catalog.Amount) (*collection.ChainOutlook, error)
 
 	CreateCollection(ctx context.Context, set collection.Changes, folders []collection.NewFolder) (*collection.Collection, error)
 	AddFolders(ctx context.Context, id string, folders []collection.NewFolder) ([]collection.Folder, error)
@@ -226,8 +228,12 @@ func (h *Chooser) chosen(ctx context.Context, v url.Values, wrong problem) (vm C
 		return vm, err
 	}
 	known, err := h.app.Storage(ctx)
+	if err != nil {
+		return vm, err
+	}
 	k.tapeBytes = known.Limits.TapeBytes
-	return newChosen(v, k, wrong), err
+	vm = newChosen(v, k, wrong)
+	return vm, h.chainOfNew(ctx, &vm, k)
 }
 
 // Preview says what the settings in the dialog would make of the files of a new collection.
@@ -290,10 +296,11 @@ func newCollection(v url.Values) (collection.Changes, []collection.NewFolder) {
 func previewRequest(v url.Values) collection.PreviewRequest {
 	if id := v.Get(fieldCollection); id != "" {
 		set := settingsChanges(v)
-		return collection.PreviewRequest{Collection: id, Kind: set.Kind, Archive: set.Archive}
+		return collection.PreviewRequest{Collection: id, Kind: set.Kind, Archive: set.Archive, Snapshot: set.Snapshot, Copies: set.Copies}
 	}
 	kind, folders := kindOf(v), newFolders(foldersOf(v), withSubfolders(v))
-	return collection.PreviewRequest{Kind: &kind, Folders: &folders, Archive: changes(v, kind).Archive}
+	set := changes(v, kind)
+	return collection.PreviewRequest{Kind: &kind, Folders: &folders, Archive: set.Archive, Snapshot: set.Snapshot, Copies: set.Copies}
 }
 
 // fields returns what the form has sent, with the defaults for what is missing.

@@ -20,12 +20,11 @@ var others = []Screen{
 	{URL: in(fixture.Everyday, routes.JobHistory(""))},
 	{URL: in(fixture.Everyday, routes.JobLog(56))},
 	{URL: in(fixture.Everyday, routes.TapeUnreadable("T001", false, ""))},
-	{URL: in(fixture.Everyday, routes.CollectionSettings("projects-docs"))}, // the settings of a snapshot
-	{URL: in(fixture.FreshInstall, routes.Photos("photos"))},                // nothing is on tape
-	{URL: in(fixture.Migration, routes.JobInsertTape(58))},                  // the tape of another program
-	{URL: in(fixture.FreshInstall, routes.JobInsertTape(2))},                // nothing is in the drive
-	{URL: in(fixture.FreshInstall, routes.Problems())},                      // no problem
-	{URL: in(fixture.Everyday, routes.CollectionSummary("projects-docs"))},  // a collection that cannot have an exporter
+	{URL: in(fixture.FreshInstall, routes.Photos("photos"))},               // nothing is on tape
+	{URL: in(fixture.Migration, routes.JobInsertTape(58))},                 // the tape of another program
+	{URL: in(fixture.FreshInstall, routes.JobInsertTape(2))},               // nothing is in the drive
+	{URL: in(fixture.FreshInstall, routes.Problems())},                     // no problem
+	{URL: in(fixture.Everyday, routes.CollectionSummary("projects-docs"))}, // a collection that cannot have an exporter
 	{URL: in(fixture.Everyday, routes.CollectionSummaryEntryOpen("retro-games", "", "games/retro/psx/Tomba! (USA)")+
 		"&folder=retro-games:/storage/games/retro/psx/Tomba!+(USA)")}, // with a selection
 	{URL: in(fixture.AnotherComputer, routes.Jobs())},       // the job of 52 that writes through the spool

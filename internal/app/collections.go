@@ -55,9 +55,9 @@ func (a *App) PreviewCollection(ctx context.Context, request collection.PreviewR
 }
 
 // ChainOutlook says what settings that are not stored would mean for the chains of a snapshot
-// collection. It changes nothing.
-func (a *App) ChainOutlook(ctx context.Context, id string, set collection.Changes) (*collection.ChainOutlook, error) {
-	return a.collections.ChainOutlook(ctx, id, set, collection.TapesFor(a.drives.List()))
+// collection, or of a new one if id is "", with more in its folders. It changes nothing.
+func (a *App) ChainOutlook(ctx context.Context, id string, set collection.Changes, more catalog.Amount) (*collection.ChainOutlook, error) {
+	return a.collections.ChainOutlook(ctx, id, set, more, collection.TapesFor(a.drives.List()))
 }
 
 // UpdateCollection changes a collection. version is the one that the user has

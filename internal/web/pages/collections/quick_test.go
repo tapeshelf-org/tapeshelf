@@ -152,6 +152,11 @@ func TestQuickGrows(t *testing.T) {
 			t.Errorf("%s with %v: %q, want %q", tt.kind, tt.volumes, got, tt.want)
 		}
 	}
+	c := collection.Collection{ID: "x", Name: "X", Kind: collection.Snapshot, Copies: 1, Settings: collection.Defaults(collection.Snapshot)}
+	c.Settings.Snapshot.ChainTapes = 3
+	if got := NewQuick(c, quickContext(nil)).Grows; !strings.Contains(got, "on up to 3 tapes. When they are full") {
+		t.Errorf("a chain on three tapes: %q", got)
+	}
 }
 
 // The setup has buttons for the same actions. Its page gets its own fragment, and nothing

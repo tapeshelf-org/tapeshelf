@@ -222,6 +222,17 @@ func TestBoxed(t *testing.T) {
 	}
 }
 
+func TestRoughly(t *testing.T) {
+	for n, want := range map[int64]string{
+		117_400_000_000: "120 GB", 1_535_000_000_000: "1.5 TB", 2_953_000_000_000: "3 TB", 996_000_000_000: "1 TB", 994_000_000_000: "990 GB",
+		45_300_000_000: "45 GB", 8_440_000_000: "8.4 GB", 17_600_000_000_000: "18 TB", 0: "0 B", 99: "99 B",
+	} {
+		if got := Roughly(n); got != want {
+			t.Errorf("Roughly(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
 func TestBytesOf(t *testing.T) {
 	for want, n := range map[string][2]int64{
 		"60 of 96 GB":       {60e9, 96e9},

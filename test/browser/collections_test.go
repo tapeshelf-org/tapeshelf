@@ -325,6 +325,27 @@ func TestCollectionSettings(t *testing.T) {
 	if text := value[string](q, `document.querySelector("main").textContent`); !strings.Contains(text, "/work/b/4") || strings.Contains(text, "/work/a/") {
 		t.Errorf("the page of one folder is %s", text)
 	}
+
+	// The number of tapes for a chain of snapshots. The page says what it means before it is saved.
+	tapes := field("snapshot.chain_tapes")
+	row := `document.querySelector('#collections-chain-work tr[aria-current="true"] th')?.textContent.trim()`
+	other.click(field("kind") + `[value="snapshot"]`)
+	other.waitUntil("one tape is chosen", row+`.startsWith("1 tape")`)
+	other.run(`document.querySelector('` + tapes + `').select()`)
+	other.press("5")
+	other.waitUntil("the table has five tapes", row+` === "5 tapes"`)
+	if c := stored(); c.Kind != collection.Archive {
+		t.Errorf("typing a number has stored %+v", c)
+	}
+	other.press("\r")
+	other.waitUntil("the number is stored", row+`.startsWith("5 tapes") && `+row+`.endsWith("now")`)
+	if c := stored(); c.Kind != collection.Snapshot || c.Settings.Snapshot.ChainTapes != 5 {
+		t.Errorf("stored %+v %+v", c, c.Settings.Snapshot)
+	}
+	again := open(t, base+routes.CollectionSettings("work"))
+	if got := value[string](again, `document.querySelector('`+tapes+`').value`); got != "5" {
+		t.Errorf("after loading the page again, the number is %q", got)
+	}
 }
 
 // TestLongPathOfAMovedFile looks at a desktop, where a path must not leave its column.

@@ -90,6 +90,15 @@ func Boxed(n int64) string {
 	return strings.TrimSuffix(strings.TrimRight(strconv.FormatFloat(float64(hundredths)/100, 'f', 2, 64), "0"), ".") + " TB"
 }
 
+// Roughly writes a size that is only a guess with two digits: "120 GB", "1.5 TB", "3 TB".
+func Roughly(n int64) string {
+	unit := int64(1)
+	for round(n, unit) >= 100 {
+		unit *= 10
+	}
+	return Boxed(round(n, unit) * unit)
+}
+
 // BinaryBytes writes a size that is set in units of 1024, such as the size of a pack, as
 // the user knows it: "64 KB", "1 MB", "4 GB". Any other size looks as with Bytes.
 func BinaryBytes(n int64) string {

@@ -445,6 +445,27 @@ func TestSettingsWithTheRealApplication(t *testing.T) {
 	if rec := save(h, "games", form); rec.Code != 200 || get().Kind != collection.Snapshot {
 		t.Fatalf("another kind: %d %s", rec.Code, rec.Body)
 	}
+	// The number of tapes for a chain. What was typed stays next to the message.
+	for _, tt := range []struct {
+		typed string
+		want  int
+	}{{"32", 32}, {"0", 32}, {"33", 32}, {"abc", 32}, {"", 32}, {"1", 1}, {"2", 2}} {
+		form := fieldsOf(t, settingsPage(t, s, "games"), id)
+		form.Set(fieldChain, tt.typed)
+		rec := save(h, "games", form)
+		body := rec.Body.String()
+		code, wrong := 200, ""
+		if tt.typed != strconv.Itoa(tt.want) {
+			code, wrong = 400, "Tapes for a chain must be a whole number from 1 to 32."
+		}
+		if rec.Code != code || !strings.Contains(body, `name="snapshot.chain_tapes" value="`+tt.typed+`"`) ||
+			strings.Contains(body, `id="`+id+`-snapshot-chain_tapes-error" class="text-bad" role="alert">`+wrong) != (wrong != "") {
+			t.Errorf("%q tapes: %d %s", tt.typed, rec.Code, body)
+		}
+		if got := get().Settings.Snapshot.ChainTapes; got != tt.want {
+			t.Errorf("%q tapes: stored %d, want %d", tt.typed, got, tt.want)
+		}
+	}
 	form = fieldsOf(t, settingsPage(t, s, "games"), id)
 	form.Set(fieldKind, "archive")
 	if rec := save(h, "games", form); rec.Code != 200 || get().Kind != collection.Archive {

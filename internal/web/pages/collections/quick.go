@@ -87,7 +87,11 @@ func NewQuick(c collection.Collection, with QuickContext) QuickVM {
 	vm.SuggestTwo = newSuggestTwo(c.Kind, c.Copies)
 	vm.Inside = insideOf(c, with)
 	this := currentVolume(c.Volumes)
-	vm.Grows = copy.QuickGrows(string(c.Kind), strconv.Itoa(this), strconv.Itoa(this+1))
+	tapes := ""
+	if s := c.Settings.Snapshot; s != nil && s.ChainTapes > 1 {
+		tapes = format.Count(s.ChainTapes)
+	}
+	vm.Grows = copy.QuickGrows(string(c.Kind), strconv.Itoa(this), strconv.Itoa(this+1), tapes)
 	return vm
 }
 

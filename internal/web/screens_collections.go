@@ -34,6 +34,7 @@ func collectionScreens(s *site) {
 	if a, ok := appFor[collections.SettingsApp](s); ok {
 		h := collections.NewSettings(s.render, s.live, a, s.chooser, s.now)
 		s.mux.HandleFunc("GET /collections/{id}/settings", access.Read, h.Page)
+		s.mux.HandleFunc("GET /collections/{id}/chain", access.Read, h.Chain)
 		s.mux.HandleFunc("PATCH /collections/{id}", access.Manage, h.Save)
 		s.mux.HandleFunc("DELETE /collections/{id}", access.Manage, h.Delete)
 		s.mux.HandleFunc("POST /collections/{id}/stop", access.Manage, h.Stop)

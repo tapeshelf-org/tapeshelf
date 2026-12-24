@@ -93,6 +93,8 @@
             &#32;
             <input type="hidden" name="was.snapshot.pre_command" value="">
             &#32;
+            <input type="hidden" name="was.snapshot.chain_tapes" value="1">
+            &#32;
             <input type="hidden" name="was.copies" value="1">
             &#32;
             <input type="hidden" name="was.copy_places" value="">
@@ -148,7 +150,7 @@
                         <span class="pill pill--warn">Snapshot</span>
                         <span class="muted">you edit and delete</span>
                       </span>&#32;
-                      <span>How the folders looked on each date, deletions included. One full copy per tape, then only changes.</span>&#32;
+                      <span>How the folders looked on each date, deletions included. One full copy, which must fit on one tape, then only changes.</span>&#32;
                       <span class="hint">For work in progress you may want to roll back.</span>
                     </span>
                   </label>
@@ -314,7 +316,53 @@
                     </label>
                   </div>
                 </div>
-                <p class="caption">This counts for the next snapshot. Those that are on tape stay as they are.</p>
+                <div id="collections-chain-_ZmFtaWx5LWFyY2hpdmU" class="chain" hx-get="/collections/family-archive/chain" hx-include="#collections-settings-_ZmFtaWx5LWFyY2hpdmU-snapshot-every_months, #collections-settings-_ZmFtaWx5LWFyY2hpdmU-snapshot-mode, #collections-settings-_ZmFtaWx5LWFyY2hpdmU-copies, #collections-settings-_ZmFtaWx5LWFyY2hpdmU-snapshot-chain_tapes" hx-trigger="change, input delay:500ms, change from:#collections-settings-_ZmFtaWx5LWFyY2hpdmU-snapshot-every_months, change from:#collections-settings-_ZmFtaWx5LWFyY2hpdmU-snapshot-mode, change from:#collections-settings-_ZmFtaWx5LWFyY2hpdmU-copies" hx-target="this" hx-swap="outerMorph" hx-sync="replace">
+                  <div class="chain-field">
+                    <label class="field field--inline">
+                      A chain may take
+                      <input id="collections-settings-_ZmFtaWx5LWFyY2hpdmU-snapshot-chain_tapes" type="number" name="snapshot.chain_tapes" value="1" min="1" max="32" autocomplete="off">
+                      &#32;
+                      <span>tape</span>
+                    </label>
+                    <p class="caption">A chain is one full copy and the snapshots after it, which add only what changed.</p>
+                  </div>
+                  <div class="chain-numbers">
+                    <div class="table-scroll">
+                      <table class="table" aria-label="What the number of tapes means">
+                        <thead>
+                          <tr>
+                            <th scope="col">Tapes</th>
+                            <th scope="col">Room for changes</th>
+                          </tr>
+                        </thead>&#32;
+                        <tbody>
+                          <tr aria-current="true">
+                            <th scope="row">1 tape&#32;</th>
+                            <td>940 GB</td>
+                          </tr>
+                          <tr>
+                            <th scope="row">2 tapes&#32;</th>
+                            <td>2.4 TB</td>
+                          </tr>
+                          <tr>
+                            <th scope="row">3 tapes&#32;</th>
+                            <td>3.8 TB</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                  <p class="caption">How often that is a new full copy, and how many snapshots one lost tape damages, is known after the first snapshots.</p>&#32;
+                  <p class="caption">More tapes: a full copy less often, and more snapshots that depend on each tape. Today&#39;s files stay on your NAS.</p>
+                  <div class="chain-notes" role="status"></div>
+                  <details id="collections-chain-_ZmFtaWx5LWFyY2hpdmU-how">
+                    <summary class="small">How this is counted</summary>
+                    <div class="chain-how">
+                      <p class="caption">A full copy is 474 GB. Counted with LTO-5 tapes and 1 copy.</p>
+                    </div>
+                  </details>
+                </div>
+                <div id="collections-chain-_ZmFtaWx5LWFyY2hpdmU-error" class="error action-error" role="alert"></div>
               </div>
             </div>
             <div class="box">
@@ -354,7 +402,7 @@
               </p>&#32;
               <p class="caption">
                 <span class="for-archive">Full volumes are copied from tape to tape, and an open one when it is full.</span>&#32;
-                <span class="for-snapshot">The second copy of a snapshot collection is a chain of its own. Each snapshot is written there from the NAS, after the first copy. It begins with the next snapshot, so the older ones stay on one tape.</span>&#32;
+                <span class="for-snapshot">The second copy of a snapshot collection is a chain of its own, with the same number of tapes. If one tape is lost, the other chain can fill the gap.</span>&#32;
               </p>
             </div>
             <div class="for-photos">

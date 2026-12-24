@@ -16,7 +16,7 @@ import (
 
 func (l *library) outlook(set collection.SnapshotChanges, tapes collection.Tapes) *collection.ChainOutlook {
 	l.t.Helper()
-	o, err := l.ChainOutlook(l.t.Context(), "docs", collection.Changes{Snapshot: &set}, tapes)
+	o, err := l.ChainOutlook(l.t.Context(), "docs", collection.Changes{Snapshot: &set}, catalog.Amount{}, tapes)
 	l.must(err)
 	return o
 }
@@ -206,13 +206,63 @@ func TestChainOutlookOfOtherSizes(t *testing.T) {
 	if got, want := choices(o), "1: a full copy needs 3; 2: a full copy needs 3; 3: 1253 GB"; got != want || !o.TooLarge || o.FitsFrom != 7 {
 		t.Errorf("3 TB: %s, want %s; %+v", got, want, o)
 	}
-	_, err := l.ChainOutlook(t.Context(), "docs", collection.Changes{Snapshot: &collection.SnapshotChanges{ChainTapes: new(33)}}, lto5)
+	_, err := l.ChainOutlook(t.Context(), "docs", collection.Changes{Snapshot: &collection.SnapshotChanges{ChainTapes: new(33)}}, catalog.Amount{}, lto5)
 	wantFault(t, err, fault.BadRequest, "snapshot.chain_tapes")
 	l.create("Games", collection.Archive)
-	_, err = l.ChainOutlook(t.Context(), "games", collection.Changes{}, lto5)
+	_, err = l.ChainOutlook(t.Context(), "games", collection.Changes{}, catalog.Amount{}, lto5)
 	wantFault(t, err, fault.BadRequest, "kind")
-	if o, err := l.ChainOutlook(t.Context(), "games", collection.Changes{Kind: new(collection.Snapshot)}, lto5); err != nil || o.Stored != 0 {
+	if o, err := l.ChainOutlook(t.Context(), "games", collection.Changes{Kind: new(collection.Snapshot)}, catalog.Amount{}, lto5); err != nil || o.Stored != 0 {
 		t.Errorf("a collection that is going to be one of snapshots: %+v, %v", o, err)
+	}
+}
+
+// What the dialog of the folders asks before anything is stored: a collection that does not exist yet, and one
+// that gets more folders. OutlookOf says the same without a catalog.
+func TestChainOutlookBeforehand(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "docs")
+	l.create("Docs", collection.Snapshot, "docs")
+	l.sizes("docs", 1000)
+	l.complete("docs")
+	snapshot := collection.Changes{Kind: new(collection.Snapshot)}
+	for _, tt := range []struct {
+		id    string
+		set   collection.Changes
+		more  int64
+		tapes collection.Tapes
+		want  string
+	}{
+		{"", snapshot, 1300, lto5, "1300 GB, tight; 1: 117 GB; 2: 1535 GB; 3: 2953 GB"},
+		{"", snapshot, 5000, lto5, "5000 GB, too large; 1: a full copy needs 4; 2: a full copy needs 4; 3: a full copy needs 4"},
+		{"", snapshot, 1000, collection.Tapes{}, "1000 GB; 1: 417 GB; 2: 1835 GB; 3: 3253 GB"},
+		{"docs", collection.Changes{}, 300, lto5, "1300 GB, tight; 1: 117 GB; 2: 1535 GB; 3: 2953 GB"},
+		{"docs", collection.Changes{}, 500, lto5, "1500 GB, too large; 1: a full copy needs 2; 2: 1335 GB; 3: 2753 GB"},
+	} {
+		more := catalog.Amount{Files: tt.more / 100, Bytes: tt.more * gb}
+		o, err := l.ChainOutlook(t.Context(), tt.id, tt.set, more, tt.tapes)
+		l.must(err)
+		say := func(o *collection.ChainOutlook) string {
+			text := fmt.Sprintf("%d GB", o.Full.Bytes/gb)
+			if o.Tight {
+				text += ", tight"
+			}
+			if o.TooLarge {
+				text += ", too large"
+			}
+			return text + "; " + choices(o)
+		}
+		if got := say(o); got != tt.want || o.Assumed != (tt.tapes.New == 0) || o.TooLarge != (o.Full.Bytes > o.TapeRoom) {
+			t.Errorf("%q with %d GB more: %s, want %s; %+v", tt.id, tt.more, got, tt.want, o)
+		}
+		set := collection.SnapshotSettings{EveryMonths: 3, Mode: "incremental", ChainTapes: 1}
+		bare, err := collection.OutlookOf(set, 1, tt.set, tt.tapes.New, o.Full, nil)
+		l.must(err)
+		if got := say(bare); got != tt.want {
+			t.Errorf("%d GB without a catalog: %s, want %s", o.Full.Bytes/gb, got, tt.want)
+		}
+		set.ChainTapes = 33
+		_, err = collection.OutlookOf(set, 1, collection.Changes{Snapshot: &collection.SnapshotChanges{}}, 5, o.Full, nil)
+		wantFault(t, err, fault.BadRequest, "snapshot.chain_tapes")
 	}
 }
 

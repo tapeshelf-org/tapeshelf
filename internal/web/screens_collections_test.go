@@ -19,6 +19,7 @@ var collectionsBuilders = map[string]builder{
 
 	"CollectionSettings":         {"GET", routes.CollectionSettings("a b/c"), "GET /collections/{id}/settings"},
 	"Collection":                 {"PATCH", routes.Collection("a b/c"), "PATCH /collections/{id}"},
+	"CollectionChain":            {"GET", routes.CollectionChain("a b/c"), "GET /collections/{id}/chain"},
 	"CollectionStop":             {"POST", routes.CollectionStop("a b/c"), "POST /collections/{id}/stop"},
 	"CollectionFolder":           {"DELETE", routes.CollectionFolder("a b/c", 12), "DELETE /collections/{id}/folders/{fid}"},
 	"CollectionSummary":          {"GET", routes.CollectionSummary("a b/c"), "GET /collections/{id}/summary"},

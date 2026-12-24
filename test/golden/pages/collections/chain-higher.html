@@ -1,0 +1,87 @@
+<div id="collections-chain-_cHJvamVjdHMtZG9jcw" class="chain" hx-get="/collections/projects-docs/chain" hx-include="#collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-every_months, #collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-mode, #collections-settings-_cHJvamVjdHMtZG9jcw-copies, #collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-chain_tapes" hx-trigger="change, input delay:500ms, change from:#collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-every_months, change from:#collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-mode, change from:#collections-settings-_cHJvamVjdHMtZG9jcw-copies" hx-target="this" hx-swap="outerMorph" hx-sync="replace">
+  <div class="chain-field">
+    <label class="field field--inline">
+      A chain may take
+      <input id="collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-chain_tapes" type="number" name="snapshot.chain_tapes" value="2" min="1" max="32" autocomplete="off">
+      &#32;
+      <span>tapes</span>
+    </label>
+    <p class="caption">A chain is one full copy and the snapshots after it, which add only what changed.</p>
+  </div>
+  <div class="chain-numbers">
+    <div class="table-scroll">
+      <table class="table" aria-label="What the number of tapes means">
+        <thead>
+          <tr>
+            <th scope="col">Tapes</th>
+            <th scope="col">New full copy</th>
+            <th scope="col">One lost tape damages</th>
+          </tr>
+        </thead>&#32;
+        <tbody>
+          <tr>
+            <th scope="row">
+              1 tape&#32;
+              <span class="chain-now">now</span>
+            </th>
+            <td>every year</td>
+            <td>up to 4 snapshots</td>
+          </tr>
+          <tr aria-current="true">
+            <th scope="row">2 tapes&#32;</th>
+            <td>every 12 years</td>
+            <td>up to 51 snapshots</td>
+          </tr>
+          <tr>
+            <th scope="row">3 tapes&#32;</th>
+            <td>every 24 years</td>
+            <td>up to 98 snapshots</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>&#32;
+  <p class="caption">More tapes: a full copy less often, and more snapshots that depend on each tape. Today&#39;s files stay on your NAS.</p>
+  <div class="chain-notes" role="status">
+    <div class="box box--inset">
+      <p class="small">
+        The next snapshot, on Dec 30, continues the chain on a new tape:&#32;
+        <b>about 30 GB instead of 1.30 TB.</b>&#32;
+      </p>
+    </div>
+  </div>
+  <details id="collections-chain-_cHJvamVjdHMtZG9jcw-how">
+    <summary class="small">How this is counted</summary>
+    <div class="chain-how">
+      <div class="table-scroll">
+        <table class="table table--compact" aria-label="How this is counted">
+          <thead>
+            <tr>
+              <th scope="col">Tapes</th>
+              <th scope="col">Room for changes</th>
+              <th scope="col">New tapes</th>
+            </tr>
+          </thead>&#32;
+          <tbody>
+            <tr>
+              <th scope="row">1 tape</th>
+              <td>120 GB</td>
+              <td>1 every year</td>
+            </tr>
+            <tr>
+              <th scope="row">2 tapes</th>
+              <td>1.5 TB</td>
+              <td>1 every 6 years</td>
+            </tr>
+            <tr>
+              <th scope="row">3 tapes</th>
+              <td>3 TB</td>
+              <td>1 every 8 years</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="caption">A full copy is 1.30 TB, and the last snapshots added about 30 GB each. Counted with LTO-5 tapes and 1 copy.</p>
+    </div>
+  </details>
+</div>

@@ -314,6 +314,11 @@ templ settings(vm SettingsVM) {
 			@ui.KVRow(copy.SnapshotsWrite) {
 				{ vm.Write }
 			}
+			if vm.Tapes != "" {
+				@ui.KVRow(copy.ChainMayTake) {
+					{ vm.Tapes }
+				}
+			}
 			@ui.KVRow(copy.SnapshotsCopies) {
 				{ vm.Copies }
 			}

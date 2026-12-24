@@ -1,0 +1,126 @@
+package collections
+
+import (
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
+)
+
+// Chain is the number of tapes for a chain with what it means. In the settings, it asks again when somebody
+// changes one of the fields that the numbers follow from. Nothing else in the form changes then.
+templ Chain(vm ChainVM) {
+	if vm.URL == "" {
+		<div id={ vm.ID } class="chain">
+			@chain(vm)
+		</div>
+	} else {
+		<div id={ vm.ID } class="chain" hx-get={ vm.URL } hx-include={ vm.Include } hx-trigger={ vm.Trigger } hx-target="this" hx-swap="outerMorph" hx-sync="replace">
+			@chain(vm)
+		</div>
+	}
+}
+
+templ chain(vm ChainVM) {
+	<div class="chain-field">
+		@ui.FieldInline(copy.ChainMayTake, "") {
+			<input id={ vm.Tapes.ID } type="number" name={ vm.Tapes.Name } value={ vm.Tapes.Value } min="1" max="32" autocomplete="off" { invalid(vm.Tapes)... }/>
+			<span>{ vm.After }</span>
+		}
+		@fieldError(vm.Tapes)
+		<p class="caption">{ vm.Tapes.Hint }</p>
+	</div>
+	if vm.Text != "" {
+		<p class="caption">{ vm.Text }</p>
+	}
+	if len(vm.Rows) > 0 {
+		<div class="chain-numbers">
+			@ui.Table(ui.TableProps{Label: copy.ChainNumbers}) {
+				<thead>
+					<tr>
+						<th scope="col">{ copy.ChainColumnTapes }</th>
+						if vm.RoomOnly {
+							<th scope="col">{ copy.ChainColumnRoom }</th>
+						} else {
+							<th scope="col">{ copy.ChainColumnFull }</th>
+							<th scope="col">{ copy.ChainColumnLost }</th>
+						}
+					</tr>
+				</thead>
+				<tbody>
+					for _, row := range vm.Rows {
+						<tr
+							if row.Chosen {
+								aria-current="true"
+							}
+						>
+							<th scope="row">
+								{ row.Tapes }
+								if row.Stored {
+									<span class="chain-now">{ copy.ChainNow }</span>
+								}
+							</th>
+							if vm.RoomOnly {
+								<td>{ row.Room }</td>
+							} else {
+								<td>{ row.Full }</td>
+								<td>{ row.Lost }</td>
+							}
+						</tr>
+					}
+				</tbody>
+			}
+		</div>
+		if vm.RoomOnly {
+			<p class="caption">{ copy.ChainNotKnown }</p>
+		}
+		<p class="caption">{ copy.ChainMeans }</p>
+	}
+	<div class="chain-notes" role="status">
+		@ChainNote(vm.Warning)
+		@ChainNote(vm.Next)
+	</div>
+	if vm.Counted != "" {
+		<details id={ vm.ID + "-how" }>
+			<summary class="small">{ copy.ChainHow }</summary>
+			<div class="chain-how">
+				if !vm.RoomOnly {
+					@ui.Table(ui.TableProps{Label: copy.ChainHow, Compact: true}) {
+						<thead>
+							<tr>
+								<th scope="col">{ copy.ChainColumnTapes }</th>
+								<th scope="col">{ copy.ChainColumnRoom }</th>
+								<th scope="col">{ copy.ChainColumnNew }</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, row := range vm.Rows {
+								<tr>
+									<th scope="row">{ row.Tapes }</th>
+									<td>{ row.Room }</td>
+									<td>{ row.New }</td>
+								</tr>
+							}
+						</tbody>
+					}
+				}
+				<p class="caption">{ vm.Counted }</p>
+			</div>
+		</details>
+	}
+}
+
+// ChainNote is empty for nil.
+templ ChainNote(note *ChainNoteVM) {
+	if note != nil {
+		@ui.Box(ui.BoxProps{Kind: note.kind()}) {
+			<p class="small">
+				if note.Before != "" {
+					{ note.Before }
+				}
+				if note.Strong != "" {
+					<b>{ note.Strong }</b>
+				}
+				{ note.After }
+			</p>
+		}
+	}
+}

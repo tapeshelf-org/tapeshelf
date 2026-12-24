@@ -83,6 +83,9 @@ func TestSettingsLine(t *testing.T) {
 		{"projects-docs", "322 GB", "every month, a full copy each time · keeps 1 copy", func(c *collection.Collection) {
 			c.Settings.Snapshot = &collection.SnapshotSettings{EveryMonths: 1, Mode: "full"}
 		}},
+		{"projects-docs", "322 GB", "every 3 months, only changes, up to 3 tapes for a chain · keeps 1 copy", func(c *collection.Collection) {
+			c.Settings.Snapshot = &collection.SnapshotSettings{EveryMonths: 3, Mode: "incremental", ChainTapes: 3}
+		}},
 		{"ps4", "", "items 1 level deep · small files not packed · keeps 2 copies", func(c *collection.Collection) {
 			c.Statistics, c.Folders[0].Size = catalog.Statistics{}, nil
 			c.Settings.Archive = &collection.ArchiveSettings{ItemDepth: 1}
@@ -328,8 +331,7 @@ func TestUndecided(t *testing.T) {
 }
 
 // Every setting that a collection can have is in the form, also one that the API has set
-// and that is on no list, and comes back unchanged. Only the number of tapes for a chain is not
-// there, so the form does not send it and it stays as it is.
+// and that is on no list, and comes back unchanged.
 func TestFieldsKeepTheSettings(t *testing.T) {
 	for _, s := range []collection.Settings{
 		app.DefaultSettings(collection.Archive), app.DefaultSettings(collection.Snapshot), app.DefaultSettings(collection.Photos),
@@ -350,10 +352,7 @@ func TestFieldsKeepTheSettings(t *testing.T) {
 			got.Archive = &collection.ArchiveSettings{ItemDepth: *a.ItemDepth, PackBelow: *a.PackBelow, PackMax: *a.PackMax, StartVolumeAt: *a.StartVolumeAt, KeepOpenAbove: *a.KeepOpenAbove, FillGaps: *a.FillGaps, NewItems: *a.NewItems}
 		}
 		if n := set.Snapshot; n != nil {
-			got.Snapshot = &collection.SnapshotSettings{EveryMonths: *n.EveryMonths, Mode: *n.Mode, PreCommand: *n.PreCommand, ChainTapes: s.Snapshot.ChainTapes}
-			if n.ChainTapes != nil {
-				t.Errorf("the form sends %d tapes for a chain", *n.ChainTapes)
-			}
+			got.Snapshot = &collection.SnapshotSettings{EveryMonths: *n.EveryMonths, Mode: *n.Mode, PreCommand: *n.PreCommand, ChainTapes: *n.ChainTapes}
 		}
 		if p := set.Photos; p != nil {
 			got.Photos = &collection.PhotoSettings{PreviewPx: *p.PreviewPx, KeepLocal: *p.KeepLocal, SaveGPS: *p.SaveGPS}

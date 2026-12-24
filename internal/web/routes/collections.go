@@ -66,6 +66,9 @@ func CollectionPreviewOf(id string) string {
 
 func CollectionSettings(id string) string { return collection(id) + "/settings" }
 
+// CollectionChain says what the tapes for a chain of snapshots mean, with settings that are not saved.
+func CollectionChain(id string) string { return collection(id) + "/chain" }
+
 // CollectionItems is the page on which the user chooses what goes on tape.
 func CollectionItems(id string) string { return collection(id) + "/items" }
 

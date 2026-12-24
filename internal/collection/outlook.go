@@ -50,6 +50,8 @@ type ChainOutlook struct {
 	// settings say, and no number of snapshots is known.
 	FullTapes int
 	TooLarge  bool
+	// TapeRoom is about how large a full copy can be to fit on one tape.
+	TapeRoom int64
 	// FitsFrom is the first generation of which one tape has room for a full copy, or 0 if none has.
 	FitsFrom tape.Generation
 
@@ -102,12 +104,21 @@ type ChainNext struct {
 }
 
 // ChainOutlook says what settings would mean for a snapshot collection, without storing them. Of set,
-// only Kind, Copies and Snapshot count. It reads sums of the catalog, no file and no drive.
-func (c *Collections) ChainOutlook(ctx context.Context, id string, set Changes, tapes Tapes) (*ChainOutlook, error) {
+// only Kind, Copies and Snapshot count. more is what folders have that the collection is going to get. id is
+// "" for a collection that does not exist yet, which has nothing else. It reads sums of the catalog, no
+// file and no drive.
+func (c *Collections) ChainOutlook(ctx context.Context, id string, set Changes, more catalog.Amount, tapes Tapes) (*ChainOutlook, error) {
 	var in outlookInput
 	var stored, next *nextInput
 	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
-		s, row, err := c.one(ctx, q, id)
+		var s *state
+		var err error
+		row := catalog.Collection{ID: unsaved}
+		if id == "" {
+			s, err = c.load(ctx, q)
+		} else {
+			s, row, err = c.one(ctx, q, id)
+		}
 		if err != nil {
 			return err
 		}
@@ -121,7 +132,7 @@ func (c *Collections) ChainOutlook(ctx context.Context, id string, set Changes, 
 		if in, err = s.outlookInput(row, tapes); err != nil {
 			return err
 		}
-		in.full = catalog.Amount{Files: row.Statistics.Files, Bytes: row.Statistics.Bytes}
+		in.full = catalog.Amount{Files: row.Statistics.Files + more.Files, Bytes: row.Statistics.Bytes + more.Bytes}
 		if Kind(before.Kind) != Snapshot {
 			return nil
 		}
@@ -229,6 +240,22 @@ func (s *state) changedSince(row catalog.Collection, taken time.Time, everyMonth
 	return &catalog.Amount{Files: int64(float64(row.Statistics.WaitingFiles) * part), Bytes: int64(float64(row.Statistics.WaitingBytes) * part)}
 }
 
+// OutlookOf is ChainOutlook for a household that is not in a catalog. settings and copies are what set changes,
+// full is a full copy, and each is what a snapshot adds, or nil. Nothing is said about chains that exist.
+func OutlookOf(settings SnapshotSettings, copies int, set Changes, new tape.Generation, full catalog.Amount, each *catalog.Amount) (*ChainOutlook, error) {
+	then := Settings{Snapshot: &settings}
+	if err := then.apply(Snapshot, Changes{Snapshot: set.Snapshot}); err != nil {
+		return nil, err
+	}
+	replace(&copies, set.Copies)
+	in := outlookInput{settings: settings, rules: then.Items(), copies: copies, new: new, assumed: new == 0, full: full, each: each}
+	if in.assumed {
+		in.new = assumed
+	}
+	in.plan = plan.Input{Capacity: plan.Capacity(in.new), CatalogFiles: full.Files, Rules: plan.Rules{FillGaps: true}, Force: true}
+	return in.outlook(), nil
+}
+
 func (in *outlookInput) outlook() *ChainOutlook {
 	o := &ChainOutlook{
 		Generation: in.new, Assumed: in.assumed, Full: in.full, Each: in.each, SoFar: in.soFar, Everything: in.settings.Mode == SnapshotFull,
@@ -237,6 +264,7 @@ func (in *outlookInput) outlook() *ChainOutlook {
 	if o.Everything {
 		o.Each, o.SoFar = &in.full, false
 	}
+	o.TapeRoom = in.plan.Room()
 	full := in.rules.asOne(in.full)
 	begun := beginChain(in.plan, full)
 	o.FullTapes, o.TooLarge = begun.tapes, begun.tapes > fullCopyTapes

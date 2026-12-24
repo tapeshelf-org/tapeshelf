@@ -1405,7 +1405,7 @@ a.small { color: var(--info); }
 		margin-block: 0;
 		padding-block: var(--space-14);
 	}
-	.header-back, :is(h2, h3, dd, .volume-foot) > a { position: relative; } /* above the text below it */
+	.header-back, :is(h2, h3, dd, .volume-foot) > a, .chain summary { position: relative; } /* above the text below it */
 	.tapes-back, .files-back {
 		margin-bottom: calc(-1 * var(--space-12));
 		padding-block: var(--space-12);
@@ -2026,6 +2026,58 @@ input:not([type]).collection-title { /* as specific as the rule for all inputs *
 	padding-top: var(--space-8);
 	border-top: 1px solid var(--line);
 	font-size: var(--text-13);
+}
+/* The number of tapes for a chain of snapshots, and what it means. */
+.chain {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-12);
+	padding-top: var(--space-14);
+	border-top: 1px solid var(--line);
+}
+.chain-field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.chain-field .field--inline {
+	font-size: var(--text-14);
+	font-weight: 600;
+}
+.chain-field input { width: 72px; }
+.chain-numbers {
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-10);
+}
+.chain-numbers thead th { white-space: normal; }
+.chain-numbers tbody th { white-space: nowrap; }
+.chain-numbers tbody tr:last-child > * { border-bottom: 0; }
+.chain-numbers .table tr[aria-current="true"] > * {
+	background: var(--warn-panel);
+	color: var(--warn-strong);
+	font-weight: 600;
+}
+.chain-numbers .table tr[aria-current="true"] > th { box-shadow: inset 3px 0 0 var(--accent); }
+.chain-now {
+	margin-left: var(--space-4);
+	color: var(--text-muted);
+	font-size: var(--text-12);
+	font-weight: 400;
+}
+.chain-notes {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-10);
+}
+.chain-notes:empty { display: none; }
+.chain-how th[scope="row"] { white-space: nowrap; }
+.chain-how {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-10);
+	max-width: 460px;
+	padding-top: var(--space-10);
 }
 /* Where the second copy belongs matters only if there is one. */
 form:has([name="copies"] > [value="1"]:checked) .collection-second { display: none; }

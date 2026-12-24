@@ -59,6 +59,8 @@ type recorder struct {
 	asked   collection.PreviewRequest      // of PreviewCollection
 	summary func(s *describing.Summary)    // to what Summary returns, if it is set
 	tested  *describing.Tested             // what TestExporter returns
+	// outlook is what ChainOutlook returns, if it is set.
+	outlook func(set collection.Changes, more catalog.Amount) (*collection.ChainOutlook, error)
 }
 
 func newRecorder() *recorder { return &recorder{App: fixture.Open(fixture.Everyday)} }
@@ -105,6 +107,13 @@ func (a *recorder) changed(c *collection.Collection) {
 func (a *recorder) PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error) {
 	a.asked = request
 	return a.App.PreviewCollection(ctx, request)
+}
+
+func (a *recorder) ChainOutlook(ctx context.Context, id string, set collection.Changes, more catalog.Amount) (*collection.ChainOutlook, error) {
+	if a.outlook != nil {
+		return a.outlook(set, more)
+	}
+	return a.App.ChainOutlook(ctx, id, set, more)
 }
 
 func (a *recorder) UpdateCollection(_ context.Context, id string, version int64, set collection.Changes) (*collection.Collection, error) {

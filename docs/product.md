@@ -60,7 +60,7 @@ A collection is a set of folders under `/storage` that share their own tapes and
 | Kind | What it does | Typical use |
 | --- | --- | --- |
 | Archive | Every file that ever appeared is kept. New files go to the open volume until it is full, then Vol. N+1 starts. | Things that arrive and don't change |
-| Snapshot | A chain starts with one full copy; later snapshots add only what changed (deletions recorded). The whole chain lives on one tape; when the next snapshot won't fit, a new chain starts on a new tape. A setting lets a chain take several tapes. | Work in progress you may want to roll back |
+| Snapshot | A chain starts with one full copy; later snapshots add only what changed (deletions recorded). The whole chain lives on one tape; when the next snapshot won't fit, a new chain starts on a new tape. The settings of the collection say how many tapes a chain may take. | Work in progress you may want to roll back |
 | Photos | An Archive plus a small preview of every image and video, kept in tapeshelf and on each tape. | Photos and home videos you look for by eye |
 
 Two collections never have the same name, because their tapes would look the same on the shelf. Capital letters, the number of spaces and the way an accent is stored make no other name: "PS5 Games" and "ps5  games" are the same, "Zdjęcia" and "Zdjecia" are not. A stopped collection keeps its name, because its tapes stay. The message about a taken name is next to the field, and what was typed stays there. A catalog from before this rule can have the same name twice. Both collections work as before, and all their other settings can be changed; only a new name has to be a free one. The name on the labels is a setting of its own and is not checked.
@@ -126,7 +126,7 @@ Caches of programs, the bins of desktops and the notes that file browsers leave 
 | Keep a volume open | above any free space | above 50 GB |
 | Fill gaps | on, off | on |
 | Snapshot | every 1, 3 or 6 months; only changes or everything | every 3 months, only changes |
-| Tapes of a snapshot chain | 1 to 32, only through the API. See "What is written" in "Taking a snapshot" | 1 |
+| Tapes of a snapshot chain | 1 to 32, on the settings page and in the dialog for a new collection. See "What is written" in "Taking a snapshot" | 1 |
 | Previews, only of the kind Photos | 96, 160, 256 or 400 px; keep all, 10, 5 or 1 years, or none on the NAS | 256 px, all |
 | GPS position of photos | saved or not | not saved |
 | Exporter, not of the kind Snapshot | none, or an address; how long to wait, 1 to 60 minutes; how large its answer may be, only through the API | none; 10 minutes; 8 GiB |
@@ -281,6 +281,15 @@ More tapes for a chain mean a full copy less often, and more snapshots that need
 - **The size of a tape** is that of the generation that the drive writes. Without such a drive, everything is counted with LTO-5, and tapeshelf says that this is an assumption.
 - **A collection that is larger than one tape gets no snapshot**, whatever the number of tapes says, because a full copy is not divided. The numbers then say how many tapes it would take, and from which generation on it fits on one.
 - **Little room for changes** means that a chain has 8 snapshots or fewer. As long as nobody knows how much changes, it means that less than a quarter of a tape is left for changes, which is so from about 1,060 GB on LTO-5.
+
+**What the pages say about it**
+
+- **The settings of a snapshot collection and the dialog for a new one have the number of tapes**, and below it a table for 1, 2, 3 and the chosen number: how often a new full copy comes, and how many snapshots one lost tape damages. The settings count again as soon as the number, the interval, the content of a snapshot or the copies change, before anything is saved. "How this is counted" has the room for changes, the new tapes of all copies together, and what the numbers follow from.
+- As long as nobody knows how much changes, the table has only the room for changes, and says that the rest is known after the first snapshots. If a folder has no size yet, there are no numbers at all.
+- **Before another number is saved**, the settings say what the next snapshot does then, if it is something else than now: it goes on on a new tape with only the changes, or a new chain begins with a full copy. A higher number while the last tape has room says that the chain goes on when that tape is full.
+- **If a full copy fits on no tape**, the settings and the dialog say so, how large it is, how much a tape holds and what helps: fewer folders, two collections, the kind Archive while the kind can still change, or a larger tape with the first generation that is enough. The dialog says the same when it adds folders to a collection of snapshots. The collection can be stored all the same: a larger tape may come.
+- **If a chain has little room for changes**, they name more tapes for a chain, a longer interval, two collections and a larger tape. The number stays at 1 until the user changes it.
+- The setup does not ask for the number. The page Snapshots shows it among the settings.
 
 **When it counts**
 

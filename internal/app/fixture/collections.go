@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
@@ -102,12 +103,12 @@ func (a *App) StorageTree(_ context.Context, folder string) ([]storage.Node, err
 
 // PreviewCollection adds up the folders. Nobody knows about items in them, as before
 // they are in a collection.
-func (a *App) PreviewCollection(_ context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error) {
+func (a *App) PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error) {
 	var bytes, files int64
 	p := &app.CollectionPreview{Generation: 5}
 	p.Files, p.Bytes, p.Waiting, p.TapesNeeded = &files, &bytes, &bytes, new(int64)
 	if request.Collection != "" {
-		return a.previewSettings(request.Collection)
+		return a.previewSettings(ctx, request)
 	}
 	if request.Folders == nil {
 		return p, nil
@@ -130,6 +131,13 @@ func (a *App) PreviewCollection(_ context.Context, request collection.PreviewReq
 		p.Waiting, p.Later = new(int64), &bytes
 	}
 	*p.TapesNeeded = (*p.Waiting + lto5 - 1) / lto5
+	if request.Kind != nil && *request.Kind == collection.Snapshot {
+		var err error
+		if p.Chain, err = a.ChainOutlook(ctx, "", collection.Changes{Snapshot: request.Snapshot, Copies: request.Copies}, catalog.Amount{Files: files, Bytes: bytes}); err != nil {
+			return nil, err
+		}
+		*p.TapesNeeded = int64(p.Chain.FullTapes)
+	}
 	return p, nil
 }
 

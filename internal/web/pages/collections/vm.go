@@ -183,7 +183,11 @@ func settings(c collection.Collection, f listFacts) string {
 		if s.Mode == "full" {
 			mode = copy.CollectionFullEach
 		}
-		parts = append(parts, copy.CollectionEvery(format.Count(s.EveryMonths), s.EveryMonths == 1)+", "+mode)
+		every := copy.CollectionEvery(format.Count(s.EveryMonths), s.EveryMonths == 1) + ", " + mode
+		if s.ChainTapes > 1 && s.Mode != collection.SnapshotFull {
+			every += ", " + copy.CollectionChain(format.Count(s.ChainTapes))
+		}
+		parts = append(parts, every)
 	}
 	if p := c.Settings.Photos; p != nil {
 		size := ""

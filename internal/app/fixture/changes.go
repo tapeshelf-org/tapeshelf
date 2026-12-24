@@ -20,7 +20,8 @@ import (
 
 // previewSettings counts what settings make of a collection. The details are those of the
 // mockup, so other settings change nothing.
-func (a *App) previewSettings(id string) (*app.CollectionPreview, error) {
+func (a *App) previewSettings(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error) {
+	id := request.Collection
 	i := slices.IndexFunc(a.home.collections, func(c collected) bool { return c.ID == id })
 	if i < 0 {
 		return nil, noCollection(id)
@@ -41,6 +42,11 @@ func (a *App) previewSettings(id string) (*app.CollectionPreview, error) {
 	}
 	for _, f := range c.Folders {
 		p.Folders = append(p.Folders, collection.PreviewFolder{Path: f.Path, Known: collection.KnowsFiles, ScannedAt: a.home.scan.StartedAt})
+	}
+	if kind := request.Kind; kind != nil && *kind == collection.Snapshot || kind == nil && c.Kind == collection.Snapshot {
+		var err error
+		p.Chain, err = a.ChainOutlook(ctx, id, collection.Changes{Snapshot: request.Snapshot, Copies: request.Copies}, catalog.Amount{})
+		return p, err
 	}
 	return p, nil
 }

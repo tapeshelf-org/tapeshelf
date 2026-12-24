@@ -106,7 +106,7 @@ Take the level on which one folder is one thing. Below the field you see what th
 - Small files are packed together into tar files, because a tape writes many small files very slowly. A pack never has files of two items, and any computer can open it.
 - Another level counts only for what is not on tape yet.
 
-A Snapshot collection has no such setting, because each snapshot goes on one tape as a whole.
+A Snapshot collection has no such setting, because a snapshot is the state of everything. All its folders together must fit on one tape. If they do not, or if they fill most of one, the page says so before you create the collection, and what helps.
 
 ## Choose what goes on tape
 
@@ -161,7 +161,7 @@ Within one collection, two files with the same content are written once. Between
 | **Name and kind** | the name in tapeshelf |
 | **Items** | what stays together, and which small files are packed; see [Items](#items) |
 | **Filling tapes** | when a tape starts and when it is closed; see [When a tape starts](#when-a-tape-starts) |
-| **Snapshots** | only for Snapshot: how often, and what is written; see [Snapshots](snapshots.md#the-settings) |
+| **Snapshots** | only for Snapshot: how often, what is written, and how many tapes a chain may take; see [Snapshots](snapshots.md#the-settings) |
 | **Copies** | 1 or 2, and where copy 2 belongs |
 | **Previews** | only for Photos: how large the small pictures are, and how long they stay; see [Photos](photos.md#how-large-and-how-long) |
 | **Exporter** | not for Snapshot: a program that knows what your files are; see [exporters.md](../exporters.md) |

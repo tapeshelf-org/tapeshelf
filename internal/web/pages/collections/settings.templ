@@ -126,7 +126,8 @@ templ settingsFields(vm SettingsVM) {
 			@ui.Box(ui.BoxProps{}) {
 				@ui.H2(copy.CollectionSettingsSnapshots, "")
 				@snapshotFields(vm.Fields)
-				<p class="caption">{ copy.CollectionSettingsSnapshotsPart }</p>
+				@Chain(vm.Chain)
+				@ui.ActionError(vm.Chain.ID, "")
 			}
 		</div>
 	}

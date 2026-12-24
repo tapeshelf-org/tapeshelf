@@ -165,6 +165,7 @@ type SettingsVM struct {
 	Folders []string
 	Every   string
 	Write   string
+	Tapes   string // that a chain may take, or "" if each snapshot is a full copy
 	Copies  string
 	Before  string // "" for nothing
 	Next    string // when the next snapshot begins by itself
@@ -192,8 +193,9 @@ func newPage(d pageData) PageVM {
 	if d.want.asOf != "" {
 		vm.URL = routes.SnapshotsFolder(c.ID, d.want.asOf, files.FolderField(d.want.folder))
 	}
+	vm.Settings.Tapes = format.CountOf(max(set.ChainTapes, 1), copy.ChainTape, copy.ChainTapes)
 	if full {
-		vm.Settings.Write = copy.SnapshotsFullEach
+		vm.Settings.Write, vm.Settings.Tapes = copy.SnapshotsFullEach, ""
 	}
 	switch {
 	case all.Next != nil:

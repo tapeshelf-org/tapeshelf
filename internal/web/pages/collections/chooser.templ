@@ -115,8 +115,11 @@ templ Chosen(vm ChosenVM) {
 			if len(vm.To) > 0 {
 				@chosenTo(vm)
 			}
+			if vm.New == nil {
+				@ChainNote(vm.Warning)
+			}
 			if vm.New != nil {
-				@chosenNew(*vm.New, vm.Sub, vm.Action.ID())
+				@chosenNew(*vm.New, vm.Warning, vm.Sub, vm.Action.ID())
 			} else if len(vm.Chosen) > 0 && !vm.Action.Disabled {
 				<details id="collections-chooser-more">
 					<summary class="small">{ copy.FoldersMoreOptions }</summary>
@@ -129,6 +132,8 @@ templ Chosen(vm ChosenVM) {
 				<p role="status"><b>{ vm.Sum }</b></p>
 				if vm.Wrong != "" {
 					<p class="small text-bad" role="alert">{ vm.Wrong }</p>
+				} else if vm.Warning != nil {
+					<p class="small text-warn">{ vm.Warning.Strong }</p>
 				} else if vm.Summary != "" {
 					<p class="small">{ vm.Summary }</p>
 				}
@@ -216,7 +221,7 @@ templ chosenTo(vm ChosenVM) {
 
 // chosenNew has data-quiet at the name: nothing depends on it, and the button must work when
 // somebody clicks it directly after typing, or presses Enter there. button is its id.
-templ chosenNew(vm NewVM, sub FieldVM, button string) {
+templ chosenNew(vm NewVM, warning *ChainNoteVM, sub FieldVM, button string) {
 	<div class="chooser-group">
 		<input type="hidden" name="suggested" value={ vm.Suggested }/>
 		<input type="hidden" name="suggested_kind" value={ vm.SuggestedKind }/>
@@ -231,6 +236,7 @@ templ chosenNew(vm NewVM, sub FieldVM, button string) {
 		<legend>{ copy.CollectionFieldKind }</legend>
 		@kindChoices(vm.Kinds)
 	</fieldset>
+	@ChainNote(warning)
 	<details id="collections-chooser-more" open?={ vm.MoreOpen }>
 		<summary class="small">{ copy.FoldersMoreOptions }</summary>
 		<div class="collection-fields">
@@ -244,6 +250,9 @@ templ chosenNew(vm NewVM, sub FieldVM, button string) {
 			</div>
 			@photoFields(vm.Fields)
 			@snapshotFields(vm.Fields)
+			<div class="for-snapshot">
+				@Chain(vm.Chain)
+			</div>
 			@archiveFields(vm.Fields)
 			@colourField(vm.Fields)
 		</div>
