@@ -14,6 +14,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog/catalogtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
@@ -182,7 +183,44 @@ func TestAChainOnThreeTapes(t *testing.T) {
 		}
 		r.described("docs")
 		r.checkAll(1, want...)
+		r.losesOne(1, all[:5], want[:5], "T001", "T002", "T003")
 	})
+}
+
+// losesOne marks each tape of a chain as lost, one after the other, and reads from the others what is left of the
+// snapshots. The plan for the tape has to say the same. Afterwards everything is there again.
+func (r *rig) losesOne(copy int, chain []catalog.Snapshot, want []map[string]string, tapes ...string) {
+	r.t.Helper()
+	for _, lost := range tapes {
+		must(r.library.Mark(r.t.Context(), lost, library.Lost))
+		c := must(r.library.Recovery(r.t.Context(), lost)).Snapshots.Chain
+		if len(c.Tapes) != len(tapes) || len(c.Snapshots) != len(chain) {
+			r.t.Fatalf("without %s, the plan has %+v", lost, c)
+		}
+		lacking := 0
+		for i, s := range chain {
+			got, _ := r.asOf(s, copy)
+			for name, content := range got {
+				if want[i][name] != content {
+					r.t.Errorf("without %s, %s of snapshot %d comes back with another content", lost, name, i+1)
+				}
+			}
+			lacks, plan := len(want[i])-len(got), c.Snapshots[i]
+			if int(plan.Lacks) != lacks || int(plan.Files) != len(want[i]) || plan.Gone() != (len(got) == 0) {
+				r.t.Errorf("without %s, snapshot %d lacks %d of %d files, and the plan says %+v", lost, i+1, lacks, len(want[i]), plan)
+			}
+			lacking += lacks
+		}
+		if lacking == 0 {
+			r.t.Errorf("without %s, nothing is missing", lost)
+		}
+		must(r.library.Mark(r.t.Context(), lost, library.OK))
+	}
+	for i, s := range chain {
+		if got, _ := r.asOf(s, copy); !maps.Equal(got, want[i]) {
+			r.t.Errorf("after all tapes were found, snapshot %d has %v, want %v", i+1, sizes(got), sizes(want[i]))
+		}
+	}
 }
 
 // A tape that ends early keeps what it has got if the chain may go on, and the next one has only the rest.

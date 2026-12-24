@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"math/rand/v2"
@@ -247,6 +248,149 @@ func TestAChainOnThreeTapes(t *testing.T) {
 	if !needed[0] || !needed[1] {
 		t.Errorf("only the tapes %v are needed by later ones", needed)
 	}
+	c.wantLosses(tapes, at)
+}
+
+// wantLosses compares what the snapshots lack without each tape, and after a check could not read some files,
+// with a count of each file by hand. at has the only tape with each content. Half of the files are on
+// another tape, too, which is not in the chain.
+func (c *chain) wantLosses(tapes []int64, at map[string]int64) {
+	c.t.Helper()
+	ctx := c.t.Context()
+	other, elsewhere, known := catalogtest.ChainTape(c.t, c.st, c.collection, 1, 0), map[string]bool{}, c.ids()
+	for _, s := range c.taken {
+		for name, f := range s.files {
+			if _, done := elsewhere[f.content]; !done {
+				elsewhere[f.content] = len(elsewhere)%2 == 0
+				if elsewhere[f.content] {
+					ids, err := c.cat.RecordWritten(ctx, other, 9, catalogtest.Now, []catalog.Written{{Partition: "b", Block: int64(len(elsewhere)), Size: f.size(),
+						Content: &catalog.WrittenContent{File: known[name].ID, Size: f.size(), ModTime: catalogtest.Now, SHA256: *catalogtest.Hash(f.content)}}})
+					if err == nil {
+						err = c.cat.Verified(ctx, ids, catalogtest.Now)
+					}
+					if err != nil {
+						c.t.Fatal(err)
+					}
+				}
+			}
+		}
+	}
+	var snapshots []int64
+	for _, s := range c.taken {
+		snapshots = append(snapshots, s.ID)
+	}
+	for _, tape := range tapes {
+		c.read(func(tx catalog.Tx) error {
+			each, all, err := tx.LacksWithout(c.collection, tape, snapshots)
+			if err != nil {
+				return err
+			}
+			runs := map[string]bool{} // a file with a content, and the snapshot in which it came
+			var sum catalog.ChainLacks
+			for i, s := range c.taken {
+				var want catalog.ChainLacks
+				for name, f := range s.files {
+					if at[f.content] != tape {
+						continue
+					}
+					n := catalog.Amount{Files: 1, Bytes: f.size()}
+					first := i
+					for first > 0 && c.taken[first-1].files[name] == f {
+						first--
+					}
+					run := fmt.Sprint(name, " ", f.content, " ", first)
+					want.Files.Add(n)
+					if elsewhere[f.content] {
+						want.Elsewhere.Add(n)
+					}
+					if !runs[run] {
+						runs[run] = true
+						sum.Files.Add(n)
+						if elsewhere[f.content] {
+							sum.Elsewhere.Add(n)
+						}
+					}
+				}
+				if each[i] != want {
+					c.t.Errorf("without the tape %d, snapshot %d lacks %+v, want %+v", tape, i, each[i], want)
+				}
+			}
+			if all != sum || sum.Files.Files == 0 || sum.Elsewhere.Files == 0 {
+				c.t.Errorf("without the tape %d, the snapshots lack %+v together, want %+v", tape, all, sum)
+			}
+			return nil
+		})
+	}
+
+	// A check finds every third file of the second tape, and the last snapshots need it.
+	on, err := c.cat.ToCheck(ctx, tapes[1], catalog.Recorded{}, 1000)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	bad := map[catalog.SHA256]bool{}
+	store := func(unreadable ...int64) {
+		c.write(func(tx catalog.Tx) error {
+			for i := 0; i < len(on); i += 3 {
+				bad[on[i].SHA256] = len(unreadable) > 0
+				if err := tx.Checked(on[i].ID, unreadable, true); err != nil {
+					return err
+				}
+			}
+			return tx.CountUnreadable(tapes[1])
+		})
+	}
+	check := func(when string) {
+		c.t.Helper()
+		found := 0
+		c.read(func(tx catalog.Tx) error {
+			all, err := tx.AllNeeds()
+			for i, s := range c.taken {
+				for _, n := range all[catalog.SnapshotOn{Snapshot: s.ID, Tape: tapes[i/4]}] {
+					want := int64(0)
+					for _, f := range s.files {
+						if n.Tape == tapes[1] && i/4 > 1 && bad[*catalogtest.Hash(f.content)] {
+							want++
+							found++
+						}
+					}
+					if n.Unreadable != want {
+						c.t.Errorf("%s, %d files of snapshot %d cannot be read on the tape %d, want %d", when, n.Unreadable, i, n.Tape, want)
+					}
+				}
+			}
+			return err
+		})
+		if (found > 0) != slices.Contains(slices.Collect(maps.Values(bad)), true) {
+			c.t.Errorf("%s, the test has %d files that cannot be read", when, found)
+		}
+	}
+	store(0)
+	check("after a check")
+	// A tape that does not count keeps what is known about it.
+	c.write(func(tx catalog.Tx) error {
+		return errors.Join(tx.SetReadable(tapes[1], false), tx.CountUnreadable(tapes[1]))
+	})
+	check("without the tape")
+	c.write(func(tx catalog.Tx) error { return tx.SetReadable(tapes[1], true) })
+	store()
+	check("after a check without an error")
+
+	// A newer tape has got every other one of these files again, so nobody needs the bad ones.
+	store(0)
+	for i := 0; i < len(on); i += 6 {
+		again := on[i]
+		ids, err := c.cat.RecordWritten(ctx, tapes[2], 9, catalogtest.Now, []catalog.Written{{Partition: "b", Block: int64(1000 + i), Size: again.WholeSize,
+			Content: &catalog.WrittenContent{File: again.File, Size: again.WholeSize, ModTime: catalogtest.Now, SHA256: again.SHA256}}})
+		if err == nil {
+			err = c.cat.Verified(ctx, ids, catalogtest.Now)
+		}
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		delete(bad, again.SHA256)
+	}
+	c.write(func(tx catalog.Tx) error { return tx.CountUnreadable(tapes[1]) })
+	check("after it was written again")
 }
 
 func TestWhatAChainLacks(t *testing.T) {

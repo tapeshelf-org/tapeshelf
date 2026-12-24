@@ -74,6 +74,11 @@ func GiveUpSnapshots(tape string) string {
 	return tape + " has snapshots that are on no other tape that counts, so nobody can give it up."
 }
 
+// GiveUpNeededBySnapshots is about later tapes of the same chain, such as "T010 and T011".
+func GiveUpNeededBySnapshots(tape, others string) string {
+	return "The snapshots on " + others + " need files that are on " + tape + ", so nobody can give it up."
+}
+
 func GiveUpNeeded(tape, job string) string {
 	return "Job #" + job + " needs " + tape + ". When it is done or cancelled, you can say here that nobody needs the tape."
 }

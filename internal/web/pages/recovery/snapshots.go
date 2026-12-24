@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"slices"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
@@ -24,7 +25,7 @@ func (d data) newestOn() (tapes string, lacks int64, sure bool) {
 		if i == 0 || n.Lacks < lacks {
 			lacks = n.Lacks
 		}
-		sure = sure || n.Lacks == 0 && !n.Tape.Suspect
+		sure = sure || n.Lacks == 0 && !n.Tape.Suspect && !n.Doubtful
 	}
 	return copy.And(names...), lacks, sure
 }
@@ -39,6 +40,9 @@ func (d data) lastSnapshot(now time.Time) string {
 		gap = files(lacks)
 	}
 	text := copy.SnapshotsLast(tapes, gap)
+	if slices.ContainsFunc(e.Newest, func(n library.SnapshotTape) bool { return n.Lost > 0 }) {
+		text = copy.SnapshotsLastWithout(tapes, gap)
+	}
 	if again != nil && again.Job != nil {
 		return text + " " + copy.SnapshotsTakenNow(number(again.Job.ID))
 	}

@@ -75,6 +75,8 @@ func whyNot(g library.GivingUp) (why string, link ui.Link) {
 		return copy.GiveUpLeft(id, g.Tape.Name), link
 	case library.HasSnapshots:
 		return copy.GiveUpSnapshots(id), link
+	case library.NeededBySnapshots:
+		return copy.GiveUpNeededBySnapshots(id, copy.And(g.For...)), link
 	case library.NeededByJob:
 		return copy.GiveUpNeeded(id, number(g.Job)), ui.Link{Label: copy.TapeSeeJob, Href: routes.Jobs()}
 	case library.NotOld:

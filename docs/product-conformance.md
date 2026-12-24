@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1485 decisions; 1462 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1499 decisions; 1476 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -293,7 +293,8 @@ As of December 23, 2026: 1485 decisions; 1462 with a test, 23 not testable here;
 | If the second-chain tape is lost, nothing is written at once. | `internal/collection/archiving` `TestWhyTheSecondCopyIsMissing` ("after the loss"), `TestSecondTapeIsLost` |
 | Tape numbers follow the copy rule: copy 2 of T009 is T109. | `internal/library` `TestCopyNumbers`, `TestChains` |
 | The second tape travels once it has the newest snapshot and belongs home when there is a newer one. | `internal/library` `TestChains` |
-| A tape is protected if another counting tape has its newest snapshot; Copies and one-place data count that. | `internal/library` `TestChains`, `TestExposureOfChains` |
+| A tape is protected if another chain has its newest snapshot whole; Copies and one-place data count that. | `internal/library` `TestChains`, `TestExposureOfChains`, `TestCopiesOfALongChain` |
+| A chain on several tapes is one copy, whole only if every tape it needs counts, and at a place only with all of them. | `internal/library` `TestCopiesOfALongChain` |
 | A restore takes either chain by the usual order, and switches chain if a tape is unreadable or lost. | `internal/collection/restoring` `TestWhichCopy`, `TestAsOfWithTwoChains`; `test/e2e` `TestTwoChainsOfSnapshots` |
 | A check is for one tape; unreadable files on one chain are still on the other. | `internal/collection/archiving` `TestUnreadableSecondChain`, `TestNextSnapshotEndsTheCard` |
 | Each tape has the catalog with both chains, so a recovery can begin with either. | `test/e2e` `TestTwoChainsOfSnapshots` |
@@ -351,7 +352,7 @@ As of December 23, 2026: 1485 decisions; 1462 with a test, 23 not testable here;
 | A change by hand is an arrival or takes the tape off its trip; a tape in the drive is only where the drive is; lost or destroyed tapes cannot move. | `internal/library` `TestAccidentsOnTheWay`, `TestArriveWithoutATrip` |
 | A tape that a job needs may be moved by hand, and the job waits for it. | `test/e2e` `TestMoveATapeNeededByAJob` |
 | A tape belongs at the drive if an unfinished job needs it; a job scheduled for later does not count. | `internal/library` `TestTapesComeBack` ("home job"), `TestWhatCanTravel` (scheduled job, T103 may go) |
-| A tape belongs at the drive while something is missing, not read back, or it still gets files; chain copies until they have the newest snapshot. | `internal/library` `TestWhereTapesBelong` ("home more"), `TestChains` |
+| A tape belongs at the drive while something is missing, not read back, or it still gets files; chain copies until they have the newest snapshot, and only the last tape of a chain. | `internal/library` `TestWhereTapesBelong` ("home more"), `TestChains`, `TestCopiesOfALongChain` |
 | A tape belongs at the drive when its check is due within 30 days. | `internal/library` `TestTapesComeBack` ("home check") |
 | With checks more often than every 4 months, that window is a quarter of the interval. | `internal/library` `TestFrequentChecksShortenTheReturnWindow` |
 | Otherwise copies 2 and 3 belong at their chosen place or the collection's place; a full first copy stays where it is. | `internal/library` `TestWhereTapesBelong`, `TestChosenPlaceOfACopy` |
@@ -518,10 +519,13 @@ As of December 23, 2026: 1485 decisions; 1462 with a test, 23 not testable here;
 | Why no rebuild: cost, gaps in old states, advice to restore old states to the NAS. | Not testable here: reasoning and advice, not behaviour |
 | The page says per case what is safe and offers only what helps, such as "Take a snapshot now" or a check. | `internal/web/pages/recovery` `TestSnapshotsInsteadOfARebuild` |
 | The page counts snapshots, not files; it is not green while a snapshot is on no other tape. | `internal/web/pages/recovery` `TestLostSnapshots`, `TestSnapshotsInsteadOfARebuild` |
+| Without a tape of a chain on several tapes, the plan says how many snapshots are whole, lack files or are gone, and what another chain has. | `internal/library` `TestLostTapeOfAChain`; `internal/collection/archiving` `TestAChainOnThreeTapes`; `internal/api` `TestATapeInTheMiddleOfAChain` |
+| A found tape brings everything back. | `internal/library` `TestLostTapeOfAChain`; `internal/collection/archiving` `TestAChainOnThreeTapes` |
+| Files that a check cannot read are missing only from the snapshots that need them, also on later tapes, until a check reads them. | `internal/catalog` `TestAChainOnThreeTapes`; `internal/library` `TestFailedCheckInAChain` |
 | A tape lacking files of a snapshot does not count as having it; the page says how many lack and names tapes to check. | `internal/web/pages/recovery` `TestSnapshotsInsteadOfARebuild` ("copy lacks files", "copy is suspect"); `internal/library` `TestRecoveryOfAChain` |
 | Nothing writes an old snapshot to a second tape again, and the page says so. | `internal/collection/archiving` `TestSecondWriteWaits`; `internal/web/pages/recovery` `TestSnapshotsInsteadOfARebuild` ("copy has everything") |
 | "Take a snapshot now" is absent while a job takes one or it would be refused, and the page says why. | `internal/web/pages/recovery` `TestSnapshotsInsteadOfARebuild` ("is taken", "refused") |
-| The card of a failed check ends when this chain's next snapshot is on another tape; the tape stays suspect. | `internal/library` `TestChainGoesOn` |
+| The card of a failed check ends when the next snapshot is on a tape of another chain, not on a later one of the same; the tape stays suspect. | `internal/library` `TestChainGoesOn`, `TestProblemOfAnEarlierTape` |
 
 ### Checking a tape
 
@@ -1809,6 +1813,7 @@ As of December 23, 2026: 1485 decisions; 1462 with a test, 23 not testable here;
 | The button "Nobody needs it" is only on Tapes for a replaced tape and an older copy; it asks first and says what is gone and what happens. | `internal/library` `TestGiveUpAnOldTape`, `TestOnlyOldTapesAreGivenUp`; `internal/web/pages/tapes` `TestQuestion`, `TestDialogToGiveUpATape`; `test/browser` `TestNobodyNeedsATape`; `test/e2e` `TestNobodyNeedsAnOldTape` |
 | The question says that nobody knows everything that is on the tape, also if the catalog knows some files, and asks twice. | `internal/web/pages/tapes` `TestQuestion` (cases "question-unlisted"); `test/e2e` `TestThePageTapesNamesTapesWithoutAList` |
 | The number of files that exist nowhere else is counted again when the tape is retired; if it differs, nothing happens and the question has the new one. | `internal/library` `TestTheNumberOfFilesIsCountedAgain`; `internal/web/pages/tapes` `TestGiveUp`; `test/browser` `TestNobodyNeedsATape`; `test/e2e` `TestNobodyNeedsAnOldTape` |
+| A tape with files that snapshots on later tapes of its chain need is not given up, also if another chain has them or a later tape is lost. | `internal/library` `TestATapeThatSnapshotsNeedIsNotGivenUp`; `internal/web/pages/tapes` `TestWhyNobodyCanGiveUpATape` |
 | In place of the button, the page says that a job needs the tape, that it may be all that is left of its volume, or that it has the only copy of a snapshot. | `internal/library` `TestATapeThatAJobNeedsIsNotGivenUp`, `TestTheLastTapeIsNotGivenUp`, `TestATapeWithTheOnlySnapshotIsNotGivenUp`; `internal/web/pages/tapes` `TestWhyNobodyCanGiveUpATape` |
 | A tape that a waiting job has left in the drive is looked at again after somebody has taken it out and inserted it. | `internal/job` `TestAWrongTapeOfTheCatalogStays`; `test/e2e` `TestNobodyNeedsAnOldTape` |
 | The note is the chip name, `/_tapeshelf/REPLACED.txt` and a sticker from Labels. | `internal/tape/marking` `TestMark`; `test/e2e` `TestMoveToTwoNewTapes` (stickers) |

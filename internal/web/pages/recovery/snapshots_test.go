@@ -33,6 +33,8 @@ func TestSnapshotsInsteadOfARebuild(t *testing.T) {
 	older := func(p *app.RecoveryPlan) { alsoOn(0)(p); p.Snapshots.Begins = false }
 	all := func(p *app.RecoveryPlan) { alsoOn(0)(p); p.Snapshots.Also = p.Snapshots.On }
 	otherSuspect := func(p *app.RecoveryPlan) { alsoOn(0)(p); p.Snapshots.Newest[0].Tape.Suspect = true }
+	halfLost := func(p *app.RecoveryPlan) { alsoOn(2)(p); p.Snapshots.Newest[0].Lost = 2 }
+	doubtful := func(p *app.RecoveryPlan) { alsoOn(0)(p); p.Snapshots.Newest[0].Doubtful = true }
 	taking := func(p *app.RecoveryPlan) {
 		p.Again = &app.SnapshotAgain{Job: &job.Job{ID: 70}, Refused: "Job 70 takes one."}
 	}
@@ -61,6 +63,8 @@ func TestSnapshotsInsteadOfARebuild(t *testing.T) {
 		{"copy has everything", of(t, fixture.Everyday, "T009", is(library.Lost), all), ui.BoxInfo, take, []string{"The 3 snapshots on T009 are also on T109, with all of their files.", "never writes an older snapshot again"}, []string{only, "comes back if"}},
 		{"copy lacks files", of(t, fixture.Everyday, "T009", is(library.Lost), alsoOn(2)), ui.BoxWarn, take, []string{"The last snapshot may not be complete", "also on T109, without 2 files", "1 is also on T109"}, []string{"is safe"}},
 		{"copy is suspect", of(t, fixture.Everyday, "T009", is(library.Lost), otherSuspect), ui.BoxWarn, take, []string{"T109 has to be checked itself"}, []string{"is safe"}},
+		{"the chain of the copy has lost a tape", of(t, fixture.Everyday, "T009", is(library.Lost), halfLost), ui.BoxWarn, take, []string{"The last snapshot may not be complete", "also on T109, but without 2 files."}, []string{"is safe", "had changed"}},
+		{"an earlier tape of the copy is suspect", of(t, fixture.Everyday, "T009", is(library.Lost), doubtful), ui.BoxWarn, take, []string{"The last snapshot may not be complete"}, []string{"is safe"}},
 		{"older tape", of(t, fixture.Everyday, "T009", is(library.Lost), older), ui.BoxInfo, "", []string{"The next snapshots do not need T009."}, []string{"full copy"}},
 		{"is taken", of(t, fixture.Everyday, "T009", is(library.Lost), taking), ui.BoxBad, "", []string{"Job #70 takes a new one.", "See the job"}, []string{"cannot be taken"}},
 		{"refused", of(t, fixture.Everyday, "T009", is(library.Lost), refused), ui.BoxBad, "", []string{"It has no date yet.", "A snapshot cannot be taken now: Projects &amp; docs is stopped."}, nil},
@@ -102,6 +106,14 @@ func TestLostSnapshots(t *testing.T) {
 	}
 	if safe := newLost(of(t, fixture.Everyday, "T009", onNAS, all), golden.Now).Safe; safe.Kind != ui.BoxOk {
 		t.Errorf("with another chain: %+v", safe)
+	}
+	for elsewhere, want := range map[int64]ui.BoxKind{1: ui.BoxWarn, 2: ui.BoxOk} { // of what later tapes of the chain lack
+		needed := func(p *app.RecoveryPlan) {
+			p.Snapshots.Chain = &library.ChainWithout{Lacks: catalog.Amount{Files: 2}, Elsewhere: catalog.Amount{Files: elsewhere}}
+		}
+		if safe := newLost(of(t, fixture.Everyday, "T009", onNAS, all, needed), golden.Now).Safe; safe.Kind != want {
+			t.Errorf("if another chain has %d of 2 files that the chain lacks: %+v", elsewhere, safe)
+		}
 	}
 	vm := newLost(of(t, fixture.Everyday, "T009"), golden.Now)
 	for _, r := range vm.Ask.Reasons {

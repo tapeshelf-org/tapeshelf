@@ -130,6 +130,9 @@ func newSafe(d data) (n NoticeVM) {
 			n.Kind = ui.BoxWarn
 		}
 	}
+	if e := p.Snapshots; e != nil && e.Chain != nil && n.Kind == ui.BoxOk && e.Chain.Lacks.Files > e.Chain.Elsewhere.Files {
+		n.Kind = ui.BoxWarn // snapshots on other tapes of the chain lack files too
+	}
 	if missing := p.Tape.Missing; missing > 0 {
 		if n.Kind == ui.BoxOk {
 			n.Kind = ui.BoxWarn

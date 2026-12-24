@@ -334,7 +334,8 @@ With 2 copies in the settings, each snapshot goes on two tapes, and each of them
 - If the tape of the second chain is lost, nothing is written at once: the snapshots before the next one stay on one tape.
 - The tape numbers follow the same rule as for every other copy, so copy 2 of T009 is T109.
 - **The second tape belongs at its place between two snapshots**, although its chain goes on there. It is on the next trip as soon as it has the newest snapshot, and it belongs at home again as soon as there is a newer one. Whoever wants to spare the way keeps no place for copy 2.
-- A tape is protected if another tape that counts has its newest snapshot. "Copies" on the page Tapes and "Data with every copy in one place" count that.
+- A tape is protected if another chain has its newest snapshot whole. "Copies" on the page Tapes and "Data with every copy in one place" count that.
+- **A chain on several tapes is one copy, never as many as it has tapes.** It has a snapshot whole only if the tape with the snapshot and every tape that it needs count. If an earlier tape is lost, the later ones still count as tapes, but they no longer protect the other chain. It is at a place only with all of these tapes: with one of them at home and the other at the family house, the loss of either place leaves gaps in it.
 - **A restore takes either chain**, with the rule for all tapes: the one with the most of what is selected, then the one in the drive, then one at home, and a suspect one last. The plan names the tape before anything begins. If that tape cannot be read, or if somebody marks it as lost while the job waits for it, the job goes on with the other chain.
 - A check is for one tape, as always. If it finds files on one chain that cannot be read, the other chain still has them.
 - Each tape has the catalog with both chains on it, so a recovery can begin with either.
@@ -383,7 +384,7 @@ With 2 copies in the settings, each snapshot goes on two tapes, and each of them
 - A change of the place by hand is an arrival too. A tape on the way has arrived if the new place is where its trip goes; otherwise it is off the trip. A tape in the drive can only be where the drive is. A lost tape must be found first, and a destroyed one is nowhere. A tape that a job needs may be moved: the job waits for it.
 - Where a tape belongs is the first of these that fits:
   1. Where the drive is, if an unfinished job needs it. A job with a date in the future does not count.
-  2. Where the drive is, if something on it is missing or was not read back yet, or if it is there and still gets files. A tape of copy 2 or 3 with snapshots still gets files only as long as it does not have the newest one.
+  2. Where the drive is, if something on it is missing or was not read back yet, or if it is there and still gets files. A tape of copy 2 or 3 with snapshots still gets files only as long as it does not have the newest one. Of a chain on several tapes, only the last one gets files, and none if the chain has ended.
   3. Where the drive is, if its check is due within 30 days, or within a quarter of the interval if tapes are checked more often than every 4 months. So it can come back with a trip that somebody makes anyway.
   4. The place that somebody has chosen for this one copy, or else the one that the collection has for it, for copies 2 and 3.
   5. Otherwise, where it is. That is so for a full first copy, and for a copy that has no place in the settings. Nobody is told to move them.
@@ -542,17 +543,22 @@ So the pages say which snapshots are safe, and offer what helps:
 | --- | --- | --- |
 | The last snapshot was only there | nothing but the NAS is sure to have the folders until the next snapshot | "Take a snapshot now", and the date on which it comes by itself |
 | The other chain has the last snapshot | the folders, as they were then | "Take a snapshot now" for whoever wants two copies again before the date |
-| An older tape that was full | the snapshots that other tapes have | nothing: the next snapshots do not need it |
+| An older tape that was full, of a chain that has ended | the snapshots that other tapes have | nothing: the next snapshots do not need it |
+| The first tape of a chain on several tapes | the snapshots on it are gone, and the later ones lack most of their files, because what never changed is only there | "Take a snapshot now": the chain has ended, and the next snapshot is a full copy on a new tape |
+| A later tape of such a chain | the snapshots on the tapes before it; those on it and after it lack the files that only it had | the same |
 | It has failed its check | what the check could read | restore what you need now; "Take a snapshot now", because nothing more is written to this tape |
 | It is marked as damaged | nothing, but what it still gives can come back | a check. If that reads everything, the tape counts again. A restore reads it after a confirmation; see "A damaged tape" in "Finding and restoring files" |
 | It is lost | it comes back if it turns up | "I found T009" |
 | It is destroyed | what other tapes have | |
 
 - **The page counts snapshots and not only files**, for example "Of the 3 snapshots on T009, 2 are also on T109". That all files are on the NAS does not make an old snapshot safe, because only a tape says which files there were on that day. So the box about a loss is not green while a snapshot is nowhere else.
+- **Of a chain on several tapes, the numbers are about the whole chain:** how many snapshots are whole, how many lack files, how many have nothing left, and how many files that is. A file that several snapshots have as it was counts once. What a tape of another chain still has is a number of its own, because a restore takes it from there. The API has them in the plan for the tape, with the later tapes that need this one. They are the same before somebody marks the tape and afterwards.
+- **A tape that is found brings everything back.** The catalog never forgets what each snapshot needs from each tape, so all numbers are again what they were, and so is what a restore finds.
+- **If a check cannot read some files of such a tape, only the snapshots that need them lack them**, also those on later tapes. A check that can read them again takes that back.
 - A tape that lacks files of a snapshot does not count as one that has it, and the page says how many are missing. A tape that must be checked itself is named too.
 - **Nothing writes an old snapshot to a second tape again**, and the page says so.
 - "Take a snapshot now" is not there while a job takes one already, or if it would be refused, for example because the collection is stopped. The page says why.
-- **The card of a failed check is over when the next snapshot of this chain is on another tape**, because then nothing has to be decided any more. The tape stays suspect until a check has read all of it or somebody marks it.
+- **The card of a failed check is over when the next snapshot of this copy is on a tape of another chain**, because then nothing has to be decided any more. A later tape of the same chain does not end it, because its snapshots need the tape that has failed. The tape stays suspect until a check has read all of it or somebody marks it.
 
 ### Checking a tape
 
@@ -566,7 +572,7 @@ So the pages say which snapshots are safe, and offer what helps:
 - **What cannot be read does not count any more**, from that moment on. If it is on the NAS, it waits for a tape again; a restore takes it from another tape. The tape gets nothing more and is suspect. All its other files still count. A pack with such a file does not count as a whole, as when it is written, because a pack is read in one go; a restore still reads the other files in it if nothing else has them.
 - **A check that could not read everything is a problem.** Its card says how many files these are and whether every one of them exists somewhere else now, not at the time of the check. With more than 20,000 of them that takes too long for a card, so it says what the check has found, and that this can have changed. "Show the files" lists them, each with the places where it is now: the NAS, or another tape with its place and when it was read back there, or nowhere else.
 - **"Check again" may take back what a check has said**, because a dirty drive can be the reason. A check that reads everything makes the tape normal again, also a damaged one, and the problem is over. A tape that was closed stays closed.
-- The card is over as soon as the tape does not matter any more: after a check without an error, when a rebuilt tape has taken its place, and when it is marked as lost or destroyed. It stays for a tape that is marked as damaged, because that one can still be read or rebuilt. For a tape of snapshots, it is also over when its chain goes on on another tape.
+- The card is over as soon as the tape does not matter any more: after a check without an error, when a rebuilt tape has taken its place, and when it is marked as lost or destroyed. It stays for a tape that is marked as damaged, because that one can still be read or rebuilt. For a tape of snapshots, it is also over when a new chain has begun on another tape.
 - If such a check is cancelled, no problem is open any more, but the tape is still suspect and its check is due.
 - If LTFS cannot open the tape at all, although it is the right one, nothing on it can be read. Errors that can come from the drive or the computer say nothing about the tape: the job fails, and the tape stays what it was.
 - If only the description of the tape cannot be read, that is a problem too, though no file is in danger.
@@ -1889,6 +1895,7 @@ The page has a sentence in place of the button in these cases, and the API refus
 - **A job needs the tape.** The sentence has the number of the job.
 - **The tape may be all that is left of its volume**, because no newer tape with the same volumes counts any more. A new tape has to be made first, by a rebuild or a move, which takes what it needs from this one. That is so even if every file is on the NAS now, because then nothing on tape would be left of the volume. Somebody who has thrown the tape away can still mark it as destroyed.
 - **A snapshot on the tape is on no other tape that counts.** The number of files does not say that.
+- **Snapshots on later tapes of its chain have files on it.** The sentence names these tapes. It is so too if another chain has the same snapshots, and if one of these tapes is lost, because that one can turn up. When all of them are destroyed or retired, the tape can be given up.
 
 **The API has the same rules as the button** (the decision of the owner of 2026-12-23), and they are looked at in the transaction that retires the tape:
 

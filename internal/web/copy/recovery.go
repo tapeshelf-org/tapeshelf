@@ -272,6 +272,15 @@ func SnapshotsLast(tapes, lacks string) string {
 	return "The last snapshot is also on " + tapes + "."
 }
 
+// SnapshotsLastWithout is SnapshotsLast if one of these tapes lacks files because another tape of its chain
+// has them, which is lost or is the one that the page is about.
+func SnapshotsLastWithout(tapes, lacks string) string {
+	if lacks == "" {
+		return SnapshotsLast(tapes, "")
+	}
+	return "The last snapshot is also on " + tapes + ", but without " + lacks + "."
+}
+
 func SnapshotsTakenNow(job string) string { return "Job #" + job + " takes a new one." }
 
 // SnapshotsGoOn is about a tape that was full, or that its chain has left for another reason.

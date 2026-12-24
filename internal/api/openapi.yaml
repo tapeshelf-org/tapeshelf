@@ -1762,6 +1762,7 @@ paths:
 
         - no newer tape with the same volumes counts any more, so this one may be all that is left;
         - the tape has a snapshot that is on no other tape that counts;
+        - snapshots on later tapes of the same chain need files of the tape;
         - the catalog may lack files of the tape, for example because its list was damaged when the
           catalog was recovered. Nobody can say whether they exist anywhere else. Only this case can
           be confirmed, with `give_up_unknown_files`.
@@ -6399,7 +6400,7 @@ components:
     SnapshotsElsewhere:
       type: object
       description: "A tape of snapshots is not rebuilt. `POST /collections/{id}/snapshot` puts the folders on a tape as they are now, and older snapshots are only on the tapes that have them."
-      required: [on_tape, also_elsewhere, tapes, newest_on, begins_again, next_at, job, refused]
+      required: [on_tape, also_elsewhere, tapes, newest_on, begins_again, next_at, job, refused, chain]
       properties:
         on_tape: { type: integer, description: How many complete snapshots the tape has. }
         also_elsewhere: { type: integer, description: "How many of these are on one of `tapes` with all of their files." }
@@ -6412,11 +6413,28 @@ components:
             required: [tape, lacks]
             properties:
               tape: { type: string, examples: [T109] }
-              lacks: { type: integer, format: int64, description: How many files of this snapshot the tape does not have. }
-        begins_again: { type: boolean, description: "The chain of the tape has not gone on on a later one. Without the tape, the next snapshot is a full copy on a new one." }
+              lacks: { type: integer, format: int64, description: "How many files of this snapshot the tape does not have. Of a chain on several tapes, these are the files that neither it nor an earlier tape of the chain has, without the tape that the plan is about." }
+        begins_again: { type: boolean, description: "No later chain has begun since that of the tape. Without the tape, the next snapshot is a full copy on a new one, also if the tape is not the last one of its chain." }
         next_at: { type: [string, "null"], format: date-time, description: "When the next snapshot is taken by itself. Null while there is a `job`, and if nothing is scheduled." }
         job: { type: [integer, "null"], format: int64, description: The job that takes a snapshot now or is in the queue for it. }
         refused: { type: string, description: "Why a snapshot cannot be taken now. Empty if it can." }
+        chain:
+          anyOf: [{ $ref: "#/components/schemas/ChainWithout" }, { type: "null" }]
+          description: "What is left of a chain on several tapes without this one. Null for a chain of one tape: its snapshots need no other tape, and `on_tape` and `also_elsewhere` say everything."
+
+    ChainWithout:
+      type: object
+      description: "What is left of a chain of snapshots on several tapes without one of them. It is the same before the tape is marked and afterwards. Each snapshot of the chain is in one of `whole`, `lacking` and `gone`, whatever another chain has."
+      required: [tapes, place, needed_by, whole, lacking, gone, lacks, lacks_elsewhere]
+      properties:
+        tapes: { type: array, items: { type: string }, description: "All tapes of the chain in the order in which they were written, also those that do not count any more.", examples: [[T009, T010, T011]] }
+        place: { type: integer, minimum: 1, description: "Which of `tapes` this one is, from 1 on." }
+        needed_by: { type: array, items: { type: string }, description: "The later tapes with snapshots that have files on this one. As long as there is one, the tape cannot be retired with `discard`.", examples: [[T011]] }
+        whole: { type: integer, description: How many snapshots still have all of their files. }
+        lacking: { type: integer, description: How many snapshots lack some of their files. The rest of each one still comes back. }
+        gone: { type: integer, description: How many snapshots have no file left in the chain. }
+        lacks: { $ref: "#/components/schemas/Amount", description: "The files that the snapshots in `lacking` and `gone` lack together. One that several of them have as it was counts once." }
+        lacks_elsewhere: { $ref: "#/components/schemas/Amount", description: "Those of `lacks` that a tape of another chain still has, such as one of copy 2. A restore takes them from there." }
 
     TapeDamage:
       type: object

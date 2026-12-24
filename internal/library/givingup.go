@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
@@ -25,6 +26,9 @@ const (
 	// HasSnapshots means that a snapshot on the tape is on no other one. The number of files that exist
 	// nowhere else does not say that, because the files of an old snapshot can all be somewhere.
 	HasSnapshots NotGivenUp = "has_snapshots"
+	// NeededBySnapshots means that a snapshot on a later tape of the chain has files on the tape, also if another
+	// chain has that snapshot too.
+	NeededBySnapshots NotGivenUp = "needed_by_snapshots"
 	// NeededByJob means that a job that is not finished needs the tape.
 	NeededByJob NotGivenUp = "needed_by_job"
 )
@@ -35,6 +39,7 @@ type GivingUp struct {
 	Newer   string     // the tape that has the place of this one now; "" with NotOld
 	Refused NotGivenUp // "" if somebody can give it up
 	Job     int64      // with NeededByJob
+	For     []string   // the tapes with these snapshots, with NeededBySnapshots
 
 	// Only BeforeGivingUp has these, and only if nothing is Refused. Elsewhere says where the files of the
 	// tape are without it, and Others are the tapes with what the NAS does not have.
@@ -81,6 +86,11 @@ func (t *Tx) givingUp(row *gen.Tape) (GivingUp, error) {
 		g.Refused = AllThatIsLeft
 	case t.onlySnapshots(row):
 		g.Refused = HasSnapshots
+	case t.isNeeded(row):
+		g.Refused = NeededBySnapshots
+		for _, other := range t.needing(row) {
+			g.For = append(g.For, number(other))
+		}
 	case use.Job != 0:
 		g.Refused, g.Job = NeededByJob, use.Job
 	}
@@ -183,6 +193,9 @@ func (t *Tx) refusal(g GivingUp, row *gen.Tape) error {
 		refused = fault.New(fault.Conflict, "No newer tape with the volume of %s counts any more, so it may be all that is left. Make a new tape first.", id)
 	case HasSnapshots:
 		refused = fault.New(fault.Conflict, "%s has snapshots that are on no other tape that counts. Keep the tape, because nothing can write them again.", id)
+	case NeededBySnapshots:
+		refused = fault.New(fault.Conflict, "%s has files that the snapshots on %s need. Keep the tape, because nothing can write them again.", id, strings.Join(g.For, ", "))
+		refused.Details = map[string]any{"needed_by": g.For}
 	case NeededByJob:
 		refused = fault.New(fault.Conflict, "%s is needed by job #%d. Cancel the job first, or wait until it is done.", id, g.Job)
 		refused.Details = map[string]any{"job": g.Job}

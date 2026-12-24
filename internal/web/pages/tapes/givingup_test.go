@@ -101,12 +101,13 @@ func TestQuestion(t *testing.T) {
 
 func TestWhyNobodyCanGiveUpATape(t *testing.T) {
 	for why, want := range map[library.NotGivenUp]string{
-		library.AllThatIsLeft: "No newer tape with Photos Vol. 1 counts any more, so T003 may be all that is left.",
-		library.HasSnapshots:  "T003 has snapshots that are on no other tape that counts",
-		library.NeededByJob:   "Job #57 needs T003.",
+		library.AllThatIsLeft:     "No newer tape with Photos Vol. 1 counts any more, so T003 may be all that is left.",
+		library.HasSnapshots:      "T003 has snapshots that are on no other tape that counts",
+		library.NeededByJob:       "Job #57 needs T003.",
+		library.NeededBySnapshots: "The snapshots on T004 and T005 need files that are on T003, so nobody can give it up.",
 	} {
 		g := oldTape()
-		g.Refused, g.Job = why, 57
+		g.Refused, g.Job, g.For = why, 57, []string{"T004", "T005"}
 		button, question := newGiveUp(g.GivingUp), newQuestion(g, collection.Collection{}, now)
 		if button.Button.URL != "" || !strings.HasPrefix(button.Why, want) {
 			t.Errorf("%s: the page has %+v", why, button)

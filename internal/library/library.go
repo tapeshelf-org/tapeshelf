@@ -203,8 +203,12 @@ type Volume struct {
 	// written from the NAS, and not a copy of copy 1. See chains.go.
 	Chains bool
 	// Holders are the tapes that count and have the newest snapshot of a volume with Chains, also
-	// those that are copies of other volumes.
+	// those that are copies of other volumes. A chain on several tapes has it on one of them, and only
+	// if every other one that the snapshot needs counts too.
 	Holders []Copy
+	// Broken means that there are no Holders, although a tape of the volume with its newest snapshot counts:
+	// another tape of the chain is missing.
+	Broken bool
 }
 
 // GetsMore says whether jobs add files to the volume. They add nothing to a suspect tape: it
@@ -295,7 +299,8 @@ func (v Volume) Empty() *Copy {
 
 // Good returns the copies that protect the volume. A copy that is not complete protects nothing,
 // except that the only one is better than none. With Chains, these are the Holders, if there are any.
-// Older copies are never among them.
+// Older copies are never among them. Of a volume that is Broken there is one at most, since what its tapes
+// still have is better than nothing.
 func (v Volume) Good() []Copy {
 	if v.OnlyOlder {
 		return nil
@@ -307,6 +312,7 @@ func (v Volume) Good() []Copy {
 	for _, c := range v.Copies {
 		switch {
 		case c.State != CopyWritten || c.Empty:
+		case v.Broken && good != nil:
 		case c.Complete():
 			good = append(good, c)
 		case begun == nil:

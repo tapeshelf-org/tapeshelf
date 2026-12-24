@@ -774,6 +774,7 @@ type SnapshotNeed struct {
 	Needs      int64
 	Files      int64
 	Bytes      int64
+	Unreadable int64
 }
 
 type SnapshotSkip struct {

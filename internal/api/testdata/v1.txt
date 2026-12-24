@@ -2588,6 +2588,25 @@ answer CatalogStatus.previews[]: object
 answer CatalogStatus.size_bytes: always there
 answer CatalogStatus.size_bytes: integer
 answer CatalogStatus: object
+answer ChainWithout.gone: always there
+answer ChainWithout.gone: integer
+answer ChainWithout.lacking: always there
+answer ChainWithout.lacking: integer
+answer ChainWithout.lacks: Amount
+answer ChainWithout.lacks: always there
+answer ChainWithout.lacks_elsewhere: Amount
+answer ChainWithout.lacks_elsewhere: always there
+answer ChainWithout.needed_by: always there
+answer ChainWithout.needed_by: array
+answer ChainWithout.needed_by[]: string
+answer ChainWithout.place: always there
+answer ChainWithout.place: integer
+answer ChainWithout.tapes: always there
+answer ChainWithout.tapes: array
+answer ChainWithout.tapes[]: string
+answer ChainWithout.whole: always there
+answer ChainWithout.whole: integer
+answer ChainWithout: object
 answer ChangedFile.change: always there
 answer ChangedFile.change: string
 answer ChangedFile.change: value changed
@@ -5107,6 +5126,9 @@ answer SnapshotsElsewhere.also_elsewhere: always there
 answer SnapshotsElsewhere.also_elsewhere: integer
 answer SnapshotsElsewhere.begins_again: always there
 answer SnapshotsElsewhere.begins_again: boolean
+answer SnapshotsElsewhere.chain: ChainWithout
+answer SnapshotsElsewhere.chain: always there
+answer SnapshotsElsewhere.chain: can be null !
 answer SnapshotsElsewhere.job: always there
 answer SnapshotsElsewhere.job: can be null !
 answer SnapshotsElsewhere.job: format int64

@@ -10,6 +10,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog/catalogtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/archiving"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
@@ -80,7 +81,7 @@ func TestSnapshotsInJSON(t *testing.T) {
 		plan := get[RecoveryPlan](w, tapesURL+"/T001/recovery-plan")
 		got, err := json.Marshal(plan.Snapshots)
 		w.must(err)
-		want := `{"on_tape":2,"also_elsewhere":0,"tapes":[],"newest_on":[],"begins_again":true,"next_at":"` + next().UTC().Format(time.RFC3339) + `","job":null,"refused":""}`
+		want := `{"on_tape":2,"also_elsewhere":0,"tapes":[],"newest_on":[],"begins_again":true,"next_at":"` + next().UTC().Format(time.RFC3339) + `","job":null,"refused":"","chain":null}`
 		if string(got) != want || !strings.Contains(plan.Refused, "are not rebuilt") {
 			t.Errorf("the plan has %s, want %s, and %q", got, want, plan.Refused)
 		}
@@ -275,6 +276,93 @@ func TestWhyNoSnapshot(t *testing.T) {
 		got, err := w.app.Snapshots(t.Context(), "docs")
 		if err != nil || len(got.Taken) != 1 || got.Taken[0].Tape != "T001" {
 			t.Errorf("with a retired tape: %+v, %v", got.Taken, err)
+		}
+	})
+}
+
+// chainOnThree makes a chain of three snapshots, each one on a tape of its own. Both files go to T001. The second one
+// changes before the next snapshot, which is on T002, and the first one before the last, on T003.
+func (w *workshop) chainOnThree() {
+	w.t.Helper()
+	w.docs()
+	ctx, cat := w.t.Context(), catalog.New(w.store)
+	begun, err := w.library.Tape(ctx, "T001")
+	w.must(err)
+	first := begun.Row
+	folder, err := cat.Folder(ctx, 1, "docs")
+	w.must(err)
+	for i, changed := range [][]int{{0, 1}, {1}, {0}} {
+		job, on := int64(7+i), fmt.Sprintf("T00%d", i+1)
+		if i > 0 {
+			w.pass(48 * time.Hour)
+			w.change(
+				func(tx *library.Tx) error { return tx.Fill(fmt.Sprintf("T00%d", i)) },
+				func(tx *library.Tx) error {
+					_, err1 := tx.Reserve(job, library.Target{Collection: "docs", Volume: i + 1, Copy: 1})
+					begun, err2 := tx.Begin(job, tape.Tape{Cartridge: fmt.Sprint("C", job), Generation: 5})
+					_, err3 := tx.FormattedAfter(job, tape.VolumeInfo{UUID: fmt.Sprint(job), Barcode: begun.Barcode}, begun.Usage, first)
+					return errors.Join(err1, err2, err3)
+				})
+		}
+		scan, err := cat.StartScan(ctx, time.Now())
+		w.must(err)
+		batch, written := catalog.Batch{Scan: scan, Collection: 1}, []catalog.Written{}
+		page, err := cat.Files(ctx, folder.ID, paging.Request{Limit: 10})
+		w.must(err)
+		for _, n := range changed {
+			f, size := page.Items[n], int64(1+i)*1e9
+			hash := catalogtest.Hash(fmt.Sprint(f.Path, size))
+			batch.Found = append(batch.Found, catalog.Found{Path: f.Path, Item: f.Path, Size: size, ModTime: catalogtest.Now, SHA256: hash})
+			written = append(written, catalog.Written{Partition: "b", Block: int64(n + 1), Size: size, Content: &catalog.WrittenContent{File: f.ID, Size: size, ModTime: catalogtest.Now, SHA256: *hash}})
+		}
+		_, err = cat.RecordScan(ctx, batch)
+		w.must(err)
+		one, err := w.library.Tape(ctx, on)
+		w.must(err)
+		ids, err := cat.RecordWritten(ctx, one.Row, job, time.Now(), written)
+		w.must(err)
+		w.must(cat.Verified(ctx, ids, time.Now()))
+		w.must(w.store.WriteTx(ctx, func(q *gen.Queries) error {
+			tx := catalog.In(ctx, q)
+			id, err := tx.Freeze("docs", job, time.Now())
+			if err != nil {
+				return err
+			}
+			_, err = tx.PutSnapshotOnTape(id, one.Row, 1000, i == 0)
+			return errors.Join(err, tx.SnapshotDone(id))
+		}))
+	}
+}
+
+// The plan for a tape in the middle of a chain says which tapes need it and what the snapshots lack without it, and
+// nobody can give it up.
+func TestATapeInTheMiddleOfAChain(t *testing.T) {
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		w.chainOnThree()
+		without := func(when, id, want string) {
+			t.Helper()
+			got, err := json.Marshal(get[RecoveryPlan](w, tapesURL+"/"+id+"/recovery-plan").Snapshots.Chain)
+			w.must(err)
+			if string(got) != want {
+				t.Errorf("%s, the plan of %s has %s, want %s", when, id, got, want)
+			}
+		}
+		middle := `{"tapes":["T001","T002","T003"],"place":2,"needed_by":["T003"],"whole":1,"lacking":2,"gone":0,"lacks":{"files":1,"bytes":2000000000},"lacks_elsewhere":{"files":0,"bytes":0}}`
+		without("before it", "T002", middle)
+		without("before it", "T001", `{"tapes":["T001","T002","T003"],"place":1,"needed_by":["T002"],"whole":1,"lacking":1,"gone":1,"lacks":{"files":2,"bytes":2000000000},"lacks_elsewhere":{"files":0,"bytes":0}}`)
+		without("before it", "T003", `{"tapes":["T001","T002","T003"],"place":3,"needed_by":[],"whole":2,"lacking":1,"gone":0,"lacks":{"files":1,"bytes":3000000000},"lacks_elsewhere":{"files":0,"bytes":0}}`)
+		w.call("POST", tapesURL+"/T002/lost", "")
+		without("when it is lost", "T002", middle)
+		w.call("POST", tapesURL+"/T002/found", "")
+		without("when it was found", "T002", middle)
+
+		again := w.addTape(20, library.Target{Collection: "docs", Volume: 2, Copy: 1, Instead: true}, tape.VolumeInfo{UUID: "again"})
+		w.change(func(tx *library.Tx) error {
+			return errors.Join(tx.Written(again, tape.Usage{Capacity: 1.4e12, Free: 1e12}), tx.Fill(again), tx.Complete(again))
+		})
+		rec := w.call("POST", tapesURL+"/T002/retire", `{"disposition":"discard","missing_files":1}`)
+		if rec.Code != 409 || !strings.Contains(rec.Body.String(), "Keep the tape, because nothing can write them again.") {
+			t.Errorf("discard: %d %s", rec.Code, rec.Body)
 		}
 	})
 }

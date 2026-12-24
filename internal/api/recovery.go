@@ -57,6 +57,20 @@ type SnapshotsElsewhere struct {
 	NextAt      *time.Time     `json:"next_at"`
 	Job         *int64         `json:"job"`
 	Refused     string         `json:"refused"`
+	// Chain is null for a chain that is only the tape itself.
+	Chain *ChainWithout `json:"chain"`
+}
+
+// ChainWithout says in JSON what is left of a chain on several tapes without one of them.
+type ChainWithout struct {
+	Tapes     []string       `json:"tapes"`
+	Place     int            `json:"place"`
+	NeededBy  []string       `json:"needed_by"`
+	Whole     int            `json:"whole"`
+	Lacking   int            `json:"lacking"`
+	Gone      int            `json:"gone"`
+	Lacks     catalog.Amount `json:"lacks"`
+	Elsewhere catalog.Amount `json:"lacks_elsewhere"`
 }
 
 // SnapshotTape is a tape with the last snapshot of a collection, in JSON.
@@ -120,6 +134,12 @@ func toRecoveryPlan(p app.RecoveryPlan) RecoveryPlan {
 			On: e.On, Also: e.Also, Tapes: each(e.Tapes, func(t library.Tape) string { return t.ID }),
 			Newest:      each(e.Newest, func(n library.SnapshotTape) SnapshotTape { return SnapshotTape{n.Tape.ID, n.Lacks} }),
 			BeginsAgain: e.Begins, Refused: p.Again.Refused,
+		}
+		if c := e.Chain; c != nil {
+			id := func(t library.Tape) string { return t.ID }
+			without := ChainWithout{Tapes: each(c.Tapes, id), Place: c.Place, NeededBy: each(c.NeededBy, id), Lacks: c.Lacks, Elsewhere: c.Elsewhere}
+			without.Whole, without.Lacking, without.Gone = c.Count()
+			result.Snapshots.Chain = &without
 		}
 		if !p.Again.At.IsZero() {
 			result.Snapshots.NextAt = utc(&p.Again.At)

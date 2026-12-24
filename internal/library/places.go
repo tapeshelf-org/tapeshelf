@@ -362,7 +362,7 @@ func (t *Tx) complete(row *gen.Tape) bool {
 		return false
 	}
 	if row.Copy > 1 && t.isChain(t.volume(row.VolumeID)) {
-		return t.hasSnapshot(row) // each of them is whole by itself
+		return t.hasSnapshot(row) || t.isNeeded(row) // a tape that ended early can have only a part of one
 	}
 	// A copy of a full tape is full too. While somebody writes it, or if its job was
 	// cancelled, it has only a part.

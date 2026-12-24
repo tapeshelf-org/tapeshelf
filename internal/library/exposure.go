@@ -65,7 +65,7 @@ func (t *Tx) Exposure() (Exposure, error) {
 		if first.WrittenAt == nil {
 			continue // nothing was written yet
 		}
-		if _, elsewhere := t.protects(*first.VolumeID); elsewhere {
+		if p := t.protects(*first.VolumeID); p.elsewhere && !p.needs(first) {
 			continue // it would count twice
 		}
 		beside, err := t.onlyBeside(first)
@@ -140,18 +140,20 @@ func (t *Tx) atRisk(first *gen.Tape, beside []catalog.Beside, speakers []*gen.Ta
 // risk.
 func (t *Tx) withFirst(first *gen.Tape, beside []catalog.Beside, after *trip) (map[string]int64, error) {
 	risks := map[string]int64{}
-	rows, _ := t.protects(*first.VolumeID)
-	if rows == nil {
+	var rows []*gen.Tape
+	p := t.protects(*first.VolumeID)
+	if len(p.holders) == 0 {
 		rows = slices.DeleteFunc(slices.Clone(t.tapes), func(row *gen.Tape) bool {
-			return row != first && (first.PartOf != nil || row.PartOf != nil || row.VolumeID == nil || !equal(row, first))
+			return row != first && (p.broken || first.PartOf != nil || row.PartOf != nil || row.VolumeID == nil || !equal(row, first))
 		})
 	}
-	place := t.onlyPlace(rows, after)
+	copies := append(p.holders, byThemselves(rows)...)
+	place := t.onlyPlaceOf(copies, after)
 	if place == "" {
 		return risks, nil
 	}
 	older := slices.DeleteFunc(t.oldBeside(first), func(row *gen.Tape) bool {
-		return !t.complete(row) || t.onlyPlace(append(slices.Clone(rows), row), after) != ""
+		return !t.complete(row) || t.onlyPlaceOf(append(slices.Clone(copies), byThemselves([]*gen.Tape{row})...), after) != ""
 	})
 	// Without the newer tape, nobody knows whether two old ones have the same. So their files say it.
 	if i := slices.IndexFunc(older, func(row *gen.Tape) bool {
@@ -200,24 +202,44 @@ func (t *Tx) those(ids []int64) (rows []*gen.Tape) {
 
 // onlyPlace returns the place where all of these tapes are that count, or "" if they are in two.
 func (t *Tx) onlyPlace(rows []*gen.Tape, after *trip) string {
-	var complete, rest [][]string
+	return t.onlyPlaceOf(byThemselves(rows), after)
+}
+
+// byThemselves is for tapes that need no other ones.
+func byThemselves(rows []*gen.Tape) (all []holder) {
 	for _, row := range rows {
-		if Condition(row.Condition) != OK {
+		all = append(all, holder{row, []*gen.Tape{row}})
+	}
+	return all
+}
+
+// onlyPlaceOf returns the place where each of these copies has one of its tapes, or "". A chain on several
+// tapes is gone with any of them, so it is at risk at each of their places.
+func (t *Tx) onlyPlaceOf(copies []holder, after *trip) string {
+	var complete, rest [][]string
+	for _, one := range copies {
+		if Condition(one.row.Condition) != OK {
 			continue
 		}
-		places := []string{t.at(row)}
-		switch on := t.travelling(row); {
-		case after != nil && after.index(row) >= 0:
-			complete = append(complete, []string{after.ToPlace})
-			continue
-		case on != nil && after != nil:
-			places = []string{on.ToPlace}
-		case on != nil:
-			places = append(places, on.ToPlace)
+		var places []string
+		ready := true
+		for _, row := range one.needs {
+			switch on := t.travelling(row); {
+			case after != nil && after.index(row) >= 0:
+				places = append(places, after.ToPlace)
+				continue // it is complete by then
+			case on != nil && after != nil:
+				places = append(places, on.ToPlace)
+			case on != nil:
+				places = append(places, t.at(row), on.ToPlace)
+			default:
+				places = append(places, t.at(row))
+			}
+			ready = ready && t.complete(row)
 		}
-		if t.complete(row) {
+		if ready {
 			complete = append(complete, places)
-		} else if row.VolumeUuid != nil {
+		} else if one.row.VolumeUuid != nil {
 			rest = append(rest, places)
 		}
 	}

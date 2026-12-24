@@ -1482,7 +1482,7 @@ func (q *Queries) SetSnapshotHold(ctx context.Context, arg SetSnapshotHoldParams
 
 const setSnapshotNeed = `-- name: SetSnapshotNeed :exec
 INSERT INTO snapshot_needs (snapshot_id, tape_id, needs, files, bytes) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (snapshot_id, tape_id, needs) DO UPDATE SET files = excluded.files, bytes = excluded.bytes
+ON CONFLICT (snapshot_id, tape_id, needs) DO UPDATE SET files = excluded.files, bytes = excluded.bytes, unreadable = 0
 `
 
 type SetSnapshotNeedParams struct {

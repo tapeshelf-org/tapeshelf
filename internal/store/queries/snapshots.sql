@@ -191,7 +191,7 @@ SELECT EXISTS (SELECT 1 FROM tapes CROSS JOIN tape_files t ON t.tape_id = tapes.
 
 -- name: SetSnapshotNeed :exec
 INSERT INTO snapshot_needs (snapshot_id, tape_id, needs, files, bytes) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (snapshot_id, tape_id, needs) DO UPDATE SET files = excluded.files, bytes = excluded.bytes;
+ON CONFLICT (snapshot_id, tape_id, needs) DO UPDATE SET files = excluded.files, bytes = excluded.bytes, unreadable = 0;
 
 -- The tapes from which the files of a snapshot are read that is on a tape, the earliest first.
 -- name: ListSnapshotNeeds :many

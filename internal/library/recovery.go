@@ -270,6 +270,9 @@ func (t *Tx) Recovery(id string) (r Recovery, err error) {
 	r.Others = t.others(e.Tapes, row)
 	if t.isChain(t.volume(row.VolumeID)) {
 		r.Snapshots = t.snapshotsElsewhere(row)
+		if r.Snapshots.Chain, err = t.chainWithout(row); err != nil {
+			return r, err
+		}
 	}
 	is := Condition(row.Condition)
 	if e.Reading != nil && (is == Damaged || is == OK && row.SuspectAt != nil) {
@@ -282,7 +285,7 @@ func (t *Tx) away(row *gen.Tape) bool { return !t.inDrive(row) && Away(t.view(ro
 
 // others are the tapes with files. The catalog names only the first tape for each file, and that
 // can be one that is far away. So a closer tape with the same volume, which has the same files,
-// takes its place.
+// takes its place. In a chain on several tapes, two tapes with the same number need not have the same files.
 func (t *Tx) others(on []catalog.FolderOnTape, except *gen.Tape) (all []OtherTape) {
 	whole := func(row *gen.Tape) bool {
 		return t.reliable(row) && row.PartOf == nil
@@ -292,9 +295,9 @@ func (t *Tx) others(on []catalog.FolderOnTape, except *gen.Tape) (all []OtherTap
 		if row == nil {
 			continue
 		}
-		if t.away(row) {
+		if t.away(row) && len(t.chainOf(row)) < 2 {
 			for _, other := range t.tapes {
-				if other != except && other.VolumeID != nil && *other.VolumeID == *row.VolumeID && whole(other) && !t.away(other) {
+				if other != except && other.VolumeID != nil && *other.VolumeID == *row.VolumeID && whole(other) && len(t.chainOf(other)) < 2 && !t.away(other) {
 					row = other
 					break
 				}

@@ -415,13 +415,13 @@ func (t *Tx) CheckPassed(id string) (counts bool, err error) {
 	}
 	if Condition(row.Condition) == Damaged {
 		if t.inPlaceOf(row) != nil || row.MovedBy != nil {
-			return false, t.endProblem(id)
+			return false, errors.Join(t.countUnreadable(row), t.endProblem(id))
 		}
 		if err := t.move(repair, row); err != nil {
 			return false, err
 		}
 	}
-	return true, errors.Join(t.Checked(id), t.endProblem(id), t.q.DeleteFailedCopyHolds(t.ctx, *row.VolumeID))
+	return true, errors.Join(t.Checked(id), t.countUnreadable(row), t.endProblem(id), t.q.DeleteFailedCopyHolds(t.ctx, *row.VolumeID))
 }
 
 // CheckFailed records that a check has found something on a tape that cannot be read. Nothing
@@ -429,10 +429,23 @@ func (t *Tx) CheckPassed(id string) (counts bool, err error) {
 // the same transaction; see catalog.Tx.Checked and ReadUpTo. A tape that does not count stays as it is.
 func (t *Tx) CheckFailed(id string) error {
 	row, err := t.tape(id)
-	if err != nil || Condition(row.Condition) != OK {
+	if err != nil {
+		return err
+	}
+	if err := t.countUnreadable(row); err != nil || Condition(row.Condition) != OK {
 		return err
 	}
 	return errors.Join(t.Fill(id), t.suspect(row))
+}
+
+// countUnreadable corrects what the snapshots on later tapes of a chain can still have from a tape, after
+// a check of it.
+func (t *Tx) countUnreadable(row *gen.Tape) error {
+	if !t.isChain(t.volume(row.VolumeID)) {
+		return nil
+	}
+	t.facts.loaded = false
+	return catalog.In(t.ctx, t.q).CountUnreadable(row.ID)
 }
 
 func (t *Tx) state(row *gen.Tape) State {
@@ -642,8 +655,10 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 	}
 	if result.Chains {
 		copies = MaxCopies // and only those with a tape are there
-		rows, _ := t.protects(v.ID)
-		for _, row := range rows {
+		p := t.protects(v.ID)
+		result.Broken = p.broken
+		for _, h := range p.holders {
+			row := h.row
 			result.Holders = append(result.Holders, Copy{Number: int(row.Copy), Tape: id(row.Prefix, row.Number, row.Digits), Place: t.at(row), State: CopyWritten})
 		}
 	}
