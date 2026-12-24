@@ -197,6 +197,8 @@ func (t *writing) flush(ctx context.Context, all bool) error {
 	end := ending("")
 	if all && t.fills() {
 		end = filled
+	} else if all && t.stays {
+		end = noSpace
 	}
 	if err := t.record(all, nil, end); err != nil {
 		return err

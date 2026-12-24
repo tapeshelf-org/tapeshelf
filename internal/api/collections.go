@@ -67,8 +67,8 @@ type SnapshotSettings struct {
 	EveryMonths int        `json:"every_months"`
 	Mode        string     `json:"mode"`
 	PreCommand  string     `json:"pre_command"`
-	ChainTapes  int        `json:"chain_tapes"` // no effect yet
-	NextAt      *time.Time `json:"next_at"`     // null while nothing is scheduled
+	ChainTapes  int        `json:"chain_tapes"`
+	NextAt      *time.Time `json:"next_at"` // null while nothing is scheduled
 }
 
 // PhotoSettings are the settings of the kind photos in JSON.

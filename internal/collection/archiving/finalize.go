@@ -52,6 +52,13 @@ func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
 			return out, err
 		}
 	}
+	if w.p.snapshot && w.c.End == noSpace && w.c.Read != (job.Amount{}) {
+		now, err := w.chainNow(ctx)
+		if err != nil {
+			return job.Outcome{}, err
+		}
+		w.stays = now.GoesOn
+	}
 	result := w.summary()
 	if err := w.log("%s", result); err != nil {
 		return job.Outcome{}, err
@@ -131,6 +138,7 @@ func (w *work) describeAll(ctx context.Context) (out job.Outcome, mounted bool, 
 		if err := w.putOnTape(); err != nil {
 			return job.Outcome{}, true, err
 		}
+		v.known.Full = v.known.Full || w.c.End != ""
 	}
 	if w.c.DescribedFrom.IsZero() {
 		w.c.DescribedFrom = time.Now()

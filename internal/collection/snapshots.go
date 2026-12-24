@@ -33,9 +33,6 @@ type SnapshotWork struct {
 	Job int64
 	// Not is a volume that has turned out to have no room, or 0.
 	Not int
-	// GoesOn means that the job can go on with a chain on a new tape, as far as the settings let it.
-	// Without it, every new tape begins a chain, whatever they say. No job can do that yet.
-	GoesOn bool
 }
 
 // PlannedSnapshot is what a snapshot needs on its volume.
@@ -52,6 +49,9 @@ type PlannedSnapshot struct {
 	Chain int64
 	// Place says which tape of its chain the volume has, from 1 on, and May how many the chain may take.
 	Place, May int
+	// Complete means that a full copy begins a new chain only because the one before has all its tapes,
+	// and no room on the last one.
+	Complete bool
 }
 
 // planSnapshot says where a snapshot goes:
@@ -106,7 +106,7 @@ func (c *Collections) planSnapshot(ctx context.Context, all catalog.Statistics, 
 		return p
 	}
 	full := *s
-	full.First, full.Place = true, 1
+	full.First, full.Place, full.Complete = true, 1, chain.complete
 	fromScratch, err := c.placeSnapshot(ctx, &full, everything, rules, in, func(tx catalog.Tx) ([]catalog.SnapshotItem, error) {
 		return tx.SnapshotItems(work.ID, 0, 0)
 	})

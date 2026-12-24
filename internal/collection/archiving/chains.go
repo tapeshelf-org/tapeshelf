@@ -121,7 +121,7 @@ func (k *Kind) workOnCopy(ctx context.Context, p params) (*collection.SnapshotWo
 
 // putCopyOnTape is putOnTape for another chain.
 func (w *work) putCopyOnTape(tx catalog.Tx, full bool) (catalog.Snapshot, error) {
-	if _, err := tx.PutSnapshotCopy(w.c.Snapshot.ID, w.c.Row, w.run.ID, w.c.Read.Bytes, full); err != nil {
+	if _, err := tx.PutSnapshotCopy(w.c.Snapshot.ID, w.c.Row, w.run.ID, w.writtenFor(), full); err != nil {
 		return catalog.Snapshot{}, err
 	}
 	all, err := tx.SnapshotsOnTape(w.c.Row)
@@ -145,6 +145,9 @@ func (w *work) leavesFirstChain(ctx context.Context) (out job.Outcome, left bool
 	}
 	known, err := w.Library.Cartridge(ctx, *in)
 	if t := known.Tape; err != nil || known.Keep == "" || t.Collection != w.p.Collection || t.Copy != 1 {
+		return out, false, err
+	}
+	if gone, err := w.leftBehind(ctx, known.Tape.Row); gone || err != nil {
 		return out, false, err
 	}
 	// That tape can come out while the job waits, also by itself, and the text must be true then too.

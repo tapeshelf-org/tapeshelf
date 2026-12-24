@@ -28,6 +28,10 @@ UPDATE tapes SET job_id = NULL, volume_uuid = @volume_uuid, formatted_at = @form
     chain = coalesce(sqlc.narg(chain), (SELECT tapes.id FROM volumes v JOIN collections c ON c.id = v.collection_id WHERE v.id = tapes.volume_id AND c.kind = 'snapshot'))
 WHERE tapes.id = @id;
 
+-- A tape on which nothing is yet leaves the chain that it was to go on with, and begins one.
+-- name: BeginChain :execrows
+UPDATE tapes SET chain = tapes.id WHERE tapes.id = ? AND tapes.chain IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.tape_id = tapes.id);
+
 -- name: FreeReservedTapes :exec
 DELETE FROM tapes WHERE job_id = ? AND begun_at IS NULL;
 

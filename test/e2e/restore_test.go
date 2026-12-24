@@ -44,9 +44,13 @@ func (s *scenario) wantSame(name string, content []byte, changed time.Time) {
 }
 
 // restore queues a job and waits for its end.
-func (s *scenario) restore(params object) int64 {
+func (s *scenario) restore(params object, others ...*fake.Tape) int64 {
 	s.t.Helper()
 	id := s.queue("restore", params)
+	for _, tp := range others {
+		s.waitFor(id, "tape", "")
+		s.swap(tp)
+	}
 	s.wait(id, "done")
 	return id
 }

@@ -115,6 +115,9 @@ func (w *work) format(ctx context.Context) (job.Outcome, error) {
 	if w.c.Closing, err = w.closing(ctx, planned); err != nil {
 		return job.Outcome{}, err
 	}
+	if w.c.Chain = 0; planned.Snapshot != nil {
+		w.c.Chain = planned.Snapshot.Chain
+	}
 
 	// The number is stored before it is on a tape, so no other tape ever gets it.
 	var begun library.Tape
@@ -156,10 +159,13 @@ func (w *work) formatted(ctx context.Context) (out job.Outcome, err error) {
 	var made library.Tape
 	err = w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 		return w.in(ctx, q, func(tx *library.Tx) (err error) {
-			if made, err = tx.Formatted(w.run.ID, v.Info(), usage); err != nil {
+			if made, err = tx.FormattedAfter(w.run.ID, v.Info(), usage, w.c.Chain); err != nil {
 				return err
 			}
 			w.c.UUID, w.c.Row = made.UUID, made.Row
+			if w.p.snapshot && w.c.Chain == 0 {
+				w.beginsChain()
+			}
 			if err := w.Collections.VolumeBegan(ctx, q, w.p.Collection); err != nil {
 				return err
 			}

@@ -392,6 +392,15 @@ func (t Tx) ChainOf(tape int64) (Chain, error) {
 	return c, err
 }
 
+// BeginChain lets a tape that was to go on with a chain begin one instead. It must have no files yet.
+func (t Tx) BeginChain(tape int64) error {
+	n, err := t.q.BeginChain(t.ctx, tape)
+	if err == nil && n != 1 {
+		err = fmt.Errorf("catalog: the tape %d cannot begin a chain, because it has files or is not for snapshots", tape)
+	}
+	return err
+}
+
 // Chains returns the chains of one copy of a collection, the oldest first. A tape that is only
 // reserved is in none.
 func (t Tx) Chains(collection int64, copy int) ([]Chain, error) {
@@ -500,6 +509,16 @@ func (t Tx) SnapshotTapes(collection int64) (map[int64][]SnapshotTape, error) {
 		on[r.SnapshotID] = append(on[r.SnapshotID], SnapshotTape{Tape: r.TapeID, Full: r.Full == 1, Bytes: r.Bytes, Lacks: r.Lacks})
 	}
 	return on, err
+}
+
+// ChainOf is the method of Tx without a transaction.
+func (c *Catalog) ChainOf(ctx context.Context, tape int64) (Chain, error) {
+	return In(ctx, c.store.Read()).ChainOf(tape)
+}
+
+// SnapshotDiffers is the method of Tx without a transaction.
+func (c *Catalog) SnapshotDiffers(ctx context.Context, snapshot int64) (bool, error) {
+	return In(ctx, c.store.Read()).SnapshotDiffers(snapshot)
 }
 
 func toSnapshot(r gen.Snapshot) Snapshot {

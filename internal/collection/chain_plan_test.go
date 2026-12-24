@@ -24,11 +24,11 @@ type chains struct {
 	registry *registry.Library
 	files    map[string]docFile
 	copy     int
-	// full is SnapshotWork.Full, and goesOn SnapshotWork.GoesOn.
-	full, goesOn bool
-	job          int64
-	block        int64
-	changes      int
+	// full is SnapshotWork.Full.
+	full    bool
+	job     int64
+	block   int64
+	changes int
 }
 
 type docFile struct {
@@ -38,7 +38,7 @@ type docFile struct {
 
 // newDocs returns a collection of 1,300 GB, of which one chain may take so many tapes.
 func newDocs(t *testing.T, chainTapes int) *chains {
-	c := &chains{library: newLibrary(t, "docs"), files: map[string]docFile{}, copy: 1, goesOn: true}
+	c := &chains{library: newLibrary(t, "docs"), files: map[string]docFile{}, copy: 1}
 	c.create("Docs", collection.Snapshot, "docs")
 	c.registry = c.tapes()
 	c.chainTapes(chainTapes)
@@ -93,7 +93,7 @@ func (c *chains) freeze() (id int64) {
 
 func (c *chains) work(id int64) collection.Tapes {
 	on := lto5
-	on.Snapshot = &collection.SnapshotWork{ID: id, Copy: c.copy, Full: c.full, Job: c.job, GoesOn: c.goesOn}
+	on.Snapshot = &collection.SnapshotWork{ID: id, Copy: c.copy, Full: c.full, Job: c.job}
 	return on
 }
 
@@ -387,9 +387,6 @@ func TestTheSettingOfAChainChanges(t *testing.T) {
 	c.wantPlan("lowered to 2 and full", "Vol. 3, tape 1 of 2, 1360 GB, new, full copy")
 	c.chainTapes(3)
 	c.wantPlan("raised again", "Vol. 3, tape 3 of 3, 30 GB, new")
-	c.goesOn = false
-	c.wantPlan("for a job that cannot go on with a chain", "Vol. 3, tape 1 of 1, 1360 GB, new, full copy")
-	c.goesOn = true
 
 	// The next chain is the only one that goes on, also after it has lost its tape.
 	c.chainTapes(1)

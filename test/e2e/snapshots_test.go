@@ -211,15 +211,15 @@ func (s *scenario) wantDeleted(slug string, at time.Time, count int64, want map[
 }
 
 // restoreAsOf restores a folder as it was and compares it with want, file for file. Then it
-// deletes what has come back.
-func (s *scenario) restoreAsOf(slug, folder string, at time.Time, want map[string]string) {
+// deletes what has come back. It inserts the others when the job asks for the next tape.
+func (s *scenario) restoreAsOf(slug, folder string, at time.Time, want map[string]string, others ...*fake.Tape) {
 	s.t.Helper()
 	params := object{"kind": "restore", "folders": []object{{"collection": slug, "path": s.nas.path(folder)}}, "as_of": at}
 	plan := send[api.RestorePlan](s, http.MethodPost, "/api/v1/jobs?dry_run=true", params)
 	if plan.Files != int64(len(want)) || plan.AsOf == nil || !plan.AsOf.Equal(at) || plan.Estimated || plan.LeftOut != 0 || plan.OnNoTape != 0 || plan.To != plan.Own {
 		s.t.Errorf("the plan for %s as of %v is %+v, want %d files", folder, at, plan, len(want))
 	}
-	s.restore(params)
+	s.restore(params, others...)
 	got, back := map[string]string{}, strings.TrimPrefix(plan.To, s.nas.root+"/")
 	for name, content := range s.nas.content(back) {
 		got[strings.TrimPrefix(name, back+"/")] = content
@@ -230,7 +230,7 @@ func (s *scenario) restoreAsOf(slug, folder string, at time.Time, want map[strin
 	s.must(os.RemoveAll(plan.To))
 }
 
-// A chain never spans two tapes: what has no room begins anew on the next one.
+// With one tape for each chain, what has no room begins anew on the next one.
 func TestSnapshotsGoOnANewTape(t *testing.T) {
 	play(t, setup{}, func(t *testing.T, s *scenario) {
 		s.nas.write("docs/a.img", noise("a", 2_200_000))
@@ -287,6 +287,58 @@ func TestSnapshotsGoOnANewTape(t *testing.T) {
 				t.Errorf("the plan for %v is %+v, want %+v", at, p, want)
 			}
 		}
+	})
+}
+
+// With two tapes for each chain, the second one gets only what the first one lacks, and a snapshot
+// comes back from both.
+func TestSnapshotsOnAChainOfTwoTapes(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.write("docs/a.img", noise("a", 1_500_000))
+		s.nas.write("docs/b.img", noise("b", 1_500_000))
+		docs := s.collect("Docs", collection.Snapshot, "docs")
+		s.setSnapshots(docs, object{"chain_tapes": 2})
+		tapes := s.small(2)
+		s.insert(tapes[0])
+		var want []map[string]string
+		take := func(name string, size int) int64 {
+			s.nas.write(name, noise(name+strconv.Itoa(len(want)), size))
+			want = append(want, s.nas.content("docs"))
+			return s.snapshot(docs)
+		}
+		s.wait(take("docs/log", 1000), "done")
+		s.wait(take("docs/log", 2000), "done")
+
+		id := take("docs/c.img", 2_500_000)
+		s.waitFor(id, "blank_tape", "")
+		if taken := get[[]api.Snapshot](s, "/api/v1/collections/"+docs+"/snapshots"); len(taken) != 2 {
+			t.Errorf("before the second tape, there are %+v", taken)
+		}
+		s.insert(tapes[1])
+		s.wait(id, "done")
+		s.wantLog(id, "so the chain goes on on a new tape with the changes (2 of 2).")
+		s.wantSnapshots(tapes[0], want[:2]...)
+		s.must(os.Rename(s.nas.path("docs/a.img"), s.nas.path("docs/moved.img")))
+		s.wait(take("docs/log", 3000), "done")
+		s.must(os.Remove(s.nas.path("docs/b.img")))
+		s.wait(take("docs/d.img", 100_000), "done")
+
+		taken := get[[]api.Snapshot](s, "/api/v1/collections/"+docs+"/snapshots") // the newest first
+		if len(taken) != 5 {
+			t.Fatalf("there are %d snapshots, want 5", len(taken))
+		}
+		for i, s := range taken[:3] {
+			if s.Kind != "changes" || s.SizeBytes > 2_600_000 {
+				t.Errorf("snapshot %d is %+v, which is more than the changes", 5-i, s)
+			}
+		}
+		if got := s.volumes(docs); got != "closed open" {
+			t.Errorf("the volumes are %s", got)
+		}
+		s.must(os.RemoveAll(s.nas.path("docs")))
+		s.must(os.Mkdir(s.nas.path("docs"), 0o755))
+		s.restoreAsOf(docs, "docs", taken[0].TakenAt, want[4], tapes[0]) // the second one is in the drive
+		s.restoreAsOf(docs, "docs", taken[4].TakenAt, want[0])
 	})
 }
 

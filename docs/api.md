@@ -177,7 +177,7 @@ type SnapshotSettings struct {
     EveryMonths int    // 1 | 3 | 6
     Mode        string // "incremental" | "full"
     PreCommand  string
-    ChainTapes  int    // 1..32: how many tapes one chain may take; no effect yet, a chain stays on one tape
+    ChainTapes  int    // 1..32: how many tapes one chain may take
     NextAt      *time.Time // null while nothing is scheduled
 }
 type PhotoSettings struct {
@@ -727,7 +727,7 @@ What [product.md](product.md#collections), "Collections", does not say:
 
 - **`next_at`** of a snapshot collection is when the next snapshot begins by itself. [product.md](product.md#taking-a-snapshot), "The schedule of the snapshots", has the rule. It cannot be sent. It is `null` before the first snapshot, while a job takes one, and while the collection is stopped, kept for later or without files.
 - **`POST /collections/{id}/snapshot`** is `POST /jobs` with `kind: "snapshot"`. If the next snapshot is scheduled, the answer is that job, which begins now, before the rest of the queue. Otherwise it is a new job at the end of the queue. `409 conflict` with `details.job` if one has joined the queue or runs already.
-- **`GET /collections/{id}/snapshots`** has the complete ones, the newest first. Those with the same `tape` are a chain. `copies` has the tapes of the other chains that have the same snapshot; `lacks` is how many of its files such a tape does not have. It is `404 not_found` for another kind.
+- **`GET /collections/{id}/snapshots`** has the complete ones, the newest first. Those with the same `tape` are in the same chain. If `chain_tapes` is above 1, a chain can go on on the next tape: a tape whose first snapshot has the `kind` `changes` goes on with the chain of the one before. `copies` has the tapes of the other chains that have the same snapshot; `lacks` is how many of its files such a tape does not have. It is `404 not_found` for another kind.
 - **`GET /collections/{id}/snapshots/files`** has the folders and files directly in a folder as a snapshot had them. `as_of` chooses the snapshot as for a restore, and without it, it is the newest one. `only` leaves a part: `new`, `changed` and `left_out` compare the snapshot with the one before, `deleted` and `replaced` with the next one, so what they list can come back from this snapshot. They are `bad_request` for the newest one. `folder` has the totals of the whole folder, and for the storage folder these are the numbers of `GET /collections/{id}/snapshots`. `q` lists files in all folders below. What was left out is in the list with `left_out: true` and without a size.
 
 ```json
@@ -1122,7 +1122,9 @@ How a snapshot works (`POST /collections/{id}/snapshot`, or `POST /jobs` with `k
 - If the command fails or takes longer than an hour, the job is `stopped` with the problem `command_failed`, and nothing was written. The log of the job has the end of its output.
 - `detail` of `prepare` says when the job waits for another one that reads files, because a scan does. It waits with `source` as long as one of the folders is not mounted, or empty although it had files.
 - A file that has changed since the scan, or cannot be read, is not in the snapshot. The log names the first 20.
-- If the tape turns out to have no room for the whole snapshot, what the job has written there is taken off, the tape is closed, and `plan` comes again for a new one, with a full copy. If a new tape is too small as well, the job is `failed`.
+- If the last tape of the chain has no room for the snapshot, a new one begins. It gets only the changes if `chain_tapes` lets the chain go on, and else a full copy.
+- If the tape turns out to have no room for the whole snapshot, it is closed, and `plan` comes again for a new one. If the chain may go on, what the job has written stays, and the new tape gets the rest. Otherwise it is taken off, and the new tape gets a full copy. If a new tape is too small as well, the job is `failed`.
+- If the last tape has no room and nothing has changed since the last snapshot, the job is `done` without a snapshot, and its log says so.
 - The snapshot exists as soon as `finalize` has described the tape. A job that is cancelled, fails or is finished without the files leaves no snapshot.
 
 How the second copy of a snapshot works (`POST /jobs` with `kind: "snapshot_copy"`, `collection` and `copy`, which is 2 or 3):

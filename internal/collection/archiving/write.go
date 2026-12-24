@@ -473,7 +473,11 @@ func (t *writing) all(ctx context.Context) (job.Outcome, error) {
 	dropped := 0
 	if err == nil {
 		if dropped, err = t.list.result(); err == nil && dropped > 0 && t.p.snapshot {
-			return t.end(ctx, t.clear(ctx))
+			if t.stays, err = t.chainGoesOn(ctx); err == nil && !t.stays {
+				return t.end(ctx, t.clear(ctx))
+			}
+			// The list stays as it is until the end of the tape is stored too. Otherwise an interruption
+			// in between would leave these files out of the snapshot.
 		} else if err == nil && dropped > 0 {
 			left, what := t.c.Items-dropped+1, "They wait"
 			if left == 1 {
@@ -495,6 +499,9 @@ func (t *writing) all(ctx context.Context) (job.Outcome, error) {
 	}
 	if err == nil {
 		err = t.flush(ctx, true)
+	}
+	if err == nil && t.stays {
+		return t.end(ctx, t.log("%s has no room for all of the snapshot. What is there stays, and the rest goes on the next tape of the chain.", t.c.Tape))
 	}
 	if err == nil && (t.given || dropped > 0 && t.c.Dropped != t.c.Volume) {
 		again, err := t.hasRoom(ctx)
@@ -793,7 +800,11 @@ func stillKnown(ctx context.Context, q *gen.Queries, all []catalog.Written) ([]c
 // file that is larger than a tape goes on there after its last complete piece.
 func (t *writing) full(ctx context.Context, cause error) error {
 	if t.p.snapshot {
-		return t.clear(ctx)
+		if stays, err := t.chainGoesOn(ctx); err != nil {
+			return err
+		} else if !stays {
+			return t.clear(ctx)
+		}
 	}
 	missing, err := t.settle(ctx, true)
 	if err != nil {

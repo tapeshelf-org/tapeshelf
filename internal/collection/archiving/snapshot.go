@@ -28,12 +28,17 @@ import (
 //     has, also what is deleted in it, comes from the catalog, and never from a look at the
 //     folders while they are read.
 //   - Everything goes on one volume or nothing does. The plan has the snapshot as one item: on
-//     the newest volume, if that has room for what it lacks, and else on a new one, which gets
-//     everything. If a tape has less room than it says, what the job has written there goes
-//     off again, the tape is closed with the snapshots that it has, and a new one begins.
-//   - A file is written if this very tape does not have the content. It does not matter whether
+//     the newest volume, if that has room for what its chain lacks. Otherwise it goes on a new one,
+//     which goes on with the chain and gets the same, or begins a chain and gets everything.
+//   - If a tape has less room than it says and its chain may go on, what the job has written there
+//     stays, and a new tape gets the rest. That is the only way in which a snapshot is written
+//     to two tapes. If the chain may not go on, everything goes off again, the tape is closed with the
+//     snapshots that it has, and a new chain begins.
+//   - A file is written if no tape of this chain has the content. It does not matter whether
 //     another tape has it. One that has changed since the freeze is left out, because neither
 //     its old nor its new content would be right.
+//   - An earlier tape of the chain can be marked as lost while the job writes. Then the chain is over,
+//     and the snapshot goes as a full copy on a new one, because it would lack files here.
 //
 // The snapshot exists for everybody else from the transaction that closes finalize. If the job
 // ends before that, it is gone, and the next job only uses the files that are on the tape.
@@ -91,6 +96,11 @@ type snapshotWork struct {
 	Full bool
 	// Done means that the snapshot is complete and on its tape.
 	Done bool
+	// Began means that the job has begun a chain. If the tapes that this one may take are not enough, another
+	// chain would not help.
+	Began bool `json:",omitempty"`
+	// Read is what the job has written for the snapshot to earlier tapes of the same chain.
+	Read job.Amount `json:",omitzero"`
 }
 
 // Scanner is what the kind needs from *scan.Scanner.
@@ -204,8 +214,9 @@ func (w *work) seen(ctx context.Context) (job.Outcome, error) {
 }
 
 // freeze decides what the snapshot has: what the last scan has found. A job can wait for weeks
-// for a blank tape, so if there was another scan since, the snapshot is frozen anew. Call it
-// only while nothing of it is on a tape.
+// for a blank tape, so if there was another scan since, the snapshot is frozen anew. What an earlier
+// tape of the chain has got for it stays there and counts, as far as it has not changed. Call it
+// only while nothing of it is on the tape that the job writes.
 func (w *work) freeze(ctx context.Context) error {
 	c, err := w.Collections.Get(ctx, w.p.Collection)
 	if err != nil {
@@ -258,6 +269,9 @@ func (w *work) listSnapshot(ctx context.Context, v *mounted) (again bool, err er
 	if err != nil {
 		return false, err
 	}
+	if err := w.stillGoesOn(ctx); err != nil {
+		return false, err
+	}
 	tapes := w.tapesHere(nil)
 	tapes.Usage = map[int]tape.Usage{w.c.Volume: usage}
 	planned, _, err := w.next(ctx, w.p, &w.c, tapes)
@@ -273,9 +287,12 @@ func (w *work) listSnapshot(ctx context.Context, v *mounted) (again bool, err er
 			if w.c.Dropped != w.c.Volume {
 				return true, w.noRoom(usage)
 			}
-			return false, w.tooLarge(planned.Collection.Name)
+			return false, w.tooLarge(planned.Collection.Name, planned.Snapshot.May)
 		}
 		w.c.Dropped = w.c.Volume
+		if planned.Snapshot.May > 1 {
+			return true, w.log("%s has less room than expected.", w.c.Tape) // plan says what follows
+		}
 		return true, w.log("%s has no room for the snapshot any more, so a full copy begins on a new tape.", w.c.Tape)
 	}
 	items := planned.Snapshot.Items
@@ -286,7 +303,7 @@ func (w *work) listSnapshot(ctx context.Context, v *mounted) (again bool, err er
 	})
 }
 
-// stillNeeded returns the items with files that the tape does not have, and sets the total of
+// stillNeeded returns the items with files that the chain does not have, and sets the total of
 // the job.
 func (w *work) stillNeeded(ctx context.Context, q *gen.Queries) (items []int64, err error) {
 	job := int64(0)
@@ -309,8 +326,8 @@ func (w *work) recordWritten(tx catalog.Tx, written []catalog.Written) error {
 	return tx.WrittenForSnapshot(w.c.Snapshot.ID, written)
 }
 
-// clear ends the writing on a tape that has no room for the whole snapshot. What the job has
-// written there belongs to no snapshot, so it goes off the tape.
+// clear ends the writing on a tape that has no room for the whole snapshot, if the chain may not go
+// on on another tape. What the job has written there belongs to no snapshot, so it goes off the tape.
 func (t *writing) clear(ctx context.Context) error {
 	if _, err := t.settle(ctx, true); err != nil {
 		return err
@@ -351,32 +368,50 @@ func (t *writing) clear(ctx context.Context) error {
 
 // putOnTape completes the snapshot. The description of the tape has it from now on.
 func (w *work) putOnTape() error {
-	return w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+	tapes := w.tapesHere(nil)
+	err := w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 		tx := catalog.In(ctx, q)
-		before, err := tx.SnapshotsOnTape(w.c.Row)
+		if now, err := w.Collections.ChainNowIn(ctx, q, w.p.Collection, w.p.chain(), tapes); err != nil {
+			return nil, err
+		} else if !now.Good {
+			// Every file that only the lost tape has would be left out.
+			w.c.End, w.c.Taken = chainEnded, nil
+			return nil, w.offTape(tx) // an interrupted call may have put it there
+		}
+		chain, err := tx.ChainOf(w.c.Row)
 		if err != nil {
 			return nil, err
 		}
-		first := !slices.ContainsFunc(before, func(s catalog.Snapshot) bool { return s.ID != w.c.Snapshot.ID })
+		first := true
+		for _, row := range chain.Tapes {
+			before, err := tx.SnapshotsOnTape(row)
+			if err != nil {
+				return nil, err
+			}
+			first = first && !slices.ContainsFunc(before, func(s catalog.Snapshot) bool { return s.ID != w.c.Snapshot.ID })
+		}
 		var taken catalog.Snapshot
 		if full := first || w.c.Snapshot.Full; w.p.Copy > 1 {
 			taken, err = w.putCopyOnTape(tx, full)
 		} else {
-			taken, err = tx.PutSnapshotOnTape(w.c.Snapshot.ID, w.c.Row, w.c.Read.Bytes, full)
+			taken, err = tx.PutSnapshotOnTape(w.c.Snapshot.ID, w.c.Row, w.writtenFor(), full)
 		}
 		w.c.Taken = &taken
 		return nil, err
 	})
+	if err != nil || w.c.End != chainEnded {
+		return err
+	}
+	return w.log("An earlier tape of the chain of %s does not count any more, so the snapshot would lack files there. The chain ends, and a full copy begins on a new tape.", w.c.Tape)
 }
 
 // taken stores what came of the snapshot on the tape. The tape describes itself already.
 func (w *work) taken(tx catalog.Tx) error {
 	if w.c.Taken == nil || w.c.End != "" {
 		w.c.Taken = nil
-		if w.p.Copy > 1 {
-			return tx.ForgetSnapshotCopyOf(w.run.ID)
-		}
-		return tx.TakeSnapshotOffTape(w.c.Snapshot.ID)
+		w.c.Snapshot.Read.Files += w.c.Read.Files
+		w.c.Snapshot.Read.Bytes += w.c.Read.Bytes
+		return w.offTape(tx)
 	}
 	w.c.Snapshot.Done = true
 	if w.p.Copy > 1 {
@@ -385,24 +420,52 @@ func (w *work) taken(tx catalog.Tx) error {
 	return tx.SnapshotDone(w.c.Snapshot.ID)
 }
 
+// offTape undoes putOnTape.
+func (w *work) offTape(tx catalog.Tx) error {
+	if w.p.Copy > 1 {
+		return tx.ForgetSnapshotCopyOf(w.run.ID)
+	}
+	return tx.TakeSnapshotOffTape(w.c.Snapshot.ID)
+}
+
 // takesAgain says whether the job goes on with another tape, because the snapshot is not on
 // this one.
-func (w *work) takesAgain() (bool, error) {
+func (w *work) takesAgain(ctx context.Context) (bool, error) {
 	if w.c.Snapshot.Done || w.c.Without {
 		return false, nil
 	}
-	if w.c.New {
-		return false, w.tooLarge(w.p.Collection)
+	if !w.c.New {
+		return true, nil
+	}
+	now, err := w.chainNow(ctx)
+	if err != nil {
+		return false, err
+	}
+	// The job must not use up one blank tape after the other for nothing.
+	if w.c.End == noSpace && w.c.Read == (job.Amount{}) || w.c.Snapshot.Began && !now.GoesOn && now.Good {
+		c, err := w.Collections.Get(ctx, w.p.Collection)
+		if err != nil {
+			return false, err
+		}
+		return false, w.tooLarge(w.p.Collection, c.Settings.Snapshot.ChainTapes)
 	}
 	return true, nil
 }
 
 // tooLarge is for a new tape that has no room for a whole snapshot. Another one would not help.
-func (w *work) tooLarge(name string) error {
+func (w *work) tooLarge(name string, may int) error {
 	if w.p.Copy > 1 {
-		return failure(nil, "%s is new and has no room for a whole snapshot of %s, so copy %d does not have it. A snapshot never goes on two tapes. Use a larger tape, or take folders out of the collection.", w.c.Tape, name, w.p.Copy)
+		return failure(nil, "%s is new and has no room for a whole snapshot of %s, so copy %d does not have it. %s Use a larger tape, or take folders out of the collection.", w.c.Tape, name, w.p.Copy, onOneTape(may))
 	}
-	return failure(nil, "%s is new and has no room for a whole snapshot of %s, so there is none. A snapshot never goes on two tapes. Use a larger tape, or take folders out of the collection.", w.c.Tape, name)
+	return failure(nil, "%s is new and has no room for a whole snapshot of %s, so there is none. %s Use a larger tape, or take folders out of the collection.", w.c.Tape, name, onOneTape(may))
+}
+
+// onOneTape says why a snapshot that no tape has room for cannot be written, if a chain may take so many.
+func onOneTape(may int) string {
+	if may > 1 {
+		return "A chain can take several tapes, but what is written for one snapshot has to fit on one."
+	}
+	return "A snapshot never goes on two tapes."
 }
 
 func (w *work) summaryOfSnapshot() string {
@@ -410,6 +473,9 @@ func (w *work) summaryOfSnapshot() string {
 		return w.summaryOfCopy()
 	}
 	s := w.c.Taken
+	if s == nil && w.stays {
+		return w.c.Tape + " has " + size(w.c.Read.Bytes) + " of the snapshot, and nothing more is written to it. The snapshot counts when another tape has the rest."
+	}
 	if s == nil {
 		return "There is no snapshot on " + w.c.Tape + " from this job. The ones before it are as they were."
 	}

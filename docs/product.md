@@ -60,7 +60,7 @@ A collection is a set of folders under `/storage` that share their own tapes and
 | Kind | What it does | Typical use |
 | --- | --- | --- |
 | Archive | Every file that ever appeared is kept. New files go to the open volume until it is full, then Vol. N+1 starts. | Things that arrive and don't change |
-| Snapshot | Each tape starts with one full copy; later snapshots add only what changed (deletions recorded). The whole chain lives on one tape; when the next snapshot won't fit, a new chain starts on a new tape. | Work in progress you may want to roll back |
+| Snapshot | A chain starts with one full copy; later snapshots add only what changed (deletions recorded). The whole chain lives on one tape; when the next snapshot won't fit, a new chain starts on a new tape. A setting lets a chain take several tapes. | Work in progress you may want to roll back |
 | Photos | An Archive plus a small preview of every image and video, kept in tapeshelf and on each tape. | Photos and home videos you look for by eye |
 
 Two collections never have the same name, because their tapes would look the same on the shelf. Capital letters, the number of spaces and the way an accent is stored make no other name: "PS5 Games" and "ps5  games" are the same, "Zdjęcia" and "Zdjecia" are not. A stopped collection keeps its name, because its tapes stay. The message about a taken name is next to the field, and what was typed stays there. A catalog from before this rule can have the same name twice. Both collections work as before, and all their other settings can be changed; only a new name has to be a free one. The name on the labels is a setting of its own and is not checked.
@@ -126,7 +126,7 @@ Caches of programs, the bins of desktops and the notes that file browsers leave 
 | Keep a volume open | above any free space | above 50 GB |
 | Fill gaps | on, off | on |
 | Snapshot | every 1, 3 or 6 months; only changes or everything | every 3 months, only changes |
-| Tapes of a snapshot chain | 1 to 32, only through the API. It has no effect yet: a chain stays on one tape, whatever the number is | 1 |
+| Tapes of a snapshot chain | 1 to 32, only through the API. See "What is written" in "Taking a snapshot" | 1 |
 | Previews, only of the kind Photos | 96, 160, 256 or 400 px; keep all, 10, 5 or 1 years, or none on the NAS | 256 px, all |
 | GPS position of photos | saved or not | not saved |
 | Exporter, not of the kind Snapshot | none, or an address; how long to wait, 1 to 60 minutes; how large its answer may be, only through the API | none; 10 minutes; 8 GiB |
@@ -256,11 +256,15 @@ A snapshot is the state of all folders of the collection at one moment. Each one
 
 **What is written**
 
-- The first snapshot on a tape is a full copy. A later one adds each content that the tape does not have yet. A file that was moved, or is as it was in an older snapshot, is not written again. If nothing has changed, there is a snapshot all the same, and only the description of the tape is written.
-- With "everything" in the settings, each snapshot writes all files, also to a tape that has them.
-- **A chain never spans two tapes.** Before anything is written, the job decides whether the snapshot fits, with the same rule for the room as every other job. If not, a new tape begins with a full copy. The old one is closed and kept.
-- If the tape ends earlier than expected, what the job has written is taken off it, and the whole snapshot goes on a new tape. The old one keeps its snapshots, and each of them is whole. If the tape is damaged, it can keep files that belong to no snapshot.
-- If even a new tape has no room for all folders, the job fails and says so. What helps is a larger tape, or fewer folders in the collection.
+- The first snapshot of a chain is a full copy. A later one adds each content that the chain does not have yet. A file that was moved, or is as it was in an older snapshot, is not written again. If nothing has changed, there is a snapshot all the same, and only the description of the tape is written.
+- With "everything" in the settings, each snapshot writes all files, also to a tape that has them. A new tape then always begins a new chain, except for the rest of a snapshot for which the tape before had no room.
+- **A chain takes as many tapes as the setting "Tapes of a snapshot chain" says, at first one.** Before anything is written, the job decides whether the snapshot fits on the last tape of the chain, with the same rule for the room as every other job. If not, a new tape begins, and the old one is closed and kept. The new tape goes on with the chain and gets only what the chain lacks, if the chain may take another tape. Otherwise it begins a new chain with a full copy. So with the setting at 1, a chain never spans two tapes.
+- **A chain does not go on** when one of its tapes is lost, damaged, suspect or has failed its check, when the user wants nothing more on its last tape, or when the next tape is of another generation. It does not matter where the earlier tapes are, because nothing is read from them. A lower number in the setting ends a chain that has more tapes than that. A higher one lets the newest chain go on.
+- A file that a check could not read on an earlier tape is written again with the next snapshot, as on a chain of one tape.
+- If the last tape has no room and nothing at all has changed, no new tape begins, and there is no snapshot. The log says so. If something was only deleted or moved, there is a snapshot on a new tape, although no file is written for it.
+- If the tape ends earlier than expected and the chain may go on, what the job has written and read back stays there, and the next tape of the chain gets the rest. The snapshot then needs both tapes. If the chain may not go on, what the job has written is taken off the tape, and the whole snapshot goes on a new one. In both cases, the old tape keeps its snapshots, and each of them is whole. If the tape is damaged, it can keep files that belong to no snapshot.
+- What is written for one snapshot has to fit on one new tape, also in a chain of several. If even a new tape has no room for that, the job fails and says so. What helps is a larger tape, or fewer folders in the collection.
+- If an earlier tape of the chain is lost while the job writes, the snapshot would lack files there. So it goes as a full copy on a new tape.
 
 **When it counts**
 
@@ -325,8 +329,8 @@ With 2 copies in the settings, each snapshot goes on two tapes, and each of them
 
 **Two chains, not two copies of a tape**
 
-- **Each chain goes from tape to tape by itself.** If the tape of one is full, smaller, lost, damaged or retired, this chain begins a new tape with a full copy at the next snapshot, and the other one goes on with the changes. So the two tapes of "Vol. 2" may not have the same snapshots, and a chain can have a volume that the other one does not have.
-- Every snapshot on a tape needs nothing but that tape. So either chain is enough for each snapshot that it has, except for the files that are missing there.
+- **Each chain goes from tape to tape by itself.** If the tape of one is full or smaller, this chain begins a new tape at the next snapshot, by the rules in "What is written", and so it does with a full copy if the tape is lost, damaged or retired. The other one goes on where it is. So the two tapes of "Vol. 2" may not have the same snapshots, and a chain can have a volume that the other one does not have.
+- Every snapshot on a tape needs nothing but that tape and, if its chain has several, earlier ones of the same chain. So either chain is enough for each snapshot that it has, except for the files that are missing there.
 - If the tape of the second chain is lost, nothing is written at once: the snapshots before the next one stay on one tape.
 - The tape numbers follow the same rule as for every other copy, so copy 2 of T009 is T109.
 - **The second tape belongs at its place between two snapshots**, although its chain goes on there. It is on the next trip as soon as it has the newest snapshot, and it belongs at home again as soon as there is a newer one. Whoever wants to spare the way keeps no place for copy 2.

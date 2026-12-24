@@ -314,6 +314,12 @@ func (t *Tx) onCartridge(serial string) (last *gen.Tape) {
 // Formatted makes a tape of the number that the job has begun. From now on it
 // is in the library, and the job may reserve the next number. There is one blank tape less.
 func (t *Tx) Formatted(job int64, volume tape.VolumeInfo, usage tape.Usage) (Tape, error) {
+	return t.FormattedAfter(job, volume, usage, 0)
+}
+
+// FormattedAfter is Formatted for a tape that goes on with a chain of snapshots. first is the first tape
+// of that chain, by its number in the catalog. 0 means that the tape begins a chain, if it is for snapshots.
+func (t *Tx) FormattedAfter(job int64, volume tape.VolumeInfo, usage tape.Usage, first int64) (Tape, error) {
 	row := t.ofJob(job)
 	if row == nil || row.BegunAt == nil {
 		return Tape{}, fmt.Errorf("library: job %d has not begun a tape", job)
@@ -330,9 +336,13 @@ func (t *Tx) Formatted(job int64, volume tape.VolumeInfo, usage tape.Usage) (Tap
 	row.Place = t.home()
 	row.JobID, row.VolumeUuid, row.FormattedAt = nil, &volume.UUID, new(t.now.Unix())
 	row.CapacityBytes, row.UsedBytes = usage.Capacity, usage.Used()
-	err := t.q.FormatTape(t.ctx, gen.FormatTapeParams{
+	p := gen.FormatTapeParams{
 		ID: row.ID, VolumeUuid: row.VolumeUuid, FormattedAt: row.FormattedAt, CapacityBytes: row.CapacityBytes, UsedBytes: row.UsedBytes,
-	})
+	}
+	if first != 0 {
+		p.Chain = &first
+	}
+	err := t.q.FormatTape(t.ctx, p)
 	if err != nil {
 		return Tape{}, err
 	}

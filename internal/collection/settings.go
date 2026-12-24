@@ -67,8 +67,8 @@ type SnapshotSettings struct {
 	Mode        string `json:"mode"` // incremental or SnapshotFull
 	// PreCommand runs before the folders are read. "" is none.
 	PreCommand string `json:"pre_command"`
-	// ChainTapes is how many tapes one chain may take, from 1 to MaxChainTapes. It has no effect
-	// yet: a chain is always on one tape.
+	// ChainTapes is how many tapes one chain may take, from 1 to MaxChainTapes. See
+	// PlannedSnapshot for what follows from it.
 	ChainTapes int `json:"chain_tapes"`
 }
 

@@ -422,7 +422,7 @@ func whyNot(p *collection.Planned, of params) error {
 	case c.State == collection.Later && d.Reason == plan.Nothing:
 		return fault.New(fault.Conflict, "%s waits until the other collections are done. Send force to begin with it now.", c.Name)
 	case len(p.Plan.TooLarge) > 0 && of.snapshot:
-		return fault.New(fault.Conflict, "%s has %s, which no tape has room for. A snapshot never goes on two tapes.", c.Name, size(p.Snapshot.Bytes))
+		return fault.New(fault.Conflict, "%s has %s, which no tape has room for. %s", c.Name, size(p.Snapshot.Bytes), onOneTape(p.Snapshot.May))
 	case len(p.Plan.TooLarge) > 0 && d.Reason == plan.Nothing:
 		return fault.New(fault.Conflict, "What waits in %s is larger than a tape, so it cannot be written.", c.Name)
 	case d.Reason == plan.TooLittle:
@@ -626,6 +626,9 @@ type checkpoint struct {
 	New bool
 	// Closing are the tapes of older volumes that are closed when this one begins.
 	Closing []string
+	// Chain is the first tape of the chain of snapshots that goes on on this new one, by its number in
+	// the catalog. It is 0 if the tape begins a chain, and if it is not new.
+	Chain int64 `json:",omitempty"`
 
 	// PreviewsUntil is until when the job waits for previews of photos, and Previewed means
 	// that it has waited.
@@ -701,6 +704,8 @@ const (
 	// untrue means that the tape had something else than what was written, also the second
 	// time, or nothing that was right.
 	untrue ending = "untrue"
+	// chainEnded means that an earlier tape of the chain has stopped to count while the job wrote.
+	chainEnded ending = "chain_ended"
 )
 
 // suspect says whether nobody should rely on the tape before it was checked as a whole.
@@ -767,6 +772,12 @@ type work struct {
 	drive tape.Drive
 	p     params
 	c     checkpoint
+	// before are the tapes that come before that of the job in its chain of snapshots, by their numbers in
+	// the catalog. It is nil until chainBefore has read them.
+	before []int64
+	// stays means that the tape has no room for the whole snapshot, and keeps what it has of it for the
+	// next tape of its chain.
+	stays bool
 	// fills is set in the step that writes the files; see worktape.Job.
 	fills *tape.SpoolOptions
 }

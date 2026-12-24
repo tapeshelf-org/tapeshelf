@@ -120,6 +120,9 @@ func volumeOf(v *plan.Volume) string {
 
 func what(p *collection.Planned, v *plan.Volume) string {
 	if p.Snapshot != nil {
+		if v.New && p.Snapshot.Chain != 0 {
+			return "snapshot, changes only"
+		}
 		return "snapshot"
 	}
 	return count(len(itemsOf(p, v)), "new item")
@@ -175,11 +178,21 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 		if v == nil {
 			return w.nothing(planned)
 		}
-		if s := planned.Snapshot; s != nil && s.First && s.Files == 0 {
+		empty, err := w.hasNothing(ctx, planned)
+		if err != nil {
+			return job.Outcome{}, err
+		}
+		if empty {
 			if w.p.Copy > 1 {
 				return w.ends("No file is any more as it was in the snapshot, so there is nothing to write.")
 			}
 			return w.ends(planned.Collection.Name + " has no files, so there is no snapshot.")
+		}
+		if needless, err := w.nothingNew(ctx, planned, v); needless || err != nil {
+			if err != nil {
+				return job.Outcome{}, err
+			}
+			return w.ends("Nothing has changed since the last snapshot, and its tape has no room for another one. So there is no new one, and no new tape begins.")
 		}
 		var out *job.Outcome
 		if ready, out, err = w.ready(ctx, v.Part); out != nil || err != nil {
@@ -190,6 +203,9 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 		return orNone(out), err
 	}
 	if err := w.run.SetTitle(title(planned, v, w.p)); err != nil {
+		return job.Outcome{}, err
+	}
+	if err := w.logChain(planned, v); err != nil {
 		return job.Outcome{}, err
 	}
 	if err := w.choose(ctx, planned, v); err != nil {
@@ -365,7 +381,7 @@ func (c *checkpoint) leave(item int64) {
 // must not use up one blank tape after the other.
 func (w *work) goesOn(ctx context.Context) (bool, error) {
 	if w.p.snapshot {
-		return w.takesAgain()
+		return w.takesAgain(ctx)
 	}
 	if w.c.Without {
 		return false, nil

@@ -48,9 +48,13 @@ func lastVolume(own []library.Tape) int {
 type newestChain struct {
 	tapes []int64 // by their numbers in the catalog, the first one first. There are none before the first chain
 	may   int     // how many tapes it may take
+	// good means that every tape before the last one counts, is not suspect and has not failed its check.
+	good bool
 	// whole means that a snapshot may still need all of its tapes. So if the last one takes more, the
 	// next snapshot can go there.
 	whole bool
+	// complete means that it has as many tapes as it may take, and nothing else keeps it from going on.
+	complete bool
 	// goesOn means that a new tape can be the next one of the chain.
 	goesOn bool
 }
@@ -66,10 +70,7 @@ func (s *state) newestChain(row catalog.Collection, tapes Tapes, own []library.T
 	if err != nil {
 		return newestChain{}, err
 	}
-	n := newestChain{may: settings.Snapshot.ChainTapes, whole: true}
-	if tapes.Snapshot != nil && !tapes.Snapshot.GoesOn {
-		n.may = 1
-	}
+	n := newestChain{may: settings.Snapshot.ChainTapes, good: true, whole: true}
 	if len(own) == 0 {
 		return n, nil
 	}
@@ -85,11 +86,47 @@ func (s *state) newestChain(row catalog.Collection, tapes Tapes, own []library.T
 		}
 		return &own[i]
 	}
-	n.whole = len(n.tapes) <= n.may && !slices.ContainsFunc(n.tapes[:len(n.tapes)-1], func(id int64) bool { return good(id) == nil })
-	if last := good(n.tapes[len(n.tapes)-1]); n.whole && len(n.tapes) < n.may && last != nil {
-		n.goesOn = !last.Leaving && last.Generation == tapes.New && tapes.Append != nil && tapes.Append(last.Generation)
+	n.good = !slices.ContainsFunc(n.tapes[:len(n.tapes)-1], func(id int64) bool { return good(id) == nil })
+	n.whole = n.good && len(n.tapes) <= n.may
+	if last := good(n.tapes[len(n.tapes)-1]); n.whole && last != nil {
+		n.complete = len(n.tapes) == n.may && !last.Leaving
+		n.goesOn = !n.complete && !last.Leaving && last.Generation == tapes.New && tapes.Append != nil && tapes.Append(last.Generation)
 	}
 	return n, nil
+}
+
+// ChainNow is what a job that writes to the newest chain of a copy asks while it does that.
+type ChainNow struct {
+	// Good means that all tapes before the last one still count, so that what they have need not be
+	// written again.
+	Good bool
+	// Whole means that the chain also has no more tapes than it may take now.
+	Whole bool
+	// GoesOn means that a new tape can be the next one of it.
+	GoesOn bool
+}
+
+// ChainNow returns that of a copy of a collection of snapshots.
+func (c *Collections) ChainNow(ctx context.Context, id string, copy int, tapes Tapes) (now ChainNow, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
+		now, err = c.ChainNowIn(ctx, q, id, copy, tapes)
+		return err
+	})
+	return now, err
+}
+
+// ChainNowIn is ChainNow in a transaction of the caller.
+func (c *Collections) ChainNowIn(ctx context.Context, q *gen.Queries, id string, copy int, tapes Tapes) (ChainNow, error) {
+	s, row, err := c.one(ctx, q, id)
+	if err != nil || Kind(row.Kind) != Snapshot {
+		return ChainNow{}, err
+	}
+	own, err := s.tapesOfCopy(row, copy)
+	if err != nil {
+		return ChainNow{}, err
+	}
+	chain, err := s.newestChain(row, tapes, own)
+	return ChainNow{Good: chain.good, Whole: chain.whole, GoesOn: chain.goesOn}, err
 }
 
 // copy is the number of the copy to which the job writes, 1 for a plan without a job.

@@ -4029,8 +4029,8 @@ components:
           maximum: 32
           description: |
             How many tapes one chain may take: a full copy with the snapshots after it that add only
-            changes. It has no effect yet: whatever the number is, a chain stays on one tape, and
-            the next one begins with a full copy.
+            changes. If the last tape has no room for the next snapshot, a new one begins. It gets
+            only the changes as long as the chain has fewer tapes than this, and else a full copy.
         next_at:
           type: [string, "null"]
           format: date-time
@@ -4051,8 +4051,8 @@ components:
           maximum: 32
           description: |
             How many tapes one chain may take: a full copy with the snapshots after it that add only
-            changes. It has no effect yet: whatever the number is, a chain stays on one tape, and
-            the next one begins with a full copy.
+            changes. If the last tape has no room for the next snapshot, a new one begins. It gets
+            only the changes as long as the chain has fewer tapes than this, and else a full copy.
     PhotoSettings:
       type: object
       description: For the kind photos.

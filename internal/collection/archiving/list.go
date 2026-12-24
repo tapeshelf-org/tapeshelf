@@ -244,6 +244,9 @@ type fileOfItem struct {
 // filesOf returns the files of an item that wait, with the details in keep. An item that does not exist any more has
 // none.
 func (w *work) filesOf(ctx context.Context, folders []string, keep filemeta.Keep, id int64) (path string, files []fileOfItem, err error) {
+	if err := w.chainBefore(ctx); err != nil {
+		return "", nil, err
+	}
 	item, err := w.Catalog.Item(ctx, id)
 	if err != nil {
 		return "", nil, ignoreGone(err)
@@ -281,15 +284,21 @@ func (w *work) filesOf(ctx context.Context, folders []string, keep filemeta.Keep
 }
 
 // needs says whether a file that is on the NAS has to be on the tape of the job. held means that
-// it is there, and only was not read back yet.
+// it is there, and only was not read back yet. For a snapshot, an earlier tape of the chain does as well.
+// Call chainBefore first.
 func (w *work) needs(f catalog.File) (needed, held bool) {
 	if !w.p.snapshot {
 		return catalog.Copies(f.Size, f.Locations) == 0, f.HeldBy(w.c.Row)
 	}
 	needed = true
 	for _, l := range f.Locations {
-		if l.Tape == w.c.Row && (!w.c.Snapshot.Full || l.Job == w.run.ID) {
+		if w.c.Snapshot.Full && l.Job != w.run.ID {
+			continue
+		}
+		if l.Tape == w.c.Row {
 			needed, held = needed && !l.Readable, held || l.VerifiedAt == nil
+		} else if slices.Contains(w.before, l.Tape) {
+			needed = needed && !l.Readable // and nobody reads back there what was not
 		}
 	}
 	return needed, held

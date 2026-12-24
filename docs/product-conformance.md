@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1479 decisions; 1456 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1485 decisions; 1462 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -122,7 +122,7 @@ As of December 23, 2026: 1479 decisions; 1456 with a test, 23 not testable here;
 | A volume stays open above 50 GB free by default. | `internal/collection` `TestCreateWithDefaults` |
 | Fill gaps is on by default. | `internal/collection` `TestCreateWithDefaults` |
 | Snapshots every 1, 3 or 6 months, changes or everything; default 3 months, only changes. | `internal/collection` `TestSettingsAreChecked`, `TestKind`; `internal/web/pages/collections` `TestOptions` |
-| Tapes of a snapshot chain: 1 to 32, default 1, only through the API; without effect yet. | `internal/collection` `TestSettingsAreChecked`, `TestChainTapesOfStoredSettings`; `internal/api` `TestChainTapesInJSON` |
+| Tapes of a snapshot chain: 1 to 32, default 1, only through the API. | `internal/collection` `TestSettingsAreChecked`, `TestChainTapesOfStoredSettings`; `internal/api` `TestChainTapesInJSON` |
 | Previews only in Photos: 96 to 400 px, kept all, 10, 5, 1 years or none; default 256 px, all. | `internal/collection` `TestSettingsAreChecked`; `internal/web/pages/collections` `TestOptions` |
 | GPS positions of photos are not saved by default. | `internal/preview` `TestSettingsChange` |
 | Exporter not for Snapshot; 1 to 60 minutes; defaults none, 10 minutes, 8 GiB. | `internal/api` `TestExporterSettings` |
@@ -232,13 +232,19 @@ As of December 23, 2026: 1479 decisions; 1456 with a test, 23 not testable here;
 | After a catalog recovery it waits until a scan found half of each folder's files. | `internal/collection/archiving` `TestSnapshotAfterARecovery` |
 | A file changed since the scan or unreadable is not in the snapshot; the next one has it. | `internal/collection/archiving` `TestFileChangesDuringSnapshot` |
 | A job that waits for its tape freezes what a later scan found. | `internal/collection/archiving` `TestSnapshotWaitsForATape` |
-| The first snapshot on a tape is full; later ones add only new content; with no change there is a snapshot all the same. | `internal/collection/archiving` `TestSnapshots` |
+| The first snapshot of a chain is full; later ones add only new content; with no change there is a snapshot all the same. | `internal/collection/archiving` `TestSnapshots` |
 | With "everything", each snapshot writes all files again. | `internal/collection/archiving` `TestFullSnapshots`; `test/e2e` `TestSnapshotsOfEverything` |
-| A chain never spans two tapes; a new tape begins with a full copy. | `internal/collection/archiving` `TestNextChain`; `test/e2e` `TestSnapshotsGoOnANewTape` |
+| With one tape for a chain, a new tape begins with a full copy. | `internal/collection/archiving` `TestNextChain`; `test/e2e` `TestSnapshotsGoOnANewTape` |
+| With several, a new tape gets only what the chain lacks, until the chain has its tapes. | `internal/collection` `TestAChainGoesOnOnANewTape`; `internal/collection/archiving` `TestAChainOnThreeTapes`; `test/e2e` `TestSnapshotsOnAChainOfTwoTapes` |
+| A chain ends with a lost, damaged, suspect or failed tape, another generation, the choice of the user, or a lower number. | `internal/collection` `TestAChainEndsWithItsTapes`, `TestTheSettingOfAChainChanges`; `internal/collection/archiving` `TestFewerTapesWhileTheJobWaits` |
+| What a check could not read on an earlier tape is written again. | `internal/collection` `TestAChainLacksWhatCannotBeRead`; `internal/collection/archiving` `TestAChainWritesAgainWhatCannotBeRead` |
+| No new tape begins if nothing has changed; for a deletion alone it does. | `internal/collection/archiving` `TestNoNewTapeForNothing` |
 | If the tape ends early, the whole snapshot goes on a new tape and the old keeps whole ones. | `internal/collection/archiving` `TestTapeEndsDuringSnapshot` |
-| If even a new tape has no room, the job fails and says so. | `internal/collection/archiving` `TestSnapshotLargerThanATape` |
+| If the chain may go on then, the old tape keeps what was written and the next one gets the rest. | `internal/collection/archiving` `TestTapeEndsInAChain`, `TestLessRoomAfterAPauseInAChain`, `TestInterruptedBetweenTwoTapes` |
+| An earlier tape that is lost while the job writes ends the chain: a full copy on a new tape. | `internal/collection/archiving` `TestAChainEndsWhileTheJobWrites` |
+| If even a new tape has no room, the job fails and says so. | `internal/collection/archiving` `TestSnapshotLargerThanATape`, `TestAChainDoesNotUseUpTapes` |
 | A snapshot exists once read back and described; after a restart the job goes on with the same one. | `internal/collection/archiving` `TestInterruptedSnapshot`; `internal/catalog` `TestSnapshotCountsWhenItIsDone` |
-| A cancelled job leaves no snapshot. | `internal/collection/archiving` `TestInterruptedSnapshot` (case "cancel") |
+| A cancelled job leaves no snapshot. | `internal/collection/archiving` `TestInterruptedSnapshot` (case "cancel"), `TestEverythingIsThereAlready` |
 | The command is one line, killed after an hour with all it started; a failure stops before any tape. | `internal/collection/archiving` `TestCommandEndsWithItsGroup`, `TestCommandBeforeSnapshot`; `internal/collection` `TestSettingsAreChecked` |
 | The log keeps the last 20 output lines; neither command nor log is ever on a tape. | `internal/collection/archiving` `TestOutputOfCommandIsLimited`; `internal/store` `TestCopyForTape` |
 | The command comes only from the collection's settings, never from a scan or a tape. | `internal/store` `TestCopyForTape` |
@@ -282,8 +288,8 @@ As of December 23, 2026: 1479 decisions; 1456 with a test, 23 not testable here;
 | The user gets one message for each reason why the second copy waits. | `internal/app` `TestTellingWhyTheSecondChainWaits` |
 | A cancelled or failed second write does not come back for this snapshot; "Add to queue" restarts it. | `internal/collection/archiving` `TestSecondWriteIsCancelled` |
 | After a night snapshot, the message asking for the second tape waits for the morning. | `internal/app` `TestTellingAboutTheSecondChainInTheMorning` |
-| Each chain moves to a new tape by itself; the other goes on with changes. | `internal/collection/archiving` `TestChainsRollOverAlone` |
-| Every snapshot needs only its tape, so either chain is enough. | `internal/collection/archiving` `TestTwoChains`; `test/e2e` `TestTwoChainsOfSnapshots` |
+| Each chain moves to a new tape by itself; the other goes on with changes. | `internal/collection/archiving` `TestChainsRollOverAlone`, `TestChainsOfOtherLengths` |
+| Every snapshot needs only tapes of one chain, so either chain is enough. | `internal/collection/archiving` `TestTwoChains`; `test/e2e` `TestTwoChainsOfSnapshots` |
 | If the second-chain tape is lost, nothing is written at once. | `internal/collection/archiving` `TestWhyTheSecondCopyIsMissing` ("after the loss"), `TestSecondTapeIsLost` |
 | Tape numbers follow the copy rule: copy 2 of T009 is T109. | `internal/library` `TestCopyNumbers`, `TestChains` |
 | The second tape travels once it has the newest snapshot and belongs home when there is a newer one. | `internal/library` `TestChains` |

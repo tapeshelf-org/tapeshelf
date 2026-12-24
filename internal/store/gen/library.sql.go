@@ -42,6 +42,19 @@ func (q *Queries) AddVolume(ctx context.Context, arg AddVolumeParams) (Volume, e
 	return i, err
 }
 
+const beginChain = `-- name: BeginChain :execrows
+UPDATE tapes SET chain = tapes.id WHERE tapes.id = ? AND tapes.chain IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.tape_id = tapes.id)
+`
+
+// A tape on which nothing is yet leaves the chain that it was to go on with, and begins one.
+func (q *Queries) BeginChain(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, beginChain, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const beginTape = `-- name: BeginTape :exec
 UPDATE tapes SET begun_at = ?, cartridge = ?, generation = ?, barcode = ? WHERE id = ?
 `

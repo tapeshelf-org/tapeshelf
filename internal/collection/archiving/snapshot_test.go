@@ -96,13 +96,26 @@ func (r *rig) snapshots() []catalog.Snapshot {
 				return err
 			}
 			for _, on := range s.Tapes {
-				want := catalog.SnapshotNeed{Tape: on.Tape}
+				chain, err := tx.ChainOf(on.Tape)
+				if err != nil {
+					return err
+				}
+				chain.Tapes = chain.Tapes[:slices.Index(chain.Tapes, on.Tape)+1]
+				var want []catalog.SnapshotNeed
+				for _, tape := range chain.Tapes {
+					want = append(want, catalog.SnapshotNeed{Tape: tape})
+				}
 				for _, p := range parts {
-					if slices.Contains(p.Counts, on.Tape) || slices.Contains(p.Others, on.Tape) {
-						want.Files, want.Bytes = want.Files+p.Files, want.Bytes+p.Bytes
+					// The newest tape that has a file is the one that the snapshot needs.
+					for i, tape := range slices.Backward(chain.Tapes) {
+						if slices.Contains(p.Counts, tape) || slices.Contains(p.Others, tape) {
+							want[i].Files, want[i].Bytes = want[i].Files+p.Files, want[i].Bytes+p.Bytes
+							break
+						}
 					}
 				}
-				if needs, err := tx.SnapshotNeeds(s.ID, on.Tape); err != nil || len(needs) != 1 || needs[0] != want {
+				want = slices.DeleteFunc(want, func(n catalog.SnapshotNeed) bool { return n.Files == 0 && n.Tape != on.Tape })
+				if needs, err := tx.SnapshotNeeds(s.ID, on.Tape); err != nil || !slices.Equal(needs, want) {
 					r.t.Errorf("the snapshot %d on the tape %d needs %+v, %v; want %+v", s.ID, on.Tape, needs, err, want)
 				}
 			}
