@@ -48,6 +48,11 @@ func SnapshotsIntro(every string, full bool) string {
 	return "Snapshot collection, frozen " + every + ". Each tape starts with one full copy; later snapshots add only what changed, on the same tape."
 }
 
+// SnapshotsIntroOnTapes is SnapshotsIntro for a collection whose chains may take several tapes.
+func SnapshotsIntroOnTapes(every, tapes string) string {
+	return "Snapshot collection, frozen " + every + ". A full copy first, then only what changed, on up to " + tapes + " tapes."
+}
+
 // SnapshotsEvery is how often a snapshot is taken: "every 3 months".
 func SnapshotsEvery(months string, one bool) string {
 	if one {
@@ -56,7 +61,7 @@ func SnapshotsEvery(months string, one bool) string {
 	return "every " + months + " months"
 }
 
-// A chain: all snapshots on one tape.
+// A chain: a full copy and the snapshots after it.
 const (
 	SnapshotsFull    = "Full"
 	SnapshotsChanges = "Changes"
@@ -141,8 +146,79 @@ const (
 	SnapshotsNoMore = "Nothing more is written to this tape. For the next snapshot, tapeshelf starts"
 )
 
-// SnapshotsNewTape is the end of both, after the name of the next volume.
+// SnapshotsNewTape is the end of all of these, after the name of the next volume.
 const SnapshotsNewTape = "with a fresh full copy, so a chain never spans two tapes."
+
+// A chain that may take several tapes.
+const (
+	SnapshotsOfChain = "Snapshots of this chain"
+	// SnapshotsBeginsChain and SnapshotsGoesOn come after the name of the next volume.
+	SnapshotsBeginsChain = "begins a new chain with a full copy."
+	SnapshotsGoesOn      = "goes on with only what changed."
+)
+
+func SnapshotsChainSince(day string) string { return "Chain since " + day }
+
+// SnapshotsOfTapes has "2" and "3 tapes".
+func SnapshotsOfTapes(has, may string) string { return has + " of " + may }
+
+func SnapshotsVolume(number string) string { return "Vol. " + number }
+
+func SnapshotsOfVolume(number, snapshots string) string {
+	return SnapshotsVolume(number) + " · " + snapshots
+}
+
+// SnapshotsNeeds is about the snapshots of one tape: what all of them need, and what only some do.
+func SnapshotsNeeds(always, sometimes []string) string {
+	switch {
+	case len(always)+len(sometimes) == 0:
+		return "needs no other tape"
+	case len(sometimes) == 0:
+		return "also needs " + ElsewhereJoin(always)
+	case len(always) == 0:
+		return "some also need " + ElsewhereJoin(sometimes)
+	}
+	return "also needs " + ElsewhereJoin(always) + ", and some " + ElsewhereJoin(sometimes)
+}
+
+// SnapshotsAbout and SnapshotsMore are how many more snapshots there is room for.
+func SnapshotsAbout(n string, one bool) string {
+	if one {
+		return "about " + n + " more snapshot"
+	}
+	return "about " + n + " more snapshots"
+}
+func SnapshotsMore(n string) string { return "more than " + n + " more snapshots" }
+
+// SnapshotsChainRoom and the three after it say why there is another tape later. The name of its volume
+// follows. time can be "".
+func SnapshotsChainRoom(tape, more, time string) string {
+	return tape + " has room for " + more + roughly(time) + ". After that,"
+}
+func SnapshotsChainNoRoom(tape string) string {
+	return "The next snapshot does not fit on " + tape + " any more. For it,"
+}
+func SnapshotsChainNoMore(tape string) string {
+	return "Nothing more is written to " + tape + ". For the next snapshot,"
+}
+func SnapshotsChainEnded(tapes []string) string {
+	return "This chain has ended, because nobody can rely on " + ElsewhereJoin(tapes) + ". For the next snapshot,"
+}
+
+// SnapshotsChainTooLong is for a number in the settings that is lower than when the chain got its tapes.
+const SnapshotsChainTooLong = "The settings allow fewer tapes for a chain than this one has. For the next snapshot,"
+
+// SnapshotsRoomInChain counts the tapes that the chain may still take.
+func SnapshotsRoomInChain(more, time string) string {
+	return "Until the next full copy, there is room for " + more + roughly(time) + "."
+}
+
+func roughly(time string) string {
+	if time == "" {
+		return ""
+	}
+	return ", roughly " + time
+}
 
 // The form for a restore.
 const (
@@ -181,6 +257,11 @@ func SnapshotsRestoreInsert(first, second string) string {
 
 // SnapshotsRestoreMany is the same for more than two.
 func SnapshotsRestoreMany(tapes string) string { return "Restore · insert " + tapes + " tapes" }
+
+// SnapshotsNothingOn is about tapes of the chain that a restore does not need.
+func SnapshotsNothingOn(tapes []string) string {
+	return "Nothing in it is on " + ElsewhereJoin(tapes) + "."
+}
 
 // SnapshotsNearest says that there is no snapshot of the time in the address.
 func SnapshotsNearest(at string) string {
@@ -248,7 +329,10 @@ func SnapshotsLacks(files string) string {
 	return ", without " + files + " that had changed by then"
 }
 
-const SnapshotsSomeOneTape = "Some snapshots are on one tape only"
+const (
+	SnapshotsSomeOneTape = "Some snapshots are on one tape only"
+	SnapshotsSomeOneCopy = "Some snapshots have only one copy"
+)
 
 func SnapshotsOnlyOn(tapes, snapshots string) string {
 	return "This is true for " + snapshots + ", on " + tapes + ". Another copy gets only the newest snapshot at the time, so older ones never go there. Your NAS still has today's files."
@@ -262,4 +346,39 @@ func SnapshotsIfLost(tape, snapshots string, one bool) string {
 	}
 	return "If " + tape + " breaks, " + lost + ". Your NAS still has today's files, so you'd lose history, not your work. " +
 		"With 2 copies in the settings, each new snapshot also goes on a second tape for another place."
+}
+
+// The same for a chain on several tapes.
+const (
+	SnapshotsIfOneLost     = "If one tape is lost"
+	SnapshotsIfOneLostText = "Your NAS still has today's files, so you'd lose history, not your work. " +
+		"With 2 copies in the settings, each new snapshot also goes on a second chain for another place."
+)
+
+// SnapshotsLostWith says how many of all snapshots of a chain are gone without a tape, and how many of them lack
+// files, and whether that is more than half of the files of each.
+func SnapshotsLostWith(gone, lacking, all int, count func(int) string, most bool) string {
+	lack := " lack files"
+	switch {
+	case most && lacking == 1:
+		lack = " lacks most files"
+	case most:
+		lack = " lack most files"
+	case lacking == 1:
+		lack = " lacks files"
+	}
+	is := " are gone"
+	if gone == 1 {
+		is = " is gone"
+	}
+	switch of := " of " + count(all); {
+	case gone == 0 && lacking == 0:
+		return "nothing is gone"
+	case gone == 0:
+		return count(lacking) + of + lack
+	case lacking == 0:
+		return count(gone) + of + is
+	default:
+		return count(gone) + of + is + ", " + count(lacking) + lack
+	}
 }

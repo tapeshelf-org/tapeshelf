@@ -3316,6 +3316,25 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 	stroke: var(--inset);
 	stroke-width: 2px;
 }
+.snapshots-tape {
+	display: grid;
+	gap: var(--space-6);
+}
+.table .snapshots-group {
+	background: var(--raised);
+	color: var(--text-body);
+	font-size: var(--text-13);
+	font-weight: 400;
+}
+.snapshots-rows:not(:last-child) tr:last-child > * { border-bottom: 1px solid var(--line); }
+.snapshots-lost {
+	display: grid;
+	gap: var(--space-6);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.snapshots-lost a { margin-right: var(--space-8); }
 .snapshots-full { fill: var(--accent); }
 .snapshots-changes { fill: var(--warn); }
 .snapshots-next { fill: var(--warn-line); }

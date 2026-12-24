@@ -147,6 +147,11 @@ func (a *App) contentsOf(t library.Tape) (c printing.Contents, err error) {
 		for _, s := range slices.Backward(of.snapshots) {
 			if s.Tape == from {
 				c.Snapshots = append(c.Snapshots, catalog.Snapshot{ID: s.ID, TakenAt: s.TakenAt, Full: s.Full, Bytes: s.SizeBytes, Files: s.Files})
+				for _, needed := range s.Needs {
+					if volume := a.home.tape(needed).Volume; !slices.Contains(c.With, volume) {
+						c.With = append(c.With, volume)
+					}
+				}
 			}
 		}
 	case collection.Photos:

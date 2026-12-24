@@ -716,6 +716,9 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 	} else if first != nil && !result.Chains {
 		addOlder(t.oldBeside(first)...)
 	}
+	if first != nil && first.Chain != nil && *first.Chain != first.ID {
+		result.Continues = number(t.row(first.Chain))
+	}
 	if len(result.Copies) == 0 { // every volume has one, whatever has become of its tape
 		result.Copies = []Copy{{Number: 1, State: CopyPlanned}}
 	}

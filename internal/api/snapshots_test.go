@@ -367,6 +367,22 @@ func TestSnapshotsOnSeveralTapesInJSON(t *testing.T) {
 			}
 		}
 		want("with all tapes")
+
+		// What the pages show besides that. T002 has both files as the second snapshot has them, except for one on T001.
+		all, err := w.app.Snapshots(t.Context(), "docs")
+		w.must(err)
+		var from []string
+		for _, s := range all.Taken {
+			from = append(from, fmt.Sprint(s.Needs, s.FilesFrom))
+		}
+		contents, err := w.app.TapeContents(t.Context())
+		w.must(err)
+		if got := fmt.Sprint(from, all.GoesOn); got != "[[T002] [1] [T001] [1] [] []] false" {
+			t.Errorf("the snapshots have files on %s", got)
+		}
+		if got := fmt.Sprint(contents["T001"].NeededBy, contents["T002"].Needs, contents["T002"].NeededBy, contents["T003"].Needs, contents["T101"].NeededBy); got != "[T002] [T001] [T003] [T002] []" {
+			t.Errorf("the tapes need each other as in %s", got)
+		}
 		w.call("POST", tapesURL+"/T002/lost", "") // it still says what is needed
 		want("without T002")
 	})

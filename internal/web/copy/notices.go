@@ -125,17 +125,21 @@ func NoticeChain(collection, copy string) string {
 }
 
 // NoticeChainNeeds says what that waits for. tape is where it goes, and place where this tape is,
-// or is going.
-func NoticeChainNeeds(reason, tape, place string, travels bool) string {
+// or is going. several means that the snapshot is on a chain of several tapes so far.
+func NoticeChainNeeds(reason, tape, place string, travels, several bool) string {
 	switch reason {
 	case "blank_tape":
 		return "The job that writes it is added as soon as there is a blank tape that isn't planned for something else."
 	case "no_drive":
 		return "No drive here can write a tape for it."
 	case "too_large":
-		return "A new tape for the drive has no room for a whole snapshot, and a snapshot is always on one tape."
+		return "A new tape for the drive has no room for a whole snapshot, and all that is written for one snapshot goes on one tape."
 	case "away":
-		return "It goes on " + tape + ", which is " + ChainAway(place, travels) + ". Bring this tape to the drive, and the job is added. Until then only one tape has this snapshot."
+		only := "tape"
+		if several {
+			only = "chain"
+		}
+		return "It goes on " + tape + ", which is " + ChainAway(place, travels) + ". Bring this tape to the drive, and the job is added. Until then only one " + only + " has this snapshot."
 	}
 	return ""
 }

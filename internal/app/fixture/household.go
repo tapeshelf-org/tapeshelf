@@ -53,6 +53,8 @@ type household struct {
 	// contents is what each tape has. A copy has the same as its original and is not
 	// here.
 	contents map[string]contents
+	details  map[string]onTape       // see tapeDetails
+	gone     map[string][]run        // see goneFrom
 	setbacks map[int64][]app.Setback // what has held up jobs, by their numbers
 	blank    int                     // tapes on the shelf, as the user has counted them
 	scan     scan.Status
@@ -312,6 +314,9 @@ func (h *household) volumes(id string) []library.Volume {
 			v.State, v.Usage, v.Row, v.Generation = library.VolumeOpen, t.Usage, t.Row, t.Generation
 			if t.Full {
 				v.State = library.VolumeClosed
+			}
+			if t.Chain != t.ID {
+				v.Continues = t.Chain
 			}
 		}
 		all = append(all, v)

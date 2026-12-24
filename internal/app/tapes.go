@@ -26,6 +26,9 @@ type TapeContents struct {
 	Packs, Packed int64
 	// Snapshots is only for a tape of a snapshot collection.
 	Snapshots int
+	// Needs are the earlier tapes of the chain that have files of these snapshots, and NeededBy the later ones
+	// whose snapshots have files on this tape, the first one first.
+	Needs, NeededBy []string
 	// Oldest and Newest are the dates of the files themselves, as they were on the NAS.
 	// They are nil if nobody knows them.
 	Oldest, Newest *time.Time
@@ -61,7 +64,50 @@ func (a *App) TapeContents(ctx context.Context) (map[string]TapeContents, error)
 		}
 		all[t.ID] = c
 	}
-	return all, nil
+	return all, a.addNeeds(ctx, tapes, all)
+}
+
+// addNeeds fills in Needs and NeededBy. It reads the snapshots only of collections with a chain on several tapes.
+func (a *App) addNeeds(ctx context.Context, tapes []library.Tape, all map[string]TapeContents) error {
+	needs, seen := map[string][]string{}, map[string]bool{}
+	for _, t := range tapes {
+		if t.Chain == "" || t.Chain == t.ID || seen[t.Collection] {
+			continue
+		}
+		seen[t.Collection] = true
+		taken, err := a.collections.Snapshots(ctx, t.Collection)
+		if err != nil {
+			return err
+		}
+		for _, s := range taken {
+			for _, on := range s.Tapes {
+				if i := slices.IndexFunc(tapes, func(t library.Tape) bool { return t.Row == on.Tape }); i >= 0 {
+					id := tapes[i].ID
+					needs[id] = append(needs[id], inChain(s, id, tapes).Needs...)
+				}
+			}
+		}
+	}
+	AddNeeds(all, tapes, needs)
+	return nil
+}
+
+// AddNeeds fills in Needs and NeededBy from what the snapshots on each tape need. The same tape can be there several times.
+func AddNeeds(all map[string]TapeContents, tapes []library.Tape, needs map[string][]string) {
+	inOrder := slices.Clone(tapes)
+	slices.SortStableFunc(inOrder, func(a, b library.Tape) int { return a.Volume - b.Volume })
+	for _, t := range tapes {
+		c := all[t.ID]
+		for _, other := range inOrder {
+			if slices.Contains(needs[t.ID], other.ID) {
+				c.Needs = append(c.Needs, other.ID)
+			}
+			if slices.Contains(needs[other.ID], t.ID) {
+				c.NeededBy = append(c.NeededBy, other.ID)
+			}
+		}
+		all[t.ID] = c
+	}
 }
 
 // TapeCopyPlan is what copying a tape to a blank one would do, or what a job in the

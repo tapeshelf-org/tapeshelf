@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1509 decisions; 1486 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1515 decisions; 1492 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -268,6 +268,11 @@ As of December 24, 2026: 1509 decisions; 1486 with a test, 23 not testable here;
 | The user is asked for the tape in the morning, also without quiet hours. | `internal/app` `TestTellingInTheMorning` |
 | A snapshot dated more than a day ahead does not count for the schedule. | `internal/collection/snapshotting` `TestWrongClock` |
 | The page shows each tape's chain, how full it is and how many more fit, newest first; old chains stay. | `internal/web/pages/snapshots` `TestOneChain`, `TestTapeOfAChain`, `TestChains` |
+| A chain on several tapes is one chain with a bar for each tape, and its table says which other tapes the snapshots need. | `internal/web/pages/snapshots` `TestChainOnThreeTapes`, `TestCopyWithOtherTapes`, `TestNeedsOf` |
+| The page says how many tapes a chain has and may have, and whether the next one goes on with it or begins a new one. | `internal/web/pages/snapshots` `TestChainOnThreeTapes`, `TestAfterTheLastTape`; `internal/collection` `TestChainOutlook` |
+| "If one tape is lost" counts for each tape what would be gone and what would lack files. | `internal/web/pages/snapshots` `TestChainOnThreeTapes`, `TestCopyWithOtherTapes` |
+| The form for a restore names the tapes in their order, and those of the chain that it does not need. | `internal/web/pages/snapshots` `TestRestoreFromAChain`; `test/browser` `TestRestoreFromAChain` |
+| Collections and Tapes name the chain of a tape, and Tapes the tapes that need each other. | `internal/web/pages/collections` `TestVolumeOfALongChain`; `internal/web/pages/tapes` `TestTapeOfALongChain`; `internal/library` `TestLostTapeOfAChain`; `internal/api` `TestSnapshotsOnSeveralTapesInJSON` |
 | A chain on a lost, damaged, suspect or away tape says so, without "more fit". | `internal/web/pages/snapshots` `TestTapeOfAChain` |
 | Above the chains stands why there is no next snapshot. | `internal/web/pages/snapshots` `TestStatus` |
 | The second chain has its own place with "copy 2" and its missing files. | `internal/web/pages/snapshots` `TestChains`, `TestOtherChains` |
@@ -1529,6 +1534,7 @@ As of December 24, 2026: 1509 decisions; 1486 with a test, 23 not testable here;
 | Migration is Everyday with a second LTO-7 drive and the plan to move collections to T012 to T015. | `internal/app/fixture` `TestMigrationPlan`, `TestTotals` |
 | In Migration, the pages about one moved collection are an example from weeks later, and say so. | `internal/web/pages/migration` `TestPages` (golden `test/golden/pages/migration/page-move.html`) |
 | Another computer and Computer off are Everyday with its drive in workshop, connected or switched off, with the same numbers. | `internal/app/fixture` `TestDriveOnAnotherComputer`, `TestTotals` |
+| Chain on 3 tapes is Everyday with a chain on T009, T010 and T011. | `internal/app/fixture` `TestSnapshots` |
 | Every page says "Demo data" and that everything is made up, and links to the other scenarios. | `internal/web/demo` `TestEveryLinkStaysInItsScenario`, `TestJobs` (golden `test/golden/demo/jobs.html`) |
 | The scenario is part of the address; an address without one leads to Everyday. | `internal/web/demo` `TestOtherAddresses` (case "GET /") |
 | Nothing real is touched: no catalog, drive, file or share; the data directory is neither read nor written. | `cmd/tapeshelf` `TestDemoModeTouchesNothing` |

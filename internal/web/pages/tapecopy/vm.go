@@ -282,7 +282,7 @@ func newBlock(d data) BlockVM {
 		}
 		return BlockVM{copy.CopyOpenTitle(t.Name), copy.CopyOpenNote(keeps), []ui.Link{tapeLink, settings}}
 	case app.CopyOwnChain:
-		return BlockVM{copy.CopyChainTitle(d.collection.Name), copy.CopyChainNote, []ui.Link{settings, tapeLink}}
+		return BlockVM{copy.CopyChainTitle(d.collection.Name), copy.CopyChainNote(mayTakeSeveral(d.collection.Settings.Snapshot)), []ui.Link{settings, tapeLink}}
 	case app.CopySuspect:
 		if t.Unlisted {
 			return BlockVM{copy.CopySuspectTitle(t.ID), copy.UnlistedNote(t.ID) + " " + copy.UnlistedCheck, []ui.Link{tapeLink}}
@@ -381,3 +381,5 @@ func newStaging(p app.TapeCopyPlan) StagingVM {
 	}
 	return vm
 }
+
+func mayTakeSeveral(s *collection.SnapshotSettings) bool { return s != nil && s.ChainTapes > 1 }

@@ -11,7 +11,7 @@ import (
 // Each address may send requestsAtOnce, and after that one more every requestEvery, which is 600
 // an hour. Everything counts, also scripts and pictures: a browser keeps them, and a program that
 // does not could otherwise ask for them without end. Somebody who opens a page of every kind in
-// all scenarios and then every page of Screens, one directly after the other, needs 555.
+// all scenarios and then every page of Screens, one directly after the other, needs 693.
 const (
 	requestsAtOnce = 1200
 	requestEvery   = 6 * time.Second

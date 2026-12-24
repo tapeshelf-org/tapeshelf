@@ -20,7 +20,7 @@ Take Snapshot for documents, projects and other folders that change. Take Archiv
 
 You should see **A snapshot is on its way**. Before it writes, the job scans the folders once more, so the snapshot has what is there at that moment. If the job needs a tape, **Insert the tape** says which one. The snapshot appears on the page when it was written and read back, and not before.
 
-The first snapshot on a tape is a full copy of the folders.
+The first snapshot is a full copy of the folders.
 
 ## What you see
 
@@ -28,7 +28,7 @@ The first snapshot on a tape is a full copy of the folders.
 
 ![The page of a Snapshot collection, with three snapshots on the tape T009, the table with what each one changed, and the form Restore as of](screenshots/19-Snapshots.png)
 
-You should see each tape with its snapshots, and how full it is. The table has a line for each snapshot:
+You should see the tape with its snapshots, and how full it is. The table has a line for each snapshot:
 
 | Column | What it says |
 | --- | --- |
@@ -39,13 +39,15 @@ You should see each tape with its snapshots, and how full it is. The table has a
 
 Each number of files is a link to these files.
 
-## All on one tape
+## The chain
 
-The snapshots on a tape belong together, as a chain. The first one is a full copy, and each later one adds only the content that the tape does not have. A file that was only moved or renamed is not written again. So a snapshot of a large folder is small if little has changed.
+The snapshots belong together, as a chain. The first one is a full copy, and each later one adds only the content that the chain does not have. A file that was only moved or renamed is not written again. So a snapshot of a large folder is small if little has changed.
 
 At first, a chain is never on two tapes. If the next snapshot does not fit any more, a new tape begins with a full copy, and the old one is kept. To get back any day, you need one tape. You can [let a chain take more tapes](#how-many-tapes-a-chain-may-take). The page says how many more snapshots about as large as the last ones fit.
 
-The other side of it: if that tape breaks, all its snapshots are gone. Your files are still on the NAS as they are today. If the old states matter to you, keep [a second copy](#a-second-copy).
+A chain on several tapes has a bar for each tape. In the table, the snapshots stand below the tape on which they are, with the other tapes that they need: "also needs T009". The box **If one tape is lost** says for each tape how many snapshots would be gone or lack files.
+
+The other side of it: if the only tape of a chain breaks, all its snapshots are gone. Your files are still on the NAS as they are today. If the old states matter to you, keep [a second copy](#a-second-copy).
 
 ## When the next one is taken
 
@@ -72,7 +74,7 @@ A database changes all the time. Let a command write it into a file first: **Com
 
 As soon as the snapshot is on the first tape, it counts, and you should see **The last snapshot goes on a second tape**. The job for it asks for another tape. It waits as long as you like, and other jobs can use the drive meanwhile. But do not wait for weeks: both tapes are written from the NAS, and a file that you change before the second one is written is missing there. The page says how many these are.
 
-Afterwards, the page has two tapes, the second with "copy 2" beside it. Each has a chain of its own, and either one is enough to get a snapshot back.
+Afterwards, the page has two chains, the second with "copy 2" beside it. Each is on tapes of its own, and either one is enough to get a snapshot back.
 
 - The second tape gets only the newest snapshot at that time. Older ones stay on one tape, and the page says which: **Some snapshots are on one tape only**.
 - If you keep the second tape at another place, bring it home for the next snapshot, and take it back afterwards.

@@ -212,6 +212,8 @@ type Volume struct {
 	// Broken means that there are no Holders, although a tape of the volume with its newest snapshot counts:
 	// another tape of the chain is missing.
 	Broken bool
+	// Continues is the first tape of the chain, if the tape of the first copy that counts is a later one.
+	Continues string
 }
 
 // GetsMore says whether jobs add files to the volume. They add nothing to a suspect tape: it

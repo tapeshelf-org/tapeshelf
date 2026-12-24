@@ -12,20 +12,22 @@ import (
 // TestFoldersAddUp compares the folders with what the household says about the collections,
 // and every folder that is written down with what is in it.
 func TestFoldersAddUp(t *testing.T) {
-	a := Open(Everyday)
-	for _, c := range a.home.collections {
-		folder, err := a.Folder(t.Context(), c.ID, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := c.Statistics.Totals
-		if folder.ItemCounts != c.Statistics.ItemCounts || folder.Files != want.Files || folder.WaitingFiles != want.WaitingFiles || (folder.Bytes-want.Bytes)/gb != 0 || (folder.WaitingBytes-want.WaitingBytes)/gb != 0 || folder.LaterBytes != want.LaterBytes || folder.Gone != want.Gone {
-			t.Errorf("%s has %+v %+v\nwant %+v %+v", c.ID, folder.Totals, folder.ItemCounts, want, c.Statistics.ItemCounts)
-		}
-		for _, tape := range folder.Tapes {
-			original := a.home.original(tape.Tape)
-			if got, want := tape.Files, a.home.contents[original].files; got != want {
-				t.Errorf("%s has %d files of %s, want %d", tape.Tape.ID, got, c.ID, want)
+	for _, s := range []Scenario{Everyday, LongChain} {
+		a := Open(s)
+		for _, c := range a.home.collections {
+			folder, err := a.Folder(t.Context(), c.ID, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := c.Statistics.Totals
+			if folder.ItemCounts != c.Statistics.ItemCounts || folder.Files != want.Files || folder.WaitingFiles != want.WaitingFiles || (folder.Bytes-want.Bytes)/gb != 0 || (folder.WaitingBytes-want.WaitingBytes)/gb != 0 || folder.LaterBytes != want.LaterBytes || folder.Gone != want.Gone {
+				t.Errorf("%s has %+v %+v\nwant %+v %+v", c.ID, folder.Totals, folder.ItemCounts, want, c.Statistics.ItemCounts)
+			}
+			for _, tape := range folder.Tapes {
+				original := a.home.original(tape.Tape)
+				if got, want := tape.Files, a.home.contents[original].files; got != want {
+					t.Errorf("%s has %d files of %s, want %d", tape.Tape.ID, got, c.ID, want)
+				}
 			}
 		}
 	}

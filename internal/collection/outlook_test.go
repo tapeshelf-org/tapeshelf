@@ -147,14 +147,17 @@ func TestChainOutlookOfALowerNumber(t *testing.T) {
 		t.Errorf("with 1 tape instead of 2: %+v, then %+v, before %+v", o, o.Next, o.NextStored)
 	}
 	each := catalog.Amount{Files: 1, Bytes: 30 * gb}
-	room, err := c.RoomInChain(t.Context(), "docs", each)
+	room, goesOn, err := c.RoomInChain(t.Context(), "docs", each)
 	c.must(err)
-	if on, err := c.RoomForSnapshots(t.Context(), "docs", each); err != nil || on != 46 || room != 46 {
-		t.Errorf("there is room for %d on the last tape and %d in the chain, %v", on, room, err)
+	if on, err := c.RoomForSnapshots(t.Context(), "docs", each); err != nil || on != 46 || room != 46 || goesOn {
+		t.Errorf("there is room for %d on the last tape and %d in the chain, which goes on: %v, %v", on, room, goesOn, err)
 	}
 	c.chainTapes(4)
-	if room, err := c.RoomInChain(t.Context(), "docs", each); err != nil || room != 46+2*47 {
-		t.Errorf("with two more tapes, there is room for %d, %v", room, err)
+	if room, goesOn, err := c.RoomInChain(t.Context(), "docs", each); err != nil || room != 46+2*47 || !goesOn {
+		t.Errorf("with two more tapes, there is room for %d, and it goes on: %v, %v", room, goesOn, err)
+	}
+	if room, goesOn, err := c.RoomInChain(t.Context(), "docs", catalog.Amount{}); err != nil || room != 0 || !goesOn {
+		t.Errorf("without a size, there is room for %d, and it goes on: %v, %v", room, goesOn, err)
 	}
 }
 

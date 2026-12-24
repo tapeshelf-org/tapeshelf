@@ -204,7 +204,11 @@ func TapeOneCopyOpen(collection string) string {
 	return collection + " is set to keep 1 copy. With 2, this volume would be copied to a new tape when it is full."
 }
 
-func TapeOneCopyChain(collection string) string {
+// TapeOneCopyChain is about a chain of snapshots. several means that it can be on more than one tape.
+func TapeOneCopyChain(collection string, several bool) string {
+	if several {
+		return collection + " is set to keep 1 copy. With 2, every snapshot would also be written to a second chain, which lives in another place."
+	}
 	return collection + " is set to keep 1 copy. With 2, every snapshot would also be written to a second tape, which lives in another place."
 }
 
@@ -331,6 +335,17 @@ func TapeCopyChainNote(collection, copies, why string) string {
 	}
 	return text + ", and only the newest snapshot of the collection still goes there."
 }
+
+// The facts about a tape in a chain on several tapes.
+const (
+	TapeChain    = "Chain"
+	TapeNeeds    = "Also needs"
+	TapeNeededBy = "Needed by"
+)
+
+func TapeInChain(place, tapes string) string { return "tape " + place + " of " + tapes }
+
+func TapeNeededByNote(tapes []string) string { return "the snapshots on " + ElsewhereJoin(tapes) }
 
 // TapeNext is the volume after the one on the tape.
 func TapeNext(volume, tape string) string { return volume + " queued as " + tape }
@@ -586,7 +601,14 @@ func CopyOpenNote(copies string) string {
 
 func CopyChainTitle(collection string) string { return collection + " has a chain of snapshots" }
 
-const CopyChainNote = "Snapshot collections are different: their tapes are never copied. With 2 copies in the settings of the collection, each new snapshot is also written from the NAS to a second chain, on a tape of its own."
+// CopyChainNote is CopyWhyChain without a copy to look at. several means that a chain can be on more than one tape.
+func CopyChainNote(several bool) string {
+	own := "a tape of its own"
+	if several {
+		own = "tapes of its own"
+	}
+	return "Snapshot collections are different: their tapes are never copied. With 2 copies in the settings of the collection, each new snapshot is also written from the NAS to a second chain, on " + own + "."
+}
 
 func CopySuspectTitle(tape string) string { return "Check " + tape + " first" }
 

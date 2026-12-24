@@ -272,6 +272,9 @@ func newVolume(c collection.Collection, v library.Volume, k jobspage.Known, f li
 	}
 	if v.Chains {
 		chip.Note = copy.CollectionVolumeOfSnapshots(chip.Note)
+		if v.Continues != "" {
+			chip.Note += ", " + copy.ChainOf(v.Continues)
+		}
 	}
 	if v.State == library.VolumeReplaced {
 		return chip

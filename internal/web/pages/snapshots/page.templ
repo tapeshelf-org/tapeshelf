@@ -70,6 +70,7 @@ templ Content(vm PageVM) {
 				if vm.Risk.Text != "" {
 					@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
 						@ui.H2(vm.Risk.Title, "")
+						@lost(vm.Risk.Tapes)
 						<p>{ vm.Risk.Text }</p>
 					}
 				}
@@ -104,26 +105,28 @@ templ status(id string, vm StatusVM) {
 	</section>
 }
 
-// Chain is the snapshots on one tape: how much of it each one takes, and what it has.
+// Chain is a full copy with the snapshots after it: how much of its tapes each one takes, and what it has.
 templ Chain(vm ChainVM) {
 	<section id={ vm.ID } class="stack" aria-label={ vm.Label() }>
 		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 			<div class="row snapshots-head">
 				<h2>{ vm.Name }</h2>
-				<a href={ vm.URL }><code>{ vm.Tape }</code></a>
+				if len(vm.Tapes) == 0 {
+					<a href={ vm.URL }><code>{ vm.Tape }</code></a>
+				}
 				if vm.Copy != "" {
 					@ui.PillSmall(vm.Copy, ui.Muted)
 				}
 				if vm.Pill != "" {
 					@ui.PillSmall(vm.Pill, vm.PillTone)
 				}
-				<span class="snapshots-used">{ vm.Used }</span>
-			</div>
-			<svg class="snapshots-bar" width="100%" height="28" role="img" aria-label={ vm.PartsLabel }>
-				for _, p := range vm.Parts {
-					<rect class={ "snapshots-" + string(p.Kind) } x={ p.X } width={ p.Width } height="100%"><title>{ p.Title }</title></rect>
+				if len(vm.Tapes) == 0 {
+					<span class="snapshots-used">{ vm.Used }</span>
+				} else {
+					<span class="muted">{ vm.Of }</span>
 				}
-			</svg>
+			</div>
+			@bars(vm)
 			<ul class="snapshots-legend">
 				for _, l := range vm.Legend {
 					<li>
@@ -136,11 +139,12 @@ templ Chain(vm ChainVM) {
 				<p>{ vm.Note }</p>
 			}
 			if vm.Pace != "" {
-				<p>{ vm.Pace } <b>{ vm.NextVolume }</b> { copy.SnapshotsNewTape }</p>
+				<p>{ vm.Pace } <b>{ vm.NextVolume }</b> { vm.Then }</p>
+				@line(vm.Rest)
 			}
 		}
 		@ui.Box(ui.BoxProps{Flush: true}) {
-			@ui.Table(ui.TableProps{Label: copy.SnapshotsOn(vm.Tape)}) {
+			@ui.Table(ui.TableProps{Label: vm.TableLabel()}) {
 				<thead>
 					<tr>
 						<th scope="col">{ copy.SnapshotsTakenAt }</th>
@@ -153,35 +157,118 @@ templ Chain(vm ChainVM) {
 					</tr>
 				</thead>
 				<tbody class="snapshots-rows">
-					for _, row := range vm.Rows {
-						<tr id={ row.ID }>
-							<th scope="row">{ row.Day }</th>
-							<td>
-								if row.Full {
-									@ui.PillSmall(copy.SnapshotsFull, ui.Warn)
-								} else {
-									@ui.PillSmall(copy.SnapshotsChanges, ui.Muted)
-								}
-							</td>
-							<td><code>{ row.Written }</code></td>
-							<td class="snapshots-wrap">
-								@numbers(row.Changed)
-							</td>
-							<td>
-								@numbers(row.Deleted)
-							</td>
-							<td class="snapshots-wrap">
-								@numbers(row.Files)
-							</td>
-							<td class="num">
-								<a href={ row.Restore }>{ copy.SnapshotsRestore }<span class="visually-hidden">{ " " + row.Day }</span></a>
-							</td>
-						</tr>
-					}
+					@first(vm)
 				</tbody>
+				@others(vm.Groups)
 			}
 		}
 	</section>
+}
+
+// bars are those of all tapes of the chain. The only tape of a chain is in its heading.
+templ bars(vm ChainVM) {
+	if len(vm.Tapes) == 0 {
+		@bar(vm.TapeVM)
+	} else {
+		for _, t := range vm.Tapes {
+			<div class="snapshots-tape">
+				<div class="row snapshots-head">
+					<a href={ t.URL }><code>{ t.Tape }</code></a>
+					<span class="muted">{ t.Volume }</span>
+					if t.Pill != "" {
+						@ui.PillSmall(t.Pill, t.PillTone)
+					}
+					<span class="snapshots-used">{ t.Used }</span>
+				</div>
+				@bar(t)
+				if t.Note != "" {
+					<p>{ t.Note }</p>
+				}
+			</div>
+		}
+	}
+}
+
+// line is a sentence that is not always there.
+templ line(text string) {
+	if text != "" {
+		<p>{ text }</p>
+	}
+}
+
+// first is the snapshots of the newest tape.
+templ first(vm ChainVM) {
+	if len(vm.Groups) == 0 {
+		@rows(vm.Rows)
+	} else {
+		@group(vm.Groups[0])
+	}
+}
+
+// others are those of the other tapes of the chain, each in a group of its own.
+templ others(groups []GroupVM) {
+	for i, g := range groups {
+		if i > 0 {
+			<tbody class="snapshots-rows">
+				@group(g)
+			</tbody>
+		}
+	}
+}
+
+templ group(vm GroupVM) {
+	<tr>
+		<th class="snapshots-group" scope="rowgroup" colspan="7"><b><code>{ vm.Tape }</code></b> · { vm.Needs }</th>
+	</tr>
+	@rows(vm.Rows)
+}
+
+// lost says what each tape takes with it.
+templ lost(tapes []RiskTapeVM) {
+	if len(tapes) > 0 {
+		<ul class="snapshots-lost">
+			for _, t := range tapes {
+				<li><a href={ t.URL }><code>{ t.Tape }</code></a> { t.Text }</li>
+			}
+		</ul>
+	}
+}
+
+// bar shows how much of a tape each snapshot takes.
+templ bar(vm TapeVM) {
+	<svg class="snapshots-bar" width="100%" height="28" role="img" aria-label={ vm.PartsLabel }>
+		for _, p := range vm.Parts {
+			<rect class={ "snapshots-" + string(p.Kind) } x={ p.X } width={ p.Width } height="100%"><title>{ p.Title }</title></rect>
+		}
+	</svg>
+}
+
+templ rows(all []RowVM) {
+	for _, row := range all {
+		<tr id={ row.ID }>
+			<th scope="row">{ row.Day }</th>
+			<td>
+				if row.Full {
+					@ui.PillSmall(copy.SnapshotsFull, ui.Warn)
+				} else {
+					@ui.PillSmall(copy.SnapshotsChanges, ui.Muted)
+				}
+			</td>
+			<td><code>{ row.Written }</code></td>
+			<td class="snapshots-wrap">
+				@numbers(row.Changed)
+			</td>
+			<td>
+				@numbers(row.Deleted)
+			</td>
+			<td class="snapshots-wrap">
+				@numbers(row.Files)
+			</td>
+			<td class="num">
+				<a href={ row.Restore }>{ copy.SnapshotsRestore }<span class="visually-hidden">{ " " + row.Day }</span></a>
+			</td>
+		</tr>
+	}
 }
 
 // numbers are links to the lists of these files.
@@ -274,6 +361,7 @@ templ Plan(vm PlanVM) {
 	<section id="snapshots-plan" class="stack" aria-label={ copy.SnapshotsPlan }>
 		<h2>{ vm.Title }</h2>
 		@files.RestorePlan(vm.Needs)
+		@line(vm.Without)
 		if vm.To != "" {
 			<p>
 				{ copy.SnapshotsInto }

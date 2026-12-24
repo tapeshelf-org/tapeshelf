@@ -214,6 +214,15 @@ func TestVolumeFacts(t *testing.T) {
 	}
 }
 
+// A tape that goes on with a chain says so, and which one it is.
+func TestVolumeOfALongChain(t *testing.T) {
+	v := volume(2, library.VolumeClosed, library.CopyWritten)
+	v.Chains, v.Continues = true, "T001"
+	if got := newVolume(collection.Collection{ID: "c", Copies: 1}, v, jobspage.Known{}, listFacts{}).Note; !strings.HasSuffix(got, " · snapshots, chain of T001") {
+		t.Errorf("the note is %q", got)
+	}
+}
+
 // A volume names the tape of the first copy that counts, as Overview does, and not a lost one. Of
 // a tape of snapshots, that is the only hint that the other one is lost.
 func TestVolumeOfALostTape(t *testing.T) {

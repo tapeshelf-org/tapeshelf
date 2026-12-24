@@ -60,6 +60,8 @@ type SnapshotTape struct {
 	// them. It is empty if nothing says it, and nobody may take that for a snapshot that needs no other tape. Only
 	// Tx.Snapshots sets it.
 	Needs []int64
+	// FilesFrom is how many files of the snapshot are read from each of Needs.
+	FilesFrom []int64
 }
 
 // The states of a file in a snapshot, as in the table. 1 is a deleted one.
@@ -568,7 +570,7 @@ func (t Tx) Snapshots(collection int64) ([]Snapshot, error) {
 		for i := range tapes {
 			for _, n := range needs[SnapshotOn{id, tapes[i].Tape}] {
 				if n.Files > 0 || n.Tape == tapes[i].Tape {
-					tapes[i].Needs = append(tapes[i].Needs, n.Tape)
+					tapes[i].Needs, tapes[i].FilesFrom = append(tapes[i].Needs, n.Tape), append(tapes[i].FilesFrom, n.Files)
 				}
 			}
 		}

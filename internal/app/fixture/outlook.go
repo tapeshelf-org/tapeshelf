@@ -34,10 +34,13 @@ func (a *App) ChainOutlook(_ context.Context, id string, set collection.Changes,
 		return o, err
 	}
 	o.Stored = settings.ChainTapes
-	if len(taken) > 0 && generation > 0 { // the only tape with snapshots has room for many more
-		o.Tapes = []string{c.snapshots[0].Tape}
+	if len(taken) > 0 && generation > 0 { // the last tape with snapshots has room for more
+		o.Tapes = append(slices.Clone(c.snapshots[0].Needs), c.snapshots[0].Tape)
 		o.Next = &collection.ChainNext{Amount: *o.Each}
 		o.NextStored = o.Next
+		if set.Snapshot != nil && set.Snapshot.ChainTapes != nil && *set.Snapshot.ChainTapes < len(o.Tapes) {
+			o.Next = &collection.ChainNext{Amount: o.Full, NewTape: true, NewChain: true}
+		}
 	}
 	return o, nil
 }

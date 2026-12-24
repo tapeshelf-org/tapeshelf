@@ -728,3 +728,29 @@ func TestANewTapeOfAMove(t *testing.T) {
 	}
 	golden.Check(t, "panel-standby", Panel(vm))
 }
+
+// A tape of a chain names the others that belong to it.
+func TestTapeOfALongChain(t *testing.T) {
+	d, err := (&Handler{app: fixture.Open(fixture.LongChain)}).load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{
+		"T009": "3 snapshots|tape 1 of 3||the snapshots on T010 and T011",
+		"T010": "5 snapshots · chain of T009|tape 2 of 3|T009|the snapshots on T011",
+		"T011": "1 snapshot · chain of T009|tape 3 of 3|T009 and T010|",
+	} {
+		vm := newPanel(d, id, now)
+		facts := map[string]string{}
+		for _, f := range vm.Facts {
+			facts[f.Label] = f.Text
+		}
+		one, _ := d.tape(id)
+		if got := strings.Join([]string{newRow(d, one, routes.TapesView{}, now).About, facts["Chain"], facts["Also needs"], facts["Needed by"]}, "|"); got != want {
+			t.Errorf("%s says %q, want %q", id, got, want)
+		}
+		if id == "T010" {
+			golden.Check(t, "panel-in-a-chain", Panel(vm))
+		}
+	}
+}

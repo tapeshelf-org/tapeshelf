@@ -2,6 +2,7 @@ package fixture
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 
 // The snapshots, the tape and the collection are three places with the same facts.
 func TestSnapshots(t *testing.T) {
-	for _, s := range []Scenario{Everyday, Migration} {
+	for _, s := range []Scenario{Everyday, Migration, LongChain} {
 		a := Open(s)
 		got, err := a.Snapshots(t.Context(), docs)
 		if err != nil {
@@ -32,10 +33,20 @@ func TestSnapshots(t *testing.T) {
 			}
 		}
 		c := a.home.collection(docs)
-		if used := a.home.tape("T009").Usage.Used(); size != used || size != c.Statistics.OnTapeBytes {
+		var used int64
+		for _, one := range a.home.tapes {
+			if one.Collection == docs {
+				used += one.Usage.Used()
+			}
+		}
+		if size != used || size != c.Statistics.OnTapeBytes {
 			t.Errorf("%s: the snapshots have %d bytes, the tape %d and the collection %d", s, size, used, c.Statistics.OnTapeBytes)
 		}
-		if got.Next == nil || got.Next.SizeBytes != c.waiting.bytes || got.Room != 36 {
+		room := 36
+		if s == LongChain {
+			room = 4
+		}
+		if got.Next == nil || got.Next.SizeBytes != c.waiting.bytes || got.Room != room || got.RoomInChain != room || got.GoesOn {
 			t.Errorf("%s: the next one is %+v, with room for %d", s, got.Next, got.Room)
 		}
 	}
@@ -43,15 +54,28 @@ func TestSnapshots(t *testing.T) {
 		t.Errorf("right after the setup: %+v, %v", got, err)
 	}
 	// Everything as it was at a time is what that snapshot has.
-	a := Open(Everyday)
-	all, err := a.Snapshots(t.Context(), docs)
-	if err != nil || all.Job != nil {
-		t.Fatalf("the snapshots are %+v, %v", all, err)
-	}
-	for _, s := range all.Taken {
-		plan, err := a.DryRunJob(t.Context(), "restore", []byte(`{"folders":[{"collection":"projects-docs","path":"/storage"}],"as_of":"`+s.TakenAt.UTC().Format(time.RFC3339)+`"}`))
-		if err != nil || plan.Files != s.Files || plan.About || !plan.AsOf.Equal(s.TakenAt) || len(plan.Tapes) != 1 || plan.Tapes[0].Files != s.Files {
-			t.Errorf("the plan for %v is %+v, %v, want %d files", s.TakenAt, plan, err, s.Files)
+	for _, scenario := range []Scenario{Everyday, LongChain} {
+		a := Open(scenario)
+		all, err := a.Snapshots(t.Context(), docs)
+		if err != nil || all.Job != nil {
+			t.Fatalf("the snapshots are %+v, %v", all, err)
+		}
+		for _, s := range all.Taken {
+			plan, err := a.DryRunJob(t.Context(), "restore", []byte(`{"folders":[{"collection":"projects-docs","path":"/storage"}],"as_of":"`+s.TakenAt.UTC().Format(time.RFC3339)+`"}`))
+			if err != nil || plan.Files != s.Files || plan.About || !plan.AsOf.Equal(s.TakenAt) || len(plan.Tapes) != len(s.Needs)+1 {
+				t.Errorf("the plan for %v is %+v, %v, want %d files from %s and %s", s.TakenAt, plan, err, s.Files, s.Needs, s.Tape)
+				continue
+			}
+			var files int64
+			for i, id := range append(slices.Clone(s.Needs), s.Tape) {
+				one := plan.Tapes[slices.IndexFunc(plan.Tapes, func(t collection.OnTapes) bool { return t.Tape.ID == id })]
+				if files += one.Files; i < len(s.Needs) && one.Files != s.FilesFrom[i] {
+					t.Errorf("the plan for %v reads %d files from %s, want %d", s.TakenAt, one.Files, id, s.FilesFrom[i])
+				}
+			}
+			if files != s.Files {
+				t.Errorf("the tapes of the plan for %v have %d files, want %d", s.TakenAt, files, s.Files)
+			}
 		}
 	}
 	for _, id := range []string{ps5, "nothing"} {
@@ -63,12 +87,22 @@ func TestSnapshots(t *testing.T) {
 
 // The lists of the files have the numbers of the table, in every folder.
 func TestPastFiles(t *testing.T) {
-	a := Open(Everyday)
+	for _, s := range []Scenario{Everyday, LongChain} {
+		t.Run(string(s), func(t *testing.T) { testPastFiles(t, Open(s)) })
+	}
+}
+
+func testPastFiles(t *testing.T, a *App) {
 	all, err := a.SnapshotList(t.Context(), docs)
 	if err != nil {
 		t.Fatal(err)
 	}
+	taken, err := a.Snapshots(t.Context(), docs)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for i, s := range all {
+		tapes := append(slices.Clone(taken.Taken[i].Needs), taken.Taken[i].Tape)
 		parts := map[catalog.Only]int64{catalog.AllOfSnapshot: s.Files}
 		if !s.Full {
 			parts[catalog.OnlyNew], parts[catalog.OnlyChanged] = s.New, s.Changed
@@ -86,7 +120,7 @@ func TestPastFiles(t *testing.T) {
 			for _, e := range list.Items {
 				if e.Folder != nil {
 					sum += e.Folder.Files
-				} else if sum++; e.File.Versions[0].Locations[0].Tape.ID != "T009" || e.File.Path == "" {
+				} else if sum++; !slices.Contains(tapes, e.File.Versions[0].Locations[0].Tape.ID) || e.File.Path == "" {
 					t.Errorf("snapshot %d, %q: %+v", s.ID, only, e.File)
 				}
 			}
@@ -99,8 +133,8 @@ func TestPastFiles(t *testing.T) {
 			}
 		}
 	}
-	if _, sum, _ := pastIn(1, catalog.AllOfSnapshot, storageDir); (sum.Bytes-all[2].Bytes)/gb != 0 {
-		t.Errorf("the files of the first snapshot have %d bytes, and %d were written", sum.Bytes, all[2].Bytes)
+	if _, sum, _ := a.pastIn(1, catalog.AllOfSnapshot, storageDir); (sum.Bytes-all[len(all)-1].Bytes)/gb != 0 {
+		t.Errorf("the files of the first snapshot have %d bytes, and %d were written", sum.Bytes, all[len(all)-1].Bytes)
 	}
 	if _, err := a.PastFiles(t.Context(), docs, collection.PastFilter{AsOf: Now, Only: catalog.OnlyDeleted}, paging.Request{Limit: 50}); err == nil {
 		t.Error("something was deleted after the newest snapshot")

@@ -218,6 +218,9 @@ func CollectionVolumesLack(volumes, what string) string { return volumes + ": " 
 // CollectionVolumeOfSnapshots marks the note of a tape of snapshots: "0.38 TB · open · snapshots".
 func CollectionVolumeOfSnapshots(note string) string { return note + " · snapshots" }
 
+// ChainOf is for a tape that goes on with the chain of another one.
+func ChainOf(first string) string { return "chain of " + first }
+
 // CollectionVolumeSnapshots adds how many snapshots a tape has: "1 copy · 3 snapshots".
 func CollectionVolumeSnapshots(copies, n string, one bool) string {
 	if one {

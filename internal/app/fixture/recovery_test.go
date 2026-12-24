@@ -59,7 +59,12 @@ func TestRecoveryPlans(t *testing.T) {
 			want := c.gone
 			if c.Kind == collection.Snapshot && s != FreshInstall {
 				// Old versions too: of what is on tape, the NAS has what does not wait.
-				want = a.home.contents["T009"].files - (c.onNAS.files - c.waiting.files)
+				want = c.waiting.files - c.onNAS.files
+				for _, t := range a.home.tapes {
+					if t.Collection == c.ID {
+						want += a.home.contents[t.ID].files
+					}
+				}
 			}
 			if gone[c.ID] != want {
 				t.Errorf("%s: the NAS does not have %d files of %s any more, want %d", s, gone[c.ID], c.ID, want)

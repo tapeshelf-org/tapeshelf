@@ -21,7 +21,7 @@ const unreadable = 2_140
 // that were deleted there, which are on copy 2.
 func (h *household) checkFacts(t library.Tape) problem.CheckFacts {
 	f := problem.CheckFacts{Files: h.contents[t.ID].files, Unreadable: unreadable}
-	for _, r := range goneFrom[t.ID] {
+	for _, r := range h.gone[t.ID] {
 		f.OnTapes += r.files
 	}
 	f.OnNAS = f.Unreadable - f.OnTapes
@@ -49,7 +49,7 @@ func (a *App) UnreadableFiles(ctx context.Context, id string, lost bool, page pa
 		return app.UnreadableFile{Unreadable: catalog.Unreadable{Path: path.Join(folder, name), Size: size, PartSize: size, OnNAS: true}}
 	}
 	var all []app.UnreadableFile
-	for _, r := range goneFrom[t.ID] {
+	for _, r := range h.gone[t.ID] {
 		other := h.otherCopy(t)
 		for n := range r.files {
 			f := file(r.folder, fmt.Sprintf(r.name, n+1), r.size)

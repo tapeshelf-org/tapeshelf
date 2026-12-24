@@ -618,7 +618,7 @@ func newRow(d data, t library.Tape, v routes.TapesView, now time.Time) RowVM {
 	if t.Copy > 1 {
 		row.Copy = copy.TapesCopyNumber(strconv.Itoa(t.Copy))
 		if contents.Snapshots > 0 {
-			row.About = format.CountOf(contents.Snapshots, "snapshot", "snapshots")
+			row.About = snapshotsOn(t, contents)
 			return row
 		}
 		if original := d.original(t); original != "" {
@@ -628,7 +628,7 @@ func newRow(d data, t library.Tape, v routes.TapesView, now time.Time) RowVM {
 	}
 	switch {
 	case contents.Snapshots > 0:
-		row.About = format.CountOf(contents.Snapshots, "snapshot", "snapshots")
+		row.About = snapshotsOn(t, contents)
 	case 2*contents.Packed >= contents.Files && contents.Packed > 0:
 		// Many small files, such as ROMs. Their dates say nothing to anybody.
 		row.About = copy.TapesPacked(countItems(contents.Items))
@@ -638,6 +638,25 @@ func newRow(d data, t library.Tape, v routes.TapesView, now time.Time) RowVM {
 		row.About = countFiles(contents.Files)
 	}
 	return row
+}
+
+func snapshotsOn(t library.Tape, contents app.TapeContents) string {
+	all := format.CountOf(contents.Snapshots, "snapshot", "snapshots")
+	if t.Chain != "" && t.Chain != t.ID {
+		all = join(all, copy.ChainOf(t.Chain))
+	}
+	return all
+}
+
+// inChain returns the tapes of the chain of a tape, the first one first.
+func (d data) inChain(t library.Tape) (all []library.Tape) {
+	for _, other := range d.tapes {
+		if t.Chain != "" && other.Chain == t.Chain {
+			all = append(all, other)
+		}
+	}
+	slices.SortStableFunc(all, func(a, b library.Tape) int { return a.Volume - b.Volume })
+	return all
 }
 
 func newCopies(c copies) PillVM {
@@ -1004,7 +1023,7 @@ func newCopiesNotice(d data, t library.Tape) NoticeVM {
 		}
 		switch {
 		case c.Kind == collection.Snapshot:
-			n.Text = copy.TapeOneCopyChain(c.Name)
+			n.Text = copy.TapeOneCopyChain(c.Name, len(d.inChain(t)) > 1 || c.Settings.Snapshot != nil && c.Settings.Snapshot.ChainTapes > 1)
 		case !t.Full:
 			n.Text = copy.TapeOneCopyOpen(c.Name)
 		default:
@@ -1029,6 +1048,16 @@ func newFacts(d data, t library.Tape, now time.Time) []FactVM {
 		code.Text = format.CountOf(contents.Loads, "load", "loads")
 	}
 	facts := []FactVM{in, check, code}
+	if chain := d.inChain(t); len(chain) > 1 {
+		at := 1 + slices.IndexFunc(chain, func(other library.Tape) bool { return other.ID == t.ID })
+		facts = append(facts, FactVM{Label: copy.TapeChain, Text: copy.TapeInChain(format.Count(at), format.Count(len(chain)))})
+		if len(contents.Needs) > 0 {
+			facts = append(facts, FactVM{Label: copy.TapeNeeds, Text: copy.ElsewhereJoin(contents.Needs)})
+		}
+		if len(contents.NeededBy) > 0 {
+			facts = append(facts, FactVM{Label: copy.TapeNeededBy, Text: copy.TapeNeededByNote(contents.NeededBy)})
+		}
+	}
 	if t.Note != "" {
 		facts = append(facts, FactVM{Label: copy.TapeNote, Text: t.Note})
 	}

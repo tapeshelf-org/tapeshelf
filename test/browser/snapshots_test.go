@@ -3,6 +3,7 @@ package browser
 import (
 	"context"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
+	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
@@ -21,6 +23,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 	"github.com/tapeshelf-org/tapeshelf/internal/web"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/demo"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
@@ -171,4 +174,25 @@ func TestSnapshots(t *testing.T) {
 	if got := n.below(strings.TrimPrefix(back[0], n.root)); !maps.Equal(got, map[string]string{"work/deleted later.txt": before["deleted later.txt"]}) {
 		t.Errorf("%q came back", got)
 	}
+}
+
+// TestRestoreFromAChain chooses a snapshot whose files are on several tapes of a chain. The form names
+// the tapes, and the links in the box about lost tapes lead to the page of each one.
+func TestRestoreFromAChain(t *testing.T) {
+	t.Parallel()
+	site := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
+	p := openSized(t, site+demo.URL(fixture.LongChain, routes.Snapshots("projects-docs")), 390, 844)
+	p.waitUntil("the chain has three tapes", `document.querySelectorAll(".snapshots-tape").length === 3 && document.querySelectorAll(".snapshots-rows tr:has(td)").length === 9`)
+	p.run(`document.querySelector("#snapshots-choice button").focus()`)
+	p.press(kb.Enter)
+	const plan = "#snapshots-plan:not(.lazy)"
+	p.waitUntil("everything needs all tapes", shows(plan, "insert 3 tapes"))
+	p.run(`{ const list = document.querySelector("#snapshots-as-of"); list.selectedIndex = list.options.length - 1; list.dispatchEvent(new Event("change", { bubbles: true })); }`)
+	p.waitUntil("the first snapshot needs one", shows(plan, "insert T009")+` && location.search.includes("as_of")`)
+	if wide := value[int](p, `document.documentElement.scrollWidth`); wide > 390 {
+		t.Errorf("the page is %d px wide", wide)
+	}
+	p.run(`document.querySelector('a[href$="` + routes.TapeLost("T010") + `"]').focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("the page about the lost tape", `location.pathname === "`+demo.URL(fixture.LongChain, routes.TapeLost("T010"))+`"`)
 }

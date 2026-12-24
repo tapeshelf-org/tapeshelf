@@ -218,6 +218,13 @@ func TestLostTapeOfAChain(t *testing.T) {
 	t.Parallel()
 	s := newLongChain(t)
 	s.want("the tapes", s.one+" "+s.two+" "+s.three, "T001 T002 T003")
+	volumes, err := s.Volumes(t.Context(), "snaps")
+	s.must(err)
+	continues := ""
+	for _, v := range volumes {
+		continues += fmt.Sprintf("Vol. %d %q; ", v.Number, v.Continues)
+	}
+	s.want("the volumes that go on with a chain", continues, `Vol. 1 ""; Vol. 2 "T001"; Vol. 3 "T001"; `)
 	alone := map[string]string{
 		s.one:   "1 of 3, needed by T002 T003: 1 whole, 4 lack files, 2 gone; 5 files, 0 elsewhere; 3/0 3/0 2/0 2/0 2/0 - 1/0",
 		s.two:   "2 of 3, needed by T003: 3 whole, 4 lack files, 0 gone; 3 files, 0 elsewhere; - - 1/0 2/0 1/0 - 1/0",

@@ -173,7 +173,7 @@ func docsFolders() map[string]node {
 		return f
 	}
 	old := func(f facts, bytes, files int64) facts {
-		f.old = contents{bytes: bytes, files: files}
+		f.old = []share{{"T009", contents{bytes: bytes, files: files}}}
 		return f
 	}
 	return map[string]node{
@@ -191,10 +191,15 @@ func docsFolders() map[string]node {
 					{name: "radv.tar", facts: old(waits(1200*mb, 0, 1), 2400*mb, 2), versions: []int64{1, 2}, current: 3, modified: at(2026, time.December, 9, 23, 15)},
 				}}),
 			}},
-			{name: "old", facts: onto("T009", 13*gb/10, 0, 19).without(19), inside: []node{
-				{name: "drafts", rest: "draft-%02d.odt", facts: onto("T009", 600*mb, 0, 18).without(18)},
-			}, files: []leaf{{name: "demo-2019.iso", facts: onto("T009", 700*mb, 0, 1).without(1), modified: at(2019, time.May, 3, 12, 0)}}},
+			oldProject(),
 			{name: "tapeshelf", rest: draft, facts: old(with(onto("T009", 5*gb, 0, 2_400), contents{bytes: 994 * gb / 100, files: 282}), 2*gb, 100)},
 		}}),
 	}
+}
+
+// oldProject was deleted from the NAS since its files went on tape.
+func oldProject() node {
+	return node{name: "old", facts: onto("T009", 13*gb/10, 0, 19).without(19), inside: []node{
+		{name: "drafts", rest: "draft-%02d.odt", facts: onto("T009", 600*mb, 0, 18).without(18)},
+	}, files: []leaf{{name: "demo-2019.iso", facts: onto("T009", 700*mb, 0, 1).without(1), modified: at(2019, time.May, 3, 12, 0)}}}
 }

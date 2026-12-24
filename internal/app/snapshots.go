@@ -27,6 +27,9 @@ type Snapshots struct {
 	// its chain may still take.
 	EachBytes         int64
 	Room, RoomInChain int
+	// GoesOn means that a new tape can be the next one of the newest chain. Otherwise a new tape begins a
+	// new chain with a full copy.
+	GoesOn bool
 	// Job takes a snapshot or is in the queue for one, so that no other can be taken now. It is
 	// nil if there is none, or if it is only scheduled.
 	Job *job.Job
@@ -70,6 +73,8 @@ type InChain struct {
 	// Needs are the other tapes that have files of the snapshot, the earliest first. The numbers are from the time when
 	// it was taken. So a restore can need fewer, because tapes of other chains have the same files.
 	Needs []string
+	// FilesFrom is how many files of the snapshot are on each of Needs. It is nil if the catalog does not say that.
+	FilesFrom []int64
 }
 
 // SnapshotCopy is a snapshot on copy 2 or 3 of its collection, a chain of its own.
@@ -137,9 +142,9 @@ func (a *App) Snapshots(ctx context.Context, id string) (Snapshots, error) {
 		if all.Room, err = a.collections.RoomForSnapshots(ctx, id, each); err != nil {
 			return Snapshots{}, err
 		}
-		if all.RoomInChain, err = a.collections.RoomInChain(ctx, id, each); err != nil {
-			return Snapshots{}, err
-		}
+	}
+	if all.RoomInChain, all.GoesOn, err = a.collections.RoomInChain(ctx, id, each); err != nil {
+		return Snapshots{}, err
 	}
 	if c.NextSnapshot.IsZero() {
 		return all, nil
@@ -179,9 +184,9 @@ func inChain(s catalog.Snapshot, id string, tapes []library.Tape) (in InChain) {
 	}
 	tape := tapes[i]
 	in.Chain = cmp.Or(tape.Chain, id)
-	var needs []int64
+	var needs, files []int64
 	if at := slices.IndexFunc(s.Tapes, func(on catalog.SnapshotTape) bool { return on.Tape == tape.Row }); at >= 0 {
-		needs = s.Tapes[at].Needs
+		needs, files = s.Tapes[at].Needs, s.Tapes[at].FilesFrom
 	}
 	var others []library.Tape
 	for _, t := range tapes {
@@ -192,6 +197,9 @@ func inChain(s catalog.Snapshot, id string, tapes []library.Tape) (in InChain) {
 	slices.SortStableFunc(others, func(a, b library.Tape) int { return cmp.Compare(a.Volume, b.Volume) })
 	for _, t := range others {
 		in.Needs = append(in.Needs, t.ID)
+		if at := slices.Index(needs, t.Row); at >= 0 && at < len(files) {
+			in.FilesFrom = append(in.FilesFrom, files[at])
+		}
 	}
 	return in
 }

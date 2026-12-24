@@ -485,7 +485,7 @@ func (a *App) dueNotices(ctx context.Context, m notices.Moment) (all []notices.N
 		case collection.NotBlank, collection.NotDrivable, collection.NotTapeSized, collection.NotHere:
 			all = append(all, notices.Notice{
 				Key: fmt.Sprintf("snapshot/%s/%d/%s", d.Collection, d.Copy, d.Reason), Page: routes.Jobs(),
-				Message: notices.Text(copy.NoticeChain(d.Name, format.Count(d.Copy)), copy.NoticeChainNeeds(string(d.Reason), d.Tape, d.Now, d.Travels)),
+				Message: notices.Text(copy.NoticeChain(d.Name, format.Count(d.Copy)), copy.NoticeChainNeeds(string(d.Reason), d.Tape, d.Now, d.Travels, d.From.Chain != "" && d.From.Chain != d.From.ID)),
 			})
 		}
 	}

@@ -35,8 +35,8 @@ type facts struct {
 	// gone are the files on the tapes that the NAS does not have at their path any more.
 	// moved are those of them that it has somewhere else.
 	gone, moved int64
-	// old are more versions of the same files on the first of the tapes.
-	old contents
+	// old are more versions of the same files.
+	old []share
 }
 
 // share is what a tape has.
@@ -60,15 +60,19 @@ func (c contents) minus(o contents) contents {
 // plus adds facts. With the sign -1 it takes them away.
 func (f facts) plus(o facts, sign int64) facts {
 	signed := func(c contents) contents { return contents{sign * c.bytes, sign * c.items, sign * c.files} }
-	f.on = slices.Clone(f.on)
-	for _, s := range o.on {
-		i := slices.IndexFunc(f.on, func(one share) bool { return one.tape == s.tape })
-		if i < 0 {
-			i, f.on = len(f.on), append(f.on, share{tape: s.tape})
+	shares := func(all, more []share) []share {
+		all = slices.Clone(all)
+		for _, s := range more {
+			i := slices.IndexFunc(all, func(one share) bool { return one.tape == s.tape })
+			if i < 0 {
+				i, all = len(all), append(all, share{tape: s.tape})
+			}
+			all[i].contents = all[i].plus(signed(s.contents))
 		}
-		f.on[i].contents = f.on[i].plus(signed(s.contents))
+		return all
 	}
-	f.waiting, f.later, f.old = f.waiting.plus(signed(o.waiting)), f.later.plus(signed(o.later)), f.old.plus(signed(o.old))
+	f.on, f.old = shares(f.on, o.on), shares(f.old, o.old)
+	f.waiting, f.later = f.waiting.plus(signed(o.waiting)), f.later.plus(signed(o.later))
 	f.gone, f.moved = f.gone+sign*o.gone, f.moved+sign*o.moved
 	return f
 }
@@ -197,6 +201,9 @@ func (a *App) tree(id string) (root node, before int64, err error) {
 	folders := foldersToday
 	if a.scenario == FreshInstall {
 		folders = foldersFirstDay
+	}
+	if a.scenario == LongChain {
+		folders = foldersLongChain
 	}
 	ofCollection := folders()[id]
 	for _, at := range slices.Sorted(maps.Keys(ofCollection)) {
@@ -331,13 +338,15 @@ func (h *household) copiesOf(id string) []library.Tape {
 
 func (h *household) tapesWith(f facts) []collection.OnTapes {
 	var all []collection.OnTapes
-	for i, s := range f.on {
+	for _, s := range f.on {
 		if s.files == 0 {
 			continue
 		}
 		sum := s.contents
-		if i == 0 {
-			sum = sum.plus(f.old)
+		for _, old := range f.old {
+			if old.tape == s.tape {
+				sum = sum.plus(old.contents)
+			}
 		}
 		for _, t := range h.copiesOf(s.tape) {
 			all = append(all, collection.OnTapes{Tape: t, Amount: amount(sum)})
@@ -373,7 +382,7 @@ func (a *App) folder(f found) collection.FolderEntry {
 
 // wroteBy is the job that wrote the first files of a tape.
 var wroteBy = map[string]int64{
-	"T001": 2, "T002": 4, "T003": 12, "T004": 6, "T005": 14, "T006": 8, "T007": 31, "T008": 33, "T009": 35, "T101": 45, "T102": 46,
+	"T001": 2, "T002": 4, "T003": 12, "T004": 6, "T005": 14, "T006": 8, "T007": 31, "T008": 33, "T009": 35, "T010": 36, "T011": 54, "T101": 45, "T102": 46,
 }
 
 // packBelow is the limit for small files, as in the settings of the household.

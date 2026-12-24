@@ -2,6 +2,7 @@ package fixture
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
@@ -17,7 +18,13 @@ import (
 
 // everyday is the evening of the mockups, one year after the setup.
 func everyday() *household {
-	h := &household{blank: 3, places: places(), undecided: undecided()}
+	return aYear(snapshotsOfDocs("T009"), [2]string{"T010", "T011"}).finish()
+}
+
+// aYear is everyday with other snapshots of Projects & docs, before finish. next are the tapes that the
+// jobs in the queue write for a new volume.
+func aYear(snapshots []app.Snapshot, next [2]string) *household {
+	h := &household{blank: 3, places: places(), undecided: undecided(), details: tapeDetails, gone: goneFrom}
 
 	h.addCollections()
 	h.collection(ps5).waiting = contents{96 * gb, 2, 2}
@@ -51,12 +58,20 @@ func everyday() *household {
 	tape("T007", retro, 1, 1470*gb, at(2026, time.March, 3, 18, 0), at(2026, time.December, 12, 22, 40))
 	// What job 57 has written does not count before it was read back.
 	h.write("T008", ps5, 3, 1, home, 1150*gb, at(2026, time.July, 20, 19, 0)).WrittenAt = new(on(21, 20))
-	var snapshots int64
-	h.collection(docs).snapshots = snapshotsOfDocs("T009")
-	for _, one := range h.collection(docs).snapshots {
-		snapshots += one.SizeBytes
+	h.collection(docs).snapshots = snapshots
+	volume := 0
+	for _, one := range slices.Backward(snapshots) {
+		if last := &h.tapes[len(h.tapes)-1]; last.ID != one.Tape {
+			if last.Collection == docs { // the snapshot did not fit there any more
+				fill(last, *last.WrittenAt)
+			}
+			volume++
+			h.write(one.Tape, docs, volume, 1, home, 0, one.TakenAt).Chain = one.Chain
+		}
+		t := h.tape(one.Tape)
+		t.Usage.Free -= one.SizeBytes
+		t.WrittenAt = new(one.TakenAt.Add(70 * time.Minute))
 	}
-	h.write("T009", docs, 1, 1, home, snapshots, at(2026, time.March, 31, 2, 0)).WrittenAt = new(at(2026, time.September, 30, 3, 10))
 	arrived := at(2026, time.October, 12, 17, 30)
 	for _, original := range []string{"T001", "T002"} {
 		o := *h.tape(original)
@@ -65,15 +80,17 @@ func everyday() *household {
 		fill(copied, day)
 		copied.PlacedAt = new(arrived)
 	}
-	for _, id := range []string{"T004", "T007", "T008", "T009"} {
+	for _, id := range []string{"T004", "T007", "T008", snapshots[0].Tape} {
 		h.tape(id).LabelPrinted = false
 	}
 	// The manifest, the copy of the catalog as it was then, and the previews of the photos.
 	for id, own := range map[string]int64{
 		"T001": 12 * mb, "T002": 12 * mb, "T003": 174 * mb, "T004": 47 * mb, "T005": 131 * mb, "T006": 38 * mb, "T007": 51 * mb,
-		"T008": 45 * mb, "T009": 63 * mb, "T101": 48 * mb, "T102": 48 * mb,
+		"T008": 45 * mb, "T009": 63 * mb, "T010": 64 * mb, "T011": 66 * mb, "T101": 48 * mb, "T102": 48 * mb,
 	} {
-		h.tape(id).OwnBytes = new(own)
+		if i := slices.IndexFunc(h.tapes, func(t library.Tape) bool { return t.ID == id }); i >= 0 {
+			h.tapes[i].OwnBytes = new(own)
+		}
 	}
 	h.contents = map[string]contents{
 		"T001": {items: 96, files: 12_903}, "T006": {items: 82, files: 4_310}, "T008": {items: 34, files: 2_218},
@@ -88,11 +105,11 @@ func everyday() *household {
 	h.load("T008", 57)
 
 	h.jobs = []job.Job{h.addToPS5()}
-	h.queue(job.Job{ID: 58, AddedBy: user}, promise{tape: "T010", collection: family, volume: 1, copy: 1})
-	h.queue(job.Job{ID: 59, Automatic: true}, promise{tape: "T011", collection: retro, volume: 2, copy: 1})
+	h.queue(job.Job{ID: 58, AddedBy: user}, promise{tape: next[0], collection: family, volume: 1, copy: 1})
+	h.queue(job.Job{ID: 59, Automatic: true}, promise{tape: next[1], collection: retro, volume: 2, copy: 1})
 	h.queue(job.Job{ID: 60, Automatic: true}, promise{tape: "T106", collection: ps5, volume: 2, copy: 2})
 	h.wait(job.Job{
-		ID: 61, Kind: collection.SnapshotJob, Title: "Projects & docs · snapshot", Collection: docs, Tapes: []string{"T009"},
+		ID: 61, Kind: collection.SnapshotJob, Title: "Projects & docs · snapshot", Collection: docs, Tapes: []string{snapshots[0].Tape},
 		State: job.Scheduled, Automatic: true, ScheduledAt: new(at(2026, time.December, 30, 2, 0)),
 	})
 	h.jobs = append(h.jobs, history()...)
@@ -112,7 +129,7 @@ func everyday() *household {
 		State: scan.Idle, StartedAt: new(on(21, 5)), FinishedAt: new(on(21, 21)), NextAt: new(at(2026, time.December, 19, 3, 0)),
 		Report: scan.Report{Result: scan.Complete, Found: catalog.Amount{Files: 538_204, Bytes: 20_800 * gb}, Expected: 538_190},
 	}
-	return h.finish()
+	return h
 }
 
 // addCollections adds the six collections with their settings and folders. Every

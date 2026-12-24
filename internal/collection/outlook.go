@@ -413,12 +413,14 @@ func (c *Collections) chainNext(ctx context.Context, in *nextInput, each *catalo
 }
 
 // RoomInChain returns how many more snapshots fit in the newest chain of a collection if each of them is as
-// large as each: on its last tape, and on those that it may still take. It looks at no drive, so
-// the other tapes are of the same generation as the last one.
-func (c *Collections) RoomInChain(ctx context.Context, id string, each catalog.Amount) (int, error) {
-	room, err := c.RoomForSnapshots(ctx, id, each)
-	if err != nil {
-		return 0, err
+// large as each: on its last tape, and on those that it may still take. goesOn says whether it may take
+// another one. It looks at no drive, so the other tapes are of the same generation as the last one. If
+// nobody knows how large the snapshots are, each and the room are 0.
+func (c *Collections) RoomInChain(ctx context.Context, id string, each catalog.Amount) (room int, goesOn bool, err error) {
+	if each.Bytes > 0 {
+		if room, err = c.RoomForSnapshots(ctx, id, each); err != nil {
+			return 0, false, err
+		}
 	}
 	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
 		s, row, err := c.one(ctx, q, id)
@@ -438,6 +440,9 @@ func (c *Collections) RoomInChain(ctx context.Context, id string, each catalog.A
 		if err != nil || settings.Snapshot.Mode == SnapshotFull {
 			return err
 		}
+		if goesOn = true; each.Bytes == 0 {
+			return nil
+		}
 		in, _, err := s.planInput(row, tapes)
 		if err != nil {
 			return err
@@ -446,5 +451,5 @@ func (c *Collections) RoomInChain(ctx context.Context, id string, each catalog.A
 		room += (chain.may - len(chain.tapes)) * snapshotsOn(in, nil, settings.Items().asOne(each))
 		return nil
 	})
-	return room, err
+	return room, goesOn, err
 }

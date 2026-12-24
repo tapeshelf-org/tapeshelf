@@ -25,7 +25,19 @@ import (
 type past struct {
 	found
 	first, last int64
-	changed     int64 // the snapshot that had another content than the one before, or 0
+	changed     []int64 // the snapshots that had another content than the ones before
+	shrunk      int64   // how much larger it was before the newest content
+}
+
+// writtenBy returns the snapshot that has written the content that the file had in another one.
+func (p past) writtenBy(snapshot int64) int64 {
+	last := p.first
+	for _, s := range p.changed {
+		if s <= snapshot {
+			last = max(last, s)
+		}
+	}
+	return last
 }
 
 func (p past) in(snapshot int64) bool { return p.first <= snapshot && snapshot <= p.last }
@@ -39,11 +51,11 @@ func (p past) belongs(snapshot int64, only catalog.Only) bool {
 	case catalog.OnlyNew:
 		return p.first == snapshot
 	case catalog.OnlyChanged:
-		return p.changed == snapshot
+		return slices.Contains(p.changed, snapshot)
 	case catalog.OnlyDeleted:
 		return p.last == snapshot
 	case catalog.OnlyReplaced:
-		return p.changed == snapshot+1
+		return slices.Contains(p.changed, snapshot+1)
 	case catalog.OnlyLeftOut:
 		return false
 	}
@@ -53,38 +65,17 @@ func (p past) belongs(snapshot int64, only catalog.Only) bool {
 // firstDeleted is the number of the first file, within its collection, that only snapshots have.
 const firstDeleted = 500_000
 
-// pastOfDocs are all files that any snapshot has, by folder and name.
+// pastOfDocs are all files that any snapshot of everyday has, by folder and name.
 var pastOfDocs = sync.OnceValue(func() []past {
 	a := Open(Everyday)
 	taken := a.home.collection(docs).snapshots
 	newest, second := taken[0], taken[1]
-	root, before, err := a.tree(docs)
-	if err != nil {
-		panic(err)
-	}
-	var all []past
-	gone := int64(0)
-	var walk func(found)
-	walk = func(f found) {
-		for _, one := range f.list() {
-			if one.node != nil {
-				walk(one)
-				continue
-			}
-			p := past{found: one, first: 1, last: newest.ID}
-			if one.leaf.gone > 0 {
-				p.last = 1
-				gone++
-			}
-			all = append(all, p)
-		}
-	}
-	walk(found{collection: docs, path: storageDir, before: before, node: &root})
+	all, before := a.pastToday()
 
 	// mark sets something for a number of files in a folder that were not changed yet.
 	mark := func(folder string, count int64, set func(*past)) {
 		for i := range all {
-			if p := &all[i]; count > 0 && strings.HasPrefix(p.path, folder+"/") && p.first == 1 && p.last == newest.ID && p.changed == 0 {
+			if p := &all[i]; count > 0 && strings.HasPrefix(p.path, folder+"/") && p.first == 1 && p.last == newest.ID && p.changed == nil {
 				set(p)
 				count--
 			}
@@ -97,7 +88,7 @@ var pastOfDocs = sync.OnceValue(func() []past {
 	mark(storageDir+"/docs/2026", newest.New, func(p *past) { p.first = newest.ID })
 	mark(storageDir+"/docs/2025", second.New, func(p *past) { p.first = second.ID })
 	for _, s := range taken[:2] {
-		change := func(p *past) { p.changed = s.ID }
+		change := func(p *past) { p.changed = []int64{s.ID} }
 		mark(homelab, 600, change)
 		mark(mesa, s.Changed-600, change)
 	}
@@ -105,8 +96,7 @@ var pastOfDocs = sync.OnceValue(func() []past {
 	// The files that were deleted are in no folder of today.
 	number := before + firstDeleted
 	deleted := func(folder, name string, size int64, last int64, movedTo string) {
-		l := leaf{name: name, facts: onto("T009", size, 0, 1).without(1), movedTo: movedTo, modified: at(2022, time.March, 4, 18, 5).AddDate(0, 0, int(number%600))}
-		all = append(all, past{found: found{collection: docs, path: folder + "/" + name, before: number, leaf: &l}, first: 1, last: last})
+		all = append(all, deletedFile(number, "T009", folder+"/"+name, size, last, movedTo))
 		number++
 	}
 	for _, one := range []struct {
@@ -128,27 +118,75 @@ var pastOfDocs = sync.OnceValue(func() []past {
 	for i := range newest.Deleted - 6 - 34 {
 		deleted(mesa+"/patches", fmt.Sprintf("draft-%04d.odt", i+1), 20*kb, second.ID, "")
 	}
-	for i := range second.Deleted - gone {
+	for i := range second.Deleted - a.home.collection(docs).gone {
 		deleted(homelab+"/tmp", fmt.Sprintf("note-%04d.md", i+1), 12*kb, 1, "")
 	}
+	for i := range all {
+		all[i].shrunk = shrunk
+	}
+	return byFolder(all)
+})
+
+// pastToday returns the files that the folders of today have, as if nothing had ever changed, and
+// the number before the first one. Those that the NAS does not have any more were only in the first snapshot.
+func (a *App) pastToday() (all []past, before int64) {
+	newest := a.home.collection(docs).snapshots[0].ID
+	root, before, err := a.tree(docs)
+	if err != nil {
+		panic(err)
+	}
+	var walk func(found)
+	walk = func(f found) {
+		for _, one := range f.list() {
+			if one.node != nil {
+				walk(one)
+				continue
+			}
+			p := past{found: one, first: 1, last: newest}
+			if one.leaf.gone > 0 {
+				p.last = 1
+			}
+			all = append(all, p)
+		}
+	}
+	walk(found{collection: docs, path: storageDir, before: before, node: &root})
+	return all, before
+}
+
+// deletedFile is one that was in every snapshot up to last.
+func deletedFile(number int64, tape, name string, size, last int64, movedTo string) past {
+	l := leaf{name: path.Base(name), facts: onto(tape, size, 0, 1).without(1), movedTo: movedTo, modified: at(2022, time.March, 4, 18, 5).AddDate(0, 0, int(number%600))}
+	return past{found: found{collection: docs, path: name, before: number, leaf: &l}, first: 1, last: last}
+}
+
+func byFolder(all []past) []past {
 	slices.SortFunc(all, func(a, b past) int {
 		return cmp.Or(cmp.Compare(path.Dir(a.path), path.Dir(b.path)), cmp.Compare(a.path, b.path))
 	})
 	return all
-})
+}
+
+// past returns the files that the snapshots of the scenario have.
+func (a *App) past() []past {
+	if a.scenario == LongChain {
+		return pastOfLongChain()
+	}
+	return pastOfDocs()
+}
 
 // pastFile is a file as a snapshot has it.
 func (a *App) pastFile(p past, snapshot int64) collection.PastFile {
 	f := collection.PastFile{Now: a.file(p.found)}
 	f.File = f.Now
 	// What waits has changed since the last snapshot.
-	if p.leaf.waiting.files == 0 && p.changed <= snapshot {
+	if p.leaf.waiting.files == 0 && p.writtenBy(snapshot) == p.writtenBy(p.last) {
 		f.Versions = f.Now.Versions[len(f.Now.Versions)-1:]
 		return f
 	}
 	then := *p.leaf
-	then.facts, then.versions, then.current = onto("T009", p.bytesIn(snapshot), 0, 1), nil, 0
-	then.modified = a.home.collection(docs).snapshots[0].TakenAt.AddDate(0, int(3*(snapshot-4)), -int(p.before%80))
+	c := a.home.collection(docs)
+	then.facts, then.versions, then.current = onto(a.home.tapeOf(p, snapshot), p.bytesIn(snapshot), 0, 1), nil, 0
+	then.modified = c.snapshots[0].TakenAt.AddDate(0, c.Settings.Snapshot.EveryMonths*int(snapshot-c.snapshots[0].ID-1), -int(p.before%80))
 	old := p.found
 	old.leaf = &then
 	f.File = a.file(old)
@@ -191,8 +229,8 @@ func (a *App) pastAt(ctx context.Context, id string, at time.Time) (of collectio
 }
 
 // pastIn returns the files of a part of a snapshot in a folder and below it.
-func pastIn(snapshot int64, only catalog.Only, folder string) (files []past, sum catalog.Amount, known bool) {
-	for _, p := range pastOfDocs() {
+func (a *App) pastIn(snapshot int64, only catalog.Only, folder string) (files []past, sum catalog.Amount, known bool) {
+	for _, p := range a.past() {
 		if !within(path.Dir(p.path), folder) {
 			continue
 		}
@@ -205,14 +243,14 @@ func pastIn(snapshot int64, only catalog.Only, folder string) (files []past, sum
 	return files, sum, known || folder == storageDir
 }
 
-// shrunk is how much smaller the files became that were changed, so that the first snapshot has as
+// shrunk is, for everyday, how much smaller the files became that were changed, so that the first snapshot has as
 // many bytes as were written for it.
 const shrunk = 4_130 * kb
 
 func (p past) bytesIn(snapshot int64) int64 {
 	size := p.leaf.all().bytes
-	if p.leaf.waiting.files > 0 || p.changed > snapshot {
-		size += shrunk
+	if p.leaf.waiting.files > 0 || p.writtenBy(snapshot) != p.writtenBy(p.last) {
+		size += p.shrunk
 	}
 	return size
 }
@@ -230,7 +268,7 @@ func (a *App) PastFiles(ctx context.Context, id string, filter collection.PastFi
 		return result, fault.Invalid("only", "cannot be "+string(filter.Only)+", because "+of.Name+" has no snapshot after this one.")
 	}
 	folder := path.Clean(cmp.Or(filter.Folder, storageDir))
-	files, sum, known := pastIn(of.ID, filter.Only, folder)
+	files, sum, known := a.pastIn(of.ID, filter.Only, folder)
 	if !known {
 		return result, fault.New(fault.NotFound, "There is no such folder in the catalog.")
 	}
@@ -251,7 +289,7 @@ func (a *App) PastFiles(ctx context.Context, id string, filter collection.PastFi
 				if slices.ContainsFunc(list, func(e collection.PastEntry) bool { return e.Folder.Path == below }) {
 					continue
 				}
-				_, sum, _ := pastIn(of.ID, filter.Only, below)
+				_, sum, _ := a.pastIn(of.ID, filter.Only, below)
 				list = append(list, collection.PastEntry{Folder: &collection.PastFolder{Path: below, Amount: sum}})
 			}
 		}
@@ -276,23 +314,33 @@ func (a *App) PastFiles(ctx context.Context, id string, filter collection.PastFi
 
 // SelectedPast says what a snapshot has of a selection.
 func (a *App) SelectedPast(_ context.Context, selection collection.Selection) (result collection.Selected, _ error) {
-	add := func(e collection.SelectedEntry, sum catalog.Amount) {
-		e.Collection, e.Amount = docs, sum
-		if sum.Files > 0 {
-			e.Tapes = []collection.OnTapes{{Tape: *a.home.tape("T009"), Amount: sum}} // all are on one
+	add := func(e collection.SelectedEntry, files []past) {
+		e.Collection = docs
+		on := map[string]catalog.Amount{}
+		for _, p := range files {
+			one, tape := catalog.Amount{Files: 1, Bytes: p.bytesIn(selection.Snapshot)}, a.home.tapeOf(p, selection.Snapshot)
+			sum := on[tape]
+			sum.Add(one)
+			on[tape] = sum
+			e.Amount.Add(one)
+		}
+		for _, t := range a.home.tapes {
+			if sum := on[t.ID]; sum.Files > 0 {
+				e.Tapes = append(e.Tapes, collection.OnTapes{Tape: t, Amount: sum})
+			}
 		}
 		result.Entries = append(result.Entries, e)
 	}
 	for _, one := range selection.Files {
-		i := slices.IndexFunc(pastOfDocs(), func(p past) bool { return p.before == one.ID-1 })
+		i := slices.IndexFunc(a.past(), func(p past) bool { return p.before == one.ID-1 })
 		if i < 0 {
 			result.Unknown++
 			continue
 		}
-		p := pastOfDocs()[i]
-		file, sum := a.file(p.found), catalog.Amount{}
+		p := a.past()[i]
+		file, there := a.file(p.found), []past(nil)
 		if p.in(selection.Snapshot) {
-			file, sum = a.pastFile(p, selection.Snapshot).File, catalog.Amount{Files: 1, Bytes: p.bytesIn(selection.Snapshot)}
+			file, there = a.pastFile(p, selection.Snapshot).File, []past{p}
 		}
 		e := collection.SelectedEntry{File: &file, Version: file.N, Path: p.path}
 		for _, folder := range selection.Folders {
@@ -300,13 +348,13 @@ func (a *App) SelectedPast(_ context.Context, selection collection.Selection) (r
 				e.Parts = append(e.Parts, folder.Only)
 			}
 		}
-		add(e, sum)
+		add(e, there)
 	}
 	result.Unknown += len(selection.Items) // a collection of snapshots has none
 	for _, one := range selection.Folders {
 		folder := path.Clean(cmp.Or(one.Path, storageDir))
-		if _, sum, known := pastIn(selection.Snapshot, one.Only, folder); known && one.Collection == docs {
-			add(collection.SelectedEntry{Path: folder, Only: one.Only}, sum)
+		if files, _, known := a.pastIn(selection.Snapshot, one.Only, folder); known && one.Collection == docs {
+			add(collection.SelectedEntry{Path: folder, Only: one.Only}, files)
 		} else {
 			result.Unknown++
 		}

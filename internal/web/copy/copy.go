@@ -89,6 +89,8 @@ func DemoScenario(scenario string) string {
 		return "Another computer"
 	case "computer-off":
 		return "Computer off"
+	case "long-chain":
+		return "Chain on 3 tapes"
 	}
 	return scenario
 }

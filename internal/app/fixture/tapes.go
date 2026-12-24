@@ -53,9 +53,9 @@ func (a *App) TapeContents(context.Context) (map[string]app.TapeContents, error)
 		first := h.original(t)
 		c := app.TapeContents{Items: h.contents[first].items, Files: h.contents[first].files}
 		if a.scenario != FreshInstall {
-			d := tapeDetails[first]
+			d := h.details[first]
 			c.Oldest, c.Newest, c.Packs, c.Packed, c.Snapshots = &d.oldest, &d.newest, d.packs, d.packed, d.snapshots
-			c.Loads = tapeDetails[t.ID].loads
+			c.Loads = h.details[t.ID].loads
 		}
 		if t.WrittenAt != nil {
 			c.CatalogAt = t.WrittenAt
@@ -67,6 +67,13 @@ func (a *App) TapeContents(context.Context) (map[string]app.TapeContents, error)
 		}
 		all[t.ID] = c
 	}
+	needs := map[string][]string{}
+	for _, c := range h.collections {
+		for _, one := range c.snapshots {
+			needs[one.Tape] = append(needs[one.Tape], one.Needs...)
+		}
+	}
+	app.AddNeeds(all, h.tapes, needs)
 	return all, nil
 }
 

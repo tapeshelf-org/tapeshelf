@@ -1,6 +1,7 @@
 package snapshots
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -57,7 +58,13 @@ type PageVM struct {
 }
 
 // RiskVM says what would be lost with one tape. Its text is "" if every snapshot is on two.
-type RiskVM struct{ Title, Text string }
+type RiskVM struct {
+	Title, Text string
+	Tapes       []RiskTapeVM // of a chain on several tapes
+}
+
+// RiskTapeVM is what one tape takes with it.
+type RiskTapeVM struct{ Tape, URL, Text string }
 
 type StatusVM struct {
 	ID          string
@@ -68,21 +75,48 @@ type StatusVM struct {
 	Links       []ui.Link
 }
 
-// ChainVM is the snapshots on one tape.
+// ChainVM is a full copy with the snapshots after it. TapeVM is the only tape of a chain that never has
+// another one. Any other chain has Tapes and Groups instead of TapeVM and Rows.
 type ChainVM struct {
+	TapeVM
+	Tapes  []TapeVM // the first one first
+	Groups []GroupVM
+	Of     string // "2 of 3 tapes"
+
 	ID         string
-	Name       string // of the volume
+	Name       string // of the volume, or of a chain with Tapes
 	Copy       string // such as "copy 2", or "" for the first one
+	Legend     []LegendVM
+	Pace       string // only of the chain that the next one goes to
+	NextVolume string // after Pace
+	Then       string // after NextVolume
+	Rest       string // how much room the chain has on the tapes that it may still take
+	Rows       []RowVM
+}
+
+// TapeVM is a tape with a bar of its snapshots.
+type TapeVM struct {
 	Tape, URL  string
+	Volume     string // "Vol. 2 · 5 snapshots"
 	Used       string
 	Pill, Note string // what is wrong with the tape, or ""
 	PillTone   ui.Tone
 	Parts      []PartVM
 	PartsLabel string // the bar in words
-	Legend     []LegendVM
-	Pace       string // only of the tape that the next one goes to
-	NextVolume string // after Pace
-	Rows       []RowVM
+}
+
+// GroupVM is the snapshots of one tape in the table of a chain on several tapes.
+type GroupVM struct {
+	Tape, Needs string
+	Rows        []RowVM
+}
+
+// TableLabel names the table of the snapshots.
+func (vm ChainVM) TableLabel() string {
+	if len(vm.Tapes) == 0 {
+		return copy.SnapshotsOn(vm.Tape)
+	}
+	return copy.SnapshotsOfChain
 }
 
 // Label tells the chains of one volume apart.
@@ -151,6 +185,7 @@ type PlanVM struct {
 	PageURL string // the page with this choice
 	Title   string
 	Needs   files.RestorePlanVM
+	Without string // the tapes of the snapshot that the plan does not need, in a sentence, or ""
 	// The rest is empty if nothing can come back.
 	To     string
 	Fields []FieldVM // of the request for the restore
@@ -171,6 +206,13 @@ type SettingsVM struct {
 	Next    string // when the next snapshot begins by itself
 }
 
+func intro(set collection.SnapshotSettings, every string) string {
+	if set.ChainTapes > 1 && set.Mode != collection.SnapshotFull {
+		return copy.SnapshotsIntroOnTapes(every, format.Count(set.ChainTapes))
+	}
+	return copy.SnapshotsIntro(every, set.Mode == collection.SnapshotFull)
+}
+
 func newPage(d pageData) PageVM {
 	c, all, now := d.collection, d.all, d.now
 	set := collection.SnapshotSettings{EveryMonths: 1}
@@ -180,7 +222,7 @@ func newPage(d pageData) PageVM {
 	full := set.Mode == collection.SnapshotFull
 	every := copy.SnapshotsEvery(format.Count(set.EveryMonths), set.EveryMonths == 1)
 	vm := PageVM{
-		Name: c.Name, Intro: copy.SnapshotsIntro(every, full), URL: routes.Snapshots(c.ID),
+		Name: c.Name, Intro: intro(set, every), URL: routes.Snapshots(c.ID),
 		Take: ui.Action{
 			Label: copy.SnapshotsTake, URL: routes.CollectionSnapshot(c.ID), Target: "#" + changedID, Kind: ui.BtnPrimary, Size: ui.Size44,
 			Disabled: all.Job != nil || c.State == collection.Stopped, // Status says why
@@ -214,7 +256,7 @@ func newPage(d pageData) PageVM {
 		}
 		return vm
 	}
-	vm.Chains = newChains(d, set.EveryMonths)
+	vm.Chains = newChains(d, set)
 	vm.Restore = newRestore(d)
 	vm.Others, vm.Risk = newOthers(d), newRisk(d)
 	return vm
@@ -243,19 +285,22 @@ func newOthers(d pageData) (all []StatusVM) {
 	return all
 }
 
-// newRisk counts the snapshots that are on one tape only.
+// newRisk counts the snapshots of which only one copy counts.
 func newRisk(d pageData) RiskVM {
-	taken, only, on := d.all.Taken, 0, map[string]bool{}
+	taken, only, on, several := d.all.Taken, 0, map[string]bool{}, false
 	for _, s := range taken {
-		var usable []string
-		for _, tape := range tapesWith(s) {
-			if tapeOf(d.tapes, tape).Condition == library.OK {
-				usable = append(usable, tape)
+		var usable [][]string // the tapes of each copy
+		for _, tapes := range copiesOf(s) {
+			if !slices.ContainsFunc(tapes, func(id string) bool { return tapeOf(d.tapes, id).Condition != library.OK }) {
+				usable = append(usable, tapes)
 			}
 		}
 		if len(usable) == 1 {
 			only++
-			on[usable[0]] = true
+			several = several || len(usable[0]) > 1
+			for _, tape := range usable[0] {
+				on[tape] = true
+			}
 		}
 	}
 	switch newest := taken[0].Tape; {
@@ -265,10 +310,45 @@ func newRisk(d pageData) RiskVM {
 		if tapeOf(d.tapes, newest).Condition != library.OK {
 			return RiskVM{} // the chain says so
 		}
+		if tapes := tapesOfChain(d, chainOf(d.tapes, newest)); len(tapes) > 1 {
+			return riskOf(d, tapes)
+		}
 		n := len(chain(taken, newest))
-		return RiskVM{copy.SnapshotsOneTape, copy.SnapshotsIfLost(newest, format.Count(n), n == 1)}
+		return RiskVM{Title: copy.SnapshotsOneTape, Text: copy.SnapshotsIfLost(newest, format.Count(n), n == 1)}
 	}
-	return RiskVM{copy.SnapshotsSomeOneTape, copy.SnapshotsOnlyOn(strings.Join(slices.Sorted(maps.Keys(on)), ", "), format.CountOf(only, "snapshot", "snapshots"))}
+	vm := RiskVM{Title: copy.SnapshotsSomeOneTape, Text: copy.SnapshotsOnlyOn(strings.Join(slices.Sorted(maps.Keys(on)), ", "), format.CountOf(only, "snapshot", "snapshots"))}
+	if several {
+		vm.Title = copy.SnapshotsSomeOneCopy
+	}
+	return vm
+}
+
+// riskOf says what the newest chain would lose with each of its tapes, from how many files each snapshot
+// has where. The page of a lost tape looks at the files themselves.
+func riskOf(d pageData, tapes []library.Tape) RiskVM {
+	vm := RiskVM{Title: copy.SnapshotsIfOneLost, Text: copy.SnapshotsIfOneLostText}
+	var all []onTape
+	for _, t := range tapes {
+		if t.Condition != library.OK {
+			return RiskVM{} // the chain says so
+		}
+		all = append(all, chain(d.all.Taken, t.ID)...)
+	}
+	for _, t := range tapes {
+		gone, lacking, most := 0, 0, true
+		for _, s := range all {
+			switch lost, known := s.from(t.ID); {
+			case known && lost == 0:
+			case known && lost == s.Files:
+				gone++
+			default:
+				lacking++
+				most = most && known && 2*lost > s.Files
+			}
+		}
+		vm.Tapes = append(vm.Tapes, RiskTapeVM{t.ID, routes.TapeLost(t.ID), copy.SnapshotsLostWith(gone, lacking, len(all), format.Count[int], most)})
+	}
+	return vm
 }
 
 // newStatus looks for the first of these: a job that takes a snapshot, what the user has decided,
@@ -336,6 +416,29 @@ func tapesWith(s app.Snapshot) []string {
 	return tapes
 }
 
+// copiesOf returns the tapes that each chain needs for a snapshot, those of the first chain first.
+func copiesOf(s app.Snapshot) [][]string {
+	all := [][]string{append(slices.Clone(s.Needs), s.Tape)}
+	for _, c := range s.Copies {
+		all = append(all, append(slices.Clone(c.Needs), c.Tape))
+	}
+	return all
+}
+
+// chainOf returns the first tape of the chain to which a tape belongs.
+func chainOf(tapes []library.Tape, id string) string { return cmp.Or(tapeOf(tapes, id).Chain, id) }
+
+// tapesOfChain returns those that have snapshots, the first one first.
+func tapesOfChain(d pageData, first string) (tapes []library.Tape) {
+	for _, t := range d.tapes {
+		if cmp.Or(t.Chain, t.ID) == first && len(chain(d.all.Taken, t.ID)) > 0 {
+			tapes = append(tapes, t)
+		}
+	}
+	slices.SortStableFunc(tapes, func(a, b library.Tape) int { return a.Volume - b.Volume })
+	return tapes
+}
+
 // newCopies says how many chains there are, and where.
 func newCopies(d pageData) string {
 	c, home := d.collection, ""
@@ -365,94 +468,221 @@ func newCopies(d pageData) string {
 // onTape is a snapshot as one tape has it.
 type onTape struct {
 	app.Snapshot
+	on    string // the tape, and Tape is that of the first chain
 	copy  int
 	lacks int64
+}
+
+// from is how many files of the snapshot are on a tape of its chain, and whether anybody knows that.
+func (s onTape) from(tape string) (files int64, known bool) {
+	if at := slices.Index(s.Needs, tape); at >= 0 {
+		if at < len(s.FilesFrom) {
+			return s.FilesFrom[at], true
+		}
+		return 0, false
+	}
+	if tape != s.on {
+		return 0, true
+	}
+	files = s.Files
+	for _, n := range s.FilesFrom {
+		files -= n
+	}
+	return files, len(s.FilesFrom) == len(s.Needs)
 }
 
 // chain returns the snapshots on one tape, the newest first.
 func chain(all []app.Snapshot, tape string) (found []onTape) {
 	for _, s := range all {
 		if s.Tape == tape {
-			found = append(found, onTape{Snapshot: s, copy: 1})
+			found = append(found, onTape{Snapshot: s, on: tape, copy: 1})
 			continue
 		}
 		for _, c := range s.Copies {
 			if c.Tape == tape {
-				s.Full, s.SizeBytes = c.Full, c.SizeBytes
-				found = append(found, onTape{Snapshot: s, copy: c.Copy, lacks: c.Lacks})
+				s.InChain, s.Full, s.SizeBytes = c.InChain, c.Full, c.SizeBytes
+				found = append(found, onTape{Snapshot: s, on: tape, copy: c.Copy, lacks: c.Lacks})
 			}
 		}
 	}
 	return found
 }
 
-// newChains puts the snapshots of each tape together. A second copy is a chain of its
-// own. The tape of the newest snapshot also gets the next one.
-func newChains(d pageData, months int) []ChainVM {
+// newChains puts the snapshots of each chain together. A second copy has chains of its
+// own. The chain of the newest snapshot also gets the next one, if it goes on.
+func newChains(d pageData, set collection.SnapshotSettings) []ChainVM {
 	var vms []ChainVM
-	c, all, now := d.collection, d.all, d.now
-	labels := labelsOf(all.Taken, now)
+	newest := chainOf(d.tapes, d.all.Taken[0].Tape)
+	seen := map[string]bool{}
 	for _, tape := range d.tapes {
-		taken := chain(all.Taken, tape.ID)
-		if len(taken) == 0 {
+		first := cmp.Or(tape.Chain, tape.ID)
+		tapes := tapesOfChain(d, first)
+		if seen[first] || len(tapes) == 0 {
 			continue
 		}
-		vm := ChainVM{
-			ID: "snapshots-" + tape.ID, Name: tape.Name, Tape: tape.ID, URL: routes.Tape(tape.ID),
-			Used: format.BytesOf(tape.Usage.Used(), tape.Usage.Capacity),
+		seen[first] = true
+		if may := set.ChainTapes; len(tapes) > 1 || first == newest && may > 1 && set.Mode != collection.SnapshotFull {
+			vms = append(vms, newChain(d, tapes, set, first == newest))
+		} else {
+			vms = append(vms, newTapeChain(d, tapes[0], set.EveryMonths))
 		}
-		if tape.Copy > 1 {
-			vm.Copy = copy.SnapshotsCopy(format.Count(tape.Copy))
-		}
-		vm.Pill, vm.PillTone, vm.Note = conditionOf(tape)
-		usable := tape.Condition == library.OK
-		if at := files.Where(tape, d.places, d.trips); usable && at != "" {
-			vm.Used += " · " + at
-		}
-		end := int64(0)
-		part := func(kind PartKind, size int64, title string) {
-			vm.Parts = append(vm.Parts, PartVM{Kind: kind, X: percent(end, tape.Usage.Capacity), Width: percent(size, tape.Usage.Capacity), Title: title})
-			end += size
-		}
-		for _, s := range slices.Backward(taken) {
-			day, size := format.Date(s.TakenAt, now), format.Bytes(s.SizeBytes)
-			if s.Full {
-				part(PartFull, s.SizeBytes, copy.SnapshotsOneFull(day, size))
-			} else {
-				part(PartChanges, s.SizeBytes, copy.SnapshotsOneChange(day, size))
-			}
-		}
-		vm.Legend = newLegend(taken, now)
-		newest := tape.ID == all.Taken[0].Tape
-		if next := all.Next; next != nil && newest {
-			day := format.Date(next.At, now)
-			if all.Room > 0 {
-				part(PartNext, next.SizeBytes, copy.SnapshotsNextPart(day, format.Bytes(next.SizeBytes)))
-			}
-			vm.Legend = append(vm.Legend, LegendVM{PartNext, copy.SnapshotsNext(day, format.RelDate(next.At, now))})
-		}
-		if more := usable && !tape.Full; newest && (all.EachBytes > 0 || !more) {
-			vm.Pace = copy.SnapshotsNoMore
-			if more {
-				vm.Pace = pace(all.Room, months)
-			}
-			vm.NextVolume = fmt.Sprintf("%s Vol. %d", c.LabelName, tape.Volume+1)
-		}
-		var titles []string
-		for _, p := range vm.Parts {
-			titles = append(titles, p.Title)
-		}
-		vm.PartsLabel = strings.Join(titles, "; ")
-		for _, s := range taken {
-			vm.Rows = append(vm.Rows, newRow(c.ID, s, before(all.Taken, s.ID), labels))
-		}
-		vms = append(vms, vm)
 	}
 	slices.SortStableFunc(vms, func(a, b ChainVM) int {
-		newest := func(vm ChainVM) time.Time { return chain(all.Taken, vm.Tape)[0].TakenAt }
+		newest := func(vm ChainVM) time.Time {
+			tape := vm.Tape
+			if n := len(vm.Tapes); n > 0 {
+				tape = vm.Tapes[n-1].Tape
+			}
+			return chain(d.all.Taken, tape)[0].TakenAt
+		}
 		return newest(b).Compare(newest(a))
 	})
 	return vms
+}
+
+// newTapeChain is a chain that never has more than this tape.
+func newTapeChain(d pageData, tape library.Tape, months int) ChainVM {
+	c, all, now := d.collection, d.all, d.now
+	taken := chain(all.Taken, tape.ID)
+	vm := ChainVM{ID: "snapshots-" + tape.ID, Name: tape.Name, Copy: copyOf(tape), TapeVM: newTape(d, tape, taken), Legend: newLegend(taken, now), Then: copy.SnapshotsNewTape}
+	newest := tape.ID == all.Taken[0].Tape
+	if newest {
+		vm.Legend = append(vm.Legend, nextLegend(d)...)
+	}
+	if more := tape.Condition == library.OK && !tape.Full; newest && (all.EachBytes > 0 || !more) {
+		vm.Pace = copy.SnapshotsNoMore
+		if more {
+			vm.Pace = pace(all.Room, months)
+		}
+		vm.NextVolume = fmt.Sprintf("%s Vol. %d", c.LabelName, tape.Volume+1)
+	}
+	vm.Rows = newRows(d, taken)
+	return vm
+}
+
+// newChain is a chain on several tapes, or one that may take several. newest is the one with the last
+// snapshot of the first copy.
+func newChain(d pageData, tapes []library.Tape, set collection.SnapshotSettings, newest bool) ChainVM {
+	all, now, last := d.all, d.now, tapes[len(tapes)-1]
+	vm := ChainVM{ID: "snapshots-" + tapes[0].ID, Copy: copyOf(last), Of: format.CountOf(len(tapes), copy.ChainTape, copy.ChainTapes)}
+	var taken []onTape // the newest first
+	var ended []string
+	for _, t := range tapes {
+		on := chain(all.Taken, t.ID)
+		one := newTape(d, t, on)
+		one.Volume = copy.SnapshotsOfVolume(format.Count(t.Volume), format.CountOf(len(on), copy.ChainSnapshot, copy.ChainSnapshots))
+		vm.Tapes = append(vm.Tapes, one)
+		vm.Groups = slices.Insert(vm.Groups, 0, GroupVM{Tape: t.ID, Needs: needsOf(on), Rows: newRows(d, on)})
+		taken = slices.Concat(on, taken)
+		if one.Pill != "" || t.CheckFailedAt != nil {
+			ended = append(ended, t.ID)
+		}
+	}
+	vm.Name = copy.SnapshotsChainSince(format.Date(taken[len(taken)-1].TakenAt, now))
+	vm.Legend = newLegend(taken, now)
+	if last.Copy == 1 && newest && set.ChainTapes >= len(tapes) {
+		vm.Of = copy.SnapshotsOfTapes(format.Count(len(tapes)), format.CountOf(set.ChainTapes, copy.ChainTape, copy.ChainTapes))
+	}
+	if !newest {
+		return vm
+	}
+	vm.Legend = append(vm.Legend, nextLegend(d)...)
+	switch {
+	case len(ended) > 0:
+		vm.Pace = copy.SnapshotsChainEnded(ended)
+	case len(tapes) > max(set.ChainTapes, 1):
+		vm.Pace = copy.SnapshotsChainTooLong
+	case last.Full:
+		vm.Pace = copy.SnapshotsChainNoMore(last.ID)
+	case all.EachBytes == 0:
+		return vm
+	case all.Room == 0:
+		vm.Pace = copy.SnapshotsChainNoRoom(last.ID)
+	default:
+		more, time := roomFor(all.Room, set.EveryMonths)
+		vm.Pace = copy.SnapshotsChainRoom(last.ID, more, time)
+	}
+	vm.NextVolume, vm.Then = copy.SnapshotsVolume(format.Count(last.Volume+1)), copy.SnapshotsBeginsChain
+	if all.GoesOn {
+		vm.Then = copy.SnapshotsGoesOn
+		if all.RoomInChain > 0 {
+			more, time := roomFor(all.RoomInChain, set.EveryMonths)
+			vm.Rest = copy.SnapshotsRoomInChain(more, time)
+		}
+	}
+	return vm
+}
+
+// needsOf says which other tapes the snapshots of a tape need. Most often, that is the same for all of
+// them.
+func needsOf(on []onTape) string {
+	var always, sometimes []string
+	for _, s := range on {
+		for _, tape := range s.Needs {
+			if slices.Contains(always, tape) || slices.Contains(sometimes, tape) {
+				continue
+			}
+			if slices.ContainsFunc(on, func(o onTape) bool { return !slices.Contains(o.Needs, tape) }) {
+				sometimes = append(sometimes, tape)
+			} else {
+				always = append(always, tape)
+			}
+		}
+	}
+	return copy.SnapshotsNeeds(always, sometimes)
+}
+
+func copyOf(t library.Tape) string {
+	if t.Copy > 1 {
+		return copy.SnapshotsCopy(format.Count(t.Copy))
+	}
+	return ""
+}
+
+// newTape has the bar of a tape with its snapshots, the newest first. The tape of the newest snapshot
+// also shows the next one, if it fits there.
+func newTape(d pageData, tape library.Tape, taken []onTape) TapeVM {
+	now := d.now
+	vm := TapeVM{Tape: tape.ID, URL: routes.Tape(tape.ID), Used: format.BytesOf(tape.Usage.Used(), tape.Usage.Capacity)}
+	vm.Pill, vm.PillTone, vm.Note = conditionOf(tape)
+	if at := files.Where(tape, d.places, d.trips); tape.Condition == library.OK && at != "" {
+		vm.Used += " · " + at
+	}
+	end := int64(0)
+	var titles []string
+	part := func(kind PartKind, size int64, title string) {
+		vm.Parts = append(vm.Parts, PartVM{Kind: kind, X: percent(end, tape.Usage.Capacity), Width: percent(size, tape.Usage.Capacity), Title: title})
+		titles = append(titles, title)
+		end += size
+	}
+	for _, s := range slices.Backward(taken) {
+		day, size := format.Date(s.TakenAt, now), format.Bytes(s.SizeBytes)
+		if s.Full {
+			part(PartFull, s.SizeBytes, copy.SnapshotsOneFull(day, size))
+		} else {
+			part(PartChanges, s.SizeBytes, copy.SnapshotsOneChange(day, size))
+		}
+	}
+	if next := d.all.Next; next != nil && d.all.Room > 0 && tape.ID == d.all.Taken[0].Tape {
+		part(PartNext, next.SizeBytes, copy.SnapshotsNextPart(format.Date(next.At, now), format.Bytes(next.SizeBytes)))
+	}
+	vm.PartsLabel = strings.Join(titles, "; ")
+	return vm
+}
+
+func nextLegend(d pageData) []LegendVM {
+	if d.all.Next == nil {
+		return nil
+	}
+	return []LegendVM{{PartNext, copy.SnapshotsNext(format.Date(d.all.Next.At, d.now), format.RelDate(d.all.Next.At, d.now))}}
+}
+
+func newRows(d pageData, taken []onTape) (rows []RowVM) {
+	labels := labelsOf(d.all.Taken, d.now)
+	for _, s := range taken {
+		rows = append(rows, newRow(d.collection.ID, s, before(d.all.Taken, s.ID), labels))
+	}
+	return rows
 }
 
 // conditionOf says what is wrong with the tape of a chain.
@@ -479,6 +709,14 @@ func conditionOf(t library.Tape) (pill string, tone ui.Tone, note string) {
 
 // muchRoom is for how many more snapshots nobody needs a number.
 const muchRoom = 100
+
+// roomFor says for how many more snapshots there is room, and for how long, or "" for years.
+func roomFor(room, months int) (more, time string) {
+	if room > muchRoom {
+		return copy.SnapshotsMore(format.Count(muchRoom)), ""
+	}
+	return copy.SnapshotsAbout(format.Count(room), room == 1), span(room * months)
+}
 
 func pace(room, months int) string {
 	switch {
@@ -617,7 +855,14 @@ func newRestore(d pageData) *RestoreVM {
 	}
 	folder := ""
 	vm.Folders = []OptionVM{{Value: files.FolderField(d.root), Label: copy.SnapshotsAll}}
-	for _, f := range c.Folders {
+	folders := slices.Clone(c.Folders)
+	for _, f := range c.Folders { // a link can choose a folder inside
+		if strings.HasPrefix(d.want.folder, f.Path+"/") {
+			folders = append(folders, collection.Folder{Path: d.want.folder})
+			break
+		}
+	}
+	for _, f := range folders {
 		one := OptionVM{Value: files.FolderField(f.Path), Label: format.Path(f.Path) + "/", Selected: f.Path == d.want.folder}
 		if one.Selected {
 			folder = one.Value
@@ -644,6 +889,9 @@ func newPlan(c *collection.Collection, taken []app.Snapshot, plan files.AsOfVM, 
 	if plan.Plan == nil || plan.Never != "" {
 		return vm
 	}
+	if i := countsAt(taken, at); i >= 0 && plan.Plan.Rest.Files == 0 {
+		vm.Without = without(taken[i], plan.Plan.Tapes)
+	}
 	vm.To = format.Path(plan.Plan.To)
 	vm.Fields = []FieldVM{{"as_of", plan.AsOf}, {"folder", plan.Folder}}
 	view := routes.RestoreView{Collection: c.ID, AsOf: plan.AsOf}
@@ -665,6 +913,23 @@ func newPlan(c *collection.Collection, taken []app.Snapshot, plan files.AsOfVM, 
 		vm.Queue.Label = copy.SnapshotsRestoreMany(format.Count(n))
 	}
 	return vm
+}
+
+// without names the tapes of the chain that the snapshot needs, but not what is chosen of it. It is "" if a tape of
+// another chain has a part, because that part can be on them too.
+func without(s app.Snapshot, plan []collection.OnTapes) string {
+	unused := append(slices.Clone(s.Needs), s.Tape)
+	for _, on := range plan {
+		i := slices.Index(unused, on.Tape.ID)
+		if i < 0 {
+			return ""
+		}
+		unused = slices.Delete(unused, i, i+1)
+	}
+	if len(plan) == 0 || len(unused) == 0 {
+		return ""
+	}
+	return copy.SnapshotsNothingOn(unused)
 }
 
 // stamp is a time as the API writes it.

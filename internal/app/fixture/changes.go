@@ -138,6 +138,9 @@ func (a *App) allChanges() ([]changedRun, error) {
 	var all, moved, deleted []changedRun
 	for _, c := range h.collections {
 		names := newFolders[c.ID]
+		if c.ID == docs && a.scenario == LongChain {
+			names.folders, names.name, names.samples = []string{dumps}, "dump-%04d.tar.zst", nil
+		}
 		left := c.waiting
 		for _, s := range names.samples {
 			if left.files > s.files && left.bytes > s.size && (s.tape == "" || h.since(c.ID) != nil) {

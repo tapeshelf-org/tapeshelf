@@ -63,7 +63,7 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, er
 		p.Files.Bytes = 0 // nothing was read back yet
 	}
 	var gone catalog.Amount
-	for _, r := range goneFrom[first] {
+	for _, r := range h.gone[first] {
 		if a.scenario != FreshInstall {
 			n := catalog.Amount{Files: r.files, Bytes: r.files * r.size}
 			gone.Add(n)
@@ -106,12 +106,16 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, er
 
 // chainOf says what the other tapes have of the snapshots on a tape. The household has one chain.
 func (h *household) chainOf(t library.Tape, taken []app.Snapshot) *library.SnapshotsElsewhere {
-	e := &library.SnapshotsElsewhere{Begins: len(taken) == 0 || taken[0].Tape == t.ID}
+	e := &library.SnapshotsElsewhere{Begins: true, Chain: h.chainWithout(t)}
 	for i, s := range taken {
 		if s.Tape == t.ID {
 			e.On++
 		} else if i == 0 {
-			e.Newest = []library.SnapshotTape{{Tape: *h.tape(s.Tape)}}
+			newest := library.SnapshotTape{Tape: *h.tape(s.Tape)}
+			if at := slices.Index(s.Needs, t.ID); at >= 0 {
+				newest.Lacks, newest.Lost = s.FilesFrom[at], s.FilesFrom[at]
+			}
+			e.Newest = []library.SnapshotTape{newest}
 		}
 	}
 	return e
@@ -167,7 +171,7 @@ func (a *App) OnlyOnTape(ctx context.Context, id string) ([]catalog.NowhereElse,
 		return nil, err
 	}
 	var files []catalog.NowhereElse
-	for _, r := range goneFrom[a.home.original(p.Tape)] {
+	for _, r := range a.home.gone[a.home.original(p.Tape)] {
 		for n := range r.files {
 			files = append(files, catalog.NowhereElse{Path: path.Join(r.folder, fmt.Sprintf(r.name, n+1)), Size: r.size})
 		}

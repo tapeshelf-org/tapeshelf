@@ -1,0 +1,618 @@
+<div id="snapshots-content" hx-get="/collections/projects-docs/snapshots" hx-trigger="htmx:after:settle from:#snapshots-changed delay:50ms" hx-select="#snapshots-content" hx-select-oob="#snapshots-head:outerMorph" hx-target="#snapshots-content" hx-swap="outerMorph" hx-sync="replace">
+  <div class="two">
+    <div>
+      <section id="snapshots-T009" class="stack" aria-label="Chain since Mar 31">
+        <div class="box box--raised">
+          <div class="row snapshots-head">
+            <h2>Chain since Mar 31</h2>
+            <span class="muted">3 of 3 tapes</span>
+          </div>
+          <div class="snapshots-tape">
+            <div class="row snapshots-head">
+              <a href="/tapes/T009">
+                <code>T009</code>
+              </a>&#32;
+              <span class="muted">Vol. 1 · 3 snapshots</span>&#32;
+              <span class="snapshots-used">1.38 of 1.50 TB · at Home</span>
+            </div>
+            <svg class="snapshots-bar" width="100%" height="28" role="img" aria-label="Full copy, Mar 31 · 900 GB; Changes, Apr 30 · 240 GB; Changes, May 30 · 236 GB">
+              <rect class="snapshots-full" x="0.00%" width="60.00%" height="100%">
+                <title>Full copy, Mar 31 · 900 GB</title>
+              </rect>
+              <rect class="snapshots-changes" x="60.00%" width="16.00%" height="100%">
+                <title>Changes, Apr 30 · 240 GB</title>
+              </rect>
+              <rect class="snapshots-changes" x="76.00%" width="15.73%" height="100%">
+                <title>Changes, May 30 · 236 GB</title>
+              </rect>
+            </svg>
+          </div>
+          <div class="snapshots-tape">
+            <div class="row snapshots-head">
+              <a href="/tapes/T010">
+                <code>T010</code>
+              </a>&#32;
+              <span class="muted">Vol. 2 · 5 snapshots</span>&#32;
+              <span class="snapshots-used">1.19 of 1.50 TB · at Home</span>
+            </div>
+            <svg class="snapshots-bar" width="100%" height="28" role="img" aria-label="Changes, Jun 30 · 238 GB; Changes, Jul 30 · 243 GB; Changes, Aug 30 · 229 GB; Changes, Sep 30 · 241 GB; Changes, Oct 30 · 235 GB">
+              <rect class="snapshots-changes" x="0.00%" width="15.87%" height="100%">
+                <title>Changes, Jun 30 · 238 GB</title>
+              </rect>
+              <rect class="snapshots-changes" x="15.87%" width="16.20%" height="100%">
+                <title>Changes, Jul 30 · 243 GB</title>
+              </rect>
+              <rect class="snapshots-changes" x="32.07%" width="15.27%" height="100%">
+                <title>Changes, Aug 30 · 229 GB</title>
+              </rect>
+              <rect class="snapshots-changes" x="47.33%" width="16.07%" height="100%">
+                <title>Changes, Sep 30 · 241 GB</title>
+              </rect>
+              <rect class="snapshots-changes" x="63.40%" width="15.67%" height="100%">
+                <title>Changes, Oct 30 · 235 GB</title>
+              </rect>
+            </svg>
+          </div>
+          <div class="snapshots-tape">
+            <div class="row snapshots-head">
+              <a href="/tapes/T011">
+                <code>T011</code>
+              </a>&#32;
+              <span class="muted">Vol. 3 · 1 snapshot</span>&#32;
+              <span class="snapshots-used">244 GB of 1.50 TB · at Home</span>
+            </div>
+            <svg class="snapshots-bar" width="100%" height="28" role="img" aria-label="Changes, Nov 30 · 244 GB; Next, Dec 30 · about 240 GB">
+              <rect class="snapshots-changes" x="0.00%" width="16.27%" height="100%">
+                <title>Changes, Nov 30 · 244 GB</title>
+              </rect>
+              <rect class="snapshots-next" x="16.27%" width="16.00%" height="100%">
+                <title>Next, Dec 30 · about 240 GB</title>
+              </rect>
+            </svg>
+          </div>
+          <ul class="snapshots-legend">
+            <li>
+              <svg width="10" height="10" aria-hidden="true">
+                <rect class="snapshots-full" width="10" height="10" rx="2"></rect>
+              </svg>
+              &#32;Full copy, Mar 31 · 900 GB
+            </li>
+            <li>
+              <svg width="10" height="10" aria-hidden="true">
+                <rect class="snapshots-changes" width="10" height="10" rx="2"></rect>
+              </svg>
+              &#32;Changes, 8 from Apr 30 to Nov 30 · about 238 GB each
+            </li>
+            <li>
+              <svg width="10" height="10" aria-hidden="true">
+                <rect class="snapshots-next" width="10" height="10" rx="2"></rect>
+              </svg>
+              &#32;Next: Dec 30, in 12 days
+            </li>
+          </ul>&#32;
+          <p>
+            T011 has room for about 4 more snapshots, roughly 4 months. After that,&#32;
+            <b>Vol. 4</b>
+            &#32;begins a new chain with a full copy.
+          </p>
+        </div>
+        <div class="box box--flush">
+          <div class="table-scroll">
+            <table class="table" aria-label="Snapshots of this chain">
+              <thead>
+                <tr>
+                  <th scope="col">Snapshot</th>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Written</th>
+                  <th scope="col">Changed</th>
+                  <th scope="col">Deleted</th>
+                  <th scope="col">Folder state</th>
+                  <th scope="col">
+                    <span class="visually-hidden">Restore</span>
+                  </th>
+                </tr>
+              </thead>&#32;
+              <tbody class="snapshots-rows">
+                <tr>
+                  <th class="snapshots-group" scope="rowgroup" colspan="7">
+                    <b>
+                      <code>T011</code>
+                    </b>
+                    &#32;· also needs T009 and T010
+                  </th>
+                </tr>
+                <tr id="snapshots-row-9">
+                  <th scope="row">Nov 30, 2026</th>
+                  <td>
+                    <span class="pill pill--small">Changes</span>
+                  </td>
+                  <td>
+                    <code>244 GB</code>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-11-30T01%3A00%3A00Z&amp;only=changed">
+                      1,096 changed
+                      <span class="visually-hidden">&#32;by Nov 30, 2026</span>
+                    </a>
+                    <span class="muted">&#32;·&#32;</span>&#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-11-30T01%3A00%3A00Z&amp;only=new">
+                      330 new
+                      <span class="visually-hidden">&#32;by Nov 30, 2026</span>
+                    </a>
+                  </td>
+                  <td>
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-10-30T01%3A00%3A00Z&amp;only=deleted">
+                      85 deleted
+                      <span class="visually-hidden">&#32;by Nov 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-11-30T01%3A00%3A00Z">
+                      23,593 files
+                      <span class="visually-hidden">&#32;on Nov 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="num">
+                    <a href="/collections/projects-docs/snapshots?as_of=2026-11-30T01%3A00%3A00Z#snapshots-restore">
+                      Restore
+                      <span class="visually-hidden">&#32;Nov 30, 2026</span>
+                    </a>
+                  </td>
+                </tr>
+              </tbody>
+              <tbody class="snapshots-rows">
+                <tr>
+                  <th class="snapshots-group" scope="rowgroup" colspan="7">
+                    <b>
+                      <code>T010</code>
+                    </b>
+                    &#32;· also needs T009
+                  </th>
+                </tr>
+                <tr id="snapshots-row-8">
+                  <th scope="row">Oct 30, 2026</th>
+                  <td>
+                    <span class="pill pill--small">Changes</span>
+                  </td>
+                  <td>
+                    <code>235 GB</code>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-10-30T01%3A00%3A00Z&amp;only=changed">
+                      1,007 changed
+                      <span class="visually-hidden">&#32;by Oct 30, 2026</span>
+                    </a>
+                    <span class="muted">&#32;·&#32;</span>&#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-10-30T01%3A00%3A00Z&amp;only=new">
+                      298 new
+                      <span class="visually-hidden">&#32;by Oct 30, 2026</span>
+                    </a>
+                  </td>
+                  <td>
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-09-30T01%3A00%3A00Z&amp;only=deleted">
+                      73 deleted
+                      <span class="visually-hidden">&#32;by Oct 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-10-30T01%3A00%3A00Z">
+                      23,348 files
+                      <span class="visually-hidden">&#32;on Oct 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="num">
+                    <a href="/collections/projects-docs/snapshots?as_of=2026-10-30T01%3A00%3A00Z#snapshots-restore">
+                      Restore
+                      <span class="visually-hidden">&#32;Oct 30, 2026</span>
+                    </a>
+                  </td>
+                </tr>
+                <tr id="snapshots-row-7">
+                  <th scope="row">Sep 30, 2026</th>
+                  <td>
+                    <span class="pill pill--small">Changes</span>
+                  </td>
+                  <td>
+                    <code>241 GB</code>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-09-30T01%3A00%3A00Z&amp;only=changed">
+                      1,122 changed
+                      <span class="visually-hidden">&#32;by Sep 30, 2026</span>
+                    </a>
+                    <span class="muted">&#32;·&#32;</span>&#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-09-30T01%3A00%3A00Z&amp;only=new">
+                      305 new
+                      <span class="visually-hidden">&#32;by Sep 30, 2026</span>
+                    </a>
+                  </td>
+                  <td>
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-08-30T01%3A00%3A00Z&amp;only=deleted">
+                      97 deleted
+                      <span class="visually-hidden">&#32;by Sep 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-09-30T01%3A00%3A00Z">
+                      23,123 files
+                      <span class="visually-hidden">&#32;on Sep 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="num">
+                    <a href="/collections/projects-docs/snapshots?as_of=2026-09-30T01%3A00%3A00Z#snapshots-restore">
+                      Restore
+                      <span class="visually-hidden">&#32;Sep 30, 2026</span>
+                    </a>
+                  </td>
+                </tr>
+                <tr id="snapshots-row-6">
+                  <th scope="row">Aug 30, 2026</th>
+                  <td>
+                    <span class="pill pill--small">Changes</span>
+                  </td>
+                  <td>
+                    <code>229 GB</code>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-08-30T01%3A00%3A00Z&amp;only=changed">
+                      893 changed
+                      <span class="visually-hidden">&#32;by Aug 30, 2026</span>
+                    </a>
+                    <span class="muted">&#32;·&#32;</span>&#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-08-30T01%3A00%3A00Z&amp;only=new">
+                      274 new
+                      <span class="visually-hidden">&#32;by Aug 30, 2026</span>
+                    </a>
+                  </td>
+                  <td>
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-07-30T01%3A00%3A00Z&amp;only=deleted">
+                      52 deleted
+                      <span class="visually-hidden">&#32;by Aug 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-08-30T01%3A00%3A00Z">
+                      22,915 files
+                      <span class="visually-hidden">&#32;on Aug 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="num">
+                    <a href="/collections/projects-docs/snapshots?as_of=2026-08-30T01%3A00%3A00Z#snapshots-restore">
+                      Restore
+                      <span class="visually-hidden">&#32;Aug 30, 2026</span>
+                    </a>
+                  </td>
+                </tr>
+                <tr id="snapshots-row-5">
+                  <th scope="row">Jul 30, 2026</th>
+                  <td>
+                    <span class="pill pill--small">Changes</span>
+                  </td>
+                  <td>
+                    <code>243 GB</code>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-07-30T01%3A00%3A00Z&amp;only=changed">
+                      988 changed
+                      <span class="visually-hidden">&#32;by Jul 30, 2026</span>
+                    </a>
+                    <span class="muted">&#32;·&#32;</span>&#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-07-30T01%3A00%3A00Z&amp;only=new">
+                      351 new
+                      <span class="visually-hidden">&#32;by Jul 30, 2026</span>
+                    </a>
+                  </td>
+                  <td>
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-06-30T01%3A00%3A00Z&amp;only=deleted">
+                      120 deleted
+                      <span class="visually-hidden">&#32;by Jul 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-07-30T01%3A00%3A00Z">
+                      22,693 files
+                      <span class="visually-hidden">&#32;on Jul 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="num">
+                    <a href="/collections/projects-docs/snapshots?as_of=2026-07-30T01%3A00%3A00Z#snapshots-restore">
+                      Restore
+                      <span class="visually-hidden">&#32;Jul 30, 2026</span>
+                    </a>
+                  </td>
+                </tr>
+                <tr id="snapshots-row-4">
+                  <th scope="row">Jun 30, 2026</th>
+                  <td>
+                    <span class="pill pill--small">Changes</span>
+                  </td>
+                  <td>
+                    <code>238 GB</code>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-06-30T01%3A00%3A00Z&amp;only=changed">
+                      1,051 changed
+                      <span class="visually-hidden">&#32;by Jun 30, 2026</span>
+                    </a>
+                    <span class="muted">&#32;·&#32;</span>&#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-06-30T01%3A00%3A00Z&amp;only=new">
+                      286 new
+                      <span class="visually-hidden">&#32;by Jun 30, 2026</span>
+                    </a>
+                  </td>
+                  <td>
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-05-30T01%3A00%3A00Z&amp;only=deleted">
+                      64 deleted
+                      <span class="visually-hidden">&#32;by Jun 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-06-30T01%3A00%3A00Z">
+                      22,462 files
+                      <span class="visually-hidden">&#32;on Jun 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="num">
+                    <a href="/collections/projects-docs/snapshots?as_of=2026-06-30T01%3A00%3A00Z#snapshots-restore">
+                      Restore
+                      <span class="visually-hidden">&#32;Jun 30, 2026</span>
+                    </a>
+                  </td>
+                </tr>
+              </tbody>
+              <tbody class="snapshots-rows">
+                <tr>
+                  <th class="snapshots-group" scope="rowgroup" colspan="7">
+                    <b>
+                      <code>T009</code>
+                    </b>
+                    &#32;· needs no other tape
+                  </th>
+                </tr>
+                <tr id="snapshots-row-3">
+                  <th scope="row">May 30, 2026</th>
+                  <td>
+                    <span class="pill pill--small">Changes</span>
+                  </td>
+                  <td>
+                    <code>236 GB</code>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-05-30T01%3A00%3A00Z&amp;only=changed">
+                      1,204 changed
+                      <span class="visually-hidden">&#32;by May 30, 2026</span>
+                    </a>
+                    <span class="muted">&#32;·&#32;</span>&#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-05-30T01%3A00%3A00Z&amp;only=new">
+                      312 new
+                      <span class="visually-hidden">&#32;by May 30, 2026</span>
+                    </a>
+                  </td>
+                  <td>
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-04-30T01%3A00%3A00Z&amp;only=deleted">
+                      88 deleted
+                      <span class="visually-hidden">&#32;by May 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-05-30T01%3A00%3A00Z">
+                      22,240 files
+                      <span class="visually-hidden">&#32;on May 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="num">
+                    <a href="/collections/projects-docs/snapshots?as_of=2026-05-30T01%3A00%3A00Z#snapshots-restore">
+                      Restore
+                      <span class="visually-hidden">&#32;May 30, 2026</span>
+                    </a>
+                  </td>
+                </tr>
+                <tr id="snapshots-row-2">
+                  <th scope="row">Apr 30, 2026</th>
+                  <td>
+                    <span class="pill pill--small">Changes</span>
+                  </td>
+                  <td>
+                    <code>240 GB</code>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-04-30T01%3A00%3A00Z&amp;only=changed">
+                      977 changed
+                      <span class="visually-hidden">&#32;by Apr 30, 2026</span>
+                    </a>
+                    <span class="muted">&#32;·&#32;</span>&#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-04-30T01%3A00%3A00Z&amp;only=new">
+                      410 new
+                      <span class="visually-hidden">&#32;by Apr 30, 2026</span>
+                    </a>
+                  </td>
+                  <td>
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-03-31T01%3A00%3A00Z&amp;only=deleted">
+                      41 deleted
+                      <span class="visually-hidden">&#32;by Apr 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-04-30T01%3A00%3A00Z">
+                      22,016 files
+                      <span class="visually-hidden">&#32;on Apr 30, 2026</span>
+                    </a>
+                  </td>
+                  <td class="num">
+                    <a href="/collections/projects-docs/snapshots?as_of=2026-04-30T01%3A00%3A00Z#snapshots-restore">
+                      Restore
+                      <span class="visually-hidden">&#32;Apr 30, 2026</span>
+                    </a>
+                  </td>
+                </tr>
+                <tr id="snapshots-row-1">
+                  <th scope="row">Mar 31, 2026</th>
+                  <td>
+                    <span class="pill pill--small pill--warn">Full</span>
+                  </td>
+                  <td>
+                    <code>900 GB</code>
+                  </td>
+                  <td class="snapshots-wrap">&#32;everything</td>
+                  <td>&#32;–</td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=projects-docs&amp;as_of=2026-03-31T01%3A00%3A00Z">
+                      21,647 files
+                      <span class="visually-hidden">&#32;on Mar 31, 2026</span>
+                    </a>
+                  </td>
+                  <td class="num">
+                    <a href="/collections/projects-docs/snapshots?as_of=2026-03-31T01%3A00%3A00Z#snapshots-restore">
+                      Restore
+                      <span class="visually-hidden">&#32;Mar 31, 2026</span>
+                    </a>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <section id="snapshots-restore" aria-label="Restore as of">
+        <div class="box">
+          <form id="snapshots-choice" class="snapshots-restore" autocomplete="off" action="/collections/projects-docs/snapshots" data-refills hx-get="/collections/projects-docs/snapshots/restore" hx-trigger="change, submit" hx-target="#snapshots-plan" hx-swap="outerMorph" hx-sync="#snapshots-plan:replace">
+            <label class="field">
+              Restore as of
+              <select id="snapshots-as-of" data-keeps name="as_of" autocomplete="off">
+                <option id="snapshots-as-of-9" value="2026-11-30T01:00:00Z">Nov 30, 2026 · T011</option>
+                <option id="snapshots-as-of-8" value="2026-10-30T01:00:00Z">Oct 30, 2026 · T010</option>
+                <option id="snapshots-as-of-7" value="2026-09-30T01:00:00Z">Sep 30, 2026 · T010</option>
+                <option id="snapshots-as-of-6" value="2026-08-30T01:00:00Z">Aug 30, 2026 · T010</option>
+                <option id="snapshots-as-of-5" value="2026-07-30T01:00:00Z">Jul 30, 2026 · T010</option>
+                <option id="snapshots-as-of-4" value="2026-06-30T01:00:00Z">Jun 30, 2026 · T010</option>
+                <option id="snapshots-as-of-3" value="2026-05-30T01:00:00Z">May 30, 2026 · T009</option>
+                <option id="snapshots-as-of-2" value="2026-04-30T01:00:00Z">Apr 30, 2026 · T009</option>
+                <option id="snapshots-as-of-1" value="2026-03-31T01:00:00Z">Mar 31, 2026 · T009</option>
+              </select>
+            </label>
+            <div class="snapshots-path">
+              <label class="field">
+                What
+                <select id="snapshots-what" name="path" autocomplete="off">
+                  <option value="/storage">Everything in the collection</option>
+                  <option value="/storage/projects">/storage/projects/</option>
+                  <option value="/storage/docs">/storage/docs/</option>
+                </select>
+              </label>
+            </div>
+            <button class="btn btn--solid btn--40" type="submit">Show what comes back</button>
+          </form>&#32;
+          <p class="hint">
+            Files are picked from the tapes of the chain as needed. Folders come back exactly as they were at that moment, without files deleted before it, into a folder of their own. Looking for a single file, also one that you have deleted?&#32;
+            <a href="/restore?collection=projects-docs">Search everything that was ever on tape</a>
+            . The numbers in the table lead to the files themselves: what was new, changed or deleted, and the folders as they were.
+          </p>
+          <div id="snapshots-plan-place" aria-live="polite" hx-morph-skip>
+            <section id="snapshots-plan" hidden></section>
+            <div id="snapshots-plan-error" class="error action-error" role="alert"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <aside>
+      <div class="box box--raised">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Settings</h2>
+          </div>
+          <a class="small" href="/collections/projects-docs/settings">
+            Change
+            <span class="visually-hidden">&#32;Settings</span>
+          </a>
+        </div>
+        <dl class="kv">
+          <dt>Folders</dt>
+          <dd>
+            <div>
+              <code class="snapshots-folder">/storage/projects</code>
+            </div>
+            <div>
+              <code class="snapshots-folder">/storage/docs</code>
+            </div>
+          </dd>
+          <dt>How often</dt>
+          <dd>every month</dd>
+          <dt>Next</dt>
+          <dd>Dec 30, 02:00</dd>
+          <dt>Write</dt>
+          <dd>only changes</dd>
+          <dt>A chain may take</dt>
+          <dd>3 tapes</dd>&#32;
+          <dt>Copies</dt>
+          <dd>1 · only at Home</dd>
+          <dt>Run before each</dt>
+          <dd>
+            <code class="snapshots-folder">forgejo dump</code>
+          </dd>
+        </dl>
+        <p class="hint">A full tape is kept. It is history that you can still open in 10 years.</p>
+      </div>
+      <div class="box box--warn">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>If one tape is lost</h2>
+          </div>
+        </div>
+        <ul class="snapshots-lost">
+          <li>
+            <a href="/tapes/T009/lost">
+              <code>T009</code>
+            </a>
+            &#32;3 of 9 are gone, 6 lack most files
+          </li>
+          <li>
+            <a href="/tapes/T010/lost">
+              <code>T010</code>
+            </a>
+            &#32;6 of 9 lack files
+          </li>
+          <li>
+            <a href="/tapes/T011/lost">
+              <code>T011</code>
+            </a>
+            &#32;1 of 9 lacks files
+          </li>
+        </ul>
+        <p>Your NAS still has today&#39;s files, so you&#39;d lose history, not your work. With 2 copies in the settings, each new snapshot also goes on a second chain for another place.</p>
+      </div>
+      <div class="box box--raised">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>How changes are found</h2>
+          </div>
+        </div>
+        <p>Each snapshot stores a full list of all folders at that moment. Files with the same content are not written again, even if they were renamed or moved. Anything that changes while it is read, like a live database, should be dumped first by a command that runs before each snapshot.</p>
+      </div>
+    </aside>
+  </div>
+</div>
