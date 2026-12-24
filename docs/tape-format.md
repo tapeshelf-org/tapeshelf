@@ -157,7 +157,7 @@ A JSON object. Times are in UTC, as in RFC 3339. A reader looks at `format` and 
 | `snapshots[].new` | How many of its files were not in the snapshot before, which can be on another tape |
 | `snapshots[].changed` | How many files were there with another content or another time |
 | `snapshots[].deleted` | How many files of the snapshot before it does not have, because they were deleted |
-| `snapshots[].left_out` | How many files were there and are not in the snapshot, because they could not be read or were changed at that moment. On a tape of copy 2 or 3, also those that had changed before they were written to it |
+| `snapshots[].left_out` | How many files were there and are not in the snapshot, because they could not be read or were changed at that moment. On a tape of copy 2 or 3, also those that had changed before they were written to it. The manifest does not name them, but the copy of the catalog on the tape knows them |
 | `chain` | Only on a tape of a collection of the kind `snapshot`: which tapes belong together. See "A chain on several tapes" |
 | `chain.tape` | The place of this tape in its chain, from 1 on |
 | `chain.tapes` | The tapes of the chain up to this one, in the order in which they were written. This one is the last |
@@ -238,7 +238,7 @@ If the collection keeps two copies, the second one is another chain, which was w
 
 There is no other layout for them. The files have the names that they have on every tape: the first version of a file is at its path, and later ones are in `_tapeshelf/versions`. What belongs together is only in the manifest of the tape that has the snapshot:
 
-- Snapshot N is all lines that have N in the column `snapshots`, also those of the kind `earlier`. `length` bytes of `file` from `offset` on are the file at `path`, as in every manifest. Nothing has to be put on top of something else.
+- Snapshot N is all lines that have N in the column `snapshots`, also those of the kind `earlier`. `length` bytes of `file` from `offset` on are the file at `path`, as in every manifest. Nothing has to be put on top of something else. These lines have as many different paths as `snapshots[].files` says. If there are fewer, the manifest is damaged.
 - A file that did not change is in many snapshots, and its line has all of their numbers. A file that was moved or that has a duplicate has a line of the kind `copy` for each path.
 - A file that was deleted does not have the numbers of the snapshots after that. It still has its line, so nothing says "deleted" besides the missing number and `snapshots[].deleted`.
 - If a content was written twice, such as for a full copy, there are several lines with the same `path`, `sha256` and numbers. Each of them will do.

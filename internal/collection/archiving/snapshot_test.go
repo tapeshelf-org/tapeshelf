@@ -154,6 +154,11 @@ func (r *rig) rebuild(tp *fake.Tape) (all []map[string]string) {
 		uuid := folder.Chain.Tapes[slices.IndexFunc(folder.Chain.Tapes, func(t ontape.ChainTape) bool { return t.Tape == l.Tape })].VolumeUUID
 		return put(l, r.shelf.Tapes()[slices.IndexFunc(r.shelf.Tapes(), func(t *fake.Tape) bool { return t.State().Volume.UUID == uuid })])
 	}))
+	for i, s := range folder.Snapshots {
+		if s.Files != int64(len(all[i])) {
+			r.t.Errorf("%s says that its snapshot %d has %d files, and its list has %d", folder.Tape, i+1, s.Files, len(all[i]))
+		}
+	}
 	return all
 }
 

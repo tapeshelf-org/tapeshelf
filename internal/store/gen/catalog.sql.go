@@ -249,6 +249,30 @@ func (q *Queries) AddPastVersion(ctx context.Context, arg AddPastVersionParams) 
 	return err
 }
 
+const addPastVersionAlone = `-- name: AddPastVersionAlone :exec
+INSERT INTO past_versions (file_id, n, size, mtime, content_id) VALUES (?, ?, ?, ?, ?)
+`
+
+type AddPastVersionAloneParams struct {
+	FileID    int64
+	N         int64
+	Size      int64
+	Mtime     int64
+	ContentID int64
+}
+
+// For a version of which nobody has noted the owner and the attributes.
+func (q *Queries) AddPastVersionAlone(ctx context.Context, arg AddPastVersionAloneParams) error {
+	_, err := q.db.ExecContext(ctx, addPastVersionAlone,
+		arg.FileID,
+		arg.N,
+		arg.Size,
+		arg.Mtime,
+		arg.ContentID,
+	)
+	return err
+}
+
 const addRootDir = `-- name: AddRootDir :exec
 INSERT INTO dirs (collection_id, name) VALUES (?, '')
 `

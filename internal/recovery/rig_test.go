@@ -84,6 +84,25 @@ type guard struct {
 	mu      sync.Mutex
 	reading bool
 	onMount func() // is called once, before the next mount
+	// onCreate is called once, before the next file of the NAS is written to a tape.
+	onCreate func()
+}
+
+// watched is a volume with onCreate.
+type watched struct {
+	tape.Volume
+	g *guard
+}
+
+// Unwrap lets tape.As find what is inside.
+func (v *watched) Unwrap() tape.Volume { return v.Volume }
+
+func (v *watched) Create(ctx context.Context, name string, modTime time.Time) (tape.FileWriter, error) {
+	if f := v.g.onCreate; f != nil && !ontape.Own(name) {
+		v.g.onCreate = nil
+		f()
+	}
+	return v.Volume.Create(ctx, name, modTime)
 }
 
 func (g *guard) check(what string, harmless bool) {
@@ -110,7 +129,11 @@ func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 		g.onMount = nil
 		f()
 	}
-	return g.Drive.Mount(ctx, mode)
+	v, err := g.Drive.Mount(ctx, mode)
+	if err != nil || g.onCreate == nil {
+		return v, err
+	}
+	return &watched{v, g}, nil
 }
 
 // with runs f in a bubble in June 2026, with an instance whose setup has ended, and a drive

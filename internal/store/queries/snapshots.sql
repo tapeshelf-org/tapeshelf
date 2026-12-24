@@ -65,6 +65,13 @@ WHERE s.snapshot_id = @snapshot AND s.state = 0
         AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = @tape OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = @tape)))
 ON CONFLICT (file_id, snapshot_id) DO UPDATE SET state = 2, content_id = NULL;
 
+-- The files of a snapshot whose history lacks the content that they had: a scan has found another one
+-- there before any tape had it, and then a tape got it from a duplicate.
+-- name: ListUnknownVersions :many
+SELECT s.file_id, CAST(s.content_id AS INTEGER) AS content_id, s.size, s.mtime FROM snapshot_files s CROSS JOIN files f ON f.id = s.file_id
+WHERE s.snapshot_id = @snapshot AND s.state = 0 AND s.content_id IS NOT NULL AND f.content_id IS NOT s.content_id
+    AND NOT EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = s.file_id AND v.content_id = s.content_id);
+
 -- The sums of a snapshot for each directory in which something differs, as in the migration
 -- add_snapshot_folders.
 -- name: SumSnapshotFolders :many

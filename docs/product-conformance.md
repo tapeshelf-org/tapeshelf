@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1501 decisions; 1478 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1502 decisions; 1479 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -230,7 +230,8 @@ As of December 24, 2026: 1501 decisions; 1478 with a test, 23 not testable here;
 | Deletions come from the scan alone, never from a file the job cannot find. | `internal/collection/archiving` `TestSnapshotOfAShareThatIsGone`, `TestSnapshotWithoutOneFolder` |
 | It waits for a missing or emptied folder, retrying for 6 hours; "Finish without a snapshot" ends it. | `internal/collection/archiving` `TestSnapshotWithoutOneFolder`, `TestSnapshotOfAShareThatIsGone`, `TestShareGoesAwayDuringTheWrite` (6 hours) |
 | After a catalog recovery it waits until a scan found half of each folder's files. | `internal/collection/archiving` `TestSnapshotAfterARecovery` |
-| A file changed since the scan or unreadable is not in the snapshot; the next one has it. | `internal/collection/archiving` `TestFileChangesDuringSnapshot` |
+| A file changed since the scan or unreadable is not in the snapshot; the next one has it. | `internal/collection/archiving` `TestFileChangesDuringSnapshot`, `TestFilesThatChange` |
+| If a duplicate of a changed file is on the chain, the snapshot has the file as it was; the list of the tape, its README and the catalog agree, also after a recovery. | `internal/collection/archiving` `TestFilesThatChange`; `internal/catalog` `TestVersionThatOnlyADuplicateHas`; `internal/recovery` `TestRecoverAVersionThatOnlyADuplicateHas` |
 | A job that waits for its tape freezes what a later scan found. | `internal/collection/archiving` `TestSnapshotWaitsForATape` |
 | The first snapshot of a chain is full; later ones add only new content; with no change there is a snapshot all the same. | `internal/collection/archiving` `TestSnapshots` |
 | With "everything", each snapshot writes all files again. | `internal/collection/archiving` `TestFullSnapshots`; `test/e2e` `TestSnapshotsOfEverything` |

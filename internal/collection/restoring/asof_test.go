@@ -879,8 +879,8 @@ func TestAsOfTakesTheTapesThatItNeedsAnyway(t *testing.T) {
 	})
 }
 
-// A file has changed before the tape had its content, so it has no version with it. Another
-// file had the same, and so the snapshot is whole.
+// A file has changed before the tape had its content. Another file had the same, and so the snapshot
+// is whole, and the file has a version with it.
 func TestAsOfAContentThatTheFileNeverHadOnTape(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {
 		r.write("d/a", noise("same", 500), day)
@@ -892,7 +892,7 @@ func TestAsOfAContentThatTheFileNeverHadOnTape(t *testing.T) {
 		r.write("d/b", noise("other", 600), day.Add(2*time.Hour))
 		r.scan()
 		c.finish(id, 5000, "d/b")
-		if f, err := r.collections.File(t.Context(), r.known("d/b").ID); err != nil || len(f.Versions) != 1 {
+		if f, err := r.collections.File(t.Context(), r.known("d/b").ID); err != nil || len(f.Versions) != 2 || f.Versions[0].Owner != nil {
 			t.Fatalf("the file has the versions %+v, %v", f.Versions, err)
 		}
 		r.insert(c.tape)

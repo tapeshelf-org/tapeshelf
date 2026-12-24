@@ -468,3 +468,55 @@ func TestWhatAChainLacks(t *testing.T) {
 	delete(files, "a")
 	differs("without a file", c.freeze(files), true)
 }
+
+// A scan finds another content at two paths before the tape of the snapshot is written. It gets the content of
+// "a" from the duplicate "b", so the tape has to say that "a" had it too. No tape gets that of "c".
+func TestVersionThatOnlyADuplicateHas(t *testing.T) {
+	t.Parallel()
+	c := newChain(t)
+	was, other := then{content: "as it was"}, then{content: "something else"}
+	id := c.freeze(map[string]then{"a": was, "b": was, "c": {content: "alone"}})
+	known, batch := c.ids(), catalog.Batch{Collection: c.collection}
+	var err error
+	if batch.Scan, err = c.cat.StartScan(t.Context(), catalogtest.Now); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a", "c"} {
+		batch.Found = append(batch.Found, catalog.Found{Path: name, Item: name, Size: other.size(), ModTime: other.time(name)})
+	}
+	if _, err := c.cat.RecordScan(t.Context(), batch); err != nil {
+		t.Fatal(err)
+	}
+	c.now = map[string]then{"b": was}
+	paths := func() (list []string) {
+		t.Helper()
+		if err := c.cat.TapePaths(t.Context(), c.tape, func(p catalog.TapePath) error {
+			list = append(list, fmt.Sprintf("%s version %d of %d in %s", p.File.Path, p.N, len(p.File.Versions), p.Snapshots))
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(list)
+		return list
+	}
+	s := c.put(id, true)
+	want := []string{"a version 1 of 2 in 1", "b version 1 of 1 in 1"}
+	if got := paths(); s.Files != 2 || s.LeftOut != 1 || !slices.Equal(got, want) {
+		t.Errorf("the snapshot is %+v, and the tape has %q, want %q", s, got, want)
+	}
+	if a := c.ids()["a"]; a.N != 2 || a.Size != other.size() || known["a"].N != 1 {
+		t.Errorf("the file is %+v now", a.Version)
+	}
+
+	// The same once more changes nothing, as after a power cut.
+	c.write(func(tx catalog.Tx) error {
+		if err := tx.TakeSnapshotOffTape(id); err != nil {
+			return err
+		}
+		_, err := tx.PutSnapshotOnTape(id, c.tape, 1, true)
+		return err
+	})
+	if got := paths(); !slices.Equal(got, want) {
+		t.Errorf("after the second time, the tape has %q, want %q", got, want)
+	}
+}

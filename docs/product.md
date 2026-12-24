@@ -252,6 +252,8 @@ A snapshot is the state of all folders of the collection at one moment. Each one
 - **It waits until each folder is there.** If a share is not mounted, or if a folder is empty that had files at the last scan, the job says so and tries again for 6 hours. If somebody has emptied the folder on purpose, the next scan settles it. "Finish without a snapshot" ends the job.
 - After the catalog came back from the tapes, it also waits until a scan has found at least half of the files in each folder. See "Recovering the catalog".
 - A file that has changed since the scan, or that cannot be read, is not in the snapshot: neither its old nor its new content would be right. The log names it, and the page Snapshots has the number. The next snapshot has it again.
+- **The old content of such a file can be on a tape of the chain all the same,** because another file has the same content. Then the snapshot has the file as it was, and the tape says so, also if a scan has found the new content before the tape was written.
+- Of several files with the same content, one is read for all of them. If that one has changed, the snapshot lacks the others too, although they are as they were. They are in the number, but not in the log. The next snapshot has them.
 - If the job waits for a tape and there is another scan meanwhile, it freezes what that one has found.
 
 **What is written**

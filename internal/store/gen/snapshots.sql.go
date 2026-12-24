@@ -1352,6 +1352,49 @@ func (q *Queries) ListUncertainCopies(ctx context.Context, tapeID int64) ([]int6
 	return items, nil
 }
 
+const listUnknownVersions = `-- name: ListUnknownVersions :many
+SELECT s.file_id, CAST(s.content_id AS INTEGER) AS content_id, s.size, s.mtime FROM snapshot_files s CROSS JOIN files f ON f.id = s.file_id
+WHERE s.snapshot_id = ?1 AND s.state = 0 AND s.content_id IS NOT NULL AND f.content_id IS NOT s.content_id
+    AND NOT EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = s.file_id AND v.content_id = s.content_id)
+`
+
+type ListUnknownVersionsRow struct {
+	FileID    int64
+	ContentID int64
+	Size      int64
+	Mtime     int64
+}
+
+// The files of a snapshot whose history lacks the content that they had: a scan has found another one
+// there before any tape had it, and then a tape got it from a duplicate.
+func (q *Queries) ListUnknownVersions(ctx context.Context, snapshot int64) ([]ListUnknownVersionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUnknownVersions, snapshot)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnknownVersionsRow
+	for rows.Next() {
+		var i ListUnknownVersionsRow
+		if err := rows.Scan(
+			&i.FileID,
+			&i.ContentID,
+			&i.Size,
+			&i.Mtime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putSnapshotCopy = `-- name: PutSnapshotCopy :exec
 INSERT OR REPLACE INTO snapshot_copies (snapshot_id, tape_id, job_id, full, bytes, lacks) VALUES (?, ?, ?, ?, ?, 0)
 `

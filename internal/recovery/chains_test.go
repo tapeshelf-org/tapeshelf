@@ -2,6 +2,7 @@ package recovery
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/archiving"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/ontape/ontapetest"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
@@ -127,6 +129,35 @@ func TestRecoverAChain(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A scan finds that a file has changed while its duplicate is written for the same snapshot. The catalog that comes back
+// has the file as it was, and so has the list of the tape, with which somebody without tapeshelf works.
+func TestRecoverAVersionThatOnlyADuplicateHas(t *testing.T) {
+	with(t, func(r *rig) {
+		tp := r.blank()
+		r.papers()
+		content := strings.Repeat("the same ", 9)
+		r.put(map[string]string{"docs/a.txt": content})
+		r.put(map[string]string{"docs/b.txt": content})
+		r.wait(time.Minute) // now the scanner has read both
+		r.drive.onCreate = func() { r.put(map[string]string{"docs/b.txt": "something else"}) }
+		r.says(r.snapshot(tp), "Took a snapshot with 2 files")
+		if r.drive.onCreate != nil {
+			r.Fatal("nothing was written")
+		}
+		want := r.dump()
+		if n := len(want["past_versions"]); n != 1 {
+			r.Errorf("%d files have a version from before", n)
+		}
+		r.lose()
+		r.read(tp)
+		r.same(want, r.dump())
+		files, _, said := ontapetest.Snapshot(r, map[string]string{"T001": tp.FilesDir()}, "T001", 1)
+		if said != "" || !maps.Equal(files, map[string]string{"docs/a.txt": content, "docs/b.txt": content}) {
+			r.Errorf("with the README, the snapshot has %q, and the commands say %q", files, said)
+		}
+	})
 }
 
 // Without the last tape, the snapshots of the others come back, and the chain goes on behind them.

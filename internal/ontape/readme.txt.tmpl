@@ -63,7 +63,7 @@ These are the last ones. The file _tapeshelf/tape.json lists all of them.
 {{end}}
 {{- range .Newest}}
   snapshot {{.Number}}  {{.TakenAt.Format "2006-01-02 15:04 MST"}}, {{.Files}} files{{if .Full}}, full copy{{else}}: {{.New}} new, {{.Changed}} changed, {{.Deleted}} deleted{{end}}
-{{- if .LeftOut}}, {{.LeftOut}} could not be read{{end}}
+{{- if .LeftOut}}, {{.LeftOut}} missing (changed or not readable then){{end}}
 {{- if .Needs}}
                needs {{words .Needs}} too
 {{- end}}

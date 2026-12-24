@@ -408,6 +408,10 @@ SELECT * FROM past_versions WHERE file_id = ? ORDER BY n DESC LIMIT 1;
 INSERT INTO past_versions (file_id, n, size, mtime, content_id, owner_id, attributes_id)
 SELECT f.id, @n, @size, @mtime, @content_id, f.owner_id, f.attributes_id FROM files f WHERE f.id = @file_id;
 
+-- For a version of which nobody has noted the owner and the attributes.
+-- name: AddPastVersionAlone :exec
+INSERT INTO past_versions (file_id, n, size, mtime, content_id) VALUES (?, ?, ?, ?, ?);
+
 -- name: DeletePastVersion :exec
 DELETE FROM past_versions WHERE file_id = ? AND n = ?;
 

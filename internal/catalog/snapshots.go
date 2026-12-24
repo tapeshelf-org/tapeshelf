@@ -201,6 +201,9 @@ func (t Tx) PutSnapshotOnTape(snapshot, tape, bytes int64, full bool) (Snapshot,
 	if err := t.q.LeaveOutOfSnapshot(t.ctx, gen.LeaveOutOfSnapshotParams{Snapshot: snapshot, Tape: tape}); err != nil {
 		return Snapshot{}, err
 	}
+	if err := t.knowVersions(snapshot); err != nil {
+		return Snapshot{}, err
+	}
 	here, err := t.sumSnapshotFolders(snapshot)
 	if err != nil {
 		return Snapshot{}, err
@@ -217,6 +220,33 @@ func (t Tx) PutSnapshotOnTape(snapshot, tape, bytes int64, full bool) (Snapshot,
 	return Snapshot{
 		ID: snapshot, Full: full, Bytes: bytes, Files: p.Files, New: p.New, Changed: p.Changed, Deleted: p.Deleted, LeftOut: p.LeftOut,
 	}, t.setNeeds(snapshot, chain, Amount{Files: here.Files, Bytes: here.Bytes})
+}
+
+// knowVersions makes what a snapshot has of each file known as a version of that file. A scan forgets a
+// content that no tape has when it finds another one there. If a duplicate was written after that, the
+// chain has the content all the same. Without the version, no tape would say that it belongs to this
+// path, and the list of the snapshot would lack a file that nothing counts as left out.
+func (t Tx) knowVersions(snapshot int64) error {
+	rows, err := t.q.ListUnknownVersions(t.ctx, snapshot)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		row, err := t.q.GetFile(t.ctx, r.FileID)
+		if err != nil {
+			return err
+		}
+		// It goes before the current one. The owner in the catalog is that of now, and can be another one.
+		f := row.File
+		if err := t.q.AddPastVersionAlone(t.ctx, gen.AddPastVersionAloneParams{FileID: f.ID, N: f.N, Size: r.Size, Mtime: r.Mtime, ContentID: r.ContentID}); err != nil {
+			return err
+		}
+		f.N++
+		if err := setFile(t.ctx, t.q, f); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // chainUpTo returns the chain of a tape that gets a snapshot. It has to be the last one there, because
