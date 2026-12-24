@@ -431,17 +431,17 @@ func TestJobBadge(t *testing.T) {
 }
 
 // hurry makes pauses of about 10 seconds 20 times shorter, and writes all pauses
-// down in window.pauses.
+// down in window.pauses, but not the one of a press of the mouse.
 func (p *page) hurry() {
 	p.t.Helper()
-	p.run(`(() => {
+	p.run(fmt.Sprintf(`(() => {
 		const wait = window.setTimeout;
 		window.pauses = [];
 		window.setTimeout = (f, ms, ...rest) => {
-			pauses.push(ms);
+			if (ms !== %d) pauses.push(ms);
 			return wait(f, ms >= 5000 && ms <= 15000 ? ms / 20 : ms, ...rest);
 		};
-	})()`)
+	})()`, longestPress))
 }
 
 // TestLoginPage has a proxy whose sign-in has expired. It answers everything with

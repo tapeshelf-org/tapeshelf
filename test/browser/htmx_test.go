@@ -505,6 +505,7 @@ func TestSortableList(t *testing.T) {
 	app := record(application(t))
 	url := serve(t, app)
 	p, other := openDemo(t, url), openDemo(t, url)
+	p.holds() // so only the drag itself ends the wait for the end of the press
 	// Without the copy that follows the mouse.
 	const order = `[...document.querySelectorAll("#dev-queue li:not(.sortable-fallback)")].map(e => e.id.slice(-2)).join()`
 	handle := func(id string) string { return queue + "-" + id + " .sortable-handle" }

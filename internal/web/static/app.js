@@ -1,12 +1,74 @@
 // All of our own JavaScript. Everything else that a page does comes from the
 // attributes of htmx; "htmx" in AGENTS.md explains them.
 
+// Nothing on the page moves while somebody presses a mouse button or a finger on it. A press
+// takes the focus from a field, which then saves itself, and the answer can come long before the
+// button is up. If that puts something else under the mouse, the browser makes no click. So the
+// answers of the server, the messages of the stream and the notice about the connection wait
+// until the click is over. Then they come in the order in which they have arrived, each in a task
+// of its own, as without a press.
+//
+// Not every press ends with an event: the browser keeps some for itself, such as one on a
+// scrollbar or in the list of a <select>. So nothing waits longer than longestPress.
+const longestPress = 2000;
+let down = 0; // while somebody presses: the timer that ends the wait
+const waiting = [];
+// still returns a promise if something has to wait for its turn, and nothing otherwise.
+const still = () => down || waiting.length ? new Promise((go) => waiting.push(go)) : undefined;
+const nextTurn = () => {
+	if (down || !waiting.length) return;
+	waiting.shift()();
+	setTimeout(nextTurn);
+};
+const pressEnds = () => {
+	clearTimeout(down);
+	down = 0;
+	nextTurn();
+};
+const pressEndsIn = (ms) => {
+	clearTimeout(down);
+	down = setTimeout(pressEnds, ms);
+};
+addEventListener("pointerdown", (e) => {
+	if (e.isPrimary && e.button === 0) pressEndsIn(longestPress);
+}, true);
+// The click of a mouse comes in the same task, and that of a finger a little later.
+addEventListener("pointerup", (e) => {
+	if (down && e.isPrimary) pressEndsIn(e.pointerType === "mouse" ? 0 : 300);
+}, true);
+addEventListener("click", () => { if (down) pressEndsIn(0); }, true);
+// These presses make no click. A finger that scrolls the page is a "pointercancel".
+for (const end of ["pointercancel", "dragstart", "contextmenu", "blur", "visibilitychange"]) addEventListener(end, pressEnds);
+
+// htmx changes the page as soon as it has the text of an answer, or knows that there is none.
+document.addEventListener("htmx:config:request", ({ detail: { ctx } }) => {
+	const { signal } = ctx.request;
+	const turn = async () => {
+		await still();
+		// Another request has taken the place of this one meanwhile, as hx-sync says.
+		if (signal.reason?.name === "AbortError") throw signal.reason;
+	};
+	ctx.fetch = async (...request) => {
+		const response = await fetch(...request).catch(async (error) => {
+			await turn();
+			throw error;
+		});
+		const text = response.text.bind(response);
+		response.text = () => text().finally(turn);
+		return response;
+	};
+});
+
 // The notice about the connection. It is there while one of these is in trouble:
 // "stream" is silent or broken, "request" got no answer from tapeshelf, and "reload"
 // failed, so that the page has missed something.
 const trouble = new Set();
 const report = (what, wrong) => {
 	if (wrong) trouble.add(what); else trouble.delete(what);
+	const wait = still();
+	if (wait) wait.then(showTrouble); else showTrouble();
+};
+const showTrouble = () => {
 	const notice = document.getElementById("shell-connection");
 	if (notice) notice.hidden = trouble.size === 0;
 };
@@ -56,10 +118,15 @@ document.addEventListener("htmx:after:request", (e) => {
 // every event.
 const shown = new Map(); // the newest event that a fragment knows, by the id of the fragment
 let message = 0; // the id of the last message in the stream
-document.addEventListener("htmx:sse:before:message", (e) => {
-	message = Number(e.detail.message.id);
-	// After a restart, the server may count from the beginning.
-	if (e.detail.message.event === "stale") shown.clear();
+document.addEventListener("htmx:sse:before:message", ({ detail }) => {
+	const begin = () => {
+		message = Number(detail.message.id);
+		// After a restart, the server may count from the beginning.
+		if (detail.message.event === "stale") shown.clear();
+	};
+	// During a press, the message waits, and htmx does not read the next one before that.
+	const wait = still();
+	if (wait) detail.waitUntil(wait.then(begin)); else begin();
 });
 document.addEventListener("htmx:before:swap", (e) => {
 	const { ctx, tasks } = e.detail;
@@ -294,7 +361,9 @@ document.addEventListener("htmx:after:settle", (e) => {
 	else htmx.trigger(document.body, "stale");
 });
 
-// A button that says aria-disabled does nothing, but keeps the focus.
+// A button that says aria-disabled does nothing, but keeps the focus. If an answer has come during
+// the press, the button may work as soon as the page shows that answer, such as after a change of
+// the field before it. Then the click counts.
 //
 // The second click of a double click does nothing. hx-sync drops it only while
 // the first request runs, and on a home network that is over before the second
@@ -312,6 +381,10 @@ document.addEventListener("click", (e) => {
 	if (button && (again || button.ariaDisabled === "true")) {
 		e.preventDefault();
 		e.stopPropagation();
+		const { id } = button;
+		if (!again && waiting.length) still().then(() => {
+			if (button.isConnected && button.id === id && button.ariaDisabled !== "true") button.click();
+		});
 	}
 }, true);
 
@@ -418,6 +491,7 @@ document.addEventListener("htmx:after:process", () => {
 					// late means that somebody else has changed the order since then.
 					state.now = { version: state.version, late: false };
 					list.setAttribute("hx-morph-skip", "");
+					pressEnds(); // the rest of the page goes on
 				},
 				onEnd: () => list.removeAttribute("hx-morph-skip"),
 			});
