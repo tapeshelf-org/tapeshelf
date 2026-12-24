@@ -68,6 +68,8 @@ func Start() (*Browser, error) {
 		chromedp.Flag("force-device-scale-factor", "1"),
 		chromedp.Flag("font-render-hinting", "none"),
 		chromedp.Flag("disable-lcd-text", true),
+		// A graphics processor does not paint the edge of a round corner the same each time.
+		chromedp.Flag("disable-gpu-rasterization", true),
 		// Without SpareRenderer…, the browser starts a process in advance for every page that
 		// somebody may open next, which is a fifth of its work in the tests. Without
 		// IsolateSandboxedIframes, a frame with a sandbox has a process of its own, and a tab
