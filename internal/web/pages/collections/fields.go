@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,15 +13,18 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
-// The fields of a collection. The form for a new one has them, and its settings can have
-// the same: valuesOf fills them in, newFields builds them from what is there or was
-// typed, and changes reads them.
+// The fields of a collection, for the three forms that have them: the one for a new collection,
+// its settings, and its card in the setup, which has only a few. valuesOf fills them in,
+// newFields builds them from what is there or was typed, and changes reads them. Their words and
+// the templates in fields.templ are the same in all three.
 
 // The names of the fields are those that app gives them in its errors, so an error finds
 // its field by itself. The folders are the exception; see problemOf.
@@ -45,24 +49,32 @@ const (
 	fieldPreview = "photos.preview_px"
 	fieldKeep    = "photos.keep_local"
 	fieldGPS     = "photos.save_gps"
+
+	fieldCopyPlaces = "copy_places" // once for copy 2, and once for copy 3
 )
 
 // FieldsVM are the fields of all kinds. Which of them count depends on the kind, and
 // app.css shows only those.
 type FieldsVM struct {
 	Name, Copies                   FieldVM
+	Places                         []FieldVM // where the copies after the first one belong
+	AddPlace                       PlaceLinkVM
 	Colours                        []ColourVM
 	Depth, Pack, PackMax, Start    FieldVM // Archive and Photos
 	KeepOpen, Fill                 FieldVM
-	ChooseFirst                    FieldVM // the same; New items as a checkbox
+	NewItems                       FieldVM // the same; without a name if nobody can choose items
 	Every, Mode, Command, Tapes    FieldVM // Snapshot
 	PreviewSize, KeepPreviews, GPS FieldVM // Photos
 	ColourName, ColourError        string
 }
 
+// PlaceLinkVM leads to the page with the places, for those who may add one there.
+type PlaceLinkVM struct{ Page, Action string }
+
 // FieldVM is one field: a list of options, a checkbox or a line of text.
 type FieldVM struct {
 	ID, Name, Label, Hint string
+	After                 string // what follows a list in its sentence
 	Value                 string // of a text
 	Checked               bool
 	Options               []OptionVM
@@ -223,6 +235,9 @@ func changes(v url.Values, kind collection.Kind) collection.Changes {
 	if set.Name != nil {
 		*set.Name = strings.TrimSpace(*set.Name)
 	}
+	if places, ok := v[fieldCopyPlaces]; ok {
+		set.CopyPlaces = &places
+	}
 	if name, ok := last(v, fieldColour); ok && name != "" {
 		set.Colour = app.LabelColourNamed(name)
 	}
@@ -258,9 +273,27 @@ const (
 	gb  = 1_000_000_000
 )
 
-// newFields builds the fields from their values. used says which collections have a
-// colour, by its name. idPrefix begins the ids.
-func newFields(idPrefix string, v url.Values, used map[string][]string, wrong problem) FieldsVM {
+// around is what the fields say about the rest of the instance.
+type around struct {
+	folders []string // of the collection, for the example of an item
+	places  []library.Place
+	used    map[string][]string // which collections have a colour, by its name
+}
+
+// exampleOfItem is where an item is, so many levels down in the folders.
+func exampleOfItem(folders []string, levels int64) string {
+	base := "…"
+	switch {
+	case len(folders) > 1:
+		base = copy.CollectionFieldEach
+	case len(folders) == 1:
+		base = path.Base(folders[0])
+	}
+	return base + strings.Repeat("/"+copy.CollectionFieldFolder, int(max(levels-1, 0))) + "/" + copy.CollectionFieldItem
+}
+
+// newFields builds the fields from their values. idPrefix begins the ids.
+func newFields(idPrefix string, v url.Values, k around, wrong problem) FieldsVM {
 	field := func(name, label, hint string) FieldVM {
 		value, _ := last(v, name)
 		return FieldVM{
@@ -270,8 +303,8 @@ func newFields(idPrefix string, v url.Values, used map[string][]string, wrong pr
 	}
 	// A value that is not on the list came from the API. It stays until somebody chooses
 	// another one.
-	choice := func(name, label, hint string, text func(n int64) string, values ...int64) FieldVM {
-		f := field(name, label, hint)
+	choice := func(name, label string, text func(n int64) string, values ...int64) FieldVM {
+		f := field(name, label, "")
 		if n, err := strconv.ParseInt(f.Value, 10, 64); err == nil && n >= 0 && !slices.Contains(values, n) {
 			values = append(slices.Clone(values), n)
 			slices.Sort(values)
@@ -280,6 +313,10 @@ func newFields(idPrefix string, v url.Values, used map[string][]string, wrong pr
 			value := strconv.FormatInt(n, 10)
 			f.Options = append(f.Options, OptionVM{value, text(n), value == f.Value})
 		}
+		return f
+	}
+	after := func(f FieldVM, text string) FieldVM {
+		f.After = text
 		return f
 	}
 	words := func(name, label string, text func(value string) string, values ...string) FieldVM {
@@ -292,30 +329,36 @@ func newFields(idPrefix string, v url.Values, used map[string][]string, wrong pr
 
 	vm := FieldsVM{
 		Name: field(fieldName, copy.CollectionFieldName, ""),
-		Copies: choice(fieldCopies, copy.CollectionFieldCopies, "", func(n int64) string {
+		Copies: choice(fieldCopies, copy.CollectionFieldCopies, func(n int64) string {
 			return copy.CollectionCopies(format.Count(n), n == 1)
 		}, 1, 2), // a third one only if the API has set it; see docs/product.md
 
-		Depth: choice(fieldDepth, copy.CollectionFieldDepth, copy.CollectionFieldDepthHint, func(n int64) string {
-			return copy.CollectionLevels(format.Count(n), n == 1)
+		Depth: choice(fieldDepth, copy.CollectionFieldDepth, func(n int64) string {
+			return copy.CollectionFieldLevels(copy.CollectionLevels(format.Count(n), n == 1), exampleOfItem(k.folders, n))
 		}, 1, 2, 3),
-		Pack: choice(fieldPack, copy.CollectionFieldPack, copy.CollectionFieldPackHint, func(n int64) string {
+		Pack: choice(fieldPack, copy.CollectionFieldPack, func(n int64) string {
 			if n == 0 {
 				return copy.CollectionFieldPackOff
 			}
 			return format.BinaryBytes(n)
 		}, 0, 64*kib, mib, 16*mib),
-		PackMax: choice(fieldPackMax, copy.CollectionFieldPackMax, "", format.BinaryBytes, 256*mib, gib, 4*gib),
-		Start: choice(fieldStart, copy.CollectionFieldStart, "", func(n int64) string {
+		PackMax: choice(fieldPackMax, copy.CollectionFieldPackMax, format.BinaryBytes, 256*mib, gib, 4*gib),
+		NewItems: words(fieldNew, copy.CollectionFieldNewItems, func(value string) string {
+			if value == collection.ItemsLater {
+				return copy.CollectionFieldNewLater
+			}
+			return copy.CollectionFieldNewNow
+		}, collection.ItemsNow, collection.ItemsLater),
+		Start: after(choice(fieldStart, copy.CollectionFieldStart, func(n int64) string {
 			if n == 0 {
 				return copy.CollectionFieldStartAny
 			}
 			return format.Bytes(n)
-		}, 0, 10*gb, 50*gb, 200*gb, 500*gb),
-		KeepOpen: choice(fieldOpen, copy.CollectionFieldKeepOpen, "", format.Bytes, 10*gb, 50*gb, 100*gb),
-		Fill:     field(fieldFill, copy.CollectionFieldFill, copy.CollectionFieldFillNote),
+		}, 0, 10*gb, 50*gb, 200*gb, 500*gb), copy.CollectionFieldStartAfter),
+		KeepOpen: after(choice(fieldOpen, copy.CollectionFieldKeepOpen, format.Bytes, 10*gb, 50*gb, 100*gb), copy.CollectionFieldKeepOpenAfter),
+		Fill:     field(fieldFill, copy.CollectionFieldFill, ""),
 
-		Every: choice(fieldEvery, copy.CollectionFieldEvery, "", func(n int64) string {
+		Every: choice(fieldEvery, copy.CollectionFieldEvery, func(n int64) string {
 			return copy.CollectionFieldSnapshots(format.Count(n), n == 1)
 		}, 1, 3, 6),
 		Mode: words(fieldMode, copy.CollectionFieldMode, func(value string) string {
@@ -327,7 +370,7 @@ func newFields(idPrefix string, v url.Values, used map[string][]string, wrong pr
 		Command: field(fieldCommand, copy.CollectionFieldCommand, copy.CollectionFieldCommandHint),
 		Tapes:   field(fieldChain, copy.CollectionFieldChain, copy.ChainIs),
 
-		PreviewSize: choice(fieldPreview, copy.CollectionFieldPreview, "", func(n int64) string {
+		PreviewSize: choice(fieldPreview, copy.CollectionFieldPreview, func(n int64) string {
 			return copy.CollectionFieldPixels(format.Count(n), format.Bytes(previewBytes[n]))
 		}, 96, 160, 256, 400),
 		KeepPreviews: words(fieldKeep, copy.CollectionFieldKeep, copy.CollectionKeep, "all", "10y", "5y", "1y", "none"),
@@ -335,14 +378,27 @@ func newFields(idPrefix string, v url.Values, used map[string][]string, wrong pr
 
 		ColourName: fieldColour, ColourError: wrong.in(fieldColour, copy.CollectionFieldColour),
 	}
-	vm.ChooseFirst = field(fieldNew, copy.CollectionNewChoose, copy.CollectionNewChooseNote)
-	vm.ChooseFirst.Checked = vm.ChooseFirst.Value == collection.ItemsLater
+	vm.AddPlace = PlaceLinkVM{Page: routes.Trips(), Action: routes.Places()}
+	at := v[fieldCopyPlaces]
+	for number := 2; number <= max(len(vm.Copies.Options), len(at)+1); number++ {
+		n := strconv.Itoa(number)
+		f := FieldVM{ID: idPrefix + "-place-" + n, Name: fieldCopyPlaces, Label: copy.CollectionFieldPlace(n)}
+		if number-2 < len(at) {
+			f.Value = at[number-2]
+		}
+		f.Error = wrong.in(fieldCopyPlaces, f.Label)
+		f.Options = []OptionVM{{Label: copy.CollectionFieldPlaceOpen, Selected: f.Value == ""}}
+		for _, p := range k.places {
+			f.Options = append(f.Options, OptionVM{p.ID, p.Name, p.ID == f.Value})
+		}
+		vm.Places = append(vm.Places, f)
+	}
 	chosen, _ := last(v, fieldColour)
 	vm.Colours = []ColourVM{{Label: copy.CollectionFieldColourAuto, Note: copy.CollectionFieldColourNote, Checked: chosen == ""}}
 	for _, c := range app.LabelColours() {
 		name := string(c.Name)
 		vm.Colours = append(vm.Colours, ColourVM{
-			Value: name, Label: copy.CollectionColour(name), Note: strings.Join(used[name], ", "), Hex: c.Hex, Checked: name == chosen,
+			Value: name, Label: copy.CollectionColour(name), Note: strings.Join(k.used[name], ", "), Hex: c.Hex, Checked: name == chosen,
 		})
 	}
 	return vm

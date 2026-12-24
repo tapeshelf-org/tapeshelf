@@ -5,39 +5,70 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
-// The fields of a collection, for every form that has them. A group begins with the class
-// of the kinds that have it. app.css hides it in a form whose field "kind" has another
-// value, so a change of the kind needs no request, and what was typed is still there.
-templ archiveFields(f FieldsVM) {
-	<div class="collection-fields for-archive">
-		@selectField(f.Depth)
-		@selectField(f.Start)
-		@selectField(f.KeepOpen)
-		@selectField(f.Pack)
-		@selectField(f.PackMax)
-		@checkField(f.Fill)
+// The groups of fields of a collection. The form for a new one, its settings and its card in the
+// setup have the same ones, each in a frame of its own.
+templ itemFields(f FieldsVM) {
+	@sentence(f.Depth)
+	<div class="row">
+		@sentence(f.Pack)
+		@sentence(f.PackMax)
+	</div>
+}
+
+// fillFields has as children what is next to New items.
+templ fillFields(f FieldsVM) {
+	if f.NewItems.Name != "" {
+		<div class="row">
+			@sentence(f.NewItems)
+			{ children... }
+		</div>
+	}
+	@sentence(f.Start)
+	@sentence(f.KeepOpen)
+	@checkField(f.Fill)
+}
+
+templ snapshotFields(f FieldsVM) {
+	<div class="row">
+		@sentence(f.Every)
+		@sentence(f.Mode)
+	</div>
+}
+
+// copyFields leads to another tab, so that nothing is lost that somebody has typed.
+templ copyFields(f FieldsVM) {
+	<div class="row">
+		@sentence(f.Copies)
+		for _, place := range f.Places {
+			<div class="collection-second">
+				@sentence(place)
+			</div>
+		}
+		if ui.May(ctx, "POST", f.AddPlace.Action) {
+			<a class="small collection-second" href={ f.AddPlace.Page } target="_blank" rel="noopener noreferrer">{ copy.PlaceAdd }</a>
+		}
 	</div>
 }
 
 templ photoFields(f FieldsVM) {
-	<div class="collection-fields for-photos">
-		@selectField(f.PreviewSize)
-		@selectField(f.KeepPreviews)
-		@checkField(f.GPS)
+	<div class="row">
+		@sentence(f.PreviewSize)
+		@sentence(f.KeepPreviews)
 	</div>
+	@checkField(f.GPS)
 }
 
-templ snapshotFields(f FieldsVM) {
-	<div class="collection-fields for-snapshot">
-		@selectField(f.Every)
-		@selectField(f.Mode)
-		@commandField(f.Command)
-	</div>
+// suggestTwo is empty for nil.
+templ suggestTwo(s *SuggestVM) {
+	if s != nil {
+		<p class="caption for-archive"><b>{ s.Title }</b> { s.Why }</p>
+	}
 }
 
-templ selectField(f FieldVM) {
+// sentence is a list of options in the middle of a sentence.
+templ sentence(f FieldVM) {
 	<div>
-		@ui.Field(f.Label, f.Hint) {
+		@ui.FieldInline(f.Label, f.After) {
 			<select id={ f.ID } name={ f.Name } { invalid(f)... }>
 				for _, o := range f.Options {
 					<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
@@ -62,15 +93,6 @@ templ commandField(f FieldVM) {
 		@ui.Field(f.Label, f.Hint) {
 			<input id={ f.ID } class="mono" name={ f.Name } value={ f.Value } autocomplete="off" spellcheck="false" { invalid(f)... }/>
 		}
-		@fieldError(f)
-	</div>
-}
-
-// chooseFirst is the setting New items as a checkbox. Without a tick it sends "now".
-templ chooseFirst(f FieldVM) {
-	<div class="for-archive">
-		<input type="hidden" name={ f.Name } value="now"/>
-		@ui.Choice(ui.ChoiceProps{Name: f.Name, Value: "later", Title: f.Label, Note: f.Hint, Checked: f.Checked})
 		@fieldError(f)
 	</div>
 }

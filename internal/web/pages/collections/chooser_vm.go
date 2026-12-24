@@ -11,6 +11,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
@@ -118,6 +119,7 @@ type knownFolders struct {
 	info      *collection.FoldersInfo
 	guesses   Guesses
 	all       []collection.Collection
+	places    []library.Place
 	tapeBytes int64
 	now       time.Time
 }
@@ -393,20 +395,24 @@ func newNew(given url.Values, k knownFolders, guess *collection.FolderGuess, wro
 	if guess != nil && guess.Kind != "" {
 		kind = string(guess.Kind)
 	}
-	vm := &NewVM{Suggested: k.info.Name, SuggestedKind: kind, SuggestTwo: newSuggestTwo(collection.Archive, 1)}
 	v := withDefaults(given)
+	copies, _ := strconv.Atoi(v.Get(fieldCopies)) // app refuses what is not a number
+	vm := &NewVM{Suggested: k.info.Name, SuggestedKind: kind, SuggestTwo: newSuggestTwo(collection.Archive, copies)}
 	if name := strings.TrimSpace(given.Get(fieldName)); name == "" || name == given.Get(fieldSuggested) {
 		v.Set(fieldName, vm.Suggested)
 	}
 	if chosen := given.Get(fieldKind); chosen == "" || chosen == given.Get(fieldSuggestedKind) {
 		v.Set(fieldKind, vm.SuggestedKind)
 	}
-	used := map[string][]string{}
+	more := around{places: k.places, used: map[string][]string{}}
 	for _, c := range k.all {
-		used[string(c.Colour)] = append(used[string(c.Colour)], c.Name)
+		more.used[string(c.Colour)] = append(more.used[string(c.Colour)], c.Name)
+	}
+	for _, f := range k.info.Folders {
+		more.folders = append(more.folders, f.Path)
 	}
 	vm.values = v
-	vm.Kinds, vm.Fields = newKinds(kindOf(v)), newFields("collections-new", v, used, wrong)
+	vm.Kinds, vm.Fields = newKinds(kindOf(v)), newFields("collections-new", v, more, wrong)
 	vm.MoreOpen = wrong.field != "" && wrong.field != fieldName && wrong.field != fieldKind
 	vm.ShowPreview = ui.Action{Label: copy.CollectionPreviewShow, URL: routes.CollectionPreview(), Target: "#" + newPreviewID}
 	return vm

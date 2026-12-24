@@ -370,8 +370,8 @@ func TestFieldsKeepTheSettings(t *testing.T) {
 			t.Errorf("%+v came back as %+v", s, got)
 		}
 		// A browser sends the selected option, so there must be one.
-		vm := newFields("x", v, nil, problem{})
-		for _, f := range []FieldVM{vm.Depth, vm.Pack, vm.PackMax, vm.Start, vm.KeepOpen, vm.Every, vm.Mode, vm.PreviewSize, vm.KeepPreviews} {
+		vm := newFields("x", v, around{}, problem{})
+		for _, f := range []FieldVM{vm.Depth, vm.Pack, vm.PackMax, vm.Start, vm.KeepOpen, vm.NewItems, vm.Every, vm.Mode, vm.PreviewSize, vm.KeepPreviews} {
 			if f.Value != "" && !slices.ContainsFunc(f.Options, func(o OptionVM) bool { return o.Selected && o.Value == f.Value }) {
 				t.Errorf("%s is %s, which is no option of %+v", f.Name, f.Value, f.Options)
 			}
@@ -382,16 +382,17 @@ func TestFieldsKeepTheSettings(t *testing.T) {
 func TestOptions(t *testing.T) {
 	v := defaults()
 	v.Set(fieldStart, "75000000000")
-	vm := newFields("x", v, nil, problem{})
+	vm := newFields("x", v, around{}, problem{})
 	for _, tt := range []struct {
 		field FieldVM
 		want  string
 	}{
 		{vm.Copies, "[1 copy] 2 copies"},
-		{vm.Depth, "[1 level deep] 2 levels deep, 3 levels deep"},
+		{vm.Depth, "[1 level deep · …/<item>] 2 levels deep · …/<folder>/<item>, 3 levels deep · …/<folder>/<folder>/<item>"},
 		{vm.Pack, "Do not pack, 64 KB, [1 MB] 16 MB"},
 		{vm.PackMax, "256 MB, [1 GB] 4 GB"},
 		{vm.Start, "Any amount, 10 GB, 50 GB, [75 GB] 200 GB, 500 GB"},
+		{vm.NewItems, "[go on tape by themselves] wait until I tick them"},
 		{vm.KeepOpen, "10 GB, [50 GB] 100 GB"},
 		{vm.Every, "Every month, [Every 3 months] Every 6 months"},
 		{vm.Mode, "[Only what changed] Everything"},

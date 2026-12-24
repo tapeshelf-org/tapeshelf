@@ -110,7 +110,7 @@
     </fieldset>
     <details id="collections-chooser-more">
       <summary class="small">More settings</summary>
-      <div class="collection-fields">
+      <div class="chooser-settings">
         <div>
           <input type="hidden" name="include_subfolders" value="false">
           <label class="choice">
@@ -122,87 +122,116 @@
             </span>
           </label>
         </div>
-        <div class="for-archive">
-          <input type="hidden" name="archive.new_items" value="now">
-          <label class="choice">
-            <input type="checkbox" name="archive.new_items" value="later">
-            &#32;
-            <span class="choice-text">
-              <span class="choice-title">Let me choose the items first</span>&#32;
-              <span class="choice-note">Everything starts as “later”, and nothing is queued until you tick it</span>
-            </span>
-          </label>
-        </div>
-        <div>
+        <section class="for-archive">
+          <h4>
+            Items&#32;
+            <span class="hint">what is kept whole on one tape</span>
+          </h4>
           <div>
-            <label class="field">
-              Copies
-              <select id="collections-new-copies" name="copies">
-                <option value="1" selected>1 copy</option>
-                <option value="2">2 copies</option>
+            <label class="field field--inline">
+              Items
+              <select id="collections-new-archive-item_depth" name="archive.item_depth">
+                <option value="1" selected>1 level deep · each folder/&lt;item&gt;</option>
+                <option value="2">2 levels deep · each folder/&lt;folder&gt;/&lt;item&gt;</option>
+                <option value="3">3 levels deep · each folder/&lt;folder&gt;/&lt;folder&gt;/&lt;item&gt;</option>
               </select>
             </label>
           </div>
-          <p class="caption for-archive">
-            <b>Suggested: 2 copies.</b>
-            &#32;What this collection keeps may exist nowhere else. A second copy in another place protects against a broken tape, fire or theft.
-          </p>
-        </div>
-        <div class="collection-fields for-photos">
+          <div class="row">
+            <div>
+              <label class="field field--inline">
+                Pack files smaller than
+                <select id="collections-new-archive-pack_below_bytes" name="archive.pack_below_bytes">
+                  <option value="0">Do not pack</option>
+                  <option value="65536">64 KB</option>
+                  <option value="1048576" selected>1 MB</option>
+                  <option value="16777216">16 MB</option>
+                </select>
+              </label>
+            </div>
+            <div>
+              <label class="field field--inline">
+                into packs up to
+                <select id="collections-new-archive-pack_max_bytes" name="archive.pack_max_bytes">
+                  <option value="268435456">256 MB</option>
+                  <option value="1073741824" selected>1 GB</option>
+                  <option value="4294967296">4 GB</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </section>
+        <section class="for-archive">
+          <h4>Filling tapes&#32;</h4>
+          <div class="row">
+            <div>
+              <label class="field field--inline">
+                New items
+                <select id="collections-new-archive-new_items" name="archive.new_items">
+                  <option value="now" selected>go on tape by themselves</option>
+                  <option value="later">wait until I tick them</option>
+                </select>
+              </label>
+            </div>
+            <span class="caption">If they wait, the page Choose items comes next, and nothing goes on tape until you tick it.</span>
+          </div>
           <div>
-            <label class="field">
-              Preview size
-              <select id="collections-new-photos-preview_px" name="photos.preview_px">
-                <option value="96">96 px · about 2.0 KB each</option>
-                <option value="160">160 px · about 5.0 KB each</option>
-                <option value="256" selected>256 px · about 12 KB each</option>
-                <option value="400">400 px · about 30 KB each</option>
+            <label class="field field--inline">
+              Start a new volume when
+              <select id="collections-new-archive-start_volume_at_bytes" name="archive.start_volume_at_bytes">
+                <option value="0">Any amount</option>
+                <option value="10000000000">10 GB</option>
+                <option value="50000000000" selected>50 GB</option>
+                <option value="200000000000">200 GB</option>
+                <option value="500000000000">500 GB</option>
               </select>
+              <span class="muted">is waiting</span>
             </label>
           </div>
           <div>
-            <label class="field">
-              Keep in tapeshelf
-              <select id="collections-new-photos-keep_local" name="photos.keep_local">
-                <option value="all" selected>All</option>
-                <option value="10y">Last 10 years</option>
-                <option value="5y">Last 5 years</option>
-                <option value="1y">Last year</option>
-                <option value="none">None, read from tape</option>
+            <label class="field field--inline">
+              Keep a volume open while more than
+              <select id="collections-new-archive-keep_open_above_bytes" name="archive.keep_open_above_bytes">
+                <option value="10000000000">10 GB</option>
+                <option value="50000000000" selected>50 GB</option>
+                <option value="100000000000">100 GB</option>
               </select>
+              <span class="muted">is free · below that it is closed for good and can be copied</span>
             </label>
           </div>
           <div>
-            <input type="hidden" name="photos.save_gps" value="false">
+            <input type="hidden" name="archive.fill_gaps" value="false">
             <label class="choice">
-              <input type="checkbox" name="photos.save_gps" value="true">
+              <input type="checkbox" name="archive.fill_gaps" value="true" checked>
               &#32;
               <span class="choice-text">
-                <span class="choice-title">Keep the place where a photo was taken</span>&#32;
-                <span class="choice-note">Only in the catalog of tapeshelf. The files on tape always keep it</span>
+                <span class="choice-title">If the next item doesn&#39;t fit, fill the gap with smaller items of this collection first</span>&#32;
               </span>
             </label>
           </div>
-        </div>
-        <div class="collection-fields for-snapshot">
-          <div>
-            <label class="field">
-              Take a snapshot
-              <select id="collections-new-snapshot-every_months" name="snapshot.every_months">
-                <option value="1">Every month</option>
-                <option value="3" selected>Every 3 months</option>
-                <option value="6">Every 6 months</option>
-              </select>
-            </label>
-          </div>
-          <div>
-            <label class="field">
-              Each snapshot has
-              <select id="collections-new-snapshot-mode" name="snapshot.mode">
-                <option value="incremental" selected>Only what changed</option>
-                <option value="full">Everything</option>
-              </select>
-            </label>
+        </section>
+        <section class="for-snapshot">
+          <h4>Snapshots&#32;</h4>
+          <div class="row">
+            <div>
+              <label class="field field--inline">
+                Take a snapshot
+                <select id="collections-new-snapshot-every_months" name="snapshot.every_months">
+                  <option value="1">Every month</option>
+                  <option value="3" selected>Every 3 months</option>
+                  <option value="6">Every 6 months</option>
+                </select>
+              </label>
+            </div>
+            <div>
+              <label class="field field--inline">
+                Each snapshot has
+                <select id="collections-new-snapshot-mode" name="snapshot.mode">
+                  <option value="incremental" selected>Only what changed</option>
+                  <option value="full">Everything</option>
+                </select>
+              </label>
+            </div>
           </div>
           <div class="collection-name">
             <label class="field">
@@ -211,8 +240,6 @@
               <span class="hint">Such as a database dump. Empty for none</span>
             </label>
           </div>
-        </div>
-        <div class="for-snapshot">
           <div id="collections-new-chain" class="chain">
             <div class="chain-field">
               <label class="field field--inline">
@@ -225,201 +252,209 @@
             </div>
             <div class="chain-notes" role="status"></div>
           </div>
-        </div>
-        <div class="collection-fields for-archive">
-          <div>
-            <label class="field">
-              An item is a file or folder
-              <select id="collections-new-archive-item_depth" name="archive.item_depth">
-                <option value="1" selected>1 level deep</option>
-                <option value="2">2 levels deep</option>
-                <option value="3">3 levels deep</option>
-              </select>
-              <span class="hint">Counted from each folder of the collection</span>
-            </label>
-          </div>
-          <div>
-            <label class="field">
-              Start a new volume when this is waiting
-              <select id="collections-new-archive-start_volume_at_bytes" name="archive.start_volume_at_bytes">
-                <option value="0">Any amount</option>
-                <option value="10000000000">10 GB</option>
-                <option value="50000000000" selected>50 GB</option>
-                <option value="200000000000">200 GB</option>
-                <option value="500000000000">500 GB</option>
-              </select>
-            </label>
-          </div>
-          <div>
-            <label class="field">
-              Keep a volume open while this is free
-              <select id="collections-new-archive-keep_open_above_bytes" name="archive.keep_open_above_bytes">
-                <option value="10000000000">10 GB</option>
-                <option value="50000000000" selected>50 GB</option>
-                <option value="100000000000">100 GB</option>
-              </select>
-            </label>
-          </div>
-          <div>
-            <label class="field">
-              Pack files smaller than
-              <select id="collections-new-archive-pack_below_bytes" name="archive.pack_below_bytes">
-                <option value="0">Do not pack</option>
-                <option value="65536">64 KB</option>
-                <option value="1048576" selected>1 MB</option>
-                <option value="16777216">16 MB</option>
-              </select>
-              <span class="hint">Small files go into tar files, because a tape writes them one by one very slowly</span>
-            </label>
-          </div>
-          <div>
-            <label class="field">
-              Up to one pack of
-              <select id="collections-new-archive-pack_max_bytes" name="archive.pack_max_bytes">
-                <option value="268435456">256 MB</option>
-                <option value="1073741824" selected>1 GB</option>
-                <option value="4294967296">4 GB</option>
-              </select>
-            </label>
-          </div>
-          <div>
-            <input type="hidden" name="archive.fill_gaps" value="false">
-            <label class="choice">
-              <input type="checkbox" name="archive.fill_gaps" value="true" checked>
-              &#32;
-              <span class="choice-text">
-                <span class="choice-title">Fill gaps with smaller items</span>&#32;
-                <span class="choice-note">If the next item does not fit, smaller ones come first</span>
-              </span>
-            </label>
-          </div>
-        </div>
-        <fieldset>
-          <legend class="hint">Color on the labels</legend>
+        </section>
+        <section class="">
+          <h4>Copies&#32;</h4>
           <div class="row">
+            <div>
+              <label class="field field--inline">
+                Copies
+                <select id="collections-new-copies" name="copies">
+                  <option value="1" selected>1 copy</option>
+                  <option value="2">2 copies</option>
+                </select>
+              </label>
+            </div>
+            <div class="collection-second">
+              <div>
+                <label class="field field--inline">
+                  Copy 2 belongs at
+                  <select id="collections-new-place-2" name="copy_places">
+                    <option value="" selected>not chosen yet</option>
+                    <option value="home">Home</option>
+                    <option value="family-house">Family house</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <a class="small collection-second" href="/trips" target="_blank" rel="noopener noreferrer">Add a place</a>
+          </div>
+          <p class="caption for-archive">
+            <b>Suggested: 2 copies.</b>
+            &#32;What this collection keeps may exist nowhere else. A second copy in another place protects against a broken tape, fire or theft.
+          </p>
+        </section>
+        <section class="for-photos">
+          <h4>
+            Previews&#32;
+            <span class="hint">small pictures, so that you can find files by looking at them</span>
+          </h4>
+          <div class="row">
+            <div>
+              <label class="field field--inline">
+                Preview size
+                <select id="collections-new-photos-preview_px" name="photos.preview_px">
+                  <option value="96">96 px · about 2.0 KB each</option>
+                  <option value="160">160 px · about 5.0 KB each</option>
+                  <option value="256" selected>256 px · about 12 KB each</option>
+                  <option value="400">400 px · about 30 KB each</option>
+                </select>
+              </label>
+            </div>
+            <div>
+              <label class="field field--inline">
+                Keep in tapeshelf
+                <select id="collections-new-photos-keep_local" name="photos.keep_local">
+                  <option value="all" selected>All</option>
+                  <option value="10y">Last 10 years</option>
+                  <option value="5y">Last 5 years</option>
+                  <option value="1y">Last year</option>
+                  <option value="none">None, read from tape</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div>
+            <input type="hidden" name="photos.save_gps" value="false">
             <label class="choice">
-              <input type="radio" name="color" value="" checked>
+              <input type="checkbox" name="photos.save_gps" value="true">
               &#32;
               <span class="choice-text">
-                <span class="choice-title"></span>&#32;
-                <span class="collection-colour">
-                  Automatic&#32;
-                  <span class="hint">the first one that is free</span>
-                </span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="color" value="magenta">
-              &#32;
-              <span class="choice-text">
-                <span class="choice-title"></span>&#32;
-                <span class="collection-colour">
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <rect width="14" height="14" rx="3" fill="#a23c7a"></rect>
-                  </svg>
-                  &#32;Magenta&#32;
-                  <span class="hint">Retro Games</span>
-                </span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="color" value="blue">
-              &#32;
-              <span class="choice-text">
-                <span class="choice-title"></span>&#32;
-                <span class="collection-colour">
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <rect width="14" height="14" rx="3" fill="#1e5fc2"></rect>
-                  </svg>
-                  &#32;Blue&#32;
-                  <span class="hint">PS5</span>
-                </span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="color" value="orange">
-              &#32;
-              <span class="choice-text">
-                <span class="choice-title"></span>&#32;
-                <span class="collection-colour">
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <rect width="14" height="14" rx="3" fill="#b45309"></rect>
-                  </svg>
-                  &#32;Orange&#32;
-                  <span class="hint">Projects &amp; docs</span>
-                </span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="color" value="violet">
-              &#32;
-              <span class="choice-text">
-                <span class="choice-title"></span>&#32;
-                <span class="collection-colour">
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <rect width="14" height="14" rx="3" fill="#4b3fa8"></rect>
-                  </svg>
-                  &#32;Violet&#32;
-                  <span class="hint">PS4</span>
-                </span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="color" value="green">
-              &#32;
-              <span class="choice-text">
-                <span class="choice-title"></span>&#32;
-                <span class="collection-colour">
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <rect width="14" height="14" rx="3" fill="#3f7d1e"></rect>
-                  </svg>
-                  &#32;Green&#32;
-                  <span class="hint">Photos</span>
-                </span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="color" value="teal">
-              &#32;
-              <span class="choice-text">
-                <span class="choice-title"></span>&#32;
-                <span class="collection-colour">
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <rect width="14" height="14" rx="3" fill="#0b7285"></rect>
-                  </svg>
-                  &#32;Teal&#32;
-                  <span class="hint">Family archive</span>
-                </span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="color" value="red">
-              &#32;
-              <span class="choice-text">
-                <span class="choice-title"></span>&#32;
-                <span class="collection-colour">
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <rect width="14" height="14" rx="3" fill="#b91c1c"></rect>
-                  </svg>
-                  &#32;Red&#32;
-                </span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="color" value="gray">
-              &#32;
-              <span class="choice-text">
-                <span class="choice-title"></span>&#32;
-                <span class="collection-colour">
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <rect width="14" height="14" rx="3" fill="#52575f"></rect>
-                  </svg>
-                  &#32;Gray&#32;
-                </span>
+                <span class="choice-title">Keep the place where a photo was taken</span>&#32;
+                <span class="choice-note">Only in the catalog of tapeshelf. The files on tape always keep it</span>
               </span>
             </label>
           </div>
-        </fieldset>
+        </section>
+        <section class="">
+          <h4>Labels&#32;</h4>
+          <fieldset>
+            <legend class="hint">Color on the labels</legend>
+            <div class="row">
+              <label class="choice">
+                <input type="radio" name="color" value="" checked>
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title"></span>&#32;
+                  <span class="collection-colour">
+                    Automatic&#32;
+                    <span class="hint">the first one that is free</span>
+                  </span>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="color" value="magenta">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title"></span>&#32;
+                  <span class="collection-colour">
+                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <rect width="14" height="14" rx="3" fill="#a23c7a"></rect>
+                    </svg>
+                    &#32;Magenta&#32;
+                    <span class="hint">Retro Games</span>
+                  </span>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="color" value="blue">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title"></span>&#32;
+                  <span class="collection-colour">
+                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <rect width="14" height="14" rx="3" fill="#1e5fc2"></rect>
+                    </svg>
+                    &#32;Blue&#32;
+                    <span class="hint">PS5</span>
+                  </span>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="color" value="orange">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title"></span>&#32;
+                  <span class="collection-colour">
+                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <rect width="14" height="14" rx="3" fill="#b45309"></rect>
+                    </svg>
+                    &#32;Orange&#32;
+                    <span class="hint">Projects &amp; docs</span>
+                  </span>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="color" value="violet">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title"></span>&#32;
+                  <span class="collection-colour">
+                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <rect width="14" height="14" rx="3" fill="#4b3fa8"></rect>
+                    </svg>
+                    &#32;Violet&#32;
+                    <span class="hint">PS4</span>
+                  </span>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="color" value="green">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title"></span>&#32;
+                  <span class="collection-colour">
+                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <rect width="14" height="14" rx="3" fill="#3f7d1e"></rect>
+                    </svg>
+                    &#32;Green&#32;
+                    <span class="hint">Photos</span>
+                  </span>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="color" value="teal">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title"></span>&#32;
+                  <span class="collection-colour">
+                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <rect width="14" height="14" rx="3" fill="#0b7285"></rect>
+                    </svg>
+                    &#32;Teal&#32;
+                    <span class="hint">Family archive</span>
+                  </span>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="color" value="red">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title"></span>&#32;
+                  <span class="collection-colour">
+                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <rect width="14" height="14" rx="3" fill="#b91c1c"></rect>
+                    </svg>
+                    &#32;Red&#32;
+                  </span>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="color" value="gray">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title"></span>&#32;
+                  <span class="collection-colour">
+                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <rect width="14" height="14" rx="3" fill="#52575f"></rect>
+                    </svg>
+                    &#32;Gray&#32;
+                  </span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+        </section>
       </div>
       <div class="chooser-preview" data-stays>
         <h4>What this would archive</h4>

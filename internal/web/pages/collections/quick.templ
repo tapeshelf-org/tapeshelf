@@ -41,17 +41,11 @@ templ Quick(vm QuickVM) {
 					</div>
 					@quickItems(vm)
 					@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
-						<div class="row">
-							@sentence(vm.Settings.Fields.Copies, "")
-							@copyPlaces(vm.Settings.Places)
-							<a class="small collection-second" href={ vm.PlacesURL }>{ copy.QuickPlaces }</a>
-						</div>
+						@copyFields(vm.Settings.Fields)
 						if vm.CopiesNote != "" {
 							<p class="caption">{ vm.CopiesNote }</p>
 						}
-						if s := vm.SuggestTwo; s != nil {
-							<p class="caption"><b>{ s.Title }</b> { s.Why }</p>
-						}
+						@suggestTwo(vm.SuggestTwo)
 					}
 					if len(vm.Inside) > 0 {
 						<div class="quick-inside">
@@ -73,7 +67,7 @@ templ Quick(vm QuickVM) {
 							@ui.ActionBtn(*vm.Undo)
 						}
 						if !vm.Snapshot {
-							@sentence(vm.Settings.Fields.Start, copy.QuickWaits)
+							@sentence(vm.Settings.Fields.Start)
 						}
 					</div>
 				</fieldset>
@@ -86,30 +80,19 @@ templ Quick(vm QuickVM) {
 templ quickItems(vm QuickVM) {
 	if vm.Snapshot {
 		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
-			<div class="row">
-				@sentence(vm.Settings.Fields.Every, "")
-				@sentence(vm.Settings.Fields.Mode, "")
-			</div>
+			@snapshotFields(vm.Settings.Fields)
 			if vm.Settings.Fields.Command.Value != "" {
 				<p class="caption">{ copy.QuickCommand } <code>{ vm.Settings.Fields.Command.Value }</code></p>
 			}
 		}
 	} else {
 		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
-			@sentence(vm.Settings.Fields.Depth, "")
-			<div class="row">
-				@sentence(vm.Settings.Fields.Pack, "")
-				@sentence(vm.Settings.Fields.PackMax, "")
-			</div>
+			@itemFields(vm.Settings.Fields)
 			@quickCountsPlace(vm)
 		}
 		if vm.Photos {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
-				<div class="row">
-					@sentence(vm.Settings.Fields.PreviewSize, "")
-					@sentence(vm.Settings.Fields.KeepPreviews, "")
-				</div>
-				@checkField(vm.Settings.Fields.GPS)
+				@photoFields(vm.Settings.Fields)
 			}
 		}
 	}

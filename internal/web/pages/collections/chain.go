@@ -257,7 +257,7 @@ func (h *SettingsHandler) Chain(w http.ResponseWriter, r *http.Request) {
 		h.render.FailAction(w, r, sse.ID(chainID, id), err)
 		return
 	}
-	vm := k.newChain(newFields(sse.ID(settingsID, id), v, nil, wrong))
+	vm := k.newChain(newFields(sse.ID(settingsID, id), v, around{}, wrong))
 	if err != nil {
 		h.render.FailPage(w, r, err, func(string) templ.Component { return Chain(vm) })
 		return

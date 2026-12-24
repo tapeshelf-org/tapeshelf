@@ -292,8 +292,7 @@ const (
 
 // A new collection.
 const (
-	CollectionNewChoose     = "Let me choose the items first"
-	CollectionNewChooseNote = "Everything starts as “later”, and nothing is queued until you tick it"
+	CollectionNewItemsNote  = "If they wait, the page Choose items comes next, and nothing goes on tape until you tick it."
 	CollectionNewUnscanned  = "not scanned yet"
 	CollectionNewFolderWord = "The folder"
 )
@@ -329,7 +328,8 @@ func CollectionKindWhen(kind string) string {
 	return "For things that arrive and don't change."
 }
 
-// The fields of a collection, in the form for a new one and in its settings.
+// The fields of a collection. The form for a new one, its settings and its card in the setup
+// have the same words.
 const (
 	CollectionFieldKind       = "Kind"
 	CollectionFieldName       = "Name"
@@ -338,17 +338,25 @@ const (
 	CollectionFieldColourNote = "the first one that is free"
 	CollectionFieldCopies     = "Copies"
 
-	CollectionFieldDepth     = "An item is a file or folder"
-	CollectionFieldDepthHint = "Counted from each folder of the collection"
-	CollectionFieldPack      = "Pack files smaller than"
-	CollectionFieldPackHint  = "Small files go into tar files, because a tape writes them one by one very slowly"
-	CollectionFieldPackMax   = "Up to one pack of"
-	CollectionFieldPackOff   = "Do not pack"
-	CollectionFieldStart     = "Start a new volume when this is waiting"
-	CollectionFieldStartAny  = "Any amount"
-	CollectionFieldKeepOpen  = "Keep a volume open while this is free"
-	CollectionFieldFill      = "Fill gaps with smaller items"
-	CollectionFieldFillNote  = "If the next item does not fit, smaller ones come first"
+	CollectionFieldPlaces    = "Places of the copies"
+	CollectionFieldPlaceOpen = "not chosen yet"
+
+	CollectionFieldDepth         = "Items"
+	CollectionFieldFolder        = "<folder>"
+	CollectionFieldItem          = "<item>"
+	CollectionFieldEach          = "each folder" // in place of the name of one, if there are several
+	CollectionFieldPack          = "Pack files smaller than"
+	CollectionFieldPackMax       = "into packs up to"
+	CollectionFieldPackOff       = "Do not pack"
+	CollectionFieldNewItems      = "New items"
+	CollectionFieldNewNow        = "go on tape by themselves"
+	CollectionFieldNewLater      = "wait until I tick them"
+	CollectionFieldStart         = "Start a new volume when"
+	CollectionFieldStartAfter    = "is waiting"
+	CollectionFieldStartAny      = "Any amount"
+	CollectionFieldKeepOpen      = "Keep a volume open while more than"
+	CollectionFieldKeepOpenAfter = "is free · below that it is closed for good and can be copied"
+	CollectionFieldFill          = "If the next item doesn't fit, fill the gap with smaller items of this collection first"
 
 	CollectionFieldEvery       = "Take a snapshot"
 	CollectionFieldMode        = "Each snapshot has"
@@ -365,6 +373,11 @@ const (
 
 // CollectionColour names a colour of the palette, which is a label.Colour.
 func CollectionColour(name string) string { return strings.ToUpper(name[:1]) + name[1:] }
+
+func CollectionFieldPlace(copy string) string { return "Copy " + copy + " belongs at" }
+
+// CollectionFieldLevels is an answer to how deep items are, with an example.
+func CollectionFieldLevels(levels, example string) string { return levels + " · " + example }
 
 // CollectionFieldSnapshots is how often a snapshot is taken, as an answer on its own.
 func CollectionFieldSnapshots(months string, one bool) string {

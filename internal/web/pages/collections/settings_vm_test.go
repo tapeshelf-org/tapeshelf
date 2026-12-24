@@ -2,6 +2,7 @@ package collections
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -83,8 +84,8 @@ func TestWorkOfCopies(t *testing.T) {
 		{"a chain is written from the NAS", "projects-docs", 1, five[:1], "Only at Home.", ""},
 	} {
 		vm := settingsOf(t, tt.collection, nil, func(c *collection.Collection) { c.Copies, c.Volumes = tt.copies, tt.volumes })
-		if vm.CopiesAt != tt.at || vm.CopyWork != tt.work {
-			t.Errorf("%s: %q %q, want %q %q", tt.name, vm.CopiesAt, vm.CopyWork, tt.at, tt.work)
+		if vm.Fields.Copies.After != tt.at || vm.CopyWork != tt.work {
+			t.Errorf("%s: %q %q, want %q %q", tt.name, vm.Fields.Copies.After, vm.CopyWork, tt.at, tt.work)
 		}
 	}
 }
@@ -100,7 +101,7 @@ func TestThreeCopies(t *testing.T) {
 			}
 			options = append(options, o.Label)
 		}
-		if got := fmt.Sprintf("%s; %d place", strings.Join(options, ", "), len(vm.Places)); got != want {
+		if got := fmt.Sprintf("%s; %d place", strings.Join(options, ", "), len(vm.Fields.Places)); got != want {
 			t.Errorf("%d copies: %s, want %s", copies, got, want)
 		}
 	}
@@ -135,8 +136,8 @@ func TestItemsForLater(t *testing.T) {
 			}
 		})
 		got := ""
-		if vm.NewItems != nil {
-			got = vm.NewItems.Value + ": " + vm.ItemsNote
+		if vm.Fields.NewItems.Name != "" {
+			got = vm.Fields.NewItems.Value + ": " + vm.ItemsNote
 		}
 		if got != want {
 			t.Errorf("%+v: %q, want %q", choice, got, want)
@@ -214,6 +215,9 @@ func TestSide(t *testing.T) {
 func TestSuggestsTwoCopies(t *testing.T) {
 	if vm := newNew(nil, knownFolders{info: &collection.FoldersInfo{}}, nil, problem{}); vm.SuggestTwo == nil || vm.Fields.Copies.Value != "1" {
 		t.Errorf("New collection suggests %+v, with %q copies chosen", vm.SuggestTwo, vm.Fields.Copies.Value)
+	}
+	if vm := newNew(url.Values{fieldCopies: {"2"}}, knownFolders{info: &collection.FoldersInfo{}}, nil, problem{}); vm.SuggestTwo != nil {
+		t.Errorf("New collection suggests %+v although 2 copies are chosen", vm.SuggestTwo)
 	}
 	for _, tt := range []struct {
 		collection string

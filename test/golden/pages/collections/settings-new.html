@@ -239,7 +239,7 @@
                   <div>
                     <label class="field field--inline">
                       New items
-                      <select id="collections-settings-photos-new-items" name="archive.new_items">
+                      <select id="collections-settings-photos-archive-new_items" name="archive.new_items">
                         <option value="now" selected>go on tape by themselves</option>
                         <option value="later">wait until I tick them</option>
                       </select>
@@ -249,7 +249,7 @@
                     all 214 that wait are ticked, none is kept for later ·&#32;
                     <a href="/collections/photos/items">Choose items</a>
                   </span>
-                </div>&#32;
+                </div>
                 <div>
                   <label class="field field--inline">
                     Start a new volume when
@@ -300,9 +300,9 @@
                     <h2>Snapshots</h2>
                   </div>
                 </div>
-                <div class="collection-fields for-snapshot">
+                <div class="row">
                   <div>
-                    <label class="field">
+                    <label class="field field--inline">
                       Take a snapshot
                       <select id="collections-settings-photos-snapshot-every_months" name="snapshot.every_months">
                         <option value="1">Every month</option>
@@ -312,7 +312,7 @@
                     </label>
                   </div>
                   <div>
-                    <label class="field">
+                    <label class="field field--inline">
                       Each snapshot has
                       <select id="collections-settings-photos-snapshot-mode" name="snapshot.mode">
                         <option value="incremental" selected>Only what changed</option>
@@ -320,13 +320,13 @@
                       </select>
                     </label>
                   </div>
-                  <div class="collection-name">
-                    <label class="field">
-                      Command before each snapshot
-                      <input id="collections-settings-photos-snapshot-pre_command" class="mono" name="snapshot.pre_command" value="" autocomplete="off" spellcheck="false">
-                      <span class="hint">Such as a database dump. Empty for none</span>
-                    </label>
-                  </div>
+                </div>
+                <div class="collection-name">
+                  <label class="field">
+                    Command before each snapshot
+                    <input id="collections-settings-photos-snapshot-pre_command" class="mono" name="snapshot.pre_command" value="" autocomplete="off" spellcheck="false">
+                    <span class="hint">Such as a database dump. Empty for none</span>
+                  </label>
                 </div>
                 <div id="collections-chain-photos" class="chain" hx-get="/collections/photos/chain" hx-include="#collections-settings-photos-snapshot-every_months, #collections-settings-photos-snapshot-mode, #collections-settings-photos-copies, #collections-settings-photos-snapshot-chain_tapes" hx-trigger="change, input delay:500ms, change from:#collections-settings-photos-snapshot-every_months, change from:#collections-settings-photos-snapshot-mode, change from:#collections-settings-photos-copies" hx-target="this" hx-swap="outerMorph" hx-sync="replace">
                   <div class="chain-field">
@@ -379,12 +379,13 @@
                       </label>
                     </div>
                   </div>
+                  <a class="small collection-second" href="/trips" target="_blank" rel="noopener noreferrer">Add a place</a>
                 </div>
               </div>
               <p class="caption for-archive">
                 <b>Suggested: 2 copies.</b>
                 &#32;What this collection keeps may exist nowhere else. A second copy in another place protects against a broken tape, fire or theft.
-              </p>&#32;
+              </p>
               <p class="caption">
                 <span class="for-archive">Full volumes are copied from tape to tape, and an open one when it is full.</span>&#32;
                 <span class="for-snapshot">The second copy of a snapshot collection is a chain of its own, with the same number of tapes. If one tape is lost, the other chain can fill the gap.</span>&#32;
@@ -398,9 +399,9 @@
                     <span class="caption">small pictures, so that you can find files by looking at them</span>
                   </div>
                 </div>
-                <div class="collection-fields for-photos">
+                <div class="row">
                   <div>
-                    <label class="field">
+                    <label class="field field--inline">
                       Preview size
                       <select id="collections-settings-photos-photos-preview_px" name="photos.preview_px">
                         <option value="96">96 px · about 2.0 KB each</option>
@@ -411,7 +412,7 @@
                     </label>
                   </div>
                   <div>
-                    <label class="field">
+                    <label class="field field--inline">
                       Keep in tapeshelf
                       <select id="collections-settings-photos-photos-keep_local" name="photos.keep_local">
                         <option value="all">All</option>
@@ -422,17 +423,17 @@
                       </select>
                     </label>
                   </div>
-                  <div>
-                    <input type="hidden" name="photos.save_gps" value="false">
-                    <label class="choice">
-                      <input type="checkbox" name="photos.save_gps" value="true">
-                      &#32;
-                      <span class="choice-text">
-                        <span class="choice-title">Keep the place where a photo was taken</span>&#32;
-                        <span class="choice-note">Only in the catalog of tapeshelf. The files on tape always keep it</span>
-                      </span>
-                    </label>
-                  </div>
+                </div>
+                <div>
+                  <input type="hidden" name="photos.save_gps" value="false">
+                  <label class="choice">
+                    <input type="checkbox" name="photos.save_gps" value="true">
+                    &#32;
+                    <span class="choice-text">
+                      <span class="choice-title">Keep the place where a photo was taken</span>&#32;
+                      <span class="choice-note">Only in the catalog of tapeshelf. The files on tape always keep it</span>
+                    </span>
+                  </label>
                 </div>
                 <p class="caption">Each tape also gets the previews of its files. One that is no longer in tapeshelf can be loaded from there on the page Photos.</p>
               </div>

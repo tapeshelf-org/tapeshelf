@@ -527,36 +527,34 @@ func TestCreate(t *testing.T) {
 	}
 }
 
-// Who wants to choose first gets to the choice. A snapshot has none, also if the box was
-// ticked before the kind was changed.
+// Who wants to choose first gets to the choice. A snapshot has none, also if that was
+// chosen before the kind was changed.
 func TestCreateAndChoose(t *testing.T) {
 	for _, tt := range []struct {
-		kind  string
-		ticks []string
-		want  string
+		kind, items, want string
 	}{
-		{"archive", []string{"now"}, ""},
-		{"archive", []string{"now", "later"}, "/collections/work/items"},
-		{"photos", []string{"now", "later"}, "/collections/work/items"},
-		{"snapshot", []string{"now", "later"}, ""},
+		{"archive", "now", ""},
+		{"archive", "later", "/collections/work/items"},
+		{"photos", "later", "/collections/work/items"},
+		{"snapshot", "later", ""},
 	} {
 		a, v := newRecorder(), typed()
 		v.Set(fieldKind, tt.kind)
-		v[fieldNew] = tt.ticks
+		v.Set(fieldNew, tt.items)
 		rec := create(a, v)
 		if got := rec.Header().Get("HX-Redirect"); got != tt.want {
-			t.Errorf("%s with %q leads to %q, want %q: %d %s", tt.kind, tt.ticks, got, tt.want, rec.Code, rec.Body)
+			t.Errorf("%s with %q leads to %q, want %q: %d %s", tt.kind, tt.items, got, tt.want, rec.Code, rec.Body)
 		}
-		if s := a.set; s.Archive != nil && *s.Archive.NewItems != tt.ticks[len(tt.ticks)-1] {
-			t.Errorf("%s with %q gives new items %q", tt.kind, tt.ticks, *s.Archive.NewItems)
+		if s := a.set; s.Archive != nil && *s.Archive.NewItems != tt.items {
+			t.Errorf("%s with %q gives new items %q", tt.kind, tt.items, *s.Archive.NewItems)
 		}
 	}
 	a, v := newRecorder(), typed()
 	v.Set(fieldKind, "archive")
-	v[fieldNew] = []string{"now", "later"}
+	v.Set(fieldNew, "later")
 	a.err = fault.Invalid("name", "must be one line.")
-	if body := create(a, v).Body.String(); !strings.Contains(body, `name="archive.new_items" value="later" checked`) {
-		t.Errorf("after an error, the tick is gone from\n%s", body)
+	if body := create(a, v).Body.String(); !strings.Contains(body, `<option value="later" selected>`) {
+		t.Errorf("after an error, the choice is gone from\n%s", body)
 	}
 }
 
@@ -632,7 +630,7 @@ func TestPreview(t *testing.T) {
 	}
 	v = typed()
 	v.Set(fieldKind, "archive")
-	v[fieldNew], v[fieldInclude] = []string{"now", "later"}, []string{"false"}
+	v[fieldNew], v[fieldInclude] = []string{"later"}, []string{"false"}
 	if body := preview().Body.String(); !strings.Contains(body, `<dt>Goes on tape</dt><dd>0 B</dd><dt>Later</dt><dd>300 GB</dd>`) {
 		t.Errorf("the preview counts what nobody has ticked:\n%s", body)
 	}

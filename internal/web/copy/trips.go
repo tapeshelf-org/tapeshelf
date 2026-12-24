@@ -159,7 +159,7 @@ const (
 	PlaceSave       = "Save"
 	PlaceMoveDrive  = "The drive is here now"
 	PlaceDelete     = "Delete"
-	PlaceAdd        = "Add a place"
+	PlaceAdd        = "Add a place" // also a link next to the place of a copy
 	PlaceAddExample = "Add a place, e.g. Office"
 	PlaceAddButton  = "Add"
 	PlacesNote      = "Names only, no addresses. Each collection's settings say where its copy 2 lives."

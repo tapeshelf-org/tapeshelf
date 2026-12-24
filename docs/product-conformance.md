@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1519 decisions; 1496 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1521 decisions; 1498 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -121,6 +121,8 @@ As of December 24, 2026: 1519 decisions; 1496 with a test, 23 not testable here;
 | A new volume starts at 50 GB by default; any amount is allowed. | `internal/collection` `TestCreateWithDefaults`, `TestSettingsAreChecked` (start at 0 accepted) |
 | A volume stays open above 50 GB free by default. | `internal/collection` `TestCreateWithDefaults` |
 | Fill gaps is on by default. | `internal/collection` `TestCreateWithDefaults` |
+| A setting has the same words in the dialog for a new collection, on the settings page and on the card in the setup, and the dialog lacks only the name on the labels and the exporter. | `internal/web` `TestSettingsOfACollectionHaveTheSameWords` |
+| The places of the copies can be chosen for a new collection, and "Add a place" is there for whoever may add one. | `internal/web/pages/collections` `TestPlaceOfANewCollection`, `TestLinkToAddAPlace` |
 | Snapshots every 1, 3 or 6 months, changes or everything; default 3 months, only changes. | `internal/collection` `TestSettingsAreChecked`, `TestKind`; `internal/web/pages/collections` `TestOptions` |
 | Tapes of a snapshot chain: 1 to 32, default 1, on the settings page and in the dialog for a new collection. | `internal/collection` `TestSettingsAreChecked`, `TestChainTapesOfStoredSettings`; `internal/api` `TestChainTapesInJSON`; `internal/web/pages/collections` `TestSettingsWithTheRealApplication`; `test/browser` `TestCollectionSettings` |
 | Previews only in Photos: 96 to 400 px, kept all, 10, 5, 1 years or none; default 256 px, all. | `internal/collection` `TestSettingsAreChecked`; `internal/web/pages/collections` `TestOptions` |
@@ -164,7 +166,7 @@ As of December 24, 2026: 1519 decisions; 1496 with a test, 23 not testable here;
 | Ticked items wait for a tape; Later items stay scanned and shown, but nothing is written. | `internal/collection` `TestChoose`, `TestTheChoiceOfACollectionThatWaits` |
 | Later counts for size, not for the threshold, tapes to buy, What changed or Overview's waiting amount. | `internal/collection` `TestEverythingAgreesOnWhatWaits`, `TestNotQueuedForLater`, `TestTapesForWaitingAfterChoices` |
 | The later amount stands beside the waiting one; "new since" only if all is new and at most 200 files. | `internal/collection` `TestLaterSince`, `TestLaterSinceOfManyFiles`; `internal/web/pages/collections` `TestCardWithLaterItems` |
-| "New items" setting; "Let me choose the items first" leads to Choose items, which waits for the first scan. | `internal/collection` `TestNewItems`; `internal/web/pages/collections` `TestCreateAndChoose`; `internal/web/pages/itemchoice` `TestFirst` |
+| "New items" setting; a new collection whose items wait leads to Choose items, which waits for the first scan. | `internal/collection` `TestNewItems`; `internal/web/pages/collections` `TestCreateAndChoose`; `internal/web/pages/itemchoice` `TestFirst` |
 | For an item partly on tape, Later holds back only what is new; a fully written item has no choice. | `internal/collection` `TestAnItemThatIsPartlyOnTape` |
 | The choice applies to queued jobs not begun, also waiting for a blank tape; a writing job keeps its items. | `internal/collection` `TestJobsFollowAChoice`, `TestAChoiceLeavesAloneWhatAJobWrites`; `internal/collection/archiving` `TestChoiceWhileTheJobWaitsForItsTape`, `TestChoiceWhileTheJobWrites` |
 | "Start now anyway" writes only what is ticked. | `internal/collection` `TestTheChoiceOfACollectionThatWaits` (by hand) |

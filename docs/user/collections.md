@@ -41,13 +41,13 @@ If you are not sure, ask yourself whether you will ever want a folder back as it
 2. Tick the folders. The number is up to you, and they can be in different places. [Add folders](first-setup.md#4-add-folders) says how to find some in a long list.
 3. Type a **Name**, or keep the one that is suggested. It has to be a new one, because it is also on the labels of the tapes.
 4. Choose the **Kind**.
-5. If only a part of an Archive or Photos collection goes on tape, open **More settings** and tick **Let me choose the items first**. Otherwise, everything does.
-6. **More settings** also has the copies and what else the kind needs. You can change all of it later. **Work it out** counts what is in the folders and how many tapes that takes.
+5. If only a part of an Archive or Photos collection goes on tape, open **More settings** and set **New items** to **wait until I tick them**. Otherwise, everything does.
+6. **More settings** also has the copies, with the place where the second one belongs, and what else the kind needs. You can change all of it later: the page **Settings** of the collection has the same fields. **Work it out** counts what is in the folders and how many tapes that takes.
 7. Press **Create collection**.
 
 ![The dialog New collection, with the folders to tick on the left, and the name and the three kinds on the right](screenshots/11-NewCollection.png)
 
-You should see the new card on **Collections**, with **Not scanned yet**. Press **Scan now**, or wait for the scan of the next night. When the scan has ended, the card has the size of the collection. If you wanted to choose the items first, the page **Choose items** opens instead.
+You should see the new card on **Collections**, with **Not scanned yet**. Press **Scan now**, or wait for the scan of the next night. When the scan has ended, the card has the size of the collection. If the items wait until you tick them, the page **Choose items** opens instead.
 
 For a folder without a collection there is a shorter way: next to it under **Not in a collection**, **Add to collection…** opens the dialog with this folder ticked, and you can tick more. To give a collection more folders later, press **+ Add folders** on its settings.
 
@@ -142,7 +142,7 @@ A Snapshot collection goes by dates and not by amounts; see [Snapshots](snapshot
 A collection keeps 1 copy at first: each file is on one tape. If that tape breaks, and the file is not on your NAS any more, it is gone. So tapeshelf suggests 2 copies for Archive and Photos.
 
 1. Open **Settings** on the card, and go to **Copies**.
-2. Choose "2 copies", and where copy 2 belongs, if you have another place already. The best one is another house.
+2. Choose "2 copies", and in "Copy 2 belongs at" the place for it. The best one is another house. If it is not on the list, **Add a place** opens **Places & trips** in another tab, where you type its name. It is on the list here after you have pressed **Save**.
 3. Press **Save**.
 
 You should see what is missing on the card, such as "copy 2 queued", or "copy 2 needs a blank tape". A full volume is copied from tape to tape, and an open one as soon as it is full. So each volume needs a second blank tape, and `/staging` needs room for everything that is on the tape if you have one drive ([Install](../install.md#3-make-the-folders), step 3). For Snapshot, the second copy works in [another way](snapshots.md#a-second-copy).

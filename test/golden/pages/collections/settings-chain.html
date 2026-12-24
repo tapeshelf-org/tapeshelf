@@ -136,9 +136,9 @@
                     <h2>Snapshots</h2>
                   </div>
                 </div>
-                <div class="collection-fields for-snapshot">
+                <div class="row">
                   <div>
-                    <label class="field">
+                    <label class="field field--inline">
                       Take a snapshot
                       <select id="collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-every_months" name="snapshot.every_months">
                         <option value="1">Every month</option>
@@ -148,7 +148,7 @@
                     </label>
                   </div>
                   <div>
-                    <label class="field">
+                    <label class="field field--inline">
                       Each snapshot has
                       <select id="collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-mode" name="snapshot.mode">
                         <option value="incremental" selected>Only what changed</option>
@@ -156,13 +156,13 @@
                       </select>
                     </label>
                   </div>
-                  <div class="collection-name">
-                    <label class="field">
-                      Command before each snapshot
-                      <input id="collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-pre_command" class="mono" name="snapshot.pre_command" value="forgejo dump" autocomplete="off" spellcheck="false">
-                      <span class="hint">Such as a database dump. Empty for none</span>
-                    </label>
-                  </div>
+                </div>
+                <div class="collection-name">
+                  <label class="field">
+                    Command before each snapshot
+                    <input id="collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-pre_command" class="mono" name="snapshot.pre_command" value="forgejo dump" autocomplete="off" spellcheck="false">
+                    <span class="hint">Such as a database dump. Empty for none</span>
+                  </label>
                 </div>
                 <div id="collections-chain-_cHJvamVjdHMtZG9jcw" class="chain" hx-get="/collections/projects-docs/chain" hx-include="#collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-every_months, #collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-mode, #collections-settings-_cHJvamVjdHMtZG9jcw-copies, #collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-chain_tapes" hx-trigger="change, input delay:500ms, change from:#collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-every_months, change from:#collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-mode, change from:#collections-settings-_cHJvamVjdHMtZG9jcw-copies" hx-target="this" hx-swap="outerMorph" hx-sync="replace">
                   <div class="chain-field">
@@ -277,8 +277,9 @@
                       </label>
                     </div>
                   </div>
+                  <a class="small collection-second" href="/trips" target="_blank" rel="noopener noreferrer">Add a place</a>
                 </div>
-              </div>&#32;
+              </div>
               <p class="caption">
                 <span class="for-snapshot">The second copy of a snapshot collection is a chain of its own, with the same number of tapes. If one tape is lost, the other chain can fill the gap.</span>&#32;
               </p>

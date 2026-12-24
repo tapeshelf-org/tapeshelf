@@ -1984,15 +1984,23 @@ form:has([name="kind"][value="snapshot"]:checked) :is(.for-archive, .for-photos)
 @media (pointer: coarse), (width < 600px) {
 	.left-out-add > input { font-size: var(--text-16); }
 }
-.collection-fields {
+/* The settings of a new collection, in the groups that its settings have later. */
+.chooser-settings {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-start;
-	gap: var(--space-14) var(--space-18);
+	flex-direction: column;
+	gap: var(--space-14);
+	margin-top: var(--space-12);
 }
-.collection-fields > div { max-width: 320px; }
-.collection-fields > .collection-fields { max-width: none; }
-details > .collection-fields { margin-top: var(--space-12); }
+.chooser-settings > section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-10);
+	min-width: 0;
+	padding-top: var(--space-12);
+	border-top: 1px solid var(--line);
+}
+.chooser-settings h4 { margin: 0; }
+.chooser-settings .field select { max-width: 100%; }
 .collection-name { width: min(320px, 100%); }
 .collection-colour {
 	display: inline-flex;

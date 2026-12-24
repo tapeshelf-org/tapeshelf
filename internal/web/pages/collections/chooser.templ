@@ -239,22 +239,31 @@ templ chosenNew(vm NewVM, warning *ChainNoteVM, sub FieldVM, button string) {
 	@ChainNote(warning)
 	<details id="collections-chooser-more" open?={ vm.MoreOpen }>
 		<summary class="small">{ copy.FoldersMoreOptions }</summary>
-		<div class="collection-fields">
+		<div class="chooser-settings">
 			@checkField(sub)
-			@chooseFirst(vm.Fields.ChooseFirst)
-			<div>
-				@selectField(vm.Fields.Copies)
-				if s := vm.SuggestTwo; s != nil {
-					<p class="caption for-archive"><b>{ s.Title }</b> { s.Why }</p>
+			@newGroup("for-archive", copy.CollectionSettingsItems, copy.CollectionSettingsItemsNote) {
+				@itemFields(vm.Fields)
+			}
+			@newGroup("for-archive", copy.CollectionSettingsFill, "") {
+				@fillFields(vm.Fields) {
+					<span class="caption">{ copy.CollectionNewItemsNote }</span>
 				}
-			</div>
-			@photoFields(vm.Fields)
-			@snapshotFields(vm.Fields)
-			<div class="for-snapshot">
+			}
+			@newGroup("for-snapshot", copy.CollectionSettingsSnapshots, "") {
+				@snapshotFields(vm.Fields)
+				@commandField(vm.Fields.Command)
 				@Chain(vm.Chain)
-			</div>
-			@archiveFields(vm.Fields)
-			@colourField(vm.Fields)
+			}
+			@newGroup("", copy.CollectionSettingsCopies, "") {
+				@copyFields(vm.Fields)
+				@suggestTwo(vm.SuggestTwo)
+			}
+			@newGroup("for-photos", copy.CollectionSettingsPreviews, copy.CollectionSettingsPreviewsNote) {
+				@photoFields(vm.Fields)
+			}
+			@newGroup("", copy.CollectionSettingsLabels, "") {
+				@colourField(vm.Fields)
+			}
 		</div>
 		<div class="chooser-preview" data-stays>
 			<h4>{ copy.CollectionPreviewTitle }</h4>
@@ -266,6 +275,19 @@ templ chosenNew(vm NewVM, warning *ChainNoteVM, sub FieldVM, button string) {
 		<summary class="small">{ copy.CollectionNextTitle }</summary>
 		@whatHappensNext()
 	</details>
+}
+
+// newGroup has the title of the same group in the settings.
+templ newGroup(kinds, title, note string) {
+	<section class={ kinds }>
+		<h4>
+			{ title }
+			if note != "" {
+				<span class="hint">{ note }</span>
+			}
+		</h4>
+		{ children... }
+	</section>
 }
 
 // NewPreview is what the settings would do. It is empty until somebody asks, and again after

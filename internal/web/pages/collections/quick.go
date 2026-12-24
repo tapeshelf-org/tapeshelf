@@ -34,7 +34,6 @@ type QuickVM struct {
 	CountsID         string // of the element around Counts, which no update touches
 	CopiesNote       string
 	SuggestTwo       *SuggestVM
-	PlacesURL        string
 	Inside           []InsideVM
 	SettingsURL      string
 	Delete           *ui.Action
@@ -67,9 +66,11 @@ func NewQuick(c collection.Collection, with QuickContext) QuickVM {
 		ID: with.Target + "-" + c.ID, Collection: c.ID, Name: c.Name, Settings: newSettings(known{collection: c, all: with.All, places: with.Places}, nil, problem{}),
 		Kind: ValueVM{fieldKind, string(c.Kind), copy.CollectionKind(string(c.Kind))}, KindTone: kindTone(c.Kind),
 		Snapshot: c.Kind == collection.Snapshot, Photos: c.Kind == collection.Photos, Stripe: KindFill(c.Kind),
-		FoldersURL: routes.CollectionFoldersBatch(c.ID), SettingsURL: routes.CollectionSettings(c.ID), PlacesURL: routes.Trips(),
+		FoldersURL: routes.CollectionFoldersBatch(c.ID), SettingsURL: routes.CollectionSettings(c.ID),
 		Delete: deleteAction(c, target),
 	}
+	// The amount is at the top of the card, and CopiesNote says where the tapes are.
+	vm.Settings.Fields.Start.After, vm.Settings.Fields.Copies.After = copy.CollectionFieldStartAfter, ""
 	vm.Form = ui.InstantProps{ID: vm.ID + "-form", URL: routes.Collection(c.ID), Method: "PATCH", Target: target}
 	vm.Folders = ownFolders(c, vm.ID, target)
 	vm.Amount = quickAmount(c, with.Scanning)

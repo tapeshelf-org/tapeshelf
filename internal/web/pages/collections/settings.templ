@@ -126,6 +126,7 @@ templ settingsFields(vm SettingsVM) {
 			@ui.Box(ui.BoxProps{}) {
 				@ui.H2(copy.CollectionSettingsSnapshots, "")
 				@snapshotFields(vm.Fields)
+				@commandField(vm.Fields.Command)
 				@Chain(vm.Chain)
 				@ui.ActionError(vm.Chain.ID, "")
 			}
@@ -172,11 +173,7 @@ templ itemSettings(vm SettingsVM) {
 	@ui.Box(ui.BoxProps{}) {
 		@ui.H2(copy.CollectionSettingsItems, copy.CollectionSettingsItemsNote)
 		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
-			@sentence(vm.Fields.Depth, "")
-			<div class="row">
-				@sentence(vm.Fields.Pack, "")
-				@sentence(vm.Fields.PackMax, "")
-			</div>
+			@itemFields(vm.Fields)
 			@ui.LazySection(vm.Counts) {
 				{ copy.CollectionCountsLoading }
 			}
@@ -232,15 +229,9 @@ templ countsTooLarge(vm CountsVM) {
 templ fillSettings(vm SettingsVM) {
 	@ui.Box(ui.BoxProps{}) {
 		@ui.H2(copy.CollectionSettingsFill, "")
-		if vm.NewItems != nil {
-			<div class="row">
-				@sentence(*vm.NewItems, "")
-				<span class="caption">{ vm.ItemsNote } · <a href={ vm.ChooseURL }>{ copy.CollectionChoose }</a></span>
-			</div>
+		@fillFields(vm.Fields) {
+			<span class="caption">{ vm.ItemsNote } · <a href={ vm.ChooseURL }>{ copy.CollectionChoose }</a></span>
 		}
-		@sentence(vm.Fields.Start, vm.Waiting)
-		@sentence(vm.Fields.KeepOpen, copy.CollectionSettingsKeepOpenAfter)
-		@checkField(vm.Fields.Fill)
 		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
 			<p><b>{ copy.CollectionSettingsBig }</b>{ copy.CollectionSettingsBigNote }</p>
 		}
@@ -252,17 +243,12 @@ templ copySettings(vm SettingsVM) {
 	@ui.Box(ui.BoxProps{}) {
 		@ui.H2(copy.CollectionSettingsCopies, "")
 		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
-			<div class="row">
-				@sentence(vm.Fields.Copies, vm.CopiesAt)
-				@copyPlaces(vm.Places)
-			</div>
+			@copyFields(vm.Fields)
 			if vm.CopyWork != "" {
 				<p>{ vm.CopyWork }</p>
 			}
 		}
-		if s := vm.SuggestTwo; s != nil && vm.Archive {
-			<p class="caption for-archive"><b>{ s.Title }</b> { s.Why }</p>
-		}
+		@suggestTwo(vm.SuggestTwo)
 		<p class="caption">
 			if vm.Archive {
 				<span class="for-archive">{ copy.CollectionSettingsCopiesHow }</span>
@@ -273,33 +259,6 @@ templ copySettings(vm SettingsVM) {
 			{ vm.CopyFewer }
 		</p>
 	}
-}
-
-// copyPlaces says where the copies after the first one belong.
-templ copyPlaces(places []FieldVM) {
-	for i, place := range places {
-		if i == 0 {
-			<div class="collection-second">
-				@sentence(place, "")
-			</div>
-		} else {
-			@sentence(place, "")
-		}
-	}
-}
-
-// sentence is a list of options in the middle of a sentence.
-templ sentence(f FieldVM, after string) {
-	<div>
-		@ui.FieldInline(f.Label, after) {
-			<select id={ f.ID } name={ f.Name } { invalid(f)... }>
-				for _, o := range f.Options {
-					<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
-				}
-			</select>
-		}
-		@fieldError(f)
-	</div>
 }
 
 // Side has the tapes, and the ways to end the collection. The buttons send its version.

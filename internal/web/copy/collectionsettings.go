@@ -16,23 +16,11 @@ const (
 	CollectionSettingsItems     = "Items"
 	CollectionSettingsItemsNote = "what is kept whole on one tape"
 	CollectionSettingsItemsPart = "Another level or size counts for what isn't on tape yet. An item of which a tape has something stays together, and nothing is written again."
-	CollectionSettingsFolder    = "<folder>"
-	CollectionSettingsItem      = "<item>"
-	CollectionSettingsEach      = "each folder" // in place of the name of one, if there are several
-	CollectionSettingsPack      = "Pack files smaller than"
-	CollectionSettingsPackMax   = "into packs up to"
 
-	CollectionSettingsFill          = "Filling tapes"
-	CollectionSettingsNewItems      = "New items"
-	CollectionSettingsNewNow        = "go on tape by themselves"
-	CollectionSettingsNewLater      = "wait until I tick them"
-	CollectionSettingsStart         = "Start a new volume when"
-	CollectionSettingsKeepOpen      = "Keep a volume open while more than"
-	CollectionSettingsKeepOpenAfter = "is free · below that it is closed for good and can be copied"
-	CollectionSettingsGaps          = "If the next item doesn't fit, fill the gap with smaller items of this collection first"
-	CollectionSettingsBig           = "Files bigger than a whole tape"
-	CollectionSettingsBigNote       = " are the only thing that is ever split: such a file continues on the next volume, and both tapes say so."
-	CollectionSettingsFillPart      = "This counts for the next time that tapeshelf writes. A volume that is closed already stays closed."
+	CollectionSettingsFill     = "Filling tapes"
+	CollectionSettingsBig      = "Files bigger than a whole tape"
+	CollectionSettingsBigNote  = " are the only thing that is ever split: such a file continues on the next volume, and both tapes say so."
+	CollectionSettingsFillPart = "This counts for the next time that tapeshelf writes. A volume that is closed already stays closed."
 
 	CollectionSettingsSnapshots = "Snapshots"
 
@@ -44,9 +32,6 @@ const (
 	// The suggestion of a second copy, for the kinds that get one (collection.SuggestedCopies).
 	CollectionSuggestTwo    = "Suggested: 2 copies."
 	CollectionSuggestTwoWhy = "What this collection keeps may exist nowhere else. A second copy in another place protects against a broken tape, fire or theft."
-
-	CollectionSettingsPlaces    = "Places of the copies"
-	CollectionSettingsPlaceOpen = "not chosen yet"
 
 	CollectionSettingsPreviews     = "Previews"
 	CollectionSettingsPreviewsNote = "small pictures, so that you can find files by looking at them"
@@ -70,11 +55,8 @@ func CollectionSettingsFor(kind string) string {
 	return what + " The kind can't change any more, because something is on tape, and each kind writes its tapes in another way."
 }
 
-// CollectionSettingsLevels is an answer to how deep items are, with an example.
-func CollectionSettingsLevels(levels, example string) string { return levels + " · " + example }
-
 func CollectionSettingsWaiting(size string) string {
-	return "is waiting · " + size + " is waiting now"
+	return CollectionFieldStartAfter + " · " + size + " is waiting now"
 }
 
 // CollectionSettingsTicked says how many of the items that wait go on tape.
@@ -102,7 +84,6 @@ func CollectionSettingsVolumes(count string) string { return count + " volumes" 
 // The places of the copies.
 func CollectionSettingsOnlyAt(place string) string { return "Only at " + place + "." }
 func CollectionSettingsAt(places string) string    { return "The tapes are at " + places + "." }
-func CollectionSettingsPlace(copy string) string   { return "Copy " + copy + " belongs at" }
 
 // CollectionSettingsCopyWork says what a second copy means for volumes that are full.
 func CollectionSettingsCopyWork(volumes string, one bool, size string) string {
@@ -243,10 +224,8 @@ const (
 	QuickAll      = "All settings"
 	QuickInsideOf = "Inside, but not a part of it:"
 	QuickCommand  = "Before each one:"
-	QuickPlaces   = "Add a place"
 	QuickNotSaved = "Nothing that you change in this card is saved until the name is right."
 	QuickWhy      = "Why:"
-	QuickWaits    = "is waiting"
 )
 
 func QuickSoFar(size string) string { return size + " so far" }

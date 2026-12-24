@@ -1702,6 +1702,8 @@ func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 - The form is registered with `events.SettingsUpdated{}`, so another tab follows. `data-holds` on the `<form>` makes `app.js` leave it alone as long as something is typed in it or is wrong, also when the page is loaded again after `stale`. `data-own` is for what only this tab knows, such as "Saved 21:02.": no update from the server changes it.
 - `app.ChangeSettings` publishes the event. Code that changes a setting in another way would leave the other tabs as they are.
 
+The settings of a collection are not among them. Three forms ask for them: the dialog for a new collection, the page Collection settings and the cards of the setup. `internal/web/pages/collections/fields.templ` has one template for each group of fields, and `newFields` gives them their words, so a new setting goes there and into all forms that need it. `TestSettingsOfACollectionHaveTheSameWords` compares the forms and lists the few fields that only one of them has, each with its reason.
+
 ### The event stream
 
 A page has one stream. `<body>` opens it, with the fragments of the page in its address: `/events?show=jobs-queue,shell-job-badge`. Nothing else is loaded or sent, and an event that changes none of them costs nothing. Several events that wait need one rendering, and all open pages share it.

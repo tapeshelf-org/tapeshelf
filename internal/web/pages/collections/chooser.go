@@ -15,6 +15,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
@@ -31,6 +32,7 @@ type ChooserApp interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Exclusions(ctx context.Context) (*app.Exclusions, error)
 	Suggestions(ctx context.Context) (*collection.Suggestions, error)
+	Places(ctx context.Context) ([]library.Place, error)
 	FoldersInfo(ctx context.Context, folders []collection.NewFolder) (*collection.FoldersInfo, error)
 	PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error)
 	ChainOutlook(ctx context.Context, id string, set collection.Changes, more catalog.Amount) (*collection.ChainOutlook, error)
@@ -230,6 +232,9 @@ func (h *Chooser) chosen(ctx context.Context, v url.Values, wrong problem) (vm C
 			return vm, err
 		}
 		k.guesses = NewGuesses(s)
+	}
+	if k.places, err = h.app.Places(ctx); err != nil {
+		return vm, err
 	}
 	known, err := h.app.Storage(ctx)
 	if err != nil {

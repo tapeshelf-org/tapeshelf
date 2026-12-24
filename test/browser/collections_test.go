@@ -387,7 +387,7 @@ func TestChooseFirst(t *testing.T) {
 	}
 	p := open(t, serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))+routes.CollectionNew()+"?folder="+n.root+"/work")
 	p.click("#collections-chooser-more summary")
-	p.click(chosenFolder + ` input[type="checkbox"][name="archive.new_items"]`)
+	p.run(`{ const select = document.querySelector('` + chosenFolder + ` [name="archive.new_items"]'); select.value = "later"; select.dispatchEvent(new Event("change", { bubbles: true })); }`)
 	p.waitUntil("the name of the folder is suggested", `document.querySelector("#collections-new-name").value === "Work" && `+ready("Create collection"))
 	p.click(addFolder)
 	const noScan = `document.querySelector("#collections-choose-first-work")?.textContent.includes("No scan has found anything")`
