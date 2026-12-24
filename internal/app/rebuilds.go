@@ -44,7 +44,7 @@ func (a *App) JobRebuilding(ctx context.Context, id string) (*job.Job, error) {
 
 // rebuildOf returns the unfinished job that rebuilds a tape, or nil.
 func (a *App) rebuildOf(ctx context.Context, id string) (*job.Job, error) {
-	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	page, err := a.jobs.List(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return nil, err
 	}

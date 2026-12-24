@@ -151,10 +151,7 @@ func (h *Handler) DismissDrive(w http.ResponseWriter, r *http.Request) {
 
 // What the fragments load.
 
-var (
-	underWay = []job.State{job.Running, job.Pausing, job.Waiting, job.Paused, job.Stopped}
-	notEnded = append([]job.State{job.Queued, job.Scheduled}, underWay...)
-)
+var underWay = []job.State{job.Running, job.Pausing, job.Waiting, job.Paused, job.Stopped}
 
 func (h *Handler) jobs(ctx context.Context, states []job.State) ([]job.Job, error) {
 	page, err := h.app.Jobs(ctx, states, paging.Request{Limit: paging.MaxLimit})
@@ -254,7 +251,7 @@ func (h *Handler) collections(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	queue, err := h.jobs(ctx, notEnded)
+	queue, err := h.jobs(ctx, job.NotEnded)
 	if err != nil {
 		return nil, err
 	}

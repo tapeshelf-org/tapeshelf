@@ -95,7 +95,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 
 // What the fragments load.
 
-var notEnded = jobspage.NotEnded
+var notEnded = job.NotEnded
 
 func (h *Handler) list(ctx context.Context) (templ.Component, error) {
 	all, err := h.app.Collections(ctx)

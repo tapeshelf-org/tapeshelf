@@ -38,7 +38,7 @@ func sample(t *testing.T, s fixture.Scenario) (next library.Trip, all []library.
 	if k, err = h.known(t.Context(), next.Tapes); err != nil {
 		t.Fatal(err)
 	}
-	page, err := h.app.Jobs(t.Context(), unfinished, paging.Request{})
+	page, err := h.app.Jobs(t.Context(), job.NotEnded, paging.Request{})
 	if err != nil {
 		t.Fatal(err)
 	}

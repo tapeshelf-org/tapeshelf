@@ -1745,6 +1745,7 @@ All of them give the same status and message as the API; see "Errors". Where a m
 - A route for developers is under `/dev/` and is registered only if `web.Routes` gets a simulator, which `main.go` opens with `TAPESHELF_DEV=1`. Demo mode has only `/dev/ui`, with the same variable. It has a builder like any other; `TestDevRoutes` checks that it does not exist without `TAPESHELF_DEV=1`. Pages never link to it.
 - All wording is in `internal/web/copy`, as constants and small functions. A value in a text is an argument that is already formatted.
 - Numbers, sizes and times are formatted only in `internal/web/format`, and only while a view model is built. Do not call `Format` or `fmt` for them elsewhere.
+- A drive is called by `format.DriveName`, or by `format.DriveModel` in a sentence, on pages and in notifications. The states of a job that has not ended are `job.NotEnded`.
 
 | Function | Examples |
 | --- | --- |

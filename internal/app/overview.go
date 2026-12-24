@@ -267,7 +267,7 @@ func (a *App) tapeChanges(ctx context.Context, all []collection.Collection, trip
 // tapeQueue returns the jobs that have not ended, and what knows when they need a tape.
 func (a *App) tapeQueue(ctx context.Context, all []collection.Collection, trips []library.Trip) (q tapeQueue, jobs []job.Job, err error) {
 	// They are few, so one page has them all.
-	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	page, err := a.jobs.List(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return q, nil, err
 	}

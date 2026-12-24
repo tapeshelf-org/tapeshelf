@@ -488,10 +488,7 @@ func (d *data) tidy() {
 	}
 }
 
-// notEnded are the states of the jobs that can matter here.
-var notEnded = []job.State{job.Running, job.Pausing, job.Waiting, job.Paused, job.Stopped, job.Queued, job.Scheduled}
-
 func (h *Handler) jobs(ctx context.Context) ([]job.Job, error) {
-	page, err := h.app.Jobs(ctx, notEnded, paging.Request{Limit: paging.MaxLimit})
+	page, err := h.app.Jobs(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 	return page.Items, err
 }

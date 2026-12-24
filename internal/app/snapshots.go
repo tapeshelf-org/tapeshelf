@@ -221,7 +221,7 @@ func (a *App) oldTapes(ctx context.Context, id string, tapes map[int]string) err
 
 // whyNoSnapshot fills in Job, Skipped and First.
 func (a *App) whyNoSnapshot(ctx context.Context, c *collection.Collection, has bool, all *Snapshots) error {
-	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	page, err := a.jobs.List(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return err
 	}

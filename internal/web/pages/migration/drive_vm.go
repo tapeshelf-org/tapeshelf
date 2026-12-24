@@ -16,7 +16,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
-	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
@@ -129,7 +128,7 @@ func newDrive(d data, now time.Time) DrivePageVM {
 		if p.OldDrive != nil {
 			old = format.Generation(p.OldDrive.Generation)
 		}
-		f.Header.Sub = copy.MigrationFound(jobs.DriveModel(*p.Drive, nil), old, to, p.Drive.State == drives.StateNew)
+		f.Header.Sub = copy.MigrationFound(format.DriveModel(*p.Drive, nil), old, to, p.Drive.State == drives.StateNew)
 	}
 	for _, g := range p.Generations {
 		f.Generations = append(f.Generations, OptionVM{

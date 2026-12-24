@@ -20,13 +20,10 @@ import (
 // are. Overview, Collections, What changed and the settings of a collection take their words, tones and
 // buttons from here, so that nobody reads two sentences about one fact. The layout is that of each page.
 
-// NotEnded are the states of the jobs in Known.
-var NotEnded = []job.State{job.Running, job.Pausing, job.Waiting, job.Paused, job.Stopped, job.Queued, job.Scheduled}
-
 // Known is what a page has loaded about its collections.
 type Known struct {
 	All    []collection.Collection
-	Jobs   []job.Job              // that have not ended, in the order of the queue
+	Jobs   []job.Job              // those in one of job.NotEnded, in the order of the queue
 	Waits  []collection.NotQueued // what waits without a job
 	Copies []app.CopyDue          // the copies that no job makes; see WhyNoCopies
 	Chains []app.ChainDue         // the same for the newest snapshots

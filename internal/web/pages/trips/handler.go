@@ -96,9 +96,6 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 
 // What the fragments load.
 
-// unfinished are the jobs that still need their tapes.
-var unfinished = []job.State{job.Running, job.Pausing, job.Waiting, job.Paused, job.Stopped, job.Queued, job.Scheduled}
-
 // known is what the page says about tapes and places by their number and id.
 type known struct {
 	places      []library.Place
@@ -157,7 +154,7 @@ func (h *Handler) next(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	page, err := h.app.Jobs(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	page, err := h.app.Jobs(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return nil, err
 	}

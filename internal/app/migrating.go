@@ -58,7 +58,7 @@ func (a *App) migrationState(ctx context.Context) (s MigrationState, err error) 
 	if s.OnOlder, err = a.library.OnOlder(ctx); err != nil {
 		return s, err
 	}
-	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	page, err := a.jobs.List(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return s, err
 	}

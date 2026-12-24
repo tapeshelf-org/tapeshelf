@@ -85,6 +85,10 @@ func States() []State {
 // Finished reports whether the state is final.
 func (s State) Finished() bool { return s == Done || s == Cancelled || s == Failed }
 
+// NotEnded are the states of a job that still needs something or does something: all but the final
+// ones. Pages and the application ask for such jobs with it.
+var NotEnded = slices.DeleteFunc(States(), State.Finished)
+
 func (s State) canBecome(next State) bool { return slices.Contains(transitions[s], next) }
 
 // StepState is the state of one step of a job.

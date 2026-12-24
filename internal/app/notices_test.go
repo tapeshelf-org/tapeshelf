@@ -192,15 +192,33 @@ func TestTellingAboutBothTapes(t *testing.T) {
 		original := job.Wanted{Reason: job.ReasonTape, Tape: "T001", Drive: "HU2"}
 		id := add("copy", job.Wait{Reason: job.ReasonBlankTape, Generation: 8, Drive: "HU1", Also: &original})
 		r.want("both", "Insert a blank LTO-8 tape and T001 | It becomes T002. / Job #1, “copy”, waits for both. / "+
-			"The blank tape goes into the drive HP Ultrium 8-SCSI, HU1, and T001 into the drive HP Ultrium 8-SCSI, HU2.")
+			"The blank tape goes into the drive HP Ultrium 8-SCSI · LTO-8, HU1, and T001 into the drive HP Ultrium 8-SCSI · LTO-8, HU2.")
 		if _, err := r.SnoozeJob(r.ctx, id, time.Hour, nil); err != nil {
 			t.Fatal(err)
 		}
 		add("begun", job.Wait{Reason: job.ReasonTape, Tape: "T002", Drive: "HU1", Also: &original})
 		r.want("a tape that was begun", "Insert T002 and T001 | Job #2, “begun”, waits for both. / "+
-			"T002 goes into the drive HP Ultrium 8-SCSI, HU1, and T001 into the drive HP Ultrium 8-SCSI, HU2.")
+			"T002 goes into the drive HP Ultrium 8-SCSI · LTO-8, HU1, and T001 into the drive HP Ultrium 8-SCSI · LTO-8, HU2.")
 		add("one", job.Wait{Reason: job.ReasonTape, Tape: "T001", Drive: "HU2"})
-		r.want("only the original", "Insert T001 | Job #3, “one”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU2.")
+		r.want("only the original", "Insert T001 | Job #3, “one”, waits for it. / Put it into the drive HP Ultrium 8-SCSI · LTO-8, HU2.")
+	})
+}
+
+// With two drives, the message about a tape that came out says which one it was, in the words of the
+// pages.
+func TestTellingWhichDriveItIsOutOf(t *testing.T) {
+	whenTold(t, noon, func(r *told) {
+		row := gen.SetEjectionParams{Drive: "HU2", At: 1000, State: "out", Tape: "T001"}
+		if err := r.store.WriteTx(r.ctx, func(q *gen.Queries) error { return q.SetEjection(r.ctx, row) }); err != nil {
+			t.Fatal(err)
+		}
+		found, err := r.ejectNotices(r.ctx, notices.Moment{})
+		if err != nil || len(found) != 1 {
+			t.Fatalf("%+v, %v", found, err)
+		}
+		if _, text, _ := found[0].Message(r.ctx); !strings.Contains(text, "The drive is HP Ultrium 8-SCSI · LTO-8, HU2.") {
+			t.Errorf("the message is %q", text)
+		}
 	})
 }
 
@@ -208,13 +226,13 @@ func TestTellingWhichTape(t *testing.T) {
 	whenTold(t, noon, func(r *told) {
 		r.watching()
 		old := r.add("wait", waitJob{Title: "old", Drive: "HU1", Wait: &job.Wait{Reason: job.ReasonTape, Tape: "T001"}})
-		r.want("its own tape", "Insert T001 | Job #1, “old”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+		r.want("its own tape", "Insert T001 | Job #1, “old”, waits for it. / Put it into the drive HP Ultrium 8-SCSI · LTO-8, HU1.")
 		request, err := r.TapeRequest(r.ctx, old)
 		if n := request.Notified; err != nil || n == nil || n.Title != "Insert T001" || time.Since(n.At) > 15*time.Second || n.Link != "" {
 			t.Errorf("the page says %+v, %v", n, err)
 		}
 		blank := r.add("wait", waitJob{Title: "new", Drive: "HU2", Tapes: []string{"T002"}, Wait: &job.Wait{Reason: job.ReasonBlankTape, Generation: 8}})
-		r.want("a blank tape", "Insert a blank LTO-8 tape | It becomes T002. / Job #2, “new”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU2.")
+		r.want("a blank tape", "Insert a blank LTO-8 tape | It becomes T002. / Job #2, “new”, waits for it. / Put it into the drive HP Ultrium 8-SCSI · LTO-8, HU2.")
 
 		if _, err := r.SnoozeJob(r.ctx, old, time.Hour, nil); err != nil {
 			t.Fatal(err)
@@ -222,7 +240,7 @@ func TestTellingWhichTape(t *testing.T) {
 		r.pass(59 * time.Minute)
 		r.want("it is snoozed")
 		r.pass(2 * time.Minute)
-		r.want("the reminder", "Insert T001 | Job #1, “old”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+		r.want("the reminder", "Insert T001 | Job #1, “old”, waits for it. / Put it into the drive HP Ultrium 8-SCSI · LTO-8, HU1.")
 
 		if _, err := r.SkipJob(r.ctx, blank, nil); err != nil {
 			t.Fatal(err)
@@ -230,7 +248,7 @@ func TestTellingWhichTape(t *testing.T) {
 		r.pass(time.Hour)
 		r.want("it was skipped")
 		r.add("wait", waitJob{Title: "wrong", Drive: "HU2", Wait: &job.Wait{Reason: job.ReasonTape, Tape: "T001", WrongTape: "T00004L8"}})
-		r.want("another tape was inserted", "Insert T001 | Job #3, “wrong”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU2.")
+		r.want("another tape was inserted", "Insert T001 | Job #3, “wrong”, waits for it. / Put it into the drive HP Ultrium 8-SCSI · LTO-8, HU2.")
 		if request, err := r.TapeRequest(r.ctx, 2); err != nil || request.Notified != nil {
 			t.Errorf("the page of the skipped job says %+v, %v", request.Notified, err)
 		}
@@ -262,11 +280,11 @@ func TestTellingInTheMorning(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.pass(time.Minute)
-		r.want("somebody has run it", "Insert T002 | Job #2, “T002”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU2.")
+		r.want("somebody has run it", "Insert T002 | Job #2, “T002”, waits for it. / Put it into the drive HP Ultrium 8-SCSI · LTO-8, HU2.")
 		r.pass(70 * time.Minute)
 		r.want("before seven")
 		r.pass(5 * time.Minute)
-		r.want("at seven", "Insert T001 | Job #1, “T001”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+		r.want("at seven", "Insert T001 | Job #1, “T001”, waits for it. / Put it into the drive HP Ultrium 8-SCSI · LTO-8, HU1.")
 	})
 }
 
@@ -300,11 +318,11 @@ func TestTellingAboutTheSecondChainInTheMorning(t *testing.T) {
 		second("HU1", "T001", true)
 		r.want("at night")
 		second("HU2", "T002", false)
-		r.want("somebody has added one", "Insert T002 | Job #2, “T002”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU2.")
+		r.want("somebody has added one", "Insert T002 | Job #2, “T002”, waits for it. / Put it into the drive HP Ultrium 8-SCSI · LTO-8, HU2.")
 		r.pass(time.Until(time.Date(2000, 1, 1, 6, 59, 59, 0, time.Now().Location())))
 		r.want("before seven")
 		r.pass(5 * time.Second)
-		r.want("at seven", "Insert T001 | Job #1, “T001”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+		r.want("at seven", "Insert T001 | Job #1, “T001”, waits for it. / Put it into the drive HP Ultrium 8-SCSI · LTO-8, HU1.")
 	})
 }
 
@@ -467,7 +485,7 @@ func TestTellingThatATapeIsAway(t *testing.T) {
 					t.Fatal(err)
 				}
 				r.add("wait", waitJob{Title: "old", Drive: "HU1", Wait: &job.Wait{Reason: job.ReasonTape, Tape: "T001"}})
-				r.want(where, "Insert T001 | T001 is "+where+", so bring it to the drive first. / Job #1, “old”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+				r.want(where, "Insert T001 | T001 is "+where+", so bring it to the drive first. / Job #1, “old”, waits for it. / Put it into the drive HP Ultrium 8-SCSI · LTO-8, HU1.")
 			})
 		})
 	}
@@ -800,7 +818,7 @@ func TestTapeMessagesFollowTheGenerationButNotTheDrive(t *testing.T) {
 		id := r.add("wait", waitJob{Title: "new", Drive: "HU1", Tapes: []string{"T002"}, Wait: &job.Wait{Reason: job.ReasonBlankTape, Generation: 5}})
 		r.jobs.Stop()
 		r.watching()
-		r.want("the first generation", "Insert a blank LTO-5 tape | It becomes T002. / Job #1, “new”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+		r.want("the first generation", "Insert a blank LTO-5 tape | It becomes T002. / Job #1, “new”, waits for it. / Put it into the drive HP Ultrium 8-SCSI · LTO-8, HU1.")
 		change := func(generation tape.Generation, drive string) {
 			t.Helper()
 			w, err := json.Marshal(job.Wait{Reason: job.ReasonBlankTape, Generation: generation, Drive: drive})
@@ -816,7 +834,7 @@ func TestTapeMessagesFollowTheGenerationButNotTheDrive(t *testing.T) {
 			r.pass(10 * time.Second)
 		}
 		change(8, "HU1")
-		r.want("another blank generation", "Insert a blank LTO-8 tape | It becomes T002. / Job #1, “new”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+		r.want("another blank generation", "Insert a blank LTO-8 tape | It becomes T002. / Job #1, “new”, waits for it. / Put it into the drive HP Ultrium 8-SCSI · LTO-8, HU1.")
 		change(8, "HU2")
 		r.want("the same blank tape in another drive")
 	})

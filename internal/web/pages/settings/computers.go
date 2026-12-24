@@ -450,7 +450,7 @@ func newComputer(i int, a remote.AgentState, cards []DriveCardVM, data driveData
 		})
 		if at < 0 {
 			cards = append(cards, DriveCardVM{
-				DriveVM: jobs.DriveVM{Name: jobs.DriveName(drives.Drive{DriveInfo: o.Info}, nil)}, ID: c.ID + "-drive-" + format.Count(k+1), Serial: o.Info.Serial,
+				DriveVM: jobs.DriveVM{Name: format.DriveName(drives.Drive{DriveInfo: o.Info}, nil)}, ID: c.ID + "-drive-" + format.Count(k+1), Serial: o.Info.Serial,
 			})
 			at = len(cards) - 1
 		}

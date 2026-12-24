@@ -51,7 +51,7 @@ func (a *App) ChecksDue(ctx context.Context) ([]CheckDue, error) {
 		return nil, nil // most of the time
 	}
 	// The jobs that have not ended are few, so one page has them all.
-	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	page, err := a.jobs.List(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return nil, err
 	}

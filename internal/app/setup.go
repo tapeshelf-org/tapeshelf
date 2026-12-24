@@ -310,7 +310,7 @@ func (a *App) FirstTape(ctx context.Context) (FirstTape, error) {
 	}
 	f.Begun = len(begun) > 0
 	// The jobs that have not ended are few, so one page has them all.
-	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	page, err := a.jobs.List(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return FirstTape{}, err
 	}

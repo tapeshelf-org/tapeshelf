@@ -164,7 +164,7 @@ func (h *Handler) load(ctx context.Context, id string) (d data, err error) {
 
 // waits says what What changed says about the same collection.
 func (h *Handler) waits(ctx context.Context, c collection.Collection) (string, error) {
-	list, err := h.app.Jobs(ctx, jobs.NotEnded, paging.Request{Limit: paging.MaxLimit})
+	list, err := h.app.Jobs(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return "", err
 	}

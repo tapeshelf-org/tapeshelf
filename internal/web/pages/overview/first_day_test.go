@@ -41,7 +41,7 @@ func writing(t *testing.T) firstDay {
 	if d.collections, err = a.Collections(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	page, err := a.Jobs(t.Context(), notEnded, paging.Request{})
+	page, err := a.Jobs(t.Context(), job.NotEnded, paging.Request{})
 	if err != nil {
 		t.Fatal(err)
 	}

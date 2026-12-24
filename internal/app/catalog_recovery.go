@@ -38,7 +38,7 @@ func (a *App) CatalogRecovery(ctx context.Context) (CatalogRecovery, error) {
 	for _, t := range state.Tapes {
 		r.Tapes = append(r.Tapes, RecoveredTape{t.Tape, recoveredStates[t.Has], t.OldList})
 	}
-	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	page, err := a.jobs.List(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return CatalogRecovery{}, err
 	}

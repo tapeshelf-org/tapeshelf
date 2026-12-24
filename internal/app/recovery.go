@@ -327,7 +327,7 @@ func (a *App) refusesRebuild(ctx context.Context, p *RecoveryPlan) error {
 	}
 	refused := plan.Refused()
 	if refused == nil && !plan.HasRoom {
-		page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+		page, err := a.jobs.List(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 		if err != nil {
 			return err
 		}
@@ -351,7 +351,7 @@ func (a *App) snapshotAgain(ctx context.Context, p RecoveryPlan) (*SnapshotAgain
 	if err != nil {
 		return nil, err
 	}
-	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	page, err := a.jobs.List(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return nil, err
 	}

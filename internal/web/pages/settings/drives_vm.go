@@ -76,7 +76,7 @@ type RefusedVM struct{ ID, Name, Why string }
 
 func newRefused(list []drives.Refused) (all []RefusedVM) {
 	for i, d := range list {
-		one := RefusedVM{ID: drivesID + "-refused-" + strconv.Itoa(i+1), Name: jobs.DriveName(drives.Drive{DriveInfo: d.DriveInfo}, nil), Why: d.Why}
+		one := RefusedVM{ID: drivesID + "-refused-" + strconv.Itoa(i+1), Name: format.DriveName(drives.Drive{DriveInfo: d.DriveInfo}, nil), Why: d.Why}
 		all = append(all, one)
 	}
 	return all
@@ -572,7 +572,7 @@ func namesOf(list []drives.Drive, to drives.Drive) string {
 	among := append([]drives.Drive{to}, list...)
 	var names []string
 	for _, d := range list {
-		names = append(names, jobs.DriveModel(d, among))
+		names = append(names, format.DriveModel(d, among))
 	}
 	return copy.And(names...)
 }

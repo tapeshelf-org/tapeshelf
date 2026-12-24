@@ -166,7 +166,7 @@ func newNewDrives(all []app.NewDrive) NewDrivesVM {
 			}
 		}
 		one := NewDriveVM{
-			ID: newDrivesID + "-" + d.Serial, Title: copy.OverviewNewDriveFound(jobs.DriveName(d.Drive, list)),
+			ID: newDrivesID + "-" + d.Serial, Title: copy.OverviewNewDriveFound(format.DriveName(d.Drive, list)),
 			Serial: d.Serial, Text: strings.Join(text, " "), Warn: strings.Join(warn, " "), SeeURL: routes.SettingsDrive(d.Serial),
 		}
 		switch {

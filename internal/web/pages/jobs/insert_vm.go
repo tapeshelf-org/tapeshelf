@@ -197,7 +197,7 @@ func describe(r app.TapeRequest, now time.Time) RequestVM {
 		vm.State, vm.Title = copy.JobWaitsForAnswer, erase.Heading
 	}
 	if r.SeveralDrives && r.Drive != nil {
-		vm.Where = append(vm.Where, copy.InsertIntoDrive(DriveName(*r.Drive, nil), r.Drive.Serial))
+		vm.Where = append(vm.Where, copy.InsertIntoDrive(format.DriveName(*r.Drive, nil), r.Drive.Serial))
 	}
 	if r.Drive != nil {
 		if note := Calibrates(*r.Drive, now); note != "" {
@@ -235,7 +235,7 @@ func newAlso(r app.TapeRequest) *AlsoVM {
 	vm := &AlsoVM{Title: copy.InsertNamedToo(r.Also.Tape), Wrong: newWrong(one, nil)}
 	vm.Where, vm.Links = whereIs(one)
 	if d := one.Drive; d != nil {
-		vm.Where = append(vm.Where, copy.InsertIntoDrive(DriveName(*d, nil), d.Serial))
+		vm.Where = append(vm.Where, copy.InsertIntoDrive(format.DriveName(*d, nil), d.Serial))
 	}
 	return vm
 }

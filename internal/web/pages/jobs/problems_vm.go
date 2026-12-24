@@ -214,7 +214,7 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 		newFolderProblem(&vm, p, at(p.OpenedAt))
 	case app.ProblemDriveDirty:
 		vm.Title = copy.ProblemDirty
-		vm.Meta = DriveName(*p.Dirty, nil) + " · " + p.Dirty.Serial
+		vm.Meta = format.DriveName(*p.Dirty, nil) + " · " + p.Dirty.Serial
 		vm.Text = []string{copy.ProblemDirtyText}
 		if slices.Contains(p.Dirty.Alerts, tape.AlertCleaningExpired) {
 			vm.Text = []string{copy.ProblemDirtyExpired, copy.ProblemDirtyText}

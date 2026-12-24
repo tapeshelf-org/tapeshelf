@@ -167,7 +167,7 @@ func (a *App) tapeNotices(ctx context.Context, m notices.Moment) (all []notices.
 		around := drives.Around(a.drives.List())
 		nameOf := func(serial string) string {
 			if d := driveWith(around, serial); d != nil {
-				return strings.TrimSpace(d.Vendor + " " + d.Model)
+				return format.DriveName(*d, nil) // the serial number is in the text
 			}
 			return ""
 		}
@@ -591,7 +591,7 @@ func (a *App) ejectNotices(ctx context.Context, _ notices.Moment) (all []notices
 		title, text := ejectText(e, c)
 		if around := drives.Around(a.drives.List()); len(around) > 1 {
 			if i := slices.IndexFunc(around, func(d drives.Drive) bool { return d.Serial == e.Drive }); i >= 0 {
-				text = append(text, copy.NoticeOutOf(strings.TrimSpace(around[i].Vendor+" "+around[i].Model), e.Drive))
+				text = append(text, copy.NoticeOutOf(format.DriveName(around[i], nil), e.Drive))
 			}
 		}
 		all = append(all, notices.Notice{

@@ -46,3 +46,35 @@ func TestKeepATapeIn(t *testing.T) {
 	phone.waitUntil("the tape stays in", shows(box, stays)+` && !document.querySelector('`+keep+`')`)
 	p.waitUntil("the other page says so", shows(card, stays)+` && !document.querySelector('`+keep+`')`)
 }
+
+// TestEjectNow presses the button on each page that shows the drives. The tape comes out, the page
+// says so without being loaded again, and so does another page that shows the same drive.
+func TestEjectNow(t *testing.T) {
+	t.Parallel()
+	const overview, jobs, settings = "#overview-drives", "#jobs-drives", "#settings-drives-list"
+	s := openWaitingSite(t)
+	pages := map[string]*page{
+		overview: s.open(routes.Overview(), 1440, 900),
+		jobs:     s.open(routes.Jobs(), 390, 844),
+		settings: s.open(routes.SettingsDrives(), 1440, 900),
+	}
+	eject := button(routes.DriveEject("HU1"))
+	for _, press := range []string{overview, jobs, settings} {
+		s.insert()
+		for box, p := range pages {
+			p.run(`window.same = true`)
+			p.waitUntil("the button is in "+box, shows(box+" "+eject, "Eject now"))
+		}
+		// The stream would bring the drive too, so nobody would see that the answer has no place.
+		if !value[bool](pages[press], `(b => document.querySelector(b.getAttribute("hx-target"))?.contains(b) === true)(document.querySelector('`+press+" "+eject+`'))`) {
+			t.Errorf("the answer to the button in %s does not go where the button is", press)
+		}
+		pages[press].click(press + " " + eject)
+		for box, p := range pages {
+			p.waitUntil("after the button in "+press+", the drive is empty in "+box, shows(box, "No tape is in the drive")+` && !document.querySelector('`+box+" "+eject+`')`)
+			if !value[bool](p, `window.same === true`) {
+				t.Errorf("after the button in %s, the page with %s was loaded again", press, box)
+			}
+		}
+	}
+}

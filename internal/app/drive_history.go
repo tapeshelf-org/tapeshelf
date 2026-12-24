@@ -78,7 +78,7 @@ func (a *App) driveCheck(ctx context.Context, serial string) (c *DriveCheck, toC
 		toCheck = append(toCheck, t.ID)
 	}
 	// The jobs that have not ended are few, so one page has them all.
-	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	page, err := a.jobs.List(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return nil, nil, err
 	}

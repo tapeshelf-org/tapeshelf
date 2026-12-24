@@ -220,7 +220,7 @@ func newDriveSummary(list []app.TestedDrive, refused int, there settings.Compute
 func nameDrives(list []drives.Drive) []string {
 	names := make([]string, len(list))
 	for i, d := range list {
-		names[i] = jobs.DriveModel(d, list)
+		names[i] = format.DriveModel(d, list)
 	}
 	return names
 }
@@ -249,7 +249,7 @@ func newDriveChecks(list []app.TestedDrive, refused []drives.Refused, ltfs, devi
 		if d.Forgotten() {
 			continue
 		}
-		c := newDriveCheck(d.Drive, jobs.DriveName(d.Drive, drivesOf(list)))
+		c := newDriveCheck(d.Drive, format.DriveName(d.Drive, drivesOf(list)))
 		if d.State == drives.StateGone && there.IsAway(d.Computer) {
 			c.Text = copy.SetupDriveGoneWith(d.Computer)
 		}
@@ -346,7 +346,7 @@ func sayDrives(all []remote.OfferState) string {
 	var names, left []string
 	for _, o := range all {
 		o.Info.Computer = "" // the sentence is about it
-		name := jobs.DriveName(drives.Drive{DriveInfo: o.Info}, nil)
+		name := format.DriveName(drives.Drive{DriveInfo: o.Info}, nil)
 		names = append(names, name)
 		if o.Left != "" {
 			left = append(left, o.Left)
@@ -358,7 +358,7 @@ func sayDrives(all []remote.OfferState) string {
 // newRefusedChecks is about the drives that tapeshelf cannot use.
 func newRefusedChecks(list []drives.Refused) (checks []CheckVM) {
 	for i, d := range list {
-		title := jobs.DriveName(drives.Drive{DriveInfo: d.DriveInfo}, nil)
+		title := format.DriveName(drives.Drive{DriveInfo: d.DriveInfo}, nil)
 		checks = append(checks, CheckVM{ID: driveChecksID + "-refused-" + strconv.Itoa(i+1), Tone: ui.Bad, Title: title, Text: d.Why})
 	}
 	return checks

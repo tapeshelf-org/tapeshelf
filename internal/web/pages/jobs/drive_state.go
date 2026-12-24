@@ -3,7 +3,6 @@ package jobs
 import (
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
@@ -15,34 +14,9 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
-// This file has the name of a drive, its state, the tape in it, and what can be done with that tape.
+// This file has the state of a drive, the tape in it, and what can be done with that tape.
 // Overview, Jobs and Settings › Drives take all of it from NewDrives and show it with InDrive, so
 // that one drive is the same on each of them.
-
-// DriveModel names a drive in a sentence: "HP Ultrium 3000". It has the serial number if among has
-// another drive of the same model.
-func DriveModel(d drives.Drive, among []drives.Drive) string {
-	model := func(d drives.Drive) string { return strings.TrimSpace(d.Vendor + " " + d.Model) }
-	if slices.ContainsFunc(among, func(o drives.Drive) bool {
-		return o.Serial != d.Serial && model(o) == model(d) && !o.Forgotten()
-	}) {
-		return strings.TrimSpace(model(d) + " " + d.Serial)
-	}
-	return model(d)
-}
-
-// DriveName is what every page calls a drive: "HP Ultrium 3000 · LTO-5 in workshop". It is DriveModel
-// with the generation, and with the computer if the drive is in another one.
-func DriveName(d drives.Drive, among []drives.Drive) string {
-	name := DriveModel(d, among)
-	if d.Generation > 0 {
-		name = copy.JobDriveName(name, format.Generation(d.Generation))
-	}
-	if d.Computer != "" {
-		name = copy.JobDriveOn(name, d.Computer)
-	}
-	return name
-}
 
 // DrivesVM has all drives.
 type DrivesVM struct{ Drives []DriveVM }
@@ -73,7 +47,7 @@ func NewDrives(list []drives.Drive, hub remote.HubState, jobs []job.Job, now tim
 	for _, d := range list {
 		holder := jobOf(d, jobs)
 		one := newDrive(d, holder, now, fragment)
-		one.Name = DriveName(d, list)
+		one.Name = format.DriveName(d, list)
 		on := slices.ContainsFunc(hub.Agents, func(a remote.AgentState) bool { return a.Computer.Name == d.Computer })
 		if d.Computer != "" && d.State == drives.StateGone && !on && one.Note == "" {
 			one.Note = copy.JobDriveComputerOff
@@ -101,7 +75,7 @@ func jobOf(d drives.Drive, jobs []job.Job) *job.Job {
 
 // newDrive gets the job that keeps the drive, or nil.
 func newDrive(d drives.Drive, holder *job.Job, now time.Time, fragment string) DriveVM {
-	vm := DriveVM{Name: DriveName(d, nil), Tape: copy.JobDriveEmpty}
+	vm := DriveVM{Name: format.DriveName(d, nil), Tape: copy.JobDriveEmpty}
 	switch d.State {
 	case drives.StateIdle:
 		vm.State, vm.Tone = copy.JobDriveIdle, ui.Ok

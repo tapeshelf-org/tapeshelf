@@ -215,7 +215,7 @@ func (a *App) FirstDay(ctx context.Context) (*FirstDay, error) {
 		return nil, err
 	}
 	// The jobs that have not ended are few, so one page has them all.
-	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	page, err := a.jobs.List(ctx, job.NotEnded, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return nil, err
 	}
@@ -256,9 +256,6 @@ func (a *App) firstDay(ctx context.Context) (*FirstDay, error) {
 	d.LabelsPrinted, err = a.library.HaveLabels(ctx, p.Labelled()-p.Begun)
 	return d, err
 }
-
-// unfinished are the states of the jobs that have not ended.
-var unfinished = []job.State{job.Running, job.Pausing, job.Waiting, job.Paused, job.Stopped, job.Queued, job.Scheduled}
 
 // passed is how much of the time in the plan a job has used up: one pass for what it has
 // written, and another one for what it has read back. A step that is done was for
