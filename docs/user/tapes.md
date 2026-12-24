@@ -138,7 +138,7 @@ If there is a sentence in place of the button, a job needs the tape, or the tape
 
 ## A tape that may have more files
 
-If the list on **Tapes** says **May have more files**, the catalog may not know everything that is on the tape. That can happen after you have [brought the catalog back from tapes](troubleshooting.md#without-a-backup): the list of files on the tape was damaged, or you went on without the tape.
+If the list on **Tapes** says **May have more files**, the catalog may not know everything that is on the tape. That can happen after you have [brought the catalog back from tapes](troubleshooting.md#without-a-backup): the list of files on the tape was damaged or older than its last files, or you went on without the tape.
 
 1. Choose the tape on **Tapes**. The page says what helps for this tape.
 2. If the tape counts, press **Add a check to the queue** and insert it. The check reads the files that the catalog does not know, and adds them. If it is lost or was replaced, the page has a button that you press first.

@@ -821,6 +821,7 @@ const (
 	RecoverySkipped      = "Skipped · may be newer"
 	RecoveryDamagedTape  = "Damaged · may be newer"
 	RecoveryDamagedList  = "Damaged · may have more files"
+	RecoveryOldListTape  = "Old list · has more files"
 	RecoveryTapesMissing = "A tape that was begun after this copy is not in the list. If you have one, insert it too."
 
 	RecoveryInDrive     = "In the drive"
@@ -971,6 +972,14 @@ func RecoveryUnlisted(tapes string, several bool) string {
 		list, them = "The lists of the files on "+tapes+" are", "them"
 	}
 	return list + " damaged, so the catalog may lack files that are on " + them + ". Keep " + them + ". Nothing more is written to " + them + "."
+}
+
+// RecoveryOldList is about tapes that were read, and have files that neither their lists nor the catalog has.
+func RecoveryOldList(tapes string, several bool) string {
+	if several {
+		return tapes + " have files that are not in their lists, and the catalog does not know them. Read the tapes that were written after them, or check them later. Nothing more is written to them."
+	}
+	return tapes + " has files that are not in its list, and the catalog does not know them. Read the tapes that were written after it, or check it later. Nothing more is written to it."
 }
 
 // RecoveryTapesSub is "11 tapes · 2 may be newer than the copy that was read". Without a copy, these may have

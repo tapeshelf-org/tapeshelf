@@ -50,6 +50,13 @@ func set(tape string, state app.RecoveredState) func(*progress) {
 	}
 }
 
+// oldList says of the damaged tapes that they were read, and that their lists are too old.
+func oldList(p *progress) {
+	for i := range p.Tapes {
+		p.Tapes[i].OldList = p.Tapes[i].State == app.RecoveredDamaged
+	}
+}
+
 func matched(p *progress) {
 	p.Ready, p.Match, p.Matched = true, app.MatchDone, catalog.Amount{Files: 486_310, Bytes: 11_200_000_000_000}
 	p.Again.Writers = p.Drives
@@ -120,6 +127,7 @@ func TestSteps(t *testing.T) {
 		{"nothing there", recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), missed("/a", "/b", "/c", "/d", "/e", "/f", "/g")), "done done warned current", "Compare again", "are not in /a, /b, /c, /d, /e and 2 more.", ""},
 		{"lists", recovered(t, fixture.Migration, onlyLists), "done done done current", "", "No copy of the catalog has the folders of Films.", ""},
 		{"damaged lists", recovered(t, fixture.Migration, onlyLists, set("T001", app.RecoveredDamaged)), "done done done current", "", "The list of the files on T001 is damaged, so the catalog may lack files that are on it.", ""},
+		{"old list", recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), matched, set("T001", app.RecoveredDamaged), oldList), "done done done current", "", "T001 has files that are not in its list, and the catalog does not know them.", ""},
 		{"all read", recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), matched), "done done done current", "", "On your NAS and in the catalog: 486,310 files, 11.2 TB.", ""},
 	}
 	for _, tt := range tests {

@@ -145,6 +145,8 @@ type Copy struct {
 type Tape struct {
 	library.Tape
 	Has Has
+	// OldList means that a Damaged tape was read without an error, and its list is from before its last files.
+	OldList bool `json:",omitempty"`
 }
 
 // Has says whether the catalog has everything that is on a tape.
@@ -324,7 +326,7 @@ func (r *Recovery) leftOut(ctx context.Context) (all []Tape, err error) {
 		for _, row := range rows {
 			for _, t := range tapes {
 				if t.UUID == row.VolumeUuid {
-					all = append(all, Tape{t, Has(row.State)})
+					all = append(all, Tape{Tape: t, Has: Has(row.State)})
 				}
 			}
 		}

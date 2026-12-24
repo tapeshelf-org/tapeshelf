@@ -415,7 +415,13 @@ func MoveSummary(old, tapes, size string) string {
 	return old + " → " + tapes + " · " + size
 }
 
-func MoveChainOn(tape, size string) string { return "Snapshot chain on " + tape + " · " + size }
+// MoveChainOn has the tapes with snapshots. Several of them can be of one chain or of several ones.
+func MoveChainOn(size string, tapes ...string) string {
+	if len(tapes) == 1 {
+		return "Snapshot chain on " + tapes[0] + " · " + size
+	}
+	return "Snapshots on " + And(tapes...) + " · " + size
+}
 
 func MoveNotSnapshots(to string) string {
 	return "Snapshots are not moved: the next one starts a fresh chain on " + to + ", and the old chain stays as history."

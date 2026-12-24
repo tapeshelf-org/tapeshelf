@@ -557,6 +557,8 @@ const (
 type RecoveredTape struct {
 	library.Tape
 	State RecoveredState
+	// OldList is for a RecoveredDamaged tape that is not damaged: its list is from before its last files.
+	OldList bool
 }
 
 // RecoveredState says whether the catalog has everything that is on a tape.

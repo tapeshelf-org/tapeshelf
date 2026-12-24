@@ -220,10 +220,12 @@ func (r *rig) start() {
 	}})
 	blank, staging := blanktape.New(st, s.library, list), filepath.Join(r.data, "staging")
 	writer := &ontape.Writer{Catalog: files, Backups: backups, TempDir: r.data, Program: "tapeshelf test", Keep: keep}
-	s.engine.Register(archiving.Name, archiving.New(archiving.Config{
+	write := archiving.New(archiving.Config{
 		Log: log, Collections: s.collections, Catalog: files, Library: s.library, Drives: list, Folders: folders, Blank: blank,
 		Writer: writer, Settings: current.Get, StorageDir: r.nas, StagingDir: staging,
-	}))
+	})
+	s.engine.Register(archiving.Name, write)
+	s.engine.Register(archiving.SnapshotName, write.Snapshots())
 	s.mover = rebuilding.NewMover(rebuilding.Config{StorageDir: r.nas, Folders: folders, Config: relay.Config{
 		Log: log, Store: st, Catalog: files, Library: s.library, Drives: list, Blank: blank, Writer: writer, Settings: current.Get, StagingDir: staging,
 		Checking: checking.New(checking.Config{Log: log, Store: st, Bus: bus, Catalog: files, Library: s.library, Drives: list, Settings: current.Get}),

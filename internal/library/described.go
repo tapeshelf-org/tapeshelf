@@ -21,13 +21,15 @@ var ErrNotOurs = errors.New("the tape does not fit to this library")
 
 // Described is what a tape says about itself.
 type Described struct {
-	ID                     string // its number, such as "T007"
-	Barcode                string
-	Generation             tape.Generation
-	Cartridge              string // "" if the drive cannot say it
-	UUID                   string // of the volume that is really on the tape
-	Collection             string // slug
-	Volume, Copy           int
+	ID           string // its number, such as "T007"
+	Barcode      string
+	Generation   tape.Generation
+	Cartridge    string // "" if the drive cannot say it
+	UUID         string // of the volume that is really on the tape
+	Collection   string // slug
+	Volume, Copy int
+	// Before are the volumes of the tapes before it in its chain of snapshots, by UUID, the first one first.
+	Before                 []string
 	FirstVolume            int  // see Tape.FirstVolume
 	Incomplete             bool // files were still moving to it from older tapes
 	Full                   bool
@@ -108,12 +110,30 @@ func (t *Tx) Describe(d Described) (Tape, error) {
 	row.CapacityBytes, row.UsedBytes = d.Usage.Capacity, d.Usage.Used()
 	err = t.q.FormatTape(t.ctx, gen.FormatTapeParams{
 		ID: row.ID, VolumeUuid: row.VolumeUuid, FormattedAt: row.FormattedAt, CapacityBytes: row.CapacityBytes, UsedBytes: row.UsedBytes,
+		Chain: t.chainAfter(row, d.Before),
 	})
 	if err != nil {
 		return Tape{}, err
 	}
 	t.changed(row)
 	return t.view(row), nil
+}
+
+// chainAfter returns the chain of snapshots with which a tape goes on, by what the tape says about those before
+// it. It is nil if the registry has none of them that could be one, and then the tape begins a chain. So the
+// oldest tape has to be added first.
+func (t *Tx) chainAfter(row *gen.Tape, before []string) *int64 {
+	own := t.volume(row.VolumeID)
+	for _, uuid := range slices.Backward(before) {
+		one := t.byUUID(uuid)
+		if one == nil || one.Chain == nil || one.Copy != row.Copy {
+			continue
+		}
+		if v := t.volume(one.VolumeID); v.CollectionID == own.CollectionID && v.Number < own.Number {
+			return one.Chain
+		}
+	}
+	return nil
 }
 
 // noJob stands for the job that has formatted a tape of which only the tape itself says
@@ -167,9 +187,39 @@ func (t *Tx) CloseDescribed(d Described) error {
 		return nil // the old tapes are the ones that count
 	}
 	if t.isChain(t.volume(row.VolumeID)) { // it has snapshots of its own, and no tape has several volumes
+		if err := t.closeEarlier(row); err != nil {
+			return err
+		}
 		return t.Complete(id(row.Prefix, row.Number, row.Digits))
 	}
 	return t.settleDescribed(row)
+}
+
+// closeEarlier closes the tapes of a chain before its last one. A chain only grows at its end, but what these
+// tapes say about themselves can be from before they were full.
+func (t *Tx) closeEarlier(of *gen.Tape) error {
+	if of.Chain == nil {
+		return nil
+	}
+	number := func(row *gen.Tape) int64 { return t.volume(row.VolumeID).Number }
+	last := int64(0)
+	for _, row := range t.tapes {
+		if row.Chain != nil && *row.Chain == *of.Chain {
+			last = max(last, number(row))
+		}
+	}
+	for _, row := range t.tapes {
+		if row.Chain == nil || *row.Chain != *of.Chain || number(row) == last || row.FullAt != nil || !inUse(row) {
+			continue
+		}
+		if row.FullAt = row.WrittenAt; row.FullAt == nil {
+			row.FullAt = new(t.now.Unix())
+		}
+		if err := t.save(row); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (t *Tx) byUUID(uuid string) *gen.Tape {

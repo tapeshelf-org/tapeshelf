@@ -42,6 +42,10 @@ type collected struct {
 	// Partly means that the end of the list of files cannot be read, or that something in it contradicts
 	// the catalog.
 	Partly bool
+	// Unlisted counts the files on the tape that are not in its list, and Last is where the last of them are:
+	// what tells whether a catalog knows of them. See unlisted.go.
+	Unlisted int             `json:",omitempty"`
+	Last     []tape.Position `json:",omitempty"`
 	// Files and Bytes are how much the tape has in the folder of tapeshelf.
 	Files int
 	Bytes int64

@@ -435,6 +435,31 @@ func TestTheSettingOfAChainChanges(t *testing.T) {
 	}
 }
 
+// An LTO-7 drive has come, and the LTO-5 one only adds to open tapes. A chain on two tapes goes on on the second one
+// as long as that has room, if somebody keeps the chain, and it never gets an LTO-7 tape.
+func TestAChainOnTwoTapesAndANewGeneration(t *testing.T) {
+	t.Parallel()
+	both := func(c *chains) string {
+		c.t.Helper()
+		next := c.work(c.freeze())
+		next.New, next.Append = 7, func(g tape.Generation) bool { return g == 5 || g == 7 }
+		return c.planned(next)
+	}
+	c, _, second := onTwo(t, 3)
+	if got, want := both(c), "Vol. 2, tape 2 of 3, 30 GB"; got != want {
+		t.Errorf("a chain that somebody keeps goes to %s; want %s", got, want)
+	}
+	full := "Vol. 3, tape 1 of 3, 1360 GB, new, full copy"
+	c.does(func(tx *registry.Tx) error { return tx.Leave(second.ID, true) })
+	if got := both(c); got != full {
+		t.Errorf("with a new chain, the snapshot goes to %s; want %s", got, full)
+	}
+	c.does(func(tx *registry.Tx) error { return errors.Join(tx.Leave(second.ID, false), tx.Fill(second.ID)) })
+	if got := both(c); got != full {
+		t.Errorf("a chain that somebody keeps and whose tape is full goes to %s; want %s", got, full)
+	}
+}
+
 // A check has not been able to read a file on the first tape, so the next one gets it again.
 func TestAChainLacksWhatCannotBeRead(t *testing.T) {
 	t.Parallel()

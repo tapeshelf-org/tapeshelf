@@ -332,6 +332,9 @@ func (w *work) keepDescription(ctx context.Context, v tape.Volume, in *tape.Tape
 		w.Log.WarnContext(ctx, "the list of the files on a tape is damaged", "job", w.run.ID, "tape", i.Tape, "err", err)
 		err = w.run.Log("The list of the files on %s is damaged, so only a part of it can be used.", i.Tape)
 	}
+	if err == nil && !c.Partly {
+		err = c.lookForUnlisted(ctx, v)
+	}
 	if err != nil {
 		return out, true, err
 	}
@@ -524,8 +527,15 @@ func (w *work) use(ctx context.Context) (job.Outcome, error) {
 	if err := w.run.Log("%s was written the last time on %s.", one.Info.Tape, one.Info.WrittenAt.UTC().Format(time.DateTime+" MST")); err != nil {
 		return job.Outcome{}, err
 	}
+	if i := one.Info.Chain; i != nil && i.Unfinished && all[0] == one {
+		if err := w.run.Log("%s", one.goesOn()); err != nil {
+			return job.Outcome{}, err
+		}
+	}
 	if t := made.Tapes[i]; t.Has == Skipped && !t.InUse() {
 		return job.EndWithWarning(notAdded(t.Tape)), nil
+	} else if t.Has == Damaged && one.Unlisted > 0 && !one.Partly {
+		return job.EndWithWarning(one.incomplete()), nil
 	} else if t.Has == Damaged || one.Partly || one.Copy == nil {
 		return job.EndWithWarning("The description of " + one.Info.Tape + " is damaged, so the catalog has of it only what could be read."), nil
 	}
@@ -582,6 +592,8 @@ func (w *work) useNow(ctx context.Context, c *collected) (job.Outcome, error) {
 	f.Added = catalog.Amount{Files: after.Files - before.Files, Bytes: after.Bytes - before.Bytes}
 	if c.Partly {
 		f.Why = "The list of the files on " + c.Info.Tape + " is damaged, so the catalog has of it only what could be read."
+	} else if has == Damaged {
+		f.Why = c.incomplete()
 	} else if has == Skipped {
 		t, err := w.Library.Tape(ctx, c.Info.Tape)
 		if err != nil {

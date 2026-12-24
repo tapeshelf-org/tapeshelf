@@ -447,8 +447,17 @@ func TestTapes(t *testing.T) {
 		}
 	}
 
+	// All tapes of a chain are named.
+	d := of(t, fixture.Migration, "")
+	i := slices.IndexFunc(d.plan.Moves, func(m app.Move) bool { return m.Collection == "projects-docs" })
+	move := d.plan.Moves[i]
+	move.Old = append(slices.Clone(move.Old), library.Tape{ID: "T010"})
+	if got := newPick(d, move).Note; !strings.HasPrefix(got, "Snapshots on T009 and T010 · ") {
+		t.Errorf("a chain on two tapes is %q", got)
+	}
+
 	// The staging folder needs room for the largest old tape.
-	d := of(t, fixture.Migration, "from=staging")
+	d = of(t, fixture.Migration, "from=staging")
 	if vm := newTapes(d); vm.Form.Room != "" || vm.Footer.Do.URL == "" || strings.Contains(vm.Footer.Text, "limited") {
 		t.Errorf("with room: %+v", vm.Footer)
 	}

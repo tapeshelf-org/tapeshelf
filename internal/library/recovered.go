@@ -28,7 +28,8 @@ import (
 //     its number then, so that a tape that is read later still finds out what it was.
 //   - Copies 2 and 3 go on counting.
 //
-// A chain of snapshots is not here: no tape has several volumes of it, and none is ever made again.
+// A chain of snapshots is not here, also one on several tapes: each of them has its own volume, no tape has
+// several volumes of it, and none is ever made again.
 
 // newer says whether a tape was written after another one, by what both say: the last time that each
 // was written, and then when each was formatted. A tape of a move was formatted after the old tapes

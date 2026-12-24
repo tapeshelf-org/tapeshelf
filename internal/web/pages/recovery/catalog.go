@@ -344,6 +344,10 @@ func newNewerStep(p progress, now time.Time) (s StepVM) {
 		}()
 	}
 	missing := append(p.with(app.RecoveredSkipped), p.with(app.RecoveredDamaged)...)
+	if old := slices.DeleteFunc(slices.Clone(missing), func(t app.RecoveredTape) bool { return !t.OldList }); len(old) > 0 {
+		missing = slices.DeleteFunc(missing, func(t app.RecoveredTape) bool { return t.OldList })
+		defer func() { s.Texts = append(s.Texts, copy.RecoveryOldList(numbers(old), len(old) > 1)) }()
+	}
 	if p.Read == nil { // nothing is asked for then, because no tape knows about the others
 		s.Texts = []string{copy.RecoveryNewerAll}
 		if len(missing) > 0 {
@@ -512,6 +516,9 @@ func newTapes(p progress, now time.Time) TapesVM {
 			row.Pill, row.Tone, row.Written = copy.RecoveryDamagedTape, ui.Bad, row.Written+" "+copy.RecoveryOrLater
 			if p.Read == nil { // then this is what the tape itself says
 				row.Pill, row.Written = copy.RecoveryDamagedList, format.Date(at(t), now)
+			}
+			if t.OldList {
+				row.Pill, row.Tone, row.Written = copy.RecoveryOldListTape, ui.Warn, format.Date(at(t), now)+" "+copy.RecoveryOrLater
 			}
 		default:
 			if !here {

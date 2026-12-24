@@ -264,7 +264,11 @@ func newPick(d data, m app.Move) PickVM {
 		vm.Note, vm.Disabled = copy.MoveStraight(to), true
 	case d.collections[m.Collection].Kind == collection.Snapshot:
 		// The job refuses it, so nobody can tick it.
-		vm.Note, vm.Hint, vm.Checked, vm.Disabled = copy.MoveChainOn(m.Old[0].ID, format.Bytes(m.Bytes())), copy.MoveNotSnapshots(to), false, true
+		var tapes []string
+		for _, t := range m.Old {
+			tapes = append(tapes, t.ID)
+		}
+		vm.Note, vm.Hint, vm.Checked, vm.Disabled = copy.MoveChainOn(format.Bytes(m.Bytes()), tapes...), copy.MoveNotSnapshots(to), false, true
 	default:
 		old := generations(m.Old)
 		vm.Note = copy.MoveSummary(format.CountOf(len(m.Old), old+" tape", old+" tapes"), format.CountOf(len(m.New), to, to), format.Bytes(m.Bytes()))

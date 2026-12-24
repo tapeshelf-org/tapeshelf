@@ -33,6 +33,10 @@ SELECT id FROM tape_files
 WHERE tape_id = @tape AND partition = @partition AND start_block = @start_block AND (@partition <> '' OR file_id = @file)
 LIMIT 1;
 
+-- How much a catalog has at a place on a tape.
+-- name: CountRecordedAt :one
+SELECT count(*) FROM tape_files WHERE tape_id = @tape AND partition = @partition AND start_block = @start_block;
+
 -- name: ListLibraryNames :many
 SELECT name FROM library_names ORDER BY name;
 

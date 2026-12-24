@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io"
 	"io/fs"
 	"os"
@@ -61,6 +62,30 @@ func (f *Folder) Keep(ctx context.Context, dir string, limit int64) error {
 	info.Photos, info.Files = nil, []File{list}
 	_, err = keepFile(dir, infoFile, func(out io.Writer) error { return json.NewEncoder(out).Encode(info) })
 	return errors.Join(err, damage)
+}
+
+// Unlisted returns the files on v, the mounted tape, that its manifest does not have, in the order of their data. The
+// tape can have such files if it was full before a job had described it anew, or if the job was stopped
+// there. Files without content have no data that could be lost, and duplicates of them are often under
+// another name, so they are left out. If the manifest is damaged, the error is ErrDamaged.
+func (f *Folder) Unlisted(ctx context.Context, v tape.Volume) (all []tape.File, err error) {
+	// A hash takes less memory than a name, and a tape can have millions of them. Two names with the
+	// same one are less likely than any fault of the tape.
+	seed, listed := maphash.MakeSeed(), map[uint64]struct{}{}
+	err = f.Manifest(ctx, func(l Line) error {
+		listed[maphash.String(seed, l.Name)] = struct{}{}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	files, err := v.List(ctx)
+	for _, one := range files {
+		if _, ok := listed[maphash.String(seed, one.Path)]; !ok && one.Size > 0 && !Own(one.Path) {
+			all = append(all, one)
+		}
+	}
+	return all, err
 }
 
 // keepFile writes a file that is on the disk when it returns.

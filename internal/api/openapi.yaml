@@ -6352,7 +6352,7 @@ components:
         state:
           type: string
           enum: [source, older, wanted, skipped, damaged]
-          description: "The catalog comes from `source`. An `older` one was read too. A `wanted` one is asked for. Without a `skipped` one the recovery goes on, and a `damaged` one cannot be read."
+          description: "The catalog comes from `source`. An `older` one was read too. A `wanted` one is asked for. Without a `skipped` one the recovery goes on, and a `damaged` one cannot be read, or its list of files is older than its last files."
 
     RecoveryPlan:
       type: object

@@ -197,6 +197,33 @@ func TestPlanAfterApplying(t *testing.T) {
 	}
 }
 
+// The chain of each copy is on two tapes, and only the last one is open. What somebody chooses is about that one, and
+// the tapes before it stay closed.
+func TestChoicesForAChainOnTwoTapes(t *testing.T) {
+	t.Parallel()
+	for choice, begins := range map[MigrationChoice]int{NewChain: 1, KeepChain: 0} {
+		s := home(5)
+		s.Drives = append(s.Drives, driveOf("NEW", 7, ""))
+		for _, i := range []int{4, 5} { // T005 and T006
+			s.Tapes[i].Full = true
+			s.Tapes = append(s.Tapes, library.Tape{ID: fmt.Sprintf("T00%d", i+3), Generation: 5, Collection: "docs", Volume: 2, Copy: s.Tapes[i].Copy,
+				Condition: library.OK, Usage: tape.Usage{Capacity: plan.Capacity(5), Free: plan.Capacity(5) / 2}})
+		}
+		p := PlanMigration(s, MigrationRequest{Choices: map[string]MigrationChoice{"docs": choice}})
+		docs := p.Collections[1]
+		if docs.Choice != choice || docs.Open.ID != "T007" || docs.Full != 1 || docs.Next != 3 || docs.Begins != begins || docs.Copies != begins {
+			t.Errorf("%s: %+v", choice, docs)
+		}
+		leaves := choice == NewChain
+		if set := choicesOf(p, s).Leaving; len(set) != 3 || set["T007"] != leaves || set["T008"] != leaves { // and one of PS5
+			t.Errorf("%s is stored as %+v", choice, set)
+		}
+		if move := p.Moves[1]; move.Chosen || move.Usual {
+			t.Errorf("%s: the snapshots are moved: %+v", choice, move)
+		}
+	}
+}
+
 // An LTO-5 drive writes 140 MB/s. If it has written that, nobody knows how fast the folders are, and
 // the plan must not say that they are too slow for the next drive.
 // Only something that is different from what was applied can be applied.

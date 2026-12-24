@@ -20,6 +20,24 @@ func (q *Queries) AddLibraryName(ctx context.Context, name string) error {
 	return err
 }
 
+const countRecordedAt = `-- name: CountRecordedAt :one
+SELECT count(*) FROM tape_files WHERE tape_id = ?1 AND partition = ?2 AND start_block = ?3
+`
+
+type CountRecordedAtParams struct {
+	Tape       int64
+	Partition  string
+	StartBlock int64
+}
+
+// How much a catalog has at a place on a tape.
+func (q *Queries) CountRecordedAt(ctx context.Context, arg CountRecordedAtParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRecordedAt, arg.Tape, arg.Partition, arg.StartBlock)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countTapeFiles = `-- name: CountTapeFiles :one
 SELECT count(*) FROM tape_files WHERE tape_id = ?
 `

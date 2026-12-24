@@ -112,6 +112,13 @@ func lacks(ctx context.Context, q *gen.Queries, t library.Tape, c *collected) (H
 		if t.WrittenAt != nil {
 			since = *t.WrittenAt
 		}
+		if t.InUse() {
+			if unknown, err := c.unknownTo(ctx, q, t); err != nil {
+				return "", err
+			} else if unknown {
+				return Damaged, q.SetRecoveryTape(ctx, is)
+			}
+		}
 		known := !slices.ContainsFunc(rows, func(row gen.RecoveryTape) bool { return row.VolumeUuid == t.UUID }) && c.Info.WrittenAt.Unix() <= since.Unix()
 		if t.InUse() || known {
 			return Read, q.DeleteRecoveryTape(ctx, t.UUID)

@@ -79,6 +79,9 @@ func (p plan) madeOf() string {
 	sum := sha256.New()
 	one := func(what string, c *collected) {
 		fmt.Fprintf(sum, "%s %q %d %t\n", what, c.Info.VolumeUUID, c.Info.WrittenAt.Unix(), c.Partly)
+		if c.Unlisted > 0 {
+			fmt.Fprintln(sum, c.Unlisted, "files are not in its list")
+		}
 	}
 	if p.base != nil {
 		one("base", p.base)
@@ -118,6 +121,9 @@ func (r *Recovery) prepare(ctx context.Context, say func(string)) error {
 	for i := range last.Tapes {
 		t := &last.Tapes[i]
 		t.Has = hasOf(p, all, last.Lacks, t.Tape)
+		t.OldList = t.Has == Damaged && slices.ContainsFunc(all, func(c *collected) bool {
+			return c.Info.VolumeUUID == t.UUID && c.Unlisted > 0 && !c.Partly
+		})
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -133,7 +139,7 @@ func hasOf(p plan, all []*collected, lacks map[string]Has, t library.Tape) Has {
 	i := slices.IndexFunc(all, func(c *collected) bool { return c.Info.VolumeUUID == t.UUID })
 	why, lacking := lacks[t.UUID]
 	switch {
-	case i >= 0 && all[i] == p.base:
+	case i >= 0 && all[i] == p.base && (!lacking || p.base.Unlisted == 0):
 		return Source
 	case lacking && (i >= 0 || !t.InUse()): // nobody looks for a tape that does not count
 		return why
@@ -229,6 +235,9 @@ func (r *Recovery) make(ctx context.Context, p plan) (_ *prepared, err error) {
 				return err
 			}
 		}
+		if err := p.noteUnlisted(ctx, q); err != nil {
+			return err
+		}
 		for _, c := range p.ours {
 			if err := addNames(ctx, q, c); err != nil {
 				return err
@@ -282,8 +291,17 @@ func takeOver(ctx context.Context, st *store.Store, tapes *library.Library, base
 
 func described(c *collected) library.Described {
 	i := &c.Info
+	var before []string
+	if i.Chain != nil {
+		for _, t := range i.Chain.Tapes {
+			if t.VolumeUUID != i.VolumeUUID {
+				before = append(before, t.VolumeUUID)
+			}
+		}
+	}
 	return library.Described{
-		ID: i.Tape, Barcode: i.Barcode, Generation: i.Generation, Cartridge: c.Cartridge, UUID: i.VolumeUUID,
+		Before: before,
+		ID:     i.Tape, Barcode: i.Barcode, Generation: i.Generation, Cartridge: c.Cartridge, UUID: i.VolumeUUID,
 		Collection: i.Collection.ID, Volume: i.Volume, FirstVolume: i.FirstVolume, Incomplete: i.Incomplete, Copy: i.Copy, Full: i.Full, FormattedAt: i.FormattedAt, WrittenAt: i.WrittenAt, Usage: c.Usage, OwnBytes: c.Bytes,
 	}
 }
