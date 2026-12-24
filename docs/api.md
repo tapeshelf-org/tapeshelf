@@ -300,11 +300,13 @@ type Location struct {
 }
 type Snapshot struct {
     ID int; Collection string; Tape string; TakenAt time.Time
+    Chain string   // the tape with which the chain begins
+    Needs []string // the other tapes of the chain that have files of it, the earliest first
     Kind string // "full" | "changes"
     SizeBytes int64; Files int
     New, Changed, Deleted int // compared with the snapshot before
     LeftOut int // files that could not be read or have changed since the scan
-    Copies []SnapshotCopy // {copy, tape, kind, size_bytes, lacks}: the same snapshot on the other chains
+    Copies []SnapshotCopy // {copy, tape, chain, needs, kind, size_bytes, lacks}: the same snapshot on the other chains
 }
 // "local" | "on_tape": only there | "none"; URL is "" unless it is local
 type Preview struct { FileID int; Px int; URL string; Available string }
@@ -727,7 +729,7 @@ What [product.md](product.md#collections), "Collections", does not say:
 
 - **`next_at`** of a snapshot collection is when the next snapshot begins by itself. [product.md](product.md#taking-a-snapshot), "The schedule of the snapshots", has the rule. It cannot be sent. It is `null` before the first snapshot, while a job takes one, and while the collection is stopped, kept for later or without files.
 - **`POST /collections/{id}/snapshot`** is `POST /jobs` with `kind: "snapshot"`. If the next snapshot is scheduled, the answer is that job, which begins now, before the rest of the queue. Otherwise it is a new job at the end of the queue. `409 conflict` with `details.job` if one has joined the queue or runs already.
-- **`GET /collections/{id}/snapshots`** has the complete ones, the newest first. Those with the same `tape` are in the same chain. If `chain_tapes` is above 1, a chain can go on on the next tape: a tape whose first snapshot has the `kind` `changes` goes on with the chain of the one before. `copies` has the tapes of the other chains that have the same snapshot; `lacks` is how many of its files such a tape does not have. It is `404 not_found` for another kind.
+- **`GET /collections/{id}/snapshots`** has the complete ones, the newest first. Those with the same `chain` are a chain; `tape` is the tape that lists the snapshot. If `chain_tapes` is above 1, a chain can go on on the next tape. `needs` has the other tapes with files of the snapshot, the earliest first, and is an empty list for a chain on one tape. `copies` has the tapes of the other chains that have the same snapshot, each with its own `chain` and `needs`; `lacks` is how many of its files such a chain does not have. A restore asks for as few tapes as it can and also uses other chains, so its plan (`dry_run`) can name fewer tapes than `needs`. It is `404 not_found` for another kind.
 - **`GET /collections/{id}/snapshots/files`** has the folders and files directly in a folder as a snapshot had them. `as_of` chooses the snapshot as for a restore, and without it, it is the newest one. `only` leaves a part: `new`, `changed` and `left_out` compare the snapshot with the one before, `deleted` and `replaced` with the next one, so what they list can come back from this snapshot. They are `bad_request` for the newest one. `folder` has the totals of the whole folder, and for the storage folder these are the numbers of `GET /collections/{id}/snapshots`. `q` lists files in all folders below. What was left out is in the list with `left_out: true` and without a size.
 
 ```json

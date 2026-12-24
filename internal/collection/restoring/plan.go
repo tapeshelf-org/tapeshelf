@@ -1,6 +1,7 @@
 package restoring
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -64,10 +66,15 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 			return job.Outcome{}, storeError{err}
 		}
 		before := w.c
+		var gone []string
 		err = w.save(func(ctx context.Context, q *gen.Queries) error {
 			for i := range list {
+				had := w.c.Result.NotOnTape
 				if err := w.enter(ctx, q, &list[i], better); err != nil {
 					return err
+				}
+				if w.c.Snapshot != 0 && w.c.Result.NotOnTape > had {
+					gone = append(gone, w.whyNot(&list[i]))
 				}
 			}
 			w.c.At, w.c.Listed = next, next.Done
@@ -76,6 +83,11 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 		if err != nil {
 			w.c = before
 			return job.Outcome{}, err
+		}
+		for i, line := range gone {
+			if err := w.tell(before.Result.NotOnTape+int64(i)+1, "%s", line); err != nil {
+				return job.Outcome{}, err
+			}
 		}
 		w.run.Detail(count(w.c.Total.Files, "file", "files") + " found")
 		if err := w.reached(ctx, "listed"); err != nil {
@@ -148,6 +160,35 @@ func (w *work) snapshot(then *collection.SelectedAsOf) error {
 		return w.log("%s not in the snapshot either.", count(more, "more file like this is", "more files like this are"))
 	}
 	return nil
+}
+
+// whyNot says why a file of a snapshot is on no tape that can be used.
+func (w *work) whyNot(f *collection.ChosenFile) string {
+	var tapes, why []string
+	for _, v := range f.Versions {
+		if f.Chosen != 0 && v.N != f.Chosen {
+			continue
+		}
+		for _, l := range v.Locations {
+			if slices.Contains(tapes, l.Tape.ID) {
+				continue
+			}
+			tapes = append(tapes, l.Tape.ID)
+			switch l.Tape.Condition {
+			case library.Lost, library.Destroyed, library.Retired, library.Replaced:
+				why = append(why, fmt.Sprintf("%s is %s", l.Tape.ID, l.Tape.Condition))
+			case library.Damaged:
+				why = append(why, l.Tape.ID+" is marked as damaged")
+			default:
+				why = append(why, l.Tape.ID+" does not count")
+			}
+		}
+	}
+	name := shown(path.Join(w.StorageDir, f.File.File.Path))
+	if len(why) == 0 {
+		return fmt.Sprintf("“%s” cannot come back, because no tape has it any more.", name)
+	}
+	return fmt.Sprintf("“%s” cannot come back, because %s.", name, strings.Join(why, ", and "))
 }
 
 // enter puts a file on the list, with the places from which it is read.
@@ -290,15 +331,20 @@ func (w *work) again(ctx context.Context, failures []failure, why string) error 
 	if len(failures) == 0 {
 		return nil
 	}
+	better, err := w.better(ctx)
+	if err != nil {
+		return storeError{err}
+	}
+	return w.againFrom(ctx, failures, why, better)
+}
+
+// againFrom is again with the order in which the other places are chosen.
+func (w *work) againFrom(ctx context.Context, failures []failure, why string, better func(a, b library.Tape) int) error {
 	ids := make([]int64, len(failures))
 	for i, f := range failures {
 		ids[i] = f.row.FileID
 	}
 	known, err := w.Collections.FilesByID(ctx, ids, w.c.Snapshot)
-	if err != nil {
-		return storeError{err}
-	}
-	better, err := w.better(ctx)
 	if err != nil {
 		return storeError{err}
 	}
@@ -406,12 +452,40 @@ func (w *work) takeOlder(ctx context.Context, q *gen.Queries, row gen.RestoreFil
 	return err
 }
 
+// instead returns the order in which other tapes are chosen for what was to be read from one that does not count any
+// more. For a snapshot, it chooses again, so that the job asks for as few tapes as possible: those that it needs anyway
+// come first.
+func (w *work) instead(ctx context.Context) (func(a, b library.Tape) int, error) {
+	better, err := w.better(ctx)
+	if err != nil {
+		return nil, storeError{err}
+	}
+	if w.c.Snapshot == 0 {
+		return better, nil
+	}
+	selection, never := w.r.Selection(), w.never()
+	selection.Snapshot = w.c.Snapshot
+	then, err := w.Collections.SelectedAsOf(ctx, selection, never, better)
+	if err != nil {
+		return nil, storeError{err}
+	}
+	needed := func(t library.Tape) bool {
+		return slices.ContainsFunc(w.c.Tapes, func(n need) bool { return n.Row == t.Row })
+	}
+	return func(a, b library.Tape) int {
+		if a.Suspect != b.Suspect || never(a) != never(b) || (a.Condition == library.Damaged) != (b.Condition == library.Damaged) {
+			return better(a, b)
+		}
+		return cmp.Or(compareBool(!needed(a), !needed(b)), then.Better(a, b))
+	}, nil
+}
+
 // replan gives everything that was to be read from a tape to others that have it too. The rest stays with
 // this one.
 func (w *work) replan(ctx context.Context, tape int64) error {
-	better, err := w.better(ctx)
+	better, err := w.instead(ctx)
 	if err != nil {
-		return storeError{err}
+		return err
 	}
 	for after := int64(0); ; {
 		if ctx.Err() != nil {

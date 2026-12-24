@@ -13,10 +13,11 @@ import (
 
 // snapshotsOfDocs are those of Projects & docs on one tape.
 func snapshotsOfDocs(tape string) []app.Snapshot {
+	in := app.InChain{Chain: tape}
 	return []app.Snapshot{
-		{ID: 3, Tape: tape, TakenAt: at(2026, time.September, 30, 2, 0), SizeBytes: 31 * gb, Files: 22_240, Changed: 1204, New: 312, Deleted: 88},
-		{ID: 2, Tape: tape, TakenAt: at(2026, time.June, 30, 2, 0), SizeBytes: 28 * gb, Files: 22_016, Changed: 977, New: 410, Deleted: 41},
-		{ID: 1, Tape: tape, TakenAt: at(2026, time.March, 31, 2, 0), Full: true, SizeBytes: 322 * gb, Files: 21_647},
+		{ID: 3, Tape: tape, InChain: in, TakenAt: at(2026, time.September, 30, 2, 0), SizeBytes: 31 * gb, Files: 22_240, Changed: 1204, New: 312, Deleted: 88},
+		{ID: 2, Tape: tape, InChain: in, TakenAt: at(2026, time.June, 30, 2, 0), SizeBytes: 28 * gb, Files: 22_016, Changed: 977, New: 410, Deleted: 41},
+		{ID: 1, Tape: tape, InChain: in, TakenAt: at(2026, time.March, 31, 2, 0), Full: true, SizeBytes: 322 * gb, Files: 21_647},
 	}
 }
 

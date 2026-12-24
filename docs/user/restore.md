@@ -119,8 +119,8 @@ This is for collections of the kind Snapshot. Open **Collections**, and press **
 
 1. Under **Restore as of**, choose the snapshot. **Restore** in the line of a snapshot chooses it too.
 2. Under **What**, choose **Everything in the collection** or one of its folders.
-3. Press **Show what comes back**. Nothing begins yet. You should see how many files come back, from which tape, and the new folder for them, such as `/storage/restore/projects-docs-2026-06-30-020000/`.
-4. Press the button below. It says which tape to insert, such as "Restore · insert T009". From here on it is the same as in [Insert the tape](#insert-the-tape).
+3. Press **Show what comes back**. Nothing begins yet. You should see how many files come back, from which tapes and where these are, and the new folder for them, such as `/storage/restore/projects-docs-2026-06-30-020000/`.
+4. Press the button below. It says which tape to insert, such as "Restore · insert T009". If a snapshot is on several tapes, the job asks for one after the other. From here on it is the same as in [Insert the tape](#insert-the-tape).
 
 You get the folder as it was then: a file that has changed since has its old content, a file that was deleted later is there, and one that came later is not. The folder on the NAS stays as it is. What the snapshot had to leave out, because it could not be read at that moment, does not come back, and the page gives its number. Empty folders and links never come back.
 

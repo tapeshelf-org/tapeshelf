@@ -64,7 +64,7 @@ func TestSnapshotsInJSON(t *testing.T) {
 
 		w.snapshot(true)
 		at := time.Now()
-		first := `{"id":1,"collection":"docs","tape":"T001","taken_at":"` + at.UTC().Format(time.RFC3339) + `","kind":"full","size_bytes":1000,"files":0,"new":0,"changed":0,"deleted":0,"left_out":2,"copies":[]}`
+		first := `{"id":1,"collection":"docs","tape":"T001","chain":"T001","needs":[],"taken_at":"` + at.UTC().Format(time.RFC3339) + `","kind":"full","size_bytes":1000,"files":0,"new":0,"changed":0,"deleted":0,"left_out":2,"copies":[]}`
 		if e := stream.until("snapshot.taken"); e.data != first {
 			t.Errorf("the event has %s, want %s", e.data, first)
 		}
@@ -332,6 +332,44 @@ func (w *workshop) chainOnThree() {
 			return errors.Join(err, tx.SnapshotDone(id))
 		}))
 	}
+}
+
+// Each snapshot says with which tape its chain begins, and which other tapes have files of it.
+func TestSnapshotsOnSeveralTapesInJSON(t *testing.T) {
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		w.chainOnThree()
+		w.addTape(20, library.Target{Collection: "docs", Volume: 1, Copy: 2}, tape.VolumeInfo{UUID: "copy"})
+		w.must(w.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+			tx := catalog.In(t.Context(), q)
+			other, err := w.library.In(t.Context(), q)
+			if err != nil {
+				return err
+			}
+			on, err := other.Tape("T101")
+			if err != nil {
+				return err
+			}
+			_, err = tx.PutSnapshotCopy(3, on.Row, 20, 500, true) // which lacks everything
+			return errors.Join(err, tx.SnapshotCopyDone(20))
+		}))
+		want := func(when string) {
+			t.Helper()
+			got := ""
+			for _, s := range get[[]Snapshot](w, docsURL+"/snapshots") {
+				got += fmt.Sprintf("%s in %s with %q; ", s.Tape, s.Chain, s.Needs)
+				for _, c := range s.Copies {
+					got += fmt.Sprintf("copy %s in %s with %q lacks %d; ", c.Tape, c.Chain, c.Needs, c.Lacks)
+				}
+			}
+			// The last one has nothing on T001 any more.
+			if want := `T003 in T001 with ["T002"]; copy T101 in T101 with [] lacks 2; T002 in T001 with ["T001"]; T001 in T001 with []; `; got != want {
+				t.Errorf("%s, the snapshots are %s, want %s", when, got, want)
+			}
+		}
+		want("with all tapes")
+		w.call("POST", tapesURL+"/T002/lost", "") // it still says what is needed
+		want("without T002")
+	})
 }
 
 // The plan for a tape in the middle of a chain says which tapes need it and what the snapshots lack without it, and

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -83,7 +84,7 @@ func TestTwoChainsOfSnapshots(t *testing.T) {
 		if d := s.wantSnapshots(second, lacking)[0]; d.Files != 2 || d.LeftOut != 1 || d.New != 3 {
 			t.Errorf("the second tape says %+v", d)
 		}
-		if got := taken()[0]; got.Tape != "T001" || got.LeftOut != 0 || !slices.Equal(got.Copies, []api.SnapshotCopy{{Copy: 2, Tape: "T101", Kind: "full", SizeBytes: 3_400_000, Lacks: 1}}) {
+		if got := taken()[0]; got.Tape != "T001" || got.LeftOut != 0 || !reflect.DeepEqual(got.Copies, []api.SnapshotCopy{{Copy: 2, Tape: "T101", Chain: "T101", Needs: []string{}, Kind: "full", SizeBytes: 3_400_000, Lacks: 1}}) {
 			t.Errorf("the snapshot is %+v", got)
 		}
 		s.wantPage("/collections/"+docs+"/snapshots", "copy 2", "2 files, without 1 that had changed by then")

@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1499 decisions; 1476 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1501 decisions; 1478 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -896,8 +896,10 @@ As of December 24, 2026: 1499 decisions; 1476 with a test, 23 not testable here;
 | What the snapshot left out does not come back, and no other version replaces it; plan and log name it. | `internal/collection/restoring` `TestAsOfNamesWhatIsLeftOut`; `internal/web/pages/files` `TestPlanAsOf` |
 | Plan and log name at most 100 left-out files. | `internal/collection/restoring` `TestAsOfNamesAtMost100LeftOut` |
 | No empty folders or links; a touched file gets the time of its content; owner and mode are the last with that content. | `internal/collection/restoring` `TestAsOfWhatDoesNotComeBack` |
-| The tape with most of the selection is read; ties use the usual order; suspect last. | `internal/collection/restoring` `TestAsOfWithTwoChains` |
-| With a chain tape lost, the rest still comes back, and the plan counts what no tape has. | `internal/collection/restoring` `TestAsOfWithLostTapes` |
+| The tape with most of the selection is read, then the one with most of the rest; ties use the usual order; suspect last; no tape is asked for whose files the others have. | `internal/collection` `TestFewestTapes`; `internal/collection/restoring` `TestAsOfWithTwoChains`, `TestAsOfWithAsFewTapesAsPossible` |
+| The plan names every tape before anything begins, and counts again which ones are needed. | `internal/collection/restoring` `TestAsOfOnThreeTapes`; `internal/api` `TestSnapshotsOnSeveralTapesInJSON` (`needs`) |
+| If a tape is lost while the job waits, its files come from tapes that it needs anyway, then from as few others as possible. | `internal/collection/restoring` `TestAsOfTakesTheTapesThatItNeedsAnyway`, `TestAsOfOnThreeTapes` |
+| With a chain tape lost, the rest still comes back, the plan counts what no tape has, and the log names it with the reason. | `internal/collection/restoring` `TestAsOfWithLostTapes`, `TestAsOfOnThreeTapes` |
 | By default into `/storage/restore/<collection>-<date>-<time>`. | `internal/collection/restoring` `TestAsOf` |
 | `/staging` is not used for a restore. | `test/e2e` `TestSnapshotsOfAFolder` (the staging folder is gone while it restores) |
 | Back where files were, existing files stay and the restored one is `x.restored`; even with overwrite, newer files stay. | `internal/collection/restoring` `TestAsOfToWhereTheFilesWere` |

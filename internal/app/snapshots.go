@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -40,12 +41,13 @@ type Snapshots struct {
 	CopyJob *job.Job
 }
 
-// Snapshot is the folders of a collection at one time. The snapshots on one tape are a
+// Snapshot is the folders of a collection at one time. The snapshots with the same Chain are a
 // chain: the first one is a full copy, and the later ones have what changed since the one
 // before.
 type Snapshot struct {
-	ID        int64
-	Tape      string
+	ID   int64
+	Tape string // that lists the snapshot
+	InChain
 	TakenAt   time.Time
 	Full      bool
 	SizeBytes int64 // written for it
@@ -61,10 +63,19 @@ type Snapshot struct {
 	Copies []SnapshotCopy
 }
 
+// InChain says where a snapshot is in a chain that can go over several tapes.
+type InChain struct {
+	Chain string // the tape with which the chain begins
+	// Needs are the other tapes that have files of the snapshot, the earliest first. The numbers are from the time when
+	// it was taken. So a restore can need fewer, because tapes of other chains have the same files.
+	Needs []string
+}
+
 // SnapshotCopy is a snapshot on copy 2 or 3 of its collection, a chain of its own.
 type SnapshotCopy struct {
-	Copy      int
-	Tape      string
+	Copy int
+	Tape string
+	InChain
 	Full      bool
 	SizeBytes int64
 	// Lacks is how many files of the snapshot this tape does not have, because they had changed
@@ -113,9 +124,10 @@ func (a *App) Snapshots(ctx context.Context, id string) (Snapshots, error) {
 		return Snapshots{}, err
 	}
 	for _, s := range taken {
+		on := tapes[s.Volume]
 		all.Taken = append(all.Taken, Snapshot{
-			Copies: otherCopies(s, known),
-			ID:     s.ID, Tape: tapes[s.Volume], TakenAt: s.TakenAt, Full: s.Full, SizeBytes: s.Bytes, Files: s.Files,
+			Copies: otherCopies(s, known), InChain: inChain(s, on, known),
+			ID: s.ID, Tape: on, TakenAt: s.TakenAt, Full: s.Full, SizeBytes: s.Bytes, Files: s.Files,
 			Changed: s.Changed, New: s.New, Deleted: s.Deleted, LeftOut: s.LeftOut,
 		})
 	}
@@ -148,10 +160,36 @@ func otherCopies(s catalog.Snapshot, tapes []library.Tape) (all []SnapshotCopy) 
 		if i < 0 || tapes[i].Copy < 2 {
 			continue
 		}
-		all = append(all, SnapshotCopy{tapes[i].Copy, tapes[i].ID, on.Full, on.Bytes, on.Lacks})
+		all = append(all, SnapshotCopy{tapes[i].Copy, tapes[i].ID, inChain(s, tapes[i].ID, tapes), on.Full, on.Bytes, on.Lacks})
 	}
 	slices.SortStableFunc(all, func(a, b SnapshotCopy) int { return a.Copy - b.Copy })
 	return all
+}
+
+// inChain says with which tape the chain of one that has a snapshot begins, and which others the snapshot needs. If
+// the catalog does not say that, it names every earlier tape of the chain.
+func inChain(s catalog.Snapshot, id string, tapes []library.Tape) (in InChain) {
+	i := slices.IndexFunc(tapes, func(t library.Tape) bool { return t.ID == id })
+	if i < 0 {
+		return InChain{Chain: id}
+	}
+	tape := tapes[i]
+	in.Chain = cmp.Or(tape.Chain, id)
+	var needs []int64
+	if at := slices.IndexFunc(s.Tapes, func(on catalog.SnapshotTape) bool { return on.Tape == tape.Row }); at >= 0 {
+		needs = s.Tapes[at].Needs
+	}
+	var others []library.Tape
+	for _, t := range tapes {
+		if t.ID != id && (slices.Contains(needs, t.Row) || needs == nil && t.Chain != "" && t.Chain == tape.Chain && t.Volume < tape.Volume) {
+			others = append(others, t)
+		}
+	}
+	slices.SortStableFunc(others, func(a, b library.Tape) int { return cmp.Compare(a.Volume, b.Volume) })
+	for _, t := range others {
+		in.Needs = append(in.Needs, t.ID)
+	}
+	return in
 }
 
 // oldTapes adds the tape to each volume that has none in use any more, such as one that was

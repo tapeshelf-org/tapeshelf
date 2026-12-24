@@ -86,8 +86,8 @@ type SelectedAsOf struct {
 	// OnNoTape are the files of the snapshot that no tape that can be used has any more, also those in
 	// Rest.
 	OnNoTape int64
-	// Better is the order of the tapes by which a tape was chosen for each file. It takes the
-	// place of better.
+	// Better is the order of the tapes by which a tape was chosen for each file: first those that are needed, as
+	// they were chosen, and then the others. It takes the place of better.
 	Better func(a, b library.Tape) int
 }
 
@@ -98,9 +98,9 @@ const MaxLeftOut = 100
 // of the selection. better compares two tapes that have the same, and puts those last that nobody
 // can read, which never knows.
 //
-// A snapshot is on one tape, but another chain can have many of the same files, or all. So that
-// nobody has to insert two tapes for what is on one, the tape that has the most is the best,
-// and better decides between several. Only a tape that nobody can read, or that
+// A snapshot can need several tapes of its chain, and another chain can have many of the same files, or all. So
+// that nobody inserts more tapes than necessary, the tape that has the most comes first, then the one that has the
+// most of the rest, and so on; better decides between several. Only a tape that nobody can read, or that
 // somebody doubts, comes last all the same.
 func (c *Collections) SelectedAsOf(ctx context.Context, selection Selection, never func(library.Tape) bool, better func(a, b library.Tape) int) (result SelectedAsOf, err error) {
 	err = c.viewFiles(ctx, func(v files) error {
@@ -333,7 +333,7 @@ func (v files) tapesOf(rows []int64, is library.Condition) (all []library.Tape) 
 
 // choose finds the tape for each part, and adds everything up.
 func (s *SelectedAsOf) choose(all []snapshotEntry, never func(library.Tape) bool, better func(a, b library.Tape) int) {
-	has := map[int64]int64{} // how many of the files each tape has
+	var parts []wanted
 	for _, e := range all {
 		if e.twice {
 			continue
@@ -342,22 +342,20 @@ func (s *SelectedAsOf) choose(all []snapshotEntry, never func(library.Tape) bool
 			from := p.from()
 			if len(from) == 0 {
 				s.OnNoTape += p.Files
+				from = p.damaged // of several damaged tapes too, as few as possible
 			}
-			if len(from) == 0 {
-				from = p.damaged // of several damaged tapes too, the one with the most comes first
-			}
-			for i, t := range from {
-				if !slices.ContainsFunc(from[:i], func(o library.Tape) bool { return o.Row == t.Row }) {
-					has[t.Row] += p.Files
-				}
+			if len(from) > 0 && p.Files > 0 {
+				parts = append(parts, wanted{p.Files, from})
 			}
 		}
 	}
+	rank := map[int64]int{}
+	for i, t := range fewest(parts, func(a, b library.Tape) bool { return a.Suspect == b.Suspect && never(a) == never(b) }, better) {
+		rank[t.Row] = i + 1
+	}
+	last := len(rank) + 1
 	s.Better = func(a, b library.Tape) int {
-		if a.Suspect != b.Suspect || never(a) != never(b) {
-			return better(a, b)
-		}
-		return cmp.Or(cmp.Compare(has[b.Row], has[a.Row]), better(a, b))
+		return cmp.Or(cmp.Compare(cmp.Or(rank[a.Row], last), cmp.Or(rank[b.Row], last)), better(a, b))
 	}
 	for _, e := range all {
 		for _, p := range e.parts {
@@ -366,4 +364,57 @@ func (s *SelectedAsOf) choose(all []snapshotEntry, never func(library.Tape) bool
 		s.Entries = append(s.Entries, e.SelectedEntry)
 	}
 	s.Sum()
+}
+
+// wanted are files that can be read from each of some tapes.
+type wanted struct {
+	files int64
+	from  []library.Tape
+}
+
+// fewest returns the tapes from which everything can be read: the one that has the most, then the one that has the
+// most of the rest, and so on. That is not always the smallest number there is, but no tape of the result is there for
+// files that the others have too. alike says whether two tapes may be compared by what they have. If they may not, the
+// one that better puts first gets everything that it has.
+func fewest(parts []wanted, alike func(a, b library.Tape) bool, better func(a, b library.Tape) int) (chosen []library.Tape) {
+	on := func(p wanted, t library.Tape) bool {
+		return slices.ContainsFunc(p.from, func(o library.Tape) bool { return o.Row == t.Row })
+	}
+	for left := parts; len(left) > 0; {
+		has, tapes := map[int64]int64{}, []library.Tape{}
+		for _, p := range left {
+			for i, t := range p.from {
+				if slices.ContainsFunc(p.from[:i], func(o library.Tape) bool { return o.Row == t.Row }) {
+					continue
+				}
+				if _, known := has[t.Row]; !known {
+					tapes = append(tapes, t)
+				}
+				has[t.Row] += p.files
+			}
+		}
+		next := slices.MinFunc(tapes, func(a, b library.Tape) int {
+			if !alike(a, b) {
+				return better(a, b)
+			}
+			return cmp.Or(cmp.Compare(has[b.Row], has[a.Row]), better(a, b))
+		})
+		chosen = append(chosen, next)
+		left = slices.DeleteFunc(slices.Clone(left), func(p wanted) bool { return on(p, next) })
+	}
+	// What a tape was chosen for can be on later ones too, which had to come anyway.
+	for i := 0; i < len(chosen); {
+		t := chosen[i]
+		needed := slices.ContainsFunc(parts, func(p wanted) bool {
+			return on(p, t) && !slices.ContainsFunc(chosen, func(o library.Tape) bool {
+				return o.Row != t.Row && on(p, o) && (alike(o, t) || better(o, t) < 0)
+			})
+		})
+		if needed {
+			i++
+		} else {
+			chosen = slices.Delete(chosen, i, i+1)
+		}
+	}
+	return chosen
 }

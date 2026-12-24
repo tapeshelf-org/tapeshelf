@@ -1213,8 +1213,8 @@ paths:
       security: [{ token: [read] }]
       summary: The snapshots of a collection, the newest first.
       description: |
-        Those with the same `tape` are a chain: the first one is a full copy, and each later one
-        has what had changed since the one before. A snapshot is in the list when it was read back
+        Those with the same `chain` are a chain: the first one is a full copy, and each later one
+        has what had changed since the one before. `tape` is the tape that lists the snapshot. A snapshot is in the list when it was read back
         and its tape describes it. A collection of another kind is `not_found`.
 
         `snapshot.next_at` of the collection says when the next one begins.
@@ -4294,13 +4294,15 @@ components:
     Snapshot:
       type: object
       description: The folders of a collection at one time.
-      required: [id, collection, tape, taken_at, kind, size_bytes, files, new, changed, deleted, left_out, copies]
+      required: [id, collection, tape, chain, needs, taken_at, kind, size_bytes, files, new, changed, deleted, left_out, copies]
       properties:
         id: { type: integer, format: int64 }
         collection: { type: string, examples: [projects-docs] }
-        tape: { type: string, description: "The number of the tape with the first copy.", examples: [T009] }
+        tape: { type: string, description: "The number of the tape of the first copy that lists the snapshot.", examples: [T009] }
+        chain: { type: string, description: "The number of the tape with which the chain begins. It is `tape` if the chain is on one tape.", examples: [T009] }
+        needs: { type: array, items: { type: string }, description: "The other tapes of the chain that have files of the snapshot, the earliest first, also those that do not count any more. Empty if `tape` has all of them. A restore can need fewer tapes, because those of other chains can have the same files; the plan with `dry_run` says which.", examples: [[T009, T010]] }
         taken_at: { type: string, format: date-time, description: When the folders were frozen. }
-        kind: { type: string, enum: [full, changes], description: "`full` was written as a whole. `changes` needs the older snapshots on its tape." }
+        kind: { type: string, enum: [full, changes], description: "`full` was written as a whole. `changes` needs the older snapshots of its chain." }
         size_bytes: { type: integer, format: int64, description: How much was written for it. }
         files: { type: integer, format: int64, description: In the folders at that time. }
         new: { type: integer, format: int64, description: "`new`, `changed` and `deleted` compare it with the snapshot before, also if it is a full copy." }
@@ -4316,13 +4318,15 @@ components:
     SnapshotCopy:
       type: object
       description: A snapshot on copy 2 or 3 of its collection, which was written from the NAS after the first one.
-      required: [copy, tape, kind, size_bytes, lacks]
+      required: [copy, tape, chain, needs, kind, size_bytes, lacks]
       properties:
         copy: { type: integer, enum: [2, 3] }
         tape: { type: string, examples: [T109] }
-        kind: { type: string, enum: [full, changes], description: "`full` was written as a whole. `changes` needs the older snapshots on this tape." }
+        chain: { type: string, description: "As in `Snapshot`, for the chain of this copy.", examples: [T109] }
+        needs: { type: array, items: { type: string }, description: "As in `Snapshot`, for the chain of this copy.", examples: [[]] }
+        kind: { type: string, enum: [full, changes], description: "`full` was written as a whole. `changes` needs the older snapshots of its chain." }
         size_bytes: { type: integer, format: int64, description: How much was written for it. }
-        lacks: { type: integer, format: int64, description: "Files of the snapshot that this tape does not have, because they had changed before they were written there." }
+        lacks: { type: integer, format: int64, description: "Files of the snapshot that this chain does not have, because they had changed before they were written there." }
     PastFiles:
       type: object
       required: [snapshot, taken_at, next_taken_at, only, folder, items, next_cursor]

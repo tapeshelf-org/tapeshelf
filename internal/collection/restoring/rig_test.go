@@ -415,6 +415,12 @@ type hand struct {
 // tape makes a tape of a volume with what f puts on it, and takes it out of the drive.
 func (r *rig) tape(slug string, volume, copy int, f func(*hand)) (*fake.Tape, string) {
 	r.t.Helper()
+	return r.tapeAfter(0, slug, volume, copy, f)
+}
+
+// tapeAfter is tape for one that goes on with a chain of snapshots. first is the first tape of that chain.
+func (r *rig) tapeAfter(first int64, slug string, volume, copy int, f func(*hand)) (*fake.Tape, string) {
+	r.t.Helper()
 	r.hands++
 	job, ctx := int64(1000+r.hands), r.t.Context()
 	tp, err := r.shelf.AddTape(fake.TapeOptions{Generation: cmp.Or(r.makes, 5), Capacity: capacity})
@@ -435,7 +441,7 @@ func (r *rig) tape(slug string, volume, copy int, f func(*hand)) (*fake.Tape, st
 	v, err := drive.Mount(ctx, tape.ReadWrite)
 	r.must(err)
 	r.must(r.library.Change(ctx, func(t *library.Tx) (err error) {
-		made, err = t.Formatted(job, v.Info(), tape.Usage{Capacity: capacity, Free: capacity})
+		made, err = t.FormattedAfter(job, v.Info(), tape.Usage{Capacity: capacity, Free: capacity}, first)
 		return err
 	}))
 	r.must(errors.Join(v.Unmount(), drive.Eject(), drive.TakeOut()))

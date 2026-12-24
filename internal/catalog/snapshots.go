@@ -56,6 +56,10 @@ type SnapshotTape struct {
 	Bytes int64 // that were written
 	// Lacks is how many files of the snapshot are on no tape of this chain. It is 0 in the first one.
 	Lacks int64
+	// Needs are the tapes of the chain that have files of the snapshot, the earliest first and the tape itself among
+	// them. It is empty if nothing says it, and nobody may take that for a snapshot that needs no other tape. Only
+	// Tx.Snapshots sets it.
+	Needs []int64
 }
 
 // The states of a file in a snapshot, as in the table. 1 is a deleted one.
@@ -526,6 +530,19 @@ func (t Tx) Snapshots(collection int64) ([]Snapshot, error) {
 		return nil, err
 	}
 	on, err := t.SnapshotTapes(collection)
+	if err != nil {
+		return nil, err
+	}
+	needs, err := t.AllNeeds()
+	for id, tapes := range on {
+		for i := range tapes {
+			for _, n := range needs[SnapshotOn{id, tapes[i].Tape}] {
+				if n.Files > 0 || n.Tape == tapes[i].Tape {
+					tapes[i].Needs = append(tapes[i].Needs, n.Tape)
+				}
+			}
+		}
+	}
 	all := make([]Snapshot, len(rows))
 	for i, r := range rows {
 		all[i] = toSnapshot(r.Snapshot)

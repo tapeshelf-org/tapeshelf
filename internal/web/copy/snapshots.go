@@ -149,7 +149,7 @@ const (
 	SnapshotsAsOf       = "Restore as of"
 	SnapshotsWhat       = "What"
 	SnapshotsShow       = "Show what comes back"
-	SnapshotsRestoreHow = "Files are picked from the full copy and the later changes as needed. " +
+	SnapshotsRestoreHow = "Files are picked from the tapes of the chain as needed. " +
 		"Folders come back exactly as they were at that moment, without files deleted before it, into a folder of their own."
 	SnapshotsPlan     = "What comes back"
 	SnapshotsChecking = "Looking up every file of the snapshot…"

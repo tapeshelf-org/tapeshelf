@@ -81,6 +81,9 @@ type Tape struct {
 	Collection string // slug
 	Volume     int
 	Copy       int
+	// Chain is the number of the tape with which its chain of snapshots begins, which can be this one. It is
+	// empty for a tape without snapshots.
+	Chain string
 	// FirstVolume is set if the tape has several volumes, from this one to Volume.
 	FirstVolume int
 	// Name is the name of the volume, such as "PS5 Vol. 3". A tape keeps the one with
@@ -787,6 +790,9 @@ func (t *Tx) view(row *gen.Tape) Tape {
 	}
 	if row.VolumeUuid != nil {
 		result.UUID, result.FormattedAt, result.Unlisted = *row.VolumeUuid, *moment(row.FormattedAt), t.isUnlisted(row)
+	}
+	if first := t.row(row.Chain); first != nil {
+		result.Chain = id(first.Prefix, first.Number, first.Digits)
 	}
 	if other := t.row(row.Replaces); other != nil {
 		result.Replaces = id(other.Prefix, other.Number, other.Digits)

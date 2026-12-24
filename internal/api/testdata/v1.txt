@@ -5051,6 +5051,8 @@ answer SetupState.step: value plan
 answer SetupState.step: value recovery
 answer SetupState.step: value storage
 answer SetupState: object
+answer Snapshot.chain: always there
+answer Snapshot.chain: string
 answer Snapshot.changed: always there
 answer Snapshot.changed: format int64
 answer Snapshot.changed: integer
@@ -5075,6 +5077,9 @@ answer Snapshot.kind: value full
 answer Snapshot.left_out: always there
 answer Snapshot.left_out: format int64
 answer Snapshot.left_out: integer
+answer Snapshot.needs: always there
+answer Snapshot.needs: array
+answer Snapshot.needs[]: string
 answer Snapshot.new: always there
 answer Snapshot.new: format int64
 answer Snapshot.new: integer
@@ -5087,6 +5092,8 @@ answer Snapshot.taken_at: string
 answer Snapshot.tape: always there
 answer Snapshot.tape: string
 answer Snapshot: object
+answer SnapshotCopy.chain: always there
+answer SnapshotCopy.chain: string
 answer SnapshotCopy.copy: always there
 answer SnapshotCopy.copy: integer
 answer SnapshotCopy.copy: value 2
@@ -5098,6 +5105,9 @@ answer SnapshotCopy.kind: value full
 answer SnapshotCopy.lacks: always there
 answer SnapshotCopy.lacks: format int64
 answer SnapshotCopy.lacks: integer
+answer SnapshotCopy.needs: always there
+answer SnapshotCopy.needs: array
+answer SnapshotCopy.needs[]: string
 answer SnapshotCopy.size_bytes: always there
 answer SnapshotCopy.size_bytes: format int64
 answer SnapshotCopy.size_bytes: integer

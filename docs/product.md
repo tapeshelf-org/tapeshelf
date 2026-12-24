@@ -901,7 +901,7 @@ A collection of the kind Snapshot comes back as it was at a time. The form "Rest
 **On the page Snapshots**
 
 - Somebody chooses one of the snapshots, and everything or one folder of the collection. There is no field for a time, so nobody has to know the time zone, and nobody gets another snapshot than the one he sees. Two snapshots of one day have their times, and two of the hour that comes twice in autumn also have their time zones.
-- **What comes back stands there before anything begins:** the snapshot, the files and their size, what was left out, what no tape has any more, the tape with its place, how long it takes, and the folder. Only then there is a button, and it says which tape to insert. It restores what is written above it, also if somebody has changed the form since or if there is a newer snapshot.
+- **What comes back stands there before anything begins:** the snapshot, the files and their size, what was left out, what no tape has any more, each tape with its place, how long it takes, and the folder. Only then there is a button, and it says which tape to insert. It restores what is written above it, also if somebody has changed the form since or if there is a newer snapshot.
 - The page always restores into a folder of its own, and says so. For another place, for a smaller folder or for single files it leads to "Find and restore" with the same snapshot.
 - **A single file that was deleted long ago** is easier to find there: the search knows every file that was ever on a tape, with its versions, and needs no date. Whoever does not know the name either begins with the number of deleted files in the table; see "Looking at the past".
 
@@ -914,8 +914,10 @@ A collection of the kind Snapshot comes back as it was at a time. The form "Rest
 
 **From which tape**
 
-- A chain is on one tape, but many of its files are often in the next chain too, which begins with a full copy. The tape that has most of what is selected is read, so one tape is enough if one has everything. Between two that have the same, the usual order decides: in the drive, at home, the lowest number. A suspect tape comes last.
-- If the tape of a chain is lost or damaged, what other tapes have of it still comes back. The plan has the number of files that no tape has any more. What only a damaged tape has comes back after the confirmation of "A damaged tape" above.
+- A snapshot can need several tapes of its chain, and many of its files are often in the next chain or in the other copy too. The tape that has most of what is selected is read, then the one that has most of the rest, and so on. So one tape is enough if one has everything, and no tape is asked for whose files are all on others that are read anyway. Between two that have the same, the usual order decides: in the drive, at home, the lowest number. A suspect tape comes last.
+- **The plan names every tape with its place before anything begins.** The numbers that each snapshot has of the tapes that it needs, `needs` in the API, are from the day when it was taken. The plan counts again, so it can name fewer tapes, and never one that does not count any more.
+- If a tape is lost while the job waits for it, its files come from tapes that the job needs anyway, and then from as few others as possible.
+- If the tape of a chain is lost or damaged, what other tapes have of it still comes back. The plan has the number of files that no tape has any more. The log of the job names up to 100 of them, each with the tapes that had it and what has become of these, such as "because T010 is lost". What only a damaged tape has comes back after the confirmation of "A damaged tape" above.
 
 **Where it goes**
 

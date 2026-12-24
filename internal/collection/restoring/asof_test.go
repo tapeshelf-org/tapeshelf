@@ -25,25 +25,42 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
-// chain is a tape with snapshots of the folder d, which no job has written.
+// chain is a tape with snapshots of the folder d, which no job has written. It is the last one of its chain.
 type chain struct {
 	r    *rig
 	tape *fake.Tape
 	made library.Tape
-	has  map[[32]byte]bool // what is on the tape
-	n    int               // how many snapshots
+	has  map[[32]byte]bool // what is on the tapes of the chain
+	n    int               // how many snapshots the chain has
+	// first is the first tape of the chain, by its number in the catalog.
+	first int64
 }
 
-func (r *rig) chain(volume int) *chain {
+func (r *rig) chain(volume int) *chain { r.t.Helper(); return r.chainOf(volume, 1) }
+
+// chainOf begins a chain of a copy.
+func (r *rig) chainOf(volume, copy int) *chain {
 	r.t.Helper()
-	tp, id := r.tape("d", volume, 1, func(*hand) {})
+	tp, id := r.tape("d", volume, copy, func(*hand) {})
 	made, err := r.library.Tape(r.t.Context(), id)
 	r.must(err)
-	return &chain{r: r, tape: tp, made: made, has: map[[32]byte]bool{}}
+	return &chain{r: r, tape: tp, made: made, has: map[[32]byte]bool{}, first: made.Row}
+}
+
+// next is the next tape of the chain, which gets only what the chain does not have.
+func (c *chain) next() *chain {
+	c.r.t.Helper()
+	more := *c
+	tp, id := c.r.tapeAfter(c.first, "d", c.made.Volume+1, c.made.Copy, func(*hand) {})
+	made, err := c.r.library.Tape(c.r.t.Context(), id)
+	c.r.must(err)
+	more.tape, more.made = tp, made
+	return &more
 }
 
 // taken is a snapshot, with what the folder had then.
 type taken struct {
+	id   int64
 	at   time.Time
 	tree map[string]string
 	name string // the folder for it
@@ -72,7 +89,7 @@ func (c *chain) take(leaveOut ...string) taken {
 		delete(tree, name)
 	}
 	c.r.wait(time.Hour)
-	return taken{at.Truncate(time.Second), tree, at.Format("d-2006-01-02-150405")}
+	return taken{id, at.Truncate(time.Second), tree, at.Format("d-2006-01-02-150405")}
 }
 
 // finish writes what a frozen snapshot needs: the small files into a pack, and the others
@@ -112,6 +129,10 @@ func (c *chain) finish(id, job int64, leaveOut ...string) {
 		tx := catalog.In(r.t.Context(), q)
 		if err := tx.WrittenForSnapshot(id, entries); err != nil {
 			return err
+		}
+		if c.made.Copy > 1 {
+			_, err := tx.PutSnapshotCopy(id, c.made.Row, job, 1, c.n == 1)
+			return errors.Join(err, tx.SnapshotCopyDone(job))
 		}
 		if _, err := tx.PutSnapshotOnTape(id, c.made.Row, 1, c.n == 1); err != nil {
 			return err
@@ -708,6 +729,153 @@ func TestAsOfWithLostTapes(t *testing.T) {
 		_, err := r.library.Mark(t.Context(), "T002", library.OK)
 		r.must(err)
 		wants("when one was found", "T002:1, 1", "T002:2, 0", "T002:1, 1")
+	})
+}
+
+// wants compares the tapes of a plan, with the files that each one gives, and the files that are on none.
+func (r *rig) wants(what string, params object, tapes string, onNoTape int64) {
+	r.t.Helper()
+	if p := r.plan(params); numbers(p.Tapes) != tapes || p.OnNoTape != onNoTape {
+		r.t.Errorf("%s: it needs %s and %d files are on no tape, want %s and %d", what, numbers(p.Tapes), p.OnNoTape, tapes, onNoTape)
+	}
+}
+
+func (r *rig) lose(tape string) {
+	r.t.Helper()
+	_, err := r.library.Mark(r.t.Context(), tape, library.Lost)
+	r.must(err)
+}
+
+// A snapshot of a chain on three tapes comes back from the ones that have its files, and the plan names all of them
+// before the job begins.
+func TestAsOfOnThreeTapes(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		for _, name := range []string{"a", "b", "c"} {
+			r.put("d/"+name, 500)
+		}
+		r.collectAs("d", collection.Snapshot)
+		one := r.chain(1)
+		all := []taken{one.take()}
+		r.write("d/b", noise("b, again", 400), day)
+		two, other := one.next(), r.chainOf(1, 2)
+		all = append(all, two.take())
+		other.finish(all[1].id, 5001)
+		r.write("d/c", noise("c, again", 450), day)
+		three, last := two.next(), other.next()
+		all = append(all, three.take())
+		last.finish(all[2].id, 5001)
+		snapshot := func(n int) object { return r.folderOf("d", all[n-1].at) }
+		found := func(tape string) {
+			t.Helper()
+			_, err := r.library.Mark(t.Context(), tape, library.OK)
+			r.must(err)
+		}
+
+		// One tape of copy 2 has two of the files. The usual order decides between T003 and T102.
+		r.wants("the newest one with copy 2", snapshot(3), "T003:1 T101:2", 0)
+		r.lose("T002")
+		r.wants("without the tape in the middle", snapshot(3), "T003:1 T101:2", 0)
+		r.wants("the first one without it", snapshot(1), "T001:3", 0)
+		found("T002")
+		r.lose("T101")
+		r.lose("T102")
+		r.wants("the first one", snapshot(1), "T001:3", 0)
+		r.wants("the second one", snapshot(2), "T001:2 T002:1", 0)
+		r.wants("the newest one", snapshot(3), "T001:1 T002:1 T003:1", 0)
+
+		id := r.queue(snapshot(3))
+		r.asks(id, "T001")
+		r.give(id, one.tape, "T002")
+		r.give(id, two.tape, "T003")
+		r.insert(three.tape)
+		r.until(id, job.Done)
+		r.wantBack("the newest one", "restore/"+all[2].name, all[2].tree)
+
+		// The tape in the middle is lost while the job waits for it. The rest comes back.
+		r.insert(nil)
+		id = r.queue(snapshot(3))
+		r.asks(id, "T001")
+		r.give(id, one.tape, "T002")
+		r.lose("T002")
+		r.insert(three.tape)
+		r.until(id, job.Done)
+		r.says(id, "“restore/"+all[2].name+"/d/b” could not be restored: its tape does not count any more, and there is no other place to read it from.")
+		rest := maps.Clone(all[2].tree)
+		delete(rest, "d/b")
+		r.wantBack("the newest one without a tape", "restore/"+all[2].name, rest)
+
+		// It is known before, if it was lost before.
+		r.wants("without the tape in the middle and copy 2", snapshot(3), "T003:1 T001:1", 1)
+		r.insert(nil)
+		id = r.queue(snapshot(3))
+		r.asks(id, "T001")
+		r.give(id, one.tape, "T003")
+		r.insert(three.tape)
+		r.until(id, job.Done)
+		r.says(id, "“"+r.path("d/b")+"” cannot come back, because T002 is lost, and T101 is lost.", "1 file cannot come back, because no tape that can be used has it.")
+		r.wantBack("the newest one without a tape from the beginning", "restore/"+all[2].name, rest)
+		found("T002")
+
+		// The next chain begins with a full copy, so one tape is enough.
+		r.chain(4).take()
+		r.wants("the newest one of the old chain", snapshot(3), "T004:3", 0)
+	})
+}
+
+// A restore asks for no tape whose files are also on the others that it asks for.
+func TestAsOfWithAsFewTapesAsPossible(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		names := func(numbers string) (list []string) {
+			for _, n := range numbers {
+				list = append(list, "d/"+string(n))
+			}
+			return list
+		}
+		for _, name := range names("12345") {
+			r.put(name, 500)
+		}
+		r.collectAs("d", collection.Snapshot)
+		one := r.chain(1)
+		one.take()
+		for _, name := range names("45") {
+			r.must(os.Remove(r.path(name)))
+		}
+		r.put("d/6", 500)
+		two, other := one.next(), r.chainOf(1, 2)
+		other.finish(two.take().id, 5001) // 1, 2, 3 and 6
+		for _, name := range names("4578") {
+			r.put(name, 500)
+		}
+		// T101 has the second most, but all of that is on the other two as well.
+		r.wants("the last one", r.folderOf("d", two.take().at), "T001:5 T002:3", 0)
+	})
+}
+
+// If a tape is lost while a job waits for it, its files come from a tape that the job needs anyway.
+func TestAsOfTakesTheTapesThatItNeedsAnyway(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("d/both", 500)
+		r.put("d/first", 400)
+		r.collectAs("d", collection.Snapshot)
+		r.chain(1).take()
+		r.must(os.Rename(r.path("d/first"), r.path("kept")))
+		r.chain(2).take() // only with the file both
+		r.must(os.Rename(r.path("kept"), r.path("d/first")))
+		r.put("d/new", 600)
+		s, other := r.chain(3).take(), r.chainOf(1, 2)
+		other.finish(s.id, 5001, "d/first")
+		r.lose("T003")
+		r.wants("before", r.folderOf("d", s.at), "T001:2 T101:1", 0)
+		id := r.queue(r.folderOf("d", s.at))
+		r.asks(id, "T001")
+		r.lose("T001")
+		r.insert(other.tape)
+		r.until(id, job.Done)
+		if j := r.get(id); !slices.Equal(j.Tapes, []string{"T101"}) {
+			t.Errorf("the job has read %v", j.Tapes)
+		}
+		delete(s.tree, "d/first")
+		r.wantBack("what T101 has", "restore/"+s.name, s.tree)
 	})
 }
 

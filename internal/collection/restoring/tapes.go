@@ -297,6 +297,10 @@ func (w *work) reads(n need) bool {
 
 // withoutTape finds other places for everything that was to be read from a tape.
 func (w *work) withoutTape(ctx context.Context, row int64, why string) error {
+	better, err := w.instead(ctx)
+	if err != nil {
+		return err
+	}
 	for {
 		rows, err := w.Store.Read().ListRestoreReads(ctx, gen.ListRestoreReadsParams{Job: w.run.ID, Tape: row, Count: listAtOnce})
 		if err != nil {
@@ -309,7 +313,7 @@ func (w *work) withoutTape(ctx context.Context, row int64, why string) error {
 		for i, r := range rows {
 			failures[i] = failure{r.RestoreFile, r.RestoreRead.TapeFile}
 		}
-		if err := w.again(ctx, failures, why); err != nil {
+		if err := w.againFrom(ctx, failures, why, better); err != nil {
 			return err
 		}
 		if ctx.Err() != nil {
