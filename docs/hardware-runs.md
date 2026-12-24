@@ -1,10 +1,10 @@
 # Hardware runs
 
-Four runs with the real tape drive answer the questions on which the design depends (risks 1 to 4 in `docs/implementation-plan.md`). The commands are in `tapeshelf lab`. Run 5 is different: it tries what tapeshelf does with a tape that is not the right one. This page says what to prepare, what to type and what to send back. `tapeshelf lab <command> --help` says more about each command.
+Four runs with the real tape drive answer the questions on which the design depends (risks 1 to 4 in `docs/implementation-plan.md`). The commands are in `tapeshelf lab`. Runs 5 and 6 are different: they try tapeshelf itself, with a tape that is not the right one and with snapshots on three tapes. This page says what to prepare, what to type and what to send back. `tapeshelf lab <command> --help` says more about each command.
 
 One more command, `lab previews`, needs no drive; see "Previews, without the drive".
 
-The commands are a tool for these runs only. When the results are in, `internal/lab` and this page can be deleted, except run 5, "What the docs for users wait for" and "What else nobody has tried".
+The commands are a tool for these runs only. When the results are in, `internal/lab` and this page can be deleted, except runs 5 and 6, "What the docs for users wait for" and "What else nobody has tried".
 
 ## What you need
 
@@ -171,6 +171,21 @@ Add a small collection, and start its first tape in Jobs. The job asks for a bla
 | Kill the process `mkltfs` while a blank tape is formatted. | The job looks at the tape again. If the tape is still blank, it formats it; otherwise it asks for ERASE. |
 
 In between, look at the tapes of the library: none of them may ever be offered for erasing.
+
+## Run 6: snapshots on three tapes
+
+**This run uses tapeshelf itself, and it erases three tapes.** Nobody has tried it on a real drive. Use a data folder of its own, as in run 5. You need three blank LTO-5 tapes, a computer with LTFS and without tapeshelf, and a folder with about 1.3 TB that you can change, with small files and names that are not only plain letters. It writes about 3 TB, so plan several days.
+
+On virtual drives with tapes of 393 MB, `make test-vtl` does the same: six snapshots of a folder with about 335 files, on three tapes. The program was killed while the job waited for the second tape, and again while it wrote to it. Two snapshots filled their tape to about 7 MB before its end, and LTFS had room for them and for the description of the tape. Three snapshots came back with the commands of a README and nothing else, one of them from two tapes and two from three. Without the first tape, just the files came back that the other two have. No file was wrong. That says nothing about the time, the wear, or the end of a real tape. No virtual tape ended earlier than LTFS had said, so what a job does then was only seen with the simulated drive.
+
+| Do this | It must do this |
+| --- | --- |
+| Make a snapshot collection of the folder, choose 3 tapes for a chain in its settings, and take a snapshot. | It is a full copy on the first tape. Note how long it takes. |
+| Change about 80 GB and take a snapshot. Repeat it until the job asks for a blank tape. | The job says that the chain goes on on a new tape with the changes (2 of 3). Note how much room was left on the first tape. |
+| Kill the program with `SIGKILL` while the job waits, and again while it writes to the second tape. | Docker starts it again, and the job goes on by itself both times. |
+| Change so much that the second tape gets full, and go on until the third one has two snapshots. | The third tape gets only the changes. |
+| Keep the list of checksums of the folder as it was at the last snapshot. Set the write protection of all three tapes. On the other computer, mount the third tape and follow steps 1 to 4 of its README as they are printed. | It asks for the first two tapes. All files are there with the right checksums. Note how long each tape takes, how long `umount` takes, and whether the drive gives the tape out only after LTFS has ended. |
+| Do step 4 once more in another folder, and leave the drive empty where the README asks for the first tape. | It says that there is no tape. In the end, it names the files that only the first tape has, and all others are right. |
 
 ## Previews, without the drive
 

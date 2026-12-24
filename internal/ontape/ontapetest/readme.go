@@ -67,16 +67,47 @@ func Run(t testing.TB, script string) (steps map[string]string, complaints strin
 		t.Errorf("%v", err) // 1 is from a grep that finds nothing
 	}
 	t.Logf("the commands\n%s\nprint\n%s\n%s", script, &output, &problems)
-	steps = map[string]string{}
-	for part := range strings.SplitSeq(output.String(), "=== ") {
-		if part != "" {
-			steps[part[:1]] = part[2:]
+	return Steps(output.String()), problems.String()
+}
+
+// Steps divides what the commands have printed into the output of each step.
+func Steps(output string) map[string]string {
+	steps := map[string]string{}
+	for part := range strings.SplitSeq(output, "=== ") {
+		if step, printed, _ := strings.Cut(part, "\n"); step != "" {
+			steps[step] = printed
 		}
 	}
-	return steps, problems.String()
+	return steps
 }
 
 var getting = regexp.MustCompile(`(?m)^get (\S+)$`)
+
+// SnapshotCommands is Commands for a tape that has snapshots. number is the one to get back, or 0 for the
+// newest, with which the README begins. insert returns the commands that bring another tape to mount. They
+// stand before each "get" for another tape, and before what comes after the snapshot, which is
+// about the first tape itself. asks has the other tapes in the order of the README.
+func SnapshotCommands(t testing.TB, text, tape, mount, out string, number int, insert func(tape string) string) (script string, asks []string) {
+	t.Helper()
+	script = Commands(t, text, mount, out)
+	// The reader puts the number of the snapshot into the first line.
+	first := regexp.MustCompile(`(?m)^N=\d+$`)
+	if len(first.FindAllString(script, -1)) != 1 {
+		t.Fatalf("there is no line with the number of the snapshot in\n%s", text)
+	}
+	if number != 0 {
+		script = first.ReplaceAllString(script, fmt.Sprint("N=", number))
+	}
+	script = getting.ReplaceAllStringFunc(script, func(line string) string {
+		wanted := strings.TrimPrefix(line, "get ")
+		if wanted == tape {
+			return line
+		}
+		asks = append(asks, wanted)
+		return insert(wanted) + line
+	})
+	return strings.Replace(script, "\nlast=\n", "\n"+insert(tape)+"last=\n", 1), asks
+}
 
 // Snapshot gets one snapshot of a tape back with the steps 1 to 4 of its README. tapes are the folders of
 // all tapes by their numbers. Only one of them is in the drive at a time, and only those are ever inserted
@@ -90,31 +121,16 @@ func Snapshot(t testing.TB, tapes map[string]string, tape string, number int) (f
 	}
 	dir := t.TempDir()
 	mount, out := filepath.Join(dir, "mount"), filepath.Join(dir, "out")
-	insert := func(tape string) string { return "ln -sfn " + quote(tapes[tape]) + " " + quote(mount) + "\n" }
-	steps, _, _ := strings.Cut(string(text), "\n5. CHECK")
-	script := Commands(t, steps, mount, out)
-	// The reader puts the number of the snapshot into the first line.
-	first := regexp.MustCompile(`(?m)^N=\d+$`)
-	if len(first.FindAllString(script, -1)) != 1 {
-		t.Fatalf("there is no line with the number of the snapshot in\n%s", text)
-	}
-	script = first.ReplaceAllString(script, fmt.Sprint("N=", number))
-	inserted = []string{tape}
-	script = insert(tape) + getting.ReplaceAllStringFunc(script, func(line string) string {
-		wanted := strings.TrimPrefix(line, "get ")
+	insert := func(wanted string) string {
 		if tapes[wanted] == "" {
 			t.Errorf("the README of %s asks for the tape %q, which does not exist", tape, wanted)
 		}
-		if wanted == tape {
-			return line
-		}
-		inserted = append(inserted, wanted)
-		return insert(wanted) + line
-	})
-	// What comes after the snapshot is about the tape itself.
-	script = strings.Replace(script, "\nlast=\n", "\n"+insert(tape)+"last=\n", 1)
-	printed, complaints := Run(t, script)
-	return ReadTree(t, filepath.Join(out, fmt.Sprint("snapshot", number))), inserted, printed["4"] + complaints
+		return "ln -sfn " + quote(tapes[wanted]) + " " + quote(mount) + "\n"
+	}
+	steps, _, _ := strings.Cut(string(text), "\n5. CHECK")
+	script, asks := SnapshotCommands(t, steps, tape, mount, out, number, insert)
+	printed, complaints := Run(t, insert(tape)+script)
+	return ReadTree(t, filepath.Join(out, fmt.Sprint("snapshot", number))), append([]string{tape}, asks...), printed["4"] + complaints
 }
 
 // ReadTree returns the content of all files below a folder by their paths.

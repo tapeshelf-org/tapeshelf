@@ -220,6 +220,24 @@ func TestReadmeOfAChain(t *testing.T) {
 	}
 }
 
+// Without a tape in the folder, such as before ltfs has shown it, "get" makes no empty files.
+func TestReadmeOfAChainWithoutATape(t *testing.T) {
+	t.Parallel()
+	_, on := onThree(t)
+	mount, out := filepath.Join(t.TempDir(), "mount"), t.TempDir()
+	steps, _, _ := strings.Cut(readmeOf(t, on[2]), "\n    awk -F'\"' '{ split($1, n")
+	script, _ := ontapetest.SnapshotCommands(t, steps, "T003", mount, out, 0, func(string) string { return "rm " + mount + "\nmkdir " + mount + "\n" })
+	// The second time, the folder is there already and not a link.
+	script = strings.Replace(script, "rm "+mount+"\nmkdir "+mount+"\nget T002", "get T002", 1)
+	printed, complaints := ontapetest.Run(t, "ln -s '"+dirsOf(on)["T003"]+"' "+mount+"\n"+script)
+	if want := strings.Repeat("There is no tape in "+mount+".\n", 2); printed["4"] != want || complaints != "" {
+		t.Errorf("step 4 says %q and %q, want %q", printed["4"], complaints, want)
+	}
+	if got := readTree(t, filepath.Join(out, "snapshot2")); !maps.Equal(got, map[string]string{"src/often.go": "often 3"}) {
+		t.Errorf("without the other tapes, there is %q", got)
+	}
+}
+
 func readmeOf(t *testing.T, w *written) string {
 	t.Helper()
 	text, err := w.tape.ReadFile("_tapeshelf/README.txt")

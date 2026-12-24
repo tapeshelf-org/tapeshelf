@@ -89,7 +89,7 @@ If the line begins with `copy`, another file has the same content, and only that
 
 For everything on the tape, or for all files of one snapshot, use step 4 of the README. It reads the tape from its beginning to its end. That is much faster than copying folder after folder. <!-- hardware: how long it takes to read a full LTO-5 tape this way -->
 
-A snapshot can need several tapes. The README of its tape says so at the top, with the numbers of the others, and step 4 then has one line such as `get T001` for each of them. Take out the tape, insert that one, mount it in the same place, and run the line. The commands stop if another tape is there. You need only the list of the tape that has the snapshot, and not those of the others.
+A snapshot can need several tapes. The README of its tape says so at the top, with the numbers of the others, and step 4 then has one line such as `get T001` for each of them. Take out the tape, insert that one, mount it in the same place, and run the line. The commands stop if another tape is there, or none. You need only the list of the tape that has the snapshot, and not those of the others.
 
 ## 5. A file that is larger than a tape
 

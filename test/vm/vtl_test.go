@@ -51,6 +51,7 @@ func TestVirtualDrives(t *testing.T) {
 	t.Run("killed in the middle of a write", func(t *testing.T) { m.with(t).killed() })
 	t.Run("power cut in the middle of a write", func(t *testing.T) { m.with(t).powerCut() })
 	t.Run("summary that is replaced", func(t *testing.T) { m.with(t).summaries() })
+	t.Run("snapshots on three tapes", func(t *testing.T) { m.with(t).chain() })
 	t.Run("full tape", func(t *testing.T) { m.with(t).full() })
 }
 
@@ -295,11 +296,18 @@ func (m machine) when(tape string, bytes int, script string) {
 		) > /dev/null 2>&1 < /dev/null &`, m.compose, tape, bytes, script))
 }
 
+// repairs is how often the log says that a tape was left open, which an interrupted write does.
+func (m machine) repairs() int {
+	m.t.Helper()
+	log := m.run(m.compose + "logs --no-color 2>&1")
+	return strings.Count(log, "LTFS has completed the last session") + strings.Count(log, "the volume was not unmounted properly")
+}
+
 // photosAre checks that a job has brought all photos to one tape, whose end it had to repair.
 func (m machine) photosAre(tape string) {
 	m.t.Helper()
-	if log := m.run(m.compose + "logs --no-color 2>&1"); !strings.Contains(log, "LTFS has completed the last session") && !strings.Contains(log, "the volume was not unmounted properly") {
-		m.t.Errorf("the tape was not left open, so the interruption did not hit the write:\n%s", tail(log))
+	if m.repairs() == 0 {
+		m.t.Errorf("the tape was not left open, so the interruption did not hit the write:\n%s", tail(m.run(m.compose+"logs --no-color 2>&1")))
 	}
 	if n := m.waiting("photos"); n != 0 {
 		m.t.Errorf("%d bytes wait for a tape after the job", n)
@@ -590,6 +598,10 @@ type job struct {
 	ID        int64  `json:"id"`
 	State     string `json:"state"`
 	TapeIndex int    `json:"tape_index"`
+	Wait      *struct {
+		Reason string `json:"reason"`
+		Tape   string `json:"tape"`
+	} `json:"wait"`
 }
 
 func (m machine) write(collection string) int64 {

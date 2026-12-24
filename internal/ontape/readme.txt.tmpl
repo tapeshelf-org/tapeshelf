@@ -270,6 +270,7 @@ Its files can be on several tapes. This tells the shell how to get those from on
 gets nothing yet:
 
     get() {
+      if ! [ -d "$TAPE/_tapeshelf" ]; then echo "There is no tape in $TAPE."; return; fi
       case $(head -n 1 "$TAPE/_tapeshelf/README.txt" 2>/dev/null) in
         "TAPE $1 "*|"") ;;
         *) echo "The tape in $TAPE is not $1."; return ;;
