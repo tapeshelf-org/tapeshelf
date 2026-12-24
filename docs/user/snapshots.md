@@ -110,6 +110,14 @@ Before the first snapshots, nobody knows how much changes. The table has **Room 
 
 Nothing makes this tape again. **Take a snapshot now** puts today's folders on a new tape, as a full copy. If you keep 2 copies, the other tape still has its snapshots.
 
+If the chain is on several tapes, open the tape on **Tapes** and press **Mark as lost or damaged…**. Nothing is marked yet. The page says what each snapshot of the chain is without this tape:
+
+- "Whole": you get it back from the other tapes.
+- "Lack files": you get back the rest of it. Without the first tape of a chain, most of the files are missing, because what never changed is only there.
+- "Gone": nothing of it is left.
+
+As soon as you mark the tape, the chain ends, and the next snapshot is a full copy on a new tape. Keep the other tapes of the chain, because the older snapshots need them. If you find the tape again and mark it as found, everything is as it was.
+
 If a tape has failed its check but still counts, restore what you need from it before you mark it as damaged. If it is marked already, you can [restore from it all the same](restore.md#from-a-damaged-tape), as far as it can be read.
 
 ## Get something back

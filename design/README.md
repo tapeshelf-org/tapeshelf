@@ -95,7 +95,7 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 
 47 and 49 are sheets with several states and windows, and 41 is the page on the tape itself, so no address of tapeshelf shows them. The upper parts of 51 and 52 are in the demo scenarios Another computer and Computer off. `internal/web/demo/screens.go` has the reason for each, and the page of every other mockup. With `TAPESHELF_DEMO=1 make run`, http://localhost:8420/dev/screens lists them with links.
 
-53 to 55 show chains of snapshots on several tapes. 55 is not built yet, so it has no page either. The data of all three are other states of Projects & docs, not the everyday one, in which T009 is a chain on one tape and T010 and T011 belong to other collections:
+53 to 55 show chains of snapshots on several tapes. The data of all three are other states of Projects & docs, not the everyday one, in which T009 is a chain on one tape and T010 and T011 belong to other collections:
 
 - 53 has 1,300 GB on LTO-5, and about 30 GB of changes every 3 months. A tape holds 1,425 GB for files, of which 0.5 % is never planned, so n tapes have room for n × 1,418 − 1,300 GB of changes: about 120 GB, 1.5 TB and 3 TB. Divided by 30 GB, that is 4, 51 and 98 snapshots in a chain, each 3 months after the one before: a full copy every 1, 12 and 24 whole years.
 - 54 and 55 have a full copy of 900 GB, and about 240 GB of changes every month. With the 1,300 GB of 53, a chain would need twelve years for its third tape.

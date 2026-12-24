@@ -5,24 +5,31 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math/rand/v2"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/chromedp/chromedp/kb"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog/catalogtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/web"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/demo"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
@@ -95,6 +102,97 @@ func TestLostAndFound(t *testing.T) {
 	p.click(".recovery-for-lost .btn--primary")
 	p.waitUntil("the plan for a new tape is there", `location.pathname === "`+routes.TapeRebuild("T001")+`" && !!document.querySelector("#recovery-rebuild-T001:not(.lazy)")`)
 	is(library.Lost)
+}
+
+// TestLostAndFoundInAChain writes a chain on three tapes and marks the one in the middle as lost. Its page says before
+// that what the snapshots on all tapes lack, and the page Snapshots says afterwards that the chain has ended.
+func TestLostAndFoundInAChain(t *testing.T) {
+	t.Parallel()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	shelf, err := fake.Open(t.TempDir())
+	must(err)
+	a := &archived{}
+	a.drive, err = shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: fake.Instant})
+	must(err)
+	a.nas = newNASWith(t, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{a.drive}, nil })
+	_, err = a.app.CreateCollection(t.Context(), collection.Changes{
+		Name: new("Docs"), Kind: new(collection.Snapshot), Snapshot: &collection.SnapshotChanges{ChainTapes: new(3)},
+	}, []collection.NewFolder{{Path: a.root + "/work", IncludeSubfolders: true}})
+	must(err)
+	a.work()
+	content := rand.NewChaCha8([32]byte{2})
+	fill := func(name string, size int) {
+		t.Helper()
+		b := make([]byte, size)
+		content.Read(b)
+		must(os.WriteFile(filepath.Join(a.root, "work", name), b, 0o600))
+	}
+	// Each tape has room for one of them. The large file of the second one changes before the third.
+	for _, name := range []string{"1.txt", "2.txt", "3.txt"} {
+		fill(name, 100)
+	}
+	last := time.Time{}
+	for i, large := range []string{"a.img", "b.img", "b.img"} {
+		fill(large, 2_800_000)
+		fill("small.txt", 100)
+		for time.Now().Unix() == last.Unix() { // the catalog knows a time only to the second
+			time.Sleep(5 * time.Millisecond)
+		}
+		blank, err := shelf.AddTape(fake.TapeOptions{Generation: 5, Content: tape.ContentBlank, Capacity: 5_000_000})
+		must(err)
+		if i == 0 {
+			must(a.drive.Insert(blank))
+		}
+		one, err := a.app.TakeSnapshot(access.With(t.Context(), accesstest.Owner), "docs")
+		must(err)
+		if i > 0 {
+			a.waitFor("the job asks for a blank tape", func() bool { return a.state(one.ID) == job.Waiting })
+			a.change(blank)
+		}
+		a.waitFor("the snapshot is on tape", func() bool { return a.state(one.ID) == job.Done })
+		last = time.Now()
+	}
+
+	site := serve(t, behindGate(t, web.Routes(a.log, a.app, a.bus, nil)))
+	p := open(t, site+routes.TapeLost("T002"))
+	p.waitUntil("it has looked for the files", there)
+	const rows = `[...document.querySelectorAll("#recovery-lost-T002 .rows")][0].innerText.replace(/\s+/g, " ")`
+	if got := value[string](p, safeNow+` + " / " + `+rows); !strings.Contains(got, "Without T002, 1 of the 3 snapshots lacks files.") || !strings.Contains(got, "on T001 and T003. 2 snapshots") || !strings.Contains(got, "on T002. The rest of each one still comes back. 1 snapshot") {
+		t.Errorf("the page says %q", got)
+	}
+	// What this page would send, for later.
+	const old = `[...document.querySelectorAll(".recovery-for-lost button")][0]`
+	version := value[string](p, `new URLSearchParams(Object.entries(JSON.parse(`+old+`.getAttribute("hx-vals") ?? "{}"))).toString()`)
+	if !strings.Contains(version, "version=") {
+		t.Fatalf("the button sends %q", version)
+	}
+	p.click(".recovery-for-lost .btn--primary")
+	p.waitUntil("the page says that the tape is lost", safeNow+`.startsWith("T002 is marked as lost")`)
+	if got := value[string](p, safeNow+` + " / " + `+rows); !strings.Contains(got, "Without T002, 1 of the 3 snapshots lacks files.") {
+		t.Errorf("afterwards, the page says %q", got)
+	}
+
+	p.click(".recovery-notice .btn") // and found again
+	p.waitUntil("the tape counts again", `!`+safeNow+`.includes("marked as lost")`)
+	answer, err := http.Post(site+routes.TapeLost("T002"), "application/x-www-form-urlencoded", strings.NewReader(version))
+	must(err)
+	must(answer.Body.Close())
+	if answer.StatusCode != http.StatusConflict {
+		t.Errorf("a page that is out of date gets the status %d", answer.StatusCode)
+	}
+	if one, err := a.app.Tape(t.Context(), "T002"); err != nil || one.Condition != library.OK {
+		t.Errorf("a page that was out of date has marked T002 as %s, %v", one.Condition, err)
+	}
+
+	p.click(".recovery-for-lost .btn--primary")
+	p.waitUntil("the tape is lost again", safeNow+`.startsWith("T002 is marked as lost")`)
+	p.run(`location.assign("` + routes.Snapshots("docs") + `")`)
+	p.waitUntil("the chain has ended, and a snapshot is offered", `document.querySelectorAll(".snapshots-tape").length === 3 && document.body.innerText.includes("This chain has ended, because nobody can rely on T002.") && !document.querySelector('`+button(routes.CollectionSnapshot("docs"))+`').matches("[aria-disabled=true]")`)
 }
 
 // TestWhatHappened chooses with the keyboard. The steps and the buttons are those of the

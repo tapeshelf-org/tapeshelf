@@ -90,8 +90,16 @@ func newSnapshots(d data, now time.Time) *NoticeVM {
 	case !sure:
 		n.Kind, n.Title = ui.BoxWarn, copy.SnapshotsUnsure
 	}
-	n.Text = join2(n.Text, d.olderSnapshots(t.Condition))
-	if t.Condition == library.OK && p.Snapshots.On > p.Snapshots.Also {
+	only := p.Snapshots.On > p.Snapshots.Also
+	if c := d.chain(); c != nil {
+		if tapes, _, sure = d.newestWhole(); tapes == "" { // later tapes of this chain lack what is on this one
+			n.Kind, n.Title = ui.BoxBad, copy.SnapshotsNotSafe
+		}
+		n.Text, only = join2(d.chainSays()+" "+d.chainEnds(now), d.chainHint(t.Condition)), c.Lacks.Files > c.Elsewhere.Files
+	} else {
+		n.Text = join2(n.Text, d.olderSnapshots(t.Condition))
+	}
+	if t.Condition == library.OK && only {
 		n.Text += " " + copy.SnapshotsRestoreNow(t.ID)
 	}
 	n.Text = join2(n.Text, d.suspects())

@@ -573,15 +573,17 @@ So the pages say which snapshots are safe, and offer what helps:
 | The last snapshot was only there | nothing but the NAS is sure to have the folders until the next snapshot | "Take a snapshot now", and the date on which it comes by itself |
 | The other chain has the last snapshot | the folders, as they were then | "Take a snapshot now" for whoever wants two copies again before the date |
 | An older tape that was full, of a chain that has ended | the snapshots that other tapes have | nothing: the next snapshots do not need it |
-| The first tape of a chain on several tapes | the snapshots on it are gone, and the later ones lack most of their files, because what never changed is only there | "Take a snapshot now": the chain has ended, and the next snapshot is a full copy on a new tape |
+| The first tape of a chain on several tapes | nothing whole: the snapshots on it are gone, and the later ones lack most of their files, because what never changed is only there | "Take a snapshot now": the chain has ended, and the next snapshot is a full copy on a new tape |
 | A later tape of such a chain | the snapshots on the tapes before it; those on it and after it lack the files that only it had | the same |
 | It has failed its check | what the check could read | restore what you need now; "Take a snapshot now", because nothing more is written to this tape |
 | It is marked as damaged | nothing, but what it still gives can come back | a check. If that reads everything, the tape counts again. A restore reads it after a confirmation; see "A damaged tape" in "Finding and restoring files" |
 | It is lost | it comes back if it turns up | "I found T009" |
 | It is destroyed | what other tapes have | |
 
-- **The page counts snapshots and not only files**, for example "Of the 3 snapshots on T009, 2 are also on T109". That all files are on the NAS does not make an old snapshot safe, because only a tape says which files there were on that day. So the box about a loss is not green while a snapshot is nowhere else.
+- **The page counts snapshots and not only files**, for example "Of the 3 snapshots on T009, 2 are also on T109". That all files are on the NAS does not make an old snapshot safe, because only a tape says which files there were on that day. So the box about a loss is not green while a snapshot is nowhere else, or lacks a file that no other chain has.
 - **Of a chain on several tapes, the numbers are about the whole chain:** how many snapshots are whole, how many lack files, how many have nothing left, and how many files that is. A file that several snapshots have as it was counts once. What a tape of another chain still has is a number of its own, because a restore takes it from there. The API has them in the plan for the tape, with the later tapes that need this one. They are the same before somebody marks the tape and afterwards.
+- **The page about a loss shows the snapshots of such a chain in groups:** whole, whole on another chain, lacking files, and gone, each with its dates and tapes. What another chain has does not count as lost there. That the snapshots lack most of their files is said only if each of them lacks more than half. Where the files of the tape itself are is below that, folded.
+- **To mark any tape of a chain ends the chain.** The page says so before, and that the other tapes stay, because the older snapshots need them.
 - **A tape that is found brings everything back.** The catalog never forgets what each snapshot needs from each tape, so all numbers are again what they were, and so is what a restore finds.
 - **If a check cannot read some files of such a tape, only the snapshots that need them lack them**, also those on later tapes. A check that can read them again takes that back.
 - A tape that lacks files of a snapshot does not count as one that has it, and the page says how many are missing. A tape that must be checked itself is named too.

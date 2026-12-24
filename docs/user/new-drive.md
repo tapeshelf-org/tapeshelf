@@ -90,7 +90,7 @@ With **See what changes** on **Overview** or in **Settings › Drives**, you ope
    | "Close Vol. 3 now, Vol. 4 on LTO-7" | the open tape gets nothing more. The rest of it stays unused |
    | "Start Vol. 3 on LTO-7 at 200 GB" | the next tape waits until enough files are there, as before |
    | "Start Vol. 3 on LTO-7 now" | the next tape begins with what is there |
-   | "New chain on LTO-7 from Dec 30" | for a [Snapshot](snapshots.md) collection: the next snapshot is a full copy on a new tape |
+   | "New chain on LTO-7 from Dec 30" | for a [Snapshot](snapshots.md) collection: the next snapshot is a full copy on a new tape. Keep all tapes of the old chain, because its snapshots need them |
 
 4. For the tapes that you have, the box at the bottom asks whether to keep them or to merge them onto new ones. Choose **Keep them, remind me later** if you are not sure. You can come back at any time.
 5. Press **Apply plan**.

@@ -1,0 +1,169 @@
+<section id="recovery-lost-T009" class="stack recovery-lost" aria-label="Mark a tape as lost or damaged">
+  <div class="box box--ok">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>Without T009, every snapshot is still whole.</h2>
+        <p>Every file also exists somewhere else. 9 come back only with the files of another chain.</p>
+      </div>
+    </div>
+  </div>
+  <div class="two two--32">
+    <div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>What happened to T009?</h2>
+            <span class="caption">Projects &amp; docs Vol. 1 · tape 1 of 3 of its chain · 1.38 TB · last seen at Home</span>
+          </div>
+        </div>&#32;
+        <fieldset class="recovery-reasons">
+          <legend class="visually-hidden">What happened to T009?</legend>&#32;
+          <label class="choice choice--card">
+            <input type="radio" name="reason" value="lost" checked>
+            &#32;
+            <span class="choice-text">
+              <span class="choice-title">Lost</span>&#32;
+              <span class="choice-note">You can&#39;t find it. If it turns up, mark it as found and nothing has changed.</span>
+            </span>
+          </label>
+          <label class="choice choice--card">
+            <input type="radio" name="reason" value="damaged">
+            &#32;
+            <span class="choice-text">
+              <span class="choice-title">Damaged</span>&#32;
+              <span class="choice-note">Dropped, wet, a cracked case or read errors. Keep it: some of it may still read.</span>
+            </span>
+          </label>
+          <label class="choice choice--card">
+            <input type="radio" name="reason" value="destroyed">
+            &#32;
+            <span class="choice-text">
+              <span class="choice-title">Destroyed or thrown away</span>&#32;
+              <span class="choice-note">It will never come back. It stays in the catalog as history.</span>
+            </span>
+          </label>
+        </fieldset>
+      </div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>The 9 snapshots without T009</h2>
+            <span class="caption">this chain lacks 24,550 files (1.38 TB)</span>
+          </div>
+        </div>
+        <ul class="rows">
+          <li>
+            <div class="grow">
+              <b>Whole</b>
+            </div>
+            <b class="recovery-amount muted">none</b>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Whole on another chain</b>
+              <p>Mar 31 to Nov 30, on T009, T010 and T011. This chain lacks files of them, and another one has these.</p>
+            </div>
+            <b class="recovery-amount text-ok">9 snapshots</b>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Lack files</b>
+            </div>
+            <b class="recovery-amount muted">none</b>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Gone</b>
+            </div>
+            <b class="recovery-amount muted">none</b>
+          </li>
+        </ul>
+      </div>
+      <div class="box">
+        <details>
+          <summary class="small recovery-where">Where the 24,550 files of T009 still are</summary>
+          <ul class="rows">
+            <li>
+              <div class="grow">
+                <b>Your NAS</b>
+                <p>With the same content as on T009, as of the scan on Dec 18, 21:21. The next snapshot puts them on tape again.</p>
+              </div>
+              <b class="recovery-amount text-ok">17,432 files</b>
+            </li>
+            <li>
+              <div class="grow">
+                <b>T109</b>
+                <p>The NAS does not have them any more.</p>
+              </div>
+              <b class="recovery-amount text-ok">7,118 files</b>
+            </li>
+            <li>
+              <div class="grow">
+                <b>Nowhere else</b>
+                <p>Every file also exists somewhere else.</p>
+              </div>
+              <b class="recovery-amount muted">none</b>
+            </li>
+          </ul>
+        </details>
+      </div>
+    </div>
+    <aside>
+      <div class="recovery-do recovery-for-lost">
+        <div class="box box--strong">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>What tapeshelf will do</h2>
+            </div>
+          </div>
+          <ol class="list">
+            <li>Mark T009 as lost. Restores do not ask for it.</li>
+            <li>End this chain. The last snapshot is also on T110. The next one begins a new chain with a full copy on a new tape, on Dec 30 or when you take one now.</li>
+            <li>Keep T010 and T011. What is left of the older snapshots is on them.</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="recovery-lost-T009:post:/tapes/T009/lost:lost-alone" class="btn btn--primary btn--44" hx-action="/tapes/T009/lost" hx-method="post" hx-target="#recovery-lost-T009" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;lost&#34;,&#34;version&#34;:&#34;1&#34;}">Mark as lost</button>
+          </div>
+          <p class="caption">Nothing is written or deleted by this.</p>
+        </div>
+      </div>
+      <div class="recovery-do recovery-for-damaged">
+        <div class="box box--strong">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>What tapeshelf will do</h2>
+            </div>
+          </div>
+          <ol class="list">
+            <li>Mark T009 as damaged. Restores do not ask for it.</li>
+            <li>Keep its files in the catalog. Nothing makes a new tape in its place. No move reads a damaged tape, and a restore asks before it does.</li>
+            <li>End this chain. The last snapshot is also on T110. The next one begins a new chain with a full copy on a new tape, on Dec 30 or when you take one now.</li>
+            <li>Keep T010 and T011. What is left of the older snapshots is on them.</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="recovery-lost-T009:post:/tapes/T009/lost:damaged-alone" class="btn btn--primary btn--44" hx-action="/tapes/T009/lost" hx-method="post" hx-target="#recovery-lost-T009" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;damaged&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T009 as damaged? Everything on it that the catalog knows exists somewhere else, so a restore reads the other tapes afterwards. It counts again only after a check has read all of it without an error.">Mark as damaged</button>
+          </div>
+          <p class="caption">Nothing is written or deleted by this.</p>
+        </div>
+      </div>
+      <div class="recovery-do recovery-for-destroyed">
+        <div class="box box--strong">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>What tapeshelf will do</h2>
+            </div>
+          </div>
+          <ol class="list">
+            <li>Mark T009 as destroyed. Restores do not ask for it.</li>
+            <li>End this chain. The last snapshot is also on T110. The next one begins a new chain with a full copy on a new tape, on Dec 30 or when you take one now.</li>
+            <li>Keep T010 and T011. What is left of the older snapshots is on them.</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="recovery-lost-T009:post:/tapes/T009/lost:destroyed-alone" class="btn btn--primary btn--44" hx-action="/tapes/T009/lost" hx-method="post" hx-target="#recovery-lost-T009" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T009 as destroyed? Nothing can undo this.">Mark as destroyed</button>
+          </div>
+          <p class="caption">Nothing is written or deleted by this.</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+</section>

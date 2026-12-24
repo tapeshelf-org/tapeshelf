@@ -33,7 +33,9 @@ templ Lost(vm LostVM) {
 				if ui.May(ctx, "POST", vm.Ask.MarkURL) {
 					@ask(vm.Ask)
 				}
-				if len(vm.Sources) > 0 {
+				if vm.Chain != nil {
+					@chain(*vm.Chain, vm.Sources)
+				} else if len(vm.Sources) > 0 {
 					@ui.Box(ui.BoxProps{}) {
 						@ui.H2(vm.Where, "")
 						@sources(vm.Sources)
@@ -52,6 +54,22 @@ templ Lost(vm LostVM) {
 			</aside>
 		}
 	</section>
+}
+
+// chain has what becomes of the snapshots, and below it where the files of the tape are.
+templ chain(vm ChainVM, files []SourceVM) {
+	@ui.Box(ui.BoxProps{}) {
+		@ui.H2(vm.Title, vm.Sub)
+		@sources(vm.Rows)
+	}
+	if len(files) > 0 {
+		@ui.Box(ui.BoxProps{}) {
+			<details>
+				<summary class="small recovery-where">{ vm.Where }</summary>
+				@sources(files)
+			</details>
+		}
+	}
 }
 
 // keepTwo has the question of the pages about tapes, with everything that follows.
@@ -156,7 +174,7 @@ templ sources(all []SourceVM) {
 				}
 				<div class="grow">
 					<b>{ s.Title }</b>
-					<p>{ s.Note }</p>
+					@sourceNote(s.Note)
 					if s.Link.Href != "" {
 						<a class="small" href={ s.Link.Href }>{ s.Link.Label }</a>
 					}
@@ -164,6 +182,12 @@ templ sources(all []SourceVM) {
 				<b class={ "recovery-amount", templ.KV("text-ok", s.Tone == ui.Ok), templ.KV("text-warn", s.Tone == ui.Warn), templ.KV("text-bad", s.Tone == ui.Bad), templ.KV("muted", s.Tone == ui.Muted) }>{ s.Amount }</b>
 			</li>
 		}
+	}
+}
+
+templ sourceNote(note string) {
+	if note != "" {
+		<p>{ note }</p>
 	}
 }
 

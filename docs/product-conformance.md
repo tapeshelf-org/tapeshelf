@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1515 decisions; 1492 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1517 decisions; 1494 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -533,6 +533,8 @@ As of December 24, 2026: 1515 decisions; 1492 with a test, 23 not testable here;
 | The page says per case what is safe and offers only what helps, such as "Take a snapshot now" or a check. | `internal/web/pages/recovery` `TestSnapshotsInsteadOfARebuild` |
 | The page counts snapshots, not files; it is not green while a snapshot is on no other tape. | `internal/web/pages/recovery` `TestLostSnapshots`, `TestSnapshotsInsteadOfARebuild` |
 | Without a tape of a chain on several tapes, the plan says how many snapshots are whole, lack files or are gone, and what another chain has. | `internal/library` `TestLostTapeOfAChain`; `internal/collection/archiving` `TestAChainOnThreeTapes`; `internal/api` `TestATapeInTheMiddleOfAChain` |
+| The page shows these snapshots in groups, and is not green while one lacks a file that no other chain has; the first tape is a case of its own. | `internal/web/pages/recovery` `TestLostTapeOfAChain`, `TestTapeOfAChainInOtherStates`, `TestWhenSnapshotsWereTaken`, `TestLostSnapshots` |
+| It says that marking ends the chain, what the next snapshot is, and why the other tapes stay; the page Snapshots says so afterwards. | `internal/web/pages/recovery` `TestLostTapeOfAChain`, `TestTapeOfAChainInOtherStates`; `test/browser` `TestLostAndFoundInAChain` |
 | A found tape brings everything back. | `internal/library` `TestLostTapeOfAChain`; `internal/collection/archiving` `TestAChainOnThreeTapes` |
 | Files that a check cannot read are missing only from the snapshots that need them, also on later tapes, until a check reads them. | `internal/catalog` `TestAChainOnThreeTapes`; `internal/library` `TestFailedCheckInAChain` |
 | A tape lacking files of a snapshot does not count as having it; the page says how many lack and names tapes to check. | `internal/web/pages/recovery` `TestSnapshotsInsteadOfARebuild` ("copy lacks files", "copy is suspect"); `internal/library` `TestRecoveryOfAChain` |

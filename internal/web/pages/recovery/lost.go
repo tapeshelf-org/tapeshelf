@@ -26,6 +26,7 @@ type LostVM struct {
 	Ask     AskVM
 	Where   string // the heading of Sources
 	Sources []SourceVM
+	Chain   *ChainVM // of a tape in a chain on several tapes, and nil otherwise
 	KeepTwo KeepTwoVM
 }
 
@@ -90,7 +91,7 @@ func newLost(d data, now time.Time) LostVM {
 	p := d.plan
 	vm := LostVM{
 		ID: sse.ID(lostID, p.Tape.ID), Safe: newSafe(d), Now: newNow(d), Unread: newUnread(d, lostID), Ask: newAsk(d, now),
-		Where: copy.LostWhere(files(p.Files.Files)), KeepTwo: newKeepTwo(d),
+		Where: copy.LostWhere(files(p.Files.Files)), Chain: newChain(d, now), KeepTwo: newKeepTwo(d),
 	}
 	if p.Files.Files > 0 {
 		vm.Sources = newLostSources(d, now)
@@ -116,6 +117,10 @@ func newSafe(d data) (n NoticeVM) {
 	default:
 		n.Kind, n.Title = ui.BoxOk, copy.LostAllSafe(all, p.Tape.ID)
 	}
+	c := d.chain()
+	if c != nil && p.Files.Files > 0 {
+		n = safeInChain(d, lossesOf(c), n.Kind)
+	}
 	n.Text = join2(n.Text, doubts)
 	if t := p.Tape; t.Unlisted {
 		if n.Kind != ui.BoxBad {
@@ -124,7 +129,7 @@ func newSafe(d data) (n NoticeVM) {
 		n.Text = join2(n.Text, copy.UnlistedNote(t.ID)+" "+copy.UnlistedNumbers)
 	}
 	// The same files are not the same as a snapshot, which says when there were which of them.
-	if e := p.Snapshots; e != nil && e.On > 0 {
+	if e := p.Snapshots; e != nil && e.On > 0 && c == nil {
 		n.Text = join2(n.Text, d.olderSnapshots(library.OK))
 		if n.Kind == ui.BoxOk && e.Also < e.On {
 			n.Kind = ui.BoxWarn
@@ -139,6 +144,23 @@ func newSafe(d data) (n NoticeVM) {
 		}
 		n.Text = join2(n.Text, copy.RecoveryTapeLacks(p.Tape.ID, files(missing)))
 		n.Links = []ui.Link{{Label: copy.RebuildLacksList, Href: routes.TapeMissing(p.Tape.ID, "")}}
+	}
+	return n
+}
+
+// safeInChain says it for a tape in a chain on several tapes, where the snapshots matter more than the files on the tape.
+func safeInChain(d data, l losses, kind ui.BoxKind) NoticeVM {
+	p := d.plan
+	n := NoticeVM{Kind: kind, Title: copy.LostOfChain(p.Tape.ID, len(d.chain().Snapshots), len(l.gone), len(l.lacking), l.most), Text: copy.RecoveryEverythingElsewhere}
+	if p.Nowhere.Files > 0 {
+		n.Text = copy.LostNowhere(amount(p.Nowhere), p.Nowhere.Files == 1)
+	}
+	if len(l.saved) > 0 {
+		n.Text += " " + copy.LostFromAnotherChain(len(l.saved))
+	}
+	doubtful := len(l.saved) > 0 && slices.ContainsFunc(p.Snapshots.Newest, func(n library.SnapshotTape) bool { return n.Doubtful })
+	if n.Kind == ui.BoxOk && doubtful {
+		n.Kind = ui.BoxWarn
 	}
 	return n
 }
@@ -265,6 +287,9 @@ func newAsk(d data, now time.Time) AskVM {
 	p, t := d.plan, d.plan.Tape
 	ask := AskVM{MarkURL: routes.TapeLost(t.ID), Title: copy.LostWhat(t.ID)}
 	ask.Sub = join(t.Name, format.Bytes(t.Usage.Used()))
+	if c := d.chain(); c != nil {
+		ask.Sub = join(t.Name, copy.LostChainOfTape(c.Place, len(c.Tapes)), format.Bytes(t.Usage.Used()))
+	}
 	switch to := d.goesTo(t); {
 	case to != "":
 		ask.Sub = join(ask.Sub, copy.LostOnTheWay(to))
@@ -323,7 +348,9 @@ func newDo(d data, is library.Condition, r reason, now time.Time) DoVM {
 	if t.Condition == library.OK && !t.Full && len(p.Copies) == 0 && !d.snapshots() {
 		do.Steps = append(do.Steps, copy.LostStepOpen(t.ID))
 	}
-	if d.snapshots() {
+	if d.chain() != nil {
+		do.Steps = d.chainSteps(is, r, do.Steps[2:], now)
+	} else if d.snapshots() {
 		do.Steps = append(do.Steps, d.lastSnapshot(now), d.olderSnapshots(is))
 	} else if p.OnNAS.Files > 0 && len(p.Copies) == 0 {
 		do.Note = copy.LostOnly + " " + copy.LostWaitsAgain
@@ -345,6 +372,20 @@ func newDo(d data, is library.Condition, r reason, now time.Time) DoVM {
 	return do
 }
 
+// chainSteps are the steps for a tape in a chain on several tapes. more are those that have nothing to do with it.
+func (d data) chainSteps(is library.Condition, r reason, more []string, now time.Time) []string {
+	id := d.plan.Tape.ID
+	steps := []string{copy.LostStepMarkShort(id, r.verb)}
+	if is == library.Damaged {
+		steps = append(steps, r.keep(id))
+	}
+	steps = append(append(steps, more...), d.chainEnds(now), d.kept())
+	if is != library.Lost { // its answer says that nothing changes if it turns up
+		steps = append(steps, d.chainHint(is))
+	}
+	return slices.DeleteFunc(steps, func(s string) bool { return s == "" })
+}
+
 // newLostSources are the places where the files are without the tape.
 func newLostSources(d data, now time.Time) []SourceVM {
 	p := d.plan
@@ -353,6 +394,9 @@ func newLostSources(d data, now time.Time) []SourceVM {
 		nas.Note, nas.Amount, nas.Tone = d.onNAS(now), files(p.OnNAS.Files), ui.Ok
 		if d.notSeen() != "" {
 			nas.Tone = ui.Warn
+		}
+		if d.chain() != nil && d.plan.Snapshots.Begins {
+			nas.Note += " " + copy.LostChainPutsOnTape
 		}
 	}
 	all := append([]SourceVM{nas}, copies(d, now)...)
@@ -390,7 +434,9 @@ func copies(d data, now time.Time) (all []SourceVM) {
 		return all
 	}
 	one := SourceVM{Title: copy.RecoveryOtherTape, Amount: copy.RecoveryNone, Tone: ui.Muted}
-	if d.snapshots() && len(p.Copies) == 0 {
+	if d.chain() != nil && d.collection.Copies <= 1 {
+		one.Note = copy.LostChainKeepsCopies(d.collection.Name, format.CountOf(d.collection.Copies, "copy", "copies"))
+	} else if d.snapshots() && len(p.Copies) == 0 {
 		one.Note = d.olderSnapshots(library.OK)
 	} else if len(p.Copies) > 0 {
 		names := make([]string, len(p.Copies))
@@ -418,6 +464,9 @@ func newKeepTwo(d data) (vm KeepTwoVM) {
 	}
 	if c.Copies > 1 || volumes == 0 || c.State != collection.Active {
 		return vm
+	}
+	if c.Kind == collection.Snapshot {
+		volumes = 1 // the second chain begins with a full copy, and gets no older snapshot
 	}
 	vm.NoticeVM = NoticeVM{Kind: ui.BoxRaised, Title: copy.LostAgain, Text: copy.LostKeepTwoNote(c.Name, strconv.Itoa(volumes)+" more "+plural(volumes, "tape", "tapes"))}
 	if d.second != nil {

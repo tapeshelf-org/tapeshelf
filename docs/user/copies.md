@@ -27,7 +27,7 @@ From then on, you do nothing but insert tapes:
 - As soon as it is full, tapeshelf adds a job for the copy, such as "Copy 2 of PS5 Vol. 2".
 - If no blank tape is left for it, or something else is in the way, the copy is on **Jobs** under **Not queued yet**, with the reason.
 
-Snapshots are different: their second copy is written from the NAS, and not from the first tape. [Snapshots](snapshots.md#a-second-copy) explains it.
+Snapshots are different: their second copy is written from the NAS, and not from the first tape. It is a chain on tapes of its own, so a lost tape of one chain takes nothing from the other. [Snapshots](snapshots.md#a-second-copy) explains it.
 
 ## Copy one tape
 

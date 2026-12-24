@@ -138,8 +138,7 @@ var Screens = []Section{
 		served(53, "CollectionEditSnapshot", "Collection settings · tapes for a chain", fixture.Everyday, routes.CollectionSettings("projects-docs")),
 		served(54, "SnapshotsChain", "Projects & docs · a chain on three tapes", fixture.LongChain,
 			routes.SnapshotsFolder("projects-docs", "2026-11-30T01:00:00Z", "/storage/projects/holiday-film")),
-		notServed(55, "TapeLostChain", "Mark a tape lost · in the middle of a chain",
-			"A chain of snapshots takes one tape so far. The page is Mark a tape lost."),
+		served(55, "TapeLostChain", "Mark a tape lost · in the middle of a chain", fixture.LongChain, routes.TapeLost("T010")),
 	}},
 }
 

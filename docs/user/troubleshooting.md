@@ -109,7 +109,7 @@ If files are missing on the new tape because nothing had them, its page says how
 If this page has no plan but says "Nobody knows everything that is on T001", the catalog knows no file of this tape, so there is nothing to rebuild yet. Press **Add a check to the queue** there and insert it. The check reads its files and adds them to the catalog, also if the tape stays marked as damaged. After that, the page has the plan.
 
 > [!NOTE]
-> A tape of a **Snapshot** collection is not rebuilt. This is on purpose: the next snapshot puts all of today's folders on a new tape. The page says which snapshots other tapes still have, and offers **Take a snapshot now**. [Snapshots](snapshots.md#if-a-tape-is-lost-or-damaged) says more.
+> A tape of a **Snapshot** collection is not rebuilt. This is on purpose: the next snapshot puts all of today's folders on a new tape. The page says which snapshots other tapes still have, and which ones on later tapes lack files without this one. It offers **Take a snapshot now**. [Snapshots](snapshots.md#if-a-tape-is-lost-or-damaged) says more.
 >
 > An older copy, which stays beside a newer tape after a move, is not rebuilt either. The page says how many files only this tape has. [Restore them](tapes.md#a-tape-that-may-have-more-files) before you mark the tape as damaged. After that it still works, but [with a question](restore.md#from-a-damaged-tape), and only as far as the tape can be read.
 
