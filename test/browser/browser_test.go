@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -78,9 +79,42 @@ func run(m *testing.M) (code int) {
 
 // serve starts a server for one test and returns its URL.
 func serve(t *testing.T, h http.Handler) string {
-	server := httptest.NewServer(h)
-	t.Cleanup(server.Close)
+	server := httptest.NewServer(watch(h))
+	t.Cleanup(func() {
+		// It waits for its requests, and after 5 seconds it names only their connections.
+		late := time.AfterFunc(4*time.Second, func() { log.Printf("%s: the server cannot close. %s", t.Name(), openRequests()) })
+		defer late.Stop()
+		server.Close()
+	})
 	return server.URL
+}
+
+// answering has the requests that the servers of all tests are answering now, for the message of a
+// test that waits too long.
+var answering sync.Map // from *http.Request to answer
+
+type answer struct {
+	request string
+	since   time.Time
+}
+
+func watch(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		answering.Store(r, answer{r.Method + " http://" + r.Host + r.RequestURI, time.Now()})
+		defer answering.Delete(r)
+		h.ServeHTTP(w, r)
+	})
+}
+
+// openRequests lists them. Those of other tests show whether only one test stands still.
+func openRequests() string {
+	var open []string
+	for _, a := range answering.Range {
+		a := a.(answer)
+		open = append(open, fmt.Sprintf("%s (%s)", a.request, time.Since(a.since).Round(time.Millisecond)))
+	}
+	slices.Sort(open)
+	return fmt.Sprintf("The servers of all tests are answering %d requests: %s", len(open), strings.Join(open, ", "))
 }
 
 // application is tapeshelf with the routes for developers, behind the same check
@@ -235,6 +269,9 @@ func openSized(t *testing.T, url string, width, height int) *page {
 	p := &page{t: t, tab: tab}
 	t.Cleanup(func() {
 		defer tab.Close()
+		if t.Failed() {
+			t.Log(openRequests())
+		}
 		// After a failure, the page may never settle.
 		if !t.Failed() {
 			if err := tab.Settle(); err != nil {

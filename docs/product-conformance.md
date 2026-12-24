@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1507 decisions; 1484 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1509 decisions; 1486 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 

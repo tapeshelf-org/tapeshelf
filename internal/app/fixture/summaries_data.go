@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/summary"
@@ -210,7 +211,23 @@ func covers(entries []summary.ViewEntry, file string) []summary.SmallPicture {
 	return all
 }
 
-func coverNumber(n int) []byte {
+// drawnCovers is how many covers there are to draw. The entries take them in turn. The frame of a
+// page gets 500 pictures in one file, and asks for up to four files, so drawing each picture for
+// each request kept a slow computer busy for many seconds, also after the page was gone. With
+// this number, hardly any two alike are close to each other in the frame.
+const drawnCovers = 139
+
+func coverNumber(n int) []byte { return allCovers()[n%drawnCovers] }
+
+var allCovers = sync.OnceValue(func() [][]byte {
+	all := make([][]byte, drawnCovers)
+	for n := range all {
+		all[n] = drawCover(n)
+	}
+	return all
+})
+
+func drawCover(n int) []byte {
 	tint := func(i int) color.Color {
 		level := func(shift int) uint8 { return uint8(40 + (i*(37+shift*22)+shift*61)%170) }
 		return color.RGBA{level(0), level(1), level(2), 255}

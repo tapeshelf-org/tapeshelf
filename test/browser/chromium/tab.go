@@ -53,7 +53,9 @@ type problem struct {
 type request struct {
 	method, url string
 	document    cdp.LoaderID // the page that it belongs to
-	stream      bool         // an event stream that is open; it does not end by itself
+	sent        time.Time
+	answered    bool // the browser has the header of the answer, and maybe not all of its body
+	stream      bool // an event stream that is open; it does not end by itself
 }
 
 func (r request) String() string { return r.method + " " + r.url }
@@ -91,18 +93,64 @@ func Run[T any](t *Tab, what string, action chromedp.Action[T]) (T, error) {
 	ctx, cancel := context.WithTimeout(t.ctx, limit)
 	defer cancel()
 	result, err := chromedp.Run(ctx, action)
-	return result, explain(ctx, what, err)
+	return result, t.explain(ctx, what, err)
 }
 
-func explain(ctx context.Context, what string, err error) error {
+func (t *Tab) explain(ctx context.Context, what string, err error) error {
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return fmt.Errorf("%s: this did not happen within %s", what, limit)
+		return fmt.Errorf("%s: this did not happen within %s. %s", what, limit, t.standstill(2*time.Second))
 	default:
 		return fmt.Errorf("%s: %w", what, err)
 	}
+}
+
+// standstill says what a tab is doing that did not get on in time: which requests are open, and
+// whether the browser and the page still answer. If one of them does not, it is that which is slow
+// or hangs, and not an answer of the server. pulse is how long each of them has.
+// What a page has asked for that does not answer any more can be missing here.
+func (t *Tab) standstill(pulse time.Duration) string {
+	t.mu.Lock()
+	var open []string
+	for _, r := range t.requests {
+		state := "without an answer"
+		if r.stream {
+			state = "an event stream"
+		} else if r.answered {
+			state = "with a part of its answer"
+		}
+		open = append(open, fmt.Sprintf("%s (%s, %s)", r, time.Since(r.sent).Round(time.Millisecond), state))
+	}
+	t.mu.Unlock()
+	slices.Sort(open)
+	requests := "none"
+	if len(open) > 0 {
+		requests = strings.Join(open, ", ")
+	}
+
+	ask := func(who string, question func(context.Context) (string, error)) string {
+		ctx, cancel := context.WithTimeout(t.ctx, pulse)
+		defer cancel()
+		began := time.Now()
+		answer, err := question(ctx)
+		if err != nil {
+			return fmt.Sprintf("%s does not answer: %v.", who, err)
+		}
+		return fmt.Sprintf("%s answers after %s: %s.", who, time.Since(began).Round(time.Millisecond), answer)
+	}
+	return fmt.Sprintf("Open requests: %s. %s %s", requests,
+		ask("The browser", func(ctx context.Context) (string, error) {
+			v, err := cdp.Call(ctx, chromedp.FromContext(ctx).Browser, browser.GetVersion, cdp.Empty{})
+			if err != nil {
+				return "", err
+			}
+			return v.Product, nil
+		}),
+		ask("The page", func(ctx context.Context) (string, error) {
+			return chromedp.Run(ctx, chromedp.Evaluate[string](`location.href + " is " + document.readyState`))
+		}))
 }
 
 // Open loads a page and waits until it is complete: every request that it makes
@@ -131,7 +179,7 @@ func (t *Tab) Back() error {
 	if err == nil {
 		err = t.wait(ctx, func() bool { return t.pages > pages })
 	}
-	return explain(ctx, "go back", err)
+	return t.explain(ctx, "go back", err)
 }
 
 // Download calls start, which makes the page save a file, and returns the path of the file
@@ -162,7 +210,7 @@ func (t *Tab) Download(folder string, start func()) (path string, err error) {
 	if err == nil && last.State != browser.DownloadProgressStateCompleted {
 		err = errors.New("the browser gave up")
 	}
-	return filepath.Join(folder, last.GUID), explain(ctx, "save a file", err)
+	return filepath.Join(folder, last.GUID), t.explain(ctx, "save a file", err)
 }
 
 // Problems returns what went wrong in the tab so far: console errors, uncaught
@@ -216,10 +264,10 @@ func (t *Tab) Settle() error {
 		t.mu.Unlock()
 		write := fmt.Sprintf("console.debug(%q)", markPrefix+strconv.Itoa(mark))
 		if err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](write)); err != nil {
-			return explain(ctx, reading, err)
+			return t.explain(ctx, reading, err)
 		}
 		if err := t.wait(ctx, func() bool { return t.arrived >= mark }); err != nil {
-			return explain(ctx, reading, err)
+			return t.explain(ctx, reading, err)
 		}
 
 		if len(t.running()) == 0 {
@@ -227,7 +275,7 @@ func (t *Tab) Settle() error {
 		}
 		// An answer may make the page do more, so look again after it.
 		if err := t.wait(ctx, func() bool { return len(t.runningLocked()) == 0 }); err != nil {
-			return explain(ctx, "finish "+strings.Join(t.running(), ", "), err)
+			return t.explain(ctx, "finish "+strings.Join(t.running(), ", "), err)
 		}
 	}
 }
@@ -308,7 +356,7 @@ func (t *Tab) handle(event any) {
 		t.notify()
 
 	case *network.EventRequestWillBeSent:
-		t.requests[e.RequestID] = request{method: e.Request.Method, url: e.Request.URL, document: e.LoaderID}
+		t.requests[e.RequestID] = request{method: e.Request.Method, url: e.Request.URL, document: e.LoaderID, sent: time.Now()}
 	case *page.EventFrameNavigated:
 		// Another page has replaced the old one, whose requests do not always get
 		// an end.
@@ -318,12 +366,12 @@ func (t *Tab) handle(event any) {
 			t.notify()
 		}
 	case *network.EventResponseReceived:
-		r := t.requests[e.RequestID]
+		r, known := t.requests[e.RequestID]
 		if e.Response.Status >= 400 {
 			t.report(r.url, "%s: status %d", r, e.Response.Status)
 		}
-		if e.Response.MimeType == "text/event-stream" {
-			r.stream = true
+		if known { // and not of a page that is gone
+			r.answered, r.stream = true, e.Response.MimeType == "text/event-stream"
 			t.requests[e.RequestID] = r
 			t.notify()
 		}

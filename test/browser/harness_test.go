@@ -3,6 +3,7 @@ package browser
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"slices"
@@ -216,5 +217,20 @@ func TestTheServerDoesNotContainTheDriver(t *testing.T) {
 		if strings.Contains(p, "chromedp") || strings.Contains(p, "tapeshelf/test/") {
 			t.Errorf("cmd/tapeshelf imports %s", p)
 		}
+	}
+}
+
+// TestTheServersNameTheirRequests has the other side of a page that waits: what a server is
+// answering, and nothing that has its answer.
+func TestTheServersNameTheirRequests(t *testing.T) {
+	t.Parallel()
+	const request = "GET http://example.com/slow?a=1 ("
+	watch(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		if got := openRequests(); !strings.Contains(got, request) {
+			t.Errorf("%q is missing in: %s", request, got)
+		}
+	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/slow?a=1", nil))
+	if got := openRequests(); strings.Contains(got, request) {
+		t.Errorf("%q has its answer, but is in: %s", request, got)
 	}
 }

@@ -3,6 +3,7 @@ package fixture
 import (
 	"cmp"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -357,5 +358,40 @@ func TestSummaries(t *testing.T) {
 		if err != nil || last.Last.Things != int64(want.things) {
 			t.Errorf("%s: Summary counts %d games, %v", s, last.Last.Things, err)
 		}
+	}
+}
+
+// The page Summary is complete only when it has the files with the pictures in sight, so making them
+// must cost next to nothing. All of them together have the same few pictures each time, and each
+// of those is drawn once.
+func TestTheCoversAreDrawnOnce(t *testing.T) {
+	t.Parallel()
+	a := Open(Everyday)
+	entries := a.home.entriesOf(retro)
+	drawn, pictures := map[*byte]bool{}, 0
+	for range 2 {
+		for file := 1; ; file++ {
+			some := covers(entries, summary.PicturesFile(file))
+			if len(some) == 0 {
+				break
+			}
+			for _, p := range some {
+				drawn[&p.JPEG[0]] = true
+				pictures++
+			}
+		}
+	}
+	if pictures != 2*1716 || len(drawn) != drawnCovers {
+		t.Errorf("%d pictures were drawn for %d, want %d for %d", len(drawn), pictures, drawnCovers, 2*1716)
+	}
+	for _, e := range entries {
+		if e.Picture == nil {
+			continue
+		}
+		p, err := a.EntryPicture(t.Context(), retro, hex.EncodeToString(pictureHash(e.Picture)[:]))
+		if err != nil || !drawn[&p.Content[0]] {
+			t.Fatalf("the panel of %s has another picture than the frame, %v", e.Path, err)
+		}
+		break
 	}
 }
