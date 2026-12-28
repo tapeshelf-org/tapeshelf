@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1522 decisions; 1499 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1523 decisions; 1500 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1005,6 +1005,7 @@ As of December 24, 2026: 1522 decisions; 1499 with a test, 23 not testable here;
 | Without `TAPESHELF_PREVIEW_WORKERS` two previews are made at once; the variable sets the shared limit with summary pictures. | `internal/preview` `TestWorkers`; `internal/preview` `TestAtOnce`; `internal/preview` `TestSlots` |
 | The programs that make previews run with the lowest priority. | `internal/preview` `TestProgramsRunAtLowestPriority` (Linux: nice 19 and idle I/O class, through the shared program launcher) |
 | The type of a file comes from its name; files beginning with `._` are none. | `internal/preview` `TestKindOf` |
+| The newest photos of a collection get their previews first, by the date of the page Photos, which is the time of the file until the preview is made; the work goes on in that order after a restart. | `internal/preview` `TestTheOrderOfThePreviews`, `TestTheOrderWithRealDates` |
 | Files on a cloud mount get no previews. | `internal/preview` `TestTroubleThatPasses` (file `4.jpg` on the cloud place) |
 | A file that cannot be read costs only its own preview; the reason is noted and it is retried only after a change of content, size or version. | `internal/preview` `TestAFailureIsNotedOnce`; `internal/preview` `TestAnotherVersion`; `internal/preview` `TestBrokenFiles` |
 | A share that does not answer is not the file's fault; the next scan tries again. | `internal/preview` `TestTroubleThatPasses` |
@@ -1052,7 +1053,7 @@ As of December 24, 2026: 1522 decisions; 1499 with a test, 23 not testable here;
 | Other files such as `.xmp` are neither shown nor counted. | `internal/catalog` `TestWhichPhotosAreShown` (case "what is no photo") |
 | Counts follow by themselves; the grid waits for a quiet second and keeps what is looked at or selected. | `internal/web/pages/photos` `TestFragments`; `test/browser` `TestPhotoGridChanges`; `test/browser` `TestPhotos` |
 | While previews are missing, the page says how many are made or what they wait for, for all Photos collections. | `internal/web/pages/photos` `TestProgress` |
-| Previews are made in the order of the folder names, and a month in which some are missing says "previews still to come" while its collection gets more. | `internal/preview` `TestTheOrderOfThePreviews`; `internal/web/pages/photos` `TestPreviewsToCome`; `test/browser` `TestPreviewsStillToCome` |
+| A month without previews, or with shown photos that have none, says "previews still to come" while its collection gets more; the page fills from the top. | `internal/app/fixture` `TestPreviewsWhileTheyAreMade`; `internal/web/pages/photos` `TestPreviewsToCome`; `test/browser` `TestPreviewsStillToCome` |
 | The API has the same list of photos by month. | `internal/api` `TestPhotos`; `internal/web/pages/photos` `TestJSON` |
 | Click or Space selects one photo; "Select all" a month; "Select whole" a year or everything shown. | `test/browser` `TestPhotos`; `test/browser` `TestManyPhotos` (part "select and restore") |
 | A selected month is a range, not a list, so 50,000 photos cost nothing; only photos on a tape count. | `internal/collection` `TestSelectedPhotos`; `internal/web/pages/files` `TestPhotosOfMonths`; `test/browser` `TestPhotosFilter` |

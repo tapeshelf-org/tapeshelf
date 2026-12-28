@@ -414,7 +414,8 @@ func (w *work) counts() []CollectionStatus {
 // todo is a file of which something is missing.
 type todo struct {
 	file, content int64
-	collection    int // the index in work.collections
+	collection    int32 // the index in work.collections
+	day           int32 // the one on which the page Photos has the file, counted from 1970
 	want          Want
 	hash          catalog.SHA256
 }
@@ -443,7 +444,8 @@ type finished struct {
 	copied bool // the picture is from another collection
 }
 
-// plan finds everything that is missing. It keeps some bytes for each file with work.
+// plan finds everything that is missing, collection by collection. It keeps some bytes for
+// each file with work.
 func (s *Service) plan(ctx context.Context) (*work, error) {
 	w := &work{Service: s, dead: map[int]bool{}, stored: time.Now()}
 	var err error
@@ -462,6 +464,12 @@ func (s *Service) plan(ctx context.Context) (*work, error) {
 	return w, nil
 }
 
+// planCollection adds what is missing in a collection: the newest days first, as on the page
+// Photos. The files of one day come folder by folder and by name, so that the disk does not go
+// back and forth between the folders of two cameras.
+//
+// The day of a photo that nobody has looked into is that of its modification time. Its real one
+// becomes known together with its preview, so nothing has to be planned again for it.
 func (w *work) planCollection(ctx context.Context, index int) error {
 	c := w.collections[index]
 	var folders []catalog.Folder
@@ -472,7 +480,7 @@ func (w *work) planCollection(ctx context.Context, index int) error {
 	if err != nil {
 		return err
 	}
-	planned := map[int64]bool{} // by content
+	first, files := len(w.todo), int64(0)
 	for _, folder := range folders {
 		// As for the scanner: every byte of a cloud mount takes long and can cost money.
 		if folder.Totals.Files == 0 || placeOf(w.places, folder.Path).Kind == storage.Cloud {
@@ -494,23 +502,31 @@ func (w *work) planCollection(ctx context.Context, index int) error {
 			if err != nil {
 				return err
 			}
-			w.files += int64(len(page))
-			if w.perFiles != nil { // Missing plans one collection alone
-				w.perFiles[index] += int64(len(page))
-			}
-			for _, t := range missing {
-				if planned[t.content] {
-					w.files-- // its content is worked on once
-					if w.perFiles != nil {
-						w.perFiles[index]--
-					}
-					continue
+			if w.perFiles != nil { // Missing only counts one collection, and a job waits for it
+				if err := w.setDays(ctx, missing); err != nil {
+					return err
 				}
-				planned[t.content] = true
-				t.collection = index
+			}
+			files += int64(len(page))
+			for _, t := range missing {
+				t.collection = int32(index)
 				w.todo = append(w.todo, t)
 			}
 		}
+	}
+	mine := w.todo[first:]
+	slices.SortStableFunc(mine, func(a, b todo) int { return cmp.Compare(b.day, a.day) })
+	planned := make(map[int64]bool, len(mine)) // by content, which is worked on once
+	once := slices.DeleteFunc(mine, func(t todo) bool {
+		again := planned[t.content]
+		planned[t.content] = true
+		return again
+	})
+	w.todo = w.todo[:first+len(once)]
+	files -= int64(len(mine) - len(once))
+	w.files += files
+	if w.perFiles != nil {
+		w.perFiles[index] = files
 	}
 	return nil
 }
@@ -574,6 +590,19 @@ func (w *work) missing(ctx context.Context, c collection.PhotoCollection, page [
 		}
 	}
 	return list, nil
+}
+
+// setDays sets the days of some files.
+func (w *work) setDays(ctx context.Context, list []todo) error {
+	files := make([]int64, len(list))
+	for i, t := range list {
+		files[i] = t.file
+	}
+	taken, err := w.Catalog.PhotosTaken(ctx, files)
+	for i, t := range list {
+		list[i].day = int32(taken[t.file].Unix() / (24 * 60 * 60))
+	}
+	return err
 }
 
 // run works on everything. It returns errInterrupted when somebody else needs the disk,

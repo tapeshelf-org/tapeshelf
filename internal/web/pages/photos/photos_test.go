@@ -291,7 +291,7 @@ func TestProgress(t *testing.T) {
 	}{
 		{nil, ""},
 		{&previewing.Status{State: previewing.Idle, Files: 5, Done: 5}, ""},
-		{&previewing.Status{State: previewing.Making, Files: 4000, Done: 1000}, "Making previews: 1,000 of 4,000 photos and videos. They appear here by themselves, in the order of the folder names. 25%"},
+		{&previewing.Status{State: previewing.Making, Files: 4000, Done: 1000}, "Making previews: 1,000 of 4,000 photos and videos. They appear here by themselves, the newest first. 25%"},
 		{&previewing.Status{State: previewing.Making, Files: 4000, Done: 1000, WaitsForJob: 57}, "3,000 previews are still missing. The work goes on after job #57 /jobs/57, so that both do not need the disk at once."},
 		{&previewing.Status{State: previewing.Idle, Files: 5, Done: 3}, "2 previews are still missing, because some files could not be read. tapeshelf tries again after the next scan."},
 	} {

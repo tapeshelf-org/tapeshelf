@@ -413,24 +413,83 @@ func TestOnlyPhotosGetPreviews(t *testing.T) {
 	})
 }
 
-// The folders come by name, and the files in each by name, whenever they were found. With a folder
-// for each month, the oldest photos are the first ones. Demo mode shows the same order.
+// date changes when files were modified, such as "photos/a.jpg=2026-09-03 14:00".
+func (r *rig) date(files ...string) {
+	r.t.Helper()
+	for _, f := range files {
+		path, text, _ := strings.Cut(f, "=")
+		at, err := time.ParseInLocation("2006-01-02 15:04", text, time.Local)
+		must(r.t, err)
+		must(r.t, os.Chtimes(filepath.Join(r.root, path), at, at))
+	}
+}
+
+// wantOrder compares which photos the makers got since the last call, one after the other.
+func (r *rig) wantOrder(when string, want ...string) {
+	r.t.Helper()
+	got := locked(r, func() []string { made := r.made; r.made = nil; return made })
+	for i := range got {
+		got[i], _, _ = strings.Cut(got[i], " ")
+	}
+	if !slices.Equal(got, want) {
+		r.t.Errorf("%s: made %q, want %q", when, got, want)
+	}
+}
+
+// The newest day comes first, whatever the folders are called and whenever the files were found,
+// and the photos of a day come folder by folder, the outer ones first, and by name. Demo mode shows the same order.
 func TestTheOrderOfThePreviews(t *testing.T) {
 	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.Workers = 1
-		r.write("photos/2026/09/a.jpg=1")
+		r.write("photos/a new camera/1.jpg=1", "photos/a new camera/2.jpg=2", "photos/a new camera/3.jpg=3")
+		r.date("photos/a new camera/1.jpg=2026-09-03 09:00", "photos/a new camera/2.jpg=2026-09-03 23:30", "photos/a new camera/3.jpg=2026-09-04 00:10")
 		r.scan()
-		r.write("photos/2010/02/MOV_1.mp4=2", "photos/2010/02/DSC_9.jpg=3", "photos/2010/02-trip/b.jpg=4", "photos/2010/01/z.jpg=5", "photos/top.jpg=6")
+		r.write("photos/2010/02/old.jpg=4", "photos/2026/09/film.mp4=5", "photos/before-1970.jpg=6", "photos/2010/02/twice.jpg=7", "photos/twice.jpg=7")
+		r.date("photos/2010/02/old.jpg=2010-02-01 12:00", "photos/2026/09/film.mp4=2026-09-03 12:00", "photos/before-1970.jpg=1965-05-05 12:00",
+			"photos/2010/02/twice.jpg=2010-02-02 12:00", "photos/twice.jpg=2020-01-01 12:00")
 		r.scan()
 		r.run()
-		want := []string{"top.jpg", "z.jpg", "DSC_9.jpg", "MOV_1.mp4", "b.jpg", "a.jpg"}
-		for i := range want {
-			want[i] += " 256 details"
+		r.wantOrder("at first", "3.jpg", "1.jpg", "2.jpg", "film.mp4", "twice.jpg", "old.jpg", "before-1970.jpg")
+		if s := r.Status(); s.Files != 7 || s.Done != 7 {
+			t.Errorf("the status is %+v", s)
 		}
-		if got := locked(r, func() []string { return r.made }); !slices.Equal(got, want) {
-			t.Errorf("made %q, want %q", got, want)
+	})
+}
+
+// Nobody knows when a photo was taken before its preview is made. Until then the time of the file
+// counts, and afterwards the real one. The work goes on after a restart with what is left.
+func TestTheOrderWithRealDates(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(r *rig) {
+		r.Workers = 1
+		day := func(year int) time.Time { return time.Date(year, 1, 1, 12, 0, 0, 0, time.UTC) }
+		r.taken = map[string]time.Time{"copied.jpg": day(2003), "b.jpg": day(2020), "c.jpg": day(2019), "wrong-clock.jpg": day(2027)}
+		r.write("photos/copied.jpg=1", "photos/b.jpg=2", "photos/c.jpg=3", "photos/wrong-clock.jpg=4")
+		r.date("photos/copied.jpg=2026-12-01 12:00", "photos/b.jpg=2020-01-01 12:00", "photos/c.jpg=2019-01-01 12:00", "photos/wrong-clock.jpg=2018-01-01 12:00")
+		r.scan()
+		r.onMake = func(ctx context.Context, _ string) (string, error) {
+			select {
+			case <-time.After(4 * time.Second):
+				return "", nil
+			case <-ctx.Done():
+				return "", context.Cause(ctx)
+			}
 		}
+		r.run()
+		pass(9 * time.Second)
+		r.end()
+		r.wantOrder("before the restart", "copied.jpg", "b.jpg", "c.jpg")
+		r.open()
+		r.Workers = 1
+		r.set(func() { r.onMake = nil })
+		r.run()
+		r.wantOrder("after the restart", "c.jpg", "wrong-clock.jpg")
+
+		px := 96
+		r.photos("photos", collection.PhotoChanges{PreviewPx: &px})
+		settle()
+		r.wantOrder("another size", "wrong-clock.jpg", "b.jpg", "c.jpg", "copied.jpg")
 	})
 }
 

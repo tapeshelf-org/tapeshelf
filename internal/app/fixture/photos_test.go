@@ -288,7 +288,7 @@ func TestPreview(t *testing.T) {
 	}
 }
 
-// The day of the setup has as many pictures as the bar says, those of the oldest months, and every
+// The day of the setup has as many pictures as the bar says, those of the newest months, and every
 // page says the same about them.
 func TestPreviewsWhileTheyAreMade(t *testing.T) {
 	a := Open(FreshInstall)
@@ -331,9 +331,9 @@ func TestPreviewsWhileTheyAreMade(t *testing.T) {
 	for _, m := range months.Items {
 		sum += made[m.Month]
 		switch {
-		case m.Month < "2016-02" && (made[m.Month] != m.Files || m.Previews != app.PreviewLocal),
-			m.Month == "2016-02" && (made[m.Month] == 0 || made[m.Month] == m.Files),
-			m.Month > "2016-02" && (made[m.Month] != 0 || m.Previews != app.PreviewNone):
+		case m.Month > "2023-11" && (made[m.Month] != m.Files || m.Previews != app.PreviewLocal),
+			m.Month == "2023-11" && (made[m.Month] == 0 || made[m.Month] == m.Files || m.Previews != app.PreviewLocal),
+			m.Month < "2023-11" && (made[m.Month] != 0 || m.Previews != app.PreviewNone):
 			t.Errorf("%s has %d of %d previews and is %s", m.Month, made[m.Month], m.Files, m.Previews)
 		}
 	}

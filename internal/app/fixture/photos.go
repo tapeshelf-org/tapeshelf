@@ -6,7 +6,6 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
-	"math"
 	"path"
 	"slices"
 	"strings"
@@ -271,30 +270,38 @@ func (c contents) sizeOf(i int64) int64 {
 type photoRun struct {
 	app.PhotoMonth
 	folders []found
-	// madeUntil has the folders in which previews are still missing, with the name of the last
-	// file that has one, or "".
-	madeUntil map[string]string
+	// coming says that previews are still missing, and last is the last photo that has one, in
+	// the order of byDay. It is empty if none has.
+	coming bool
+	last   found
 }
 
-// isMade says whether the preview of a file in one of the folders is made.
+// byDay is the order in which the service for previews takes the photos: the newest day first,
+// and those of a day by folder and name. TestTheOrderOfThePreviews in internal/preview has it.
+func byDay(a, b found) int {
+	day := func(f found) string { return f.leaf.modified.Format(time.DateOnly) }
+	return cmp.Or(cmp.Compare(day(b), day(a)), cmp.Compare(path.Dir(a.path), path.Dir(b.path)), cmp.Compare(a.path, b.path))
+}
+
+// isMade says whether the preview of a photo of the run is made.
 func (r photoRun) isMade(f found) bool {
-	last, missing := r.madeUntil[path.Dir(f.path)]
-	return !missing || path.Base(f.path) <= last
+	return !r.coming || r.last.leaf != nil && byDay(f, r.last) <= 0
 }
 
-// previewsOfMonth is what app.PhotoMonths says while previews are being made: the newest and
-// the oldest photo stand for all of them.
-func (r photoRun) previewsOfMonth() app.PreviewState {
-	begun := len(r.madeUntil) < len(r.folders)
-	for _, last := range r.madeUntil {
-		begun = begun || last != ""
+// stopAfter leaves the run with only some previews.
+func (r *photoRun) stopAfter(made int64) {
+	r.coming, r.Previews = true, app.PreviewNone
+	if made == 0 {
+		return
 	}
-	if begun {
-		if files := r.files(); r.isMade(files[0]) || r.isMade(files[len(files)-1]) {
-			return app.PreviewLocal
-		}
+	files := r.files()
+	newest, oldest := files[0], files[len(files)-1]
+	slices.SortFunc(files, byDay)
+	r.last = files[made-1]
+	// As in app.PhotoMonths, the newest and the oldest photo stand for all of them.
+	if r.isMade(newest) || r.isMade(oldest) {
+		r.Previews = app.PreviewLocal
 	}
-	return app.PreviewNone
 }
 
 // photoRuns returns everything in a collection of photos, the newest month first.
@@ -306,13 +313,6 @@ func (a *App) photoRuns(id string) ([]photoRun, error) {
 	c := a.home.collection(id)
 	if c.Kind != collection.Photos {
 		return nil, fault.New(fault.NotFound, "%s is not a collection of photos.", c.Name)
-	}
-	// The service for previews takes the folders by name and the files in each by name, so the
-	// oldest months are the first ones here. TestTheOrderOfThePreviews in internal/preview has
-	// that order.
-	made := int64(math.MaxInt64)
-	if progress, _ := a.PreviewProgress(context.Background()); progress != nil {
-		made = progress.Of(id).Done
 	}
 	var runs []photoRun
 	var walk func(found)
@@ -331,41 +331,28 @@ func (a *App) photoRuns(id string) ([]photoRun, error) {
 			if month.Tape != "" && month.Month < firstPreview(c.Settings.Photos.KeepLocal) {
 				month.Previews, month.PreviewsTape = app.PreviewOnTape, month.Tape
 			}
-			i, runs = len(runs), append(runs, photoRun{PhotoMonth: month, madeUntil: map[string]string{}})
+			i, runs = len(runs), append(runs, photoRun{PhotoMonth: month})
 		}
 		runs[i].Files += sum.files
 		runs[i].Bytes += sum.bytes
 		runs[i].Gone += f.node.gone
 		runs[i].folders = append(runs[i].folders, f)
-		if made < sum.files {
-			runs[i].madeUntil[f.path] = lastMade(f, made)
-		}
-		made = max(made-sum.files, 0)
 	}
 	walk(root)
-	for i, r := range runs {
-		if len(r.madeUntil) > 0 {
-			runs[i].Previews = r.previewsOfMonth()
-		}
-	}
 	// What is not on tape comes first in a month that has both.
 	slices.SortFunc(runs, func(a, b photoRun) int {
 		return cmp.Or(cmp.Compare(b.Month, a.Month), cmp.Compare(a.Tape, b.Tape))
 	})
+	if progress, _ := a.PreviewProgress(context.Background()); progress != nil {
+		made := progress.Of(id).Done
+		for i := range runs {
+			if made < runs[i].Files {
+				runs[i].stopAfter(made)
+			}
+			made = max(made-runs[i].Files, 0)
+		}
+	}
 	return runs, nil
-}
-
-// lastMade is the name of the last file with a preview in a folder that has only some, or "".
-func lastMade(folder found, made int64) string {
-	if made == 0 {
-		return ""
-	}
-	var names []string
-	for _, f := range folder.list() {
-		names = append(names, path.Base(f.path))
-	}
-	slices.Sort(names)
-	return names[made-1]
 }
 
 // firstPreview is the first month whose previews stay here. The years are whole ones.
@@ -389,7 +376,7 @@ func (r photoRun) files() []found {
 
 func (a *App) photo(r photoRun, f found) app.Photo {
 	p := app.Photo{File: a.file(f), Day: f.leaf.modified.Format(time.DateOnly), Preview: r.Previews, Pixels: a.home.collection(f.collection).Settings.Photos.PreviewPx}
-	if len(r.madeUntil) > 0 {
+	if r.coming {
 		p.Preview = app.PreviewLocal
 	}
 	if p.File.Photo == nil || !r.isMade(f) {

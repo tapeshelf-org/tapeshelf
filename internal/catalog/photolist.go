@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"math"
 	"slices"
@@ -339,6 +340,23 @@ func (t Tx) Photos(collection int64, f PhotoFilter, page paging.Request) (none p
 		}
 	}
 	return t.photos(result.End())
+}
+
+// PhotosTaken returns the times by which the page Photos orders some files, as in Photo.Taken.
+// One that the page does not show is missing.
+func (c *Catalog) PhotosTaken(ctx context.Context, files []int64) (map[int64]time.Time, error) {
+	if len(files) == 0 {
+		return nil, nil
+	}
+	rows, err := c.store.Read().ListPhotoRows(ctx, files)
+	if err != nil {
+		return nil, err
+	}
+	taken := make(map[int64]time.Time, len(rows))
+	for _, r := range rows {
+		taken[r.FileID] = time.Unix(r.Taken, 0).UTC()
+	}
+	return taken, nil
 }
 
 // photos completes a page.
