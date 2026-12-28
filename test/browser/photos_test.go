@@ -202,6 +202,31 @@ func TestPreviewsOnTape(t *testing.T) {
 	p.waitUntil("it is selected", `count() === "1 selected"`)
 }
 
+// TestPreviewsStillToCome has the day of the setup, when only the oldest months have pictures.
+func TestPreviewsStillToCome(t *testing.T) {
+	t.Parallel()
+	pages := demo.New(slog.New(slog.DiscardHandler), false)
+	p := openSized(t, serve(t, behindGate(t, pages))+demo.URL(fixture.FreshInstall, routes.Photos("photos")), 1440, 800)
+	p.gridIsReady()
+	const says = `month("September 2026").querySelector(".photogrid-files").textContent`
+	p.waitUntil("the newest month has names", `photosOf("September 2026")[0]?.textContent.startsWith("DSC_")`)
+	if got := value[string](p, says); !strings.Contains(got, "previews still to come") || strings.Contains(got, "no previews yet") {
+		t.Errorf("a month whose previews are to come says %q", got)
+	}
+	// The work is over, and this month has none.
+	p.run(`document.querySelector("[data-photogrid-coming]").removeAttribute("data-photogrid-coming"); document.querySelector("#photos-grid").dispatchEvent(new Event("photogrid:refresh"))`)
+	p.waitUntil("nothing is to come any more", says+`.includes("no previews yet")`)
+
+	// February 2016 has only a few, and those are not the newest ones.
+	p.run(`document.querySelector("#photos-previews-photos").setAttribute("data-photogrid-coming", ""); const at = document.querySelector("[name=at]"); at.value = [...at.options].find((one) => one.label === "2015").value; at.dispatchEvent(new Event("change", {bubbles: true}))`)
+	p.run(`month("December 2015").scrollIntoView({block: "end"})`)
+	p.waitUntil("a month with some says that more are to come", `month("February 2016")?.querySelector(".photogrid-files").textContent.includes("previews still to come")`)
+	p.waitUntil("an old month has pictures", `photosOf("December 2015")[0]?.querySelector("img")?.naturalWidth > 0`)
+	if got := value[string](p, `month("December 2015").querySelector(".photogrid-files").textContent`); strings.Contains(got, "previews") {
+		t.Errorf("a month with pictures says %q", got)
+	}
+}
+
 func TestPhotosOnAPhone(t *testing.T) {
 	t.Parallel()
 	p := photosPage(t, "?at=2016-07", 390, 844)

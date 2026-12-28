@@ -73,7 +73,7 @@
       <div id="photos-changed" hidden></div>
       <div id="photos-changed-error" class="error action-error" role="alert"></div>
       <div id="photos-progress" class="photos-progress">
-        <p>Making previews: 14,946 of 48,211 photos and videos. They appear here by themselves.&#32;</p>
+        <p>Making previews: 14,946 of 48,211 photos and videos. They appear here by themselves, in the order of the folder names.&#32;</p>
         <progress class="bar" max="100" value="31" aria-label="Previews"></progress>
       </div>
       <div id="photos-progress-error" class="error action-error" role="alert"></div>
@@ -114,7 +114,7 @@
               <p class="visually-hidden" role="status" data-photogrid-status></p>
             </div>
           </section>
-          <div id="photos-previews-photos" class="photos-settings">
+          <div id="photos-previews-photos" class="photos-settings" data-photogrid-coming>
             <div class="box box--raised">
               <div class="heading">
                 <div class="heading-text">
@@ -132,12 +132,13 @@
                 <dt>Kept here</dt>
                 <dd>Last 10 years</dd>
                 <dt>In tapeshelf</dt>
-                <dd>none yet</dd>
+                <dd>72 MB · 2010–2016</dd>
                 <dt>On tape</dt>
                 <dd>nothing yet</dd>
                 <dt>GPS location</dt>
                 <dd>not saved</dd>
               </dl>&#32;
+              <a id="dialog:/collections/photos/previews/delete" class="btn" href="/collections/photos/previews/delete" hx-get="/collections/photos/previews/delete" hx-target="#photos-dialog-place" hx-swap="innerHTML" hx-sync="#photos-dialog-place:replace" aria-haspopup="dialog">Delete these previews from tapeshelf</a>&#32;
               <p class="hint">A new size is made from the NAS right away. Tapes already written keep the size they have, also when you load previews from them. Deleting only frees space here; the copies on tape stay. A video shows one frame.</p>
             </div>
           </div>

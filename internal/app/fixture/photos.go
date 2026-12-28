@@ -6,6 +6,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"math"
 	"path"
 	"slices"
 	"strings"
@@ -270,6 +271,30 @@ func (c contents) sizeOf(i int64) int64 {
 type photoRun struct {
 	app.PhotoMonth
 	folders []found
+	// madeUntil has the folders in which previews are still missing, with the name of the last
+	// file that has one, or "".
+	madeUntil map[string]string
+}
+
+// isMade says whether the preview of a file in one of the folders is made.
+func (r photoRun) isMade(f found) bool {
+	last, missing := r.madeUntil[path.Dir(f.path)]
+	return !missing || path.Base(f.path) <= last
+}
+
+// previewsOfMonth is what app.PhotoMonths says while previews are being made: the newest and
+// the oldest photo stand for all of them.
+func (r photoRun) previewsOfMonth() app.PreviewState {
+	begun := len(r.madeUntil) < len(r.folders)
+	for _, last := range r.madeUntil {
+		begun = begun || last != ""
+	}
+	if begun {
+		if files := r.files(); r.isMade(files[0]) || r.isMade(files[len(files)-1]) {
+			return app.PreviewLocal
+		}
+	}
+	return app.PreviewNone
 }
 
 // photoRuns returns everything in a collection of photos, the newest month first.
@@ -281,6 +306,13 @@ func (a *App) photoRuns(id string) ([]photoRun, error) {
 	c := a.home.collection(id)
 	if c.Kind != collection.Photos {
 		return nil, fault.New(fault.NotFound, "%s is not a collection of photos.", c.Name)
+	}
+	// The service for previews takes the folders by name and the files in each by name, so the
+	// oldest months are the first ones here. TestTheOrderOfThePreviews in internal/preview has
+	// that order.
+	made := int64(math.MaxInt64)
+	if progress, _ := a.PreviewProgress(context.Background()); progress != nil {
+		made = progress.Of(id).Done
 	}
 	var runs []photoRun
 	var walk func(found)
@@ -296,25 +328,44 @@ func (a *App) photoRuns(id string) ([]photoRun, error) {
 		i := slices.IndexFunc(runs, func(r photoRun) bool { return r.Month == month.Month && r.Tape == month.Tape })
 		if i < 0 {
 			month.Version = 1
-			switch {
-			case a.scenario == FreshInstall: // it is the first evening
-				month.Previews = app.PreviewNone
-			case month.Tape != "" && month.Month < firstPreview(c.Settings.Photos.KeepLocal):
+			if month.Tape != "" && month.Month < firstPreview(c.Settings.Photos.KeepLocal) {
 				month.Previews, month.PreviewsTape = app.PreviewOnTape, month.Tape
 			}
-			i, runs = len(runs), append(runs, photoRun{PhotoMonth: month})
+			i, runs = len(runs), append(runs, photoRun{PhotoMonth: month, madeUntil: map[string]string{}})
 		}
 		runs[i].Files += sum.files
 		runs[i].Bytes += sum.bytes
 		runs[i].Gone += f.node.gone
 		runs[i].folders = append(runs[i].folders, f)
+		if made < sum.files {
+			runs[i].madeUntil[f.path] = lastMade(f, made)
+		}
+		made = max(made-sum.files, 0)
 	}
 	walk(root)
+	for i, r := range runs {
+		if len(r.madeUntil) > 0 {
+			runs[i].Previews = r.previewsOfMonth()
+		}
+	}
 	// What is not on tape comes first in a month that has both.
 	slices.SortFunc(runs, func(a, b photoRun) int {
 		return cmp.Or(cmp.Compare(b.Month, a.Month), cmp.Compare(a.Tape, b.Tape))
 	})
 	return runs, nil
+}
+
+// lastMade is the name of the last file with a preview in a folder that has only some, or "".
+func lastMade(folder found, made int64) string {
+	if made == 0 {
+		return ""
+	}
+	var names []string
+	for _, f := range folder.list() {
+		names = append(names, path.Base(f.path))
+	}
+	slices.Sort(names)
+	return names[made-1]
 }
 
 // firstPreview is the first month whose previews stay here. The years are whole ones.
@@ -338,8 +389,11 @@ func (r photoRun) files() []found {
 
 func (a *App) photo(r photoRun, f found) app.Photo {
 	p := app.Photo{File: a.file(f), Day: f.leaf.modified.Format(time.DateOnly), Preview: r.Previews, Pixels: a.home.collection(f.collection).Settings.Photos.PreviewPx}
-	if p.File.Photo == nil {
-		p.Preview = app.PreviewNone // it only says how to develop a photo
+	if len(r.madeUntil) > 0 {
+		p.Preview = app.PreviewLocal
+	}
+	if p.File.Photo == nil || !r.isMade(f) {
+		p.Preview = app.PreviewNone // not yet, or it only says how to develop a photo
 	}
 	if p.Preview == app.PreviewLocal {
 		p.Tag = previewTag
@@ -601,7 +655,8 @@ func seasonOf(month string) string {
 // LoadPreviews is an action.
 func (a *App) LoadPreviews(context.Context, string, string) (*job.Job, error) { return nil, Refused() }
 
-// PreviewsToDelete has the previews of Previews. Those of photos that no tape has stay.
+// PreviewsToDelete has the previews of Previews. Those of photos that no tape has stay. While
+// they are being made, no tape has any photo.
 func (a *App) PreviewsToDelete(ctx context.Context, id string) (d app.PreviewsToDelete, err error) {
 	c, err := a.Collection(ctx, id)
 	if err != nil {
@@ -613,7 +668,9 @@ func (a *App) PreviewsToDelete(ctx context.Context, id string) (d app.PreviewsTo
 	d.Collection = c.Name
 	uses, err := a.Previews(ctx)
 	for _, u := range uses.Usage {
-		if s := c.Statistics; u.Collection == id && u.Bytes > 0 && s.Files > 0 {
+		if uses.Progress != nil && u.Collection == id {
+			d.StayFiles, d.StayBytes = uses.Progress.Of(id).Done, u.Bytes
+		} else if s := c.Statistics; u.Collection == id && u.Bytes > 0 && s.Files > 0 {
 			d.StayFiles, d.StayBytes = s.WaitingFiles, u.Bytes*s.WaitingFiles/s.Files
 			d.Files, d.Bytes = s.Files-d.StayFiles, u.Bytes-d.StayBytes
 		}

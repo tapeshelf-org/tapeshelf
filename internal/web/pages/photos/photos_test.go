@@ -261,6 +261,29 @@ func TestNewPage(t *testing.T) {
 	}
 }
 
+// Only while previews of this collection are being made, the grid says that more are to come.
+func TestPreviewsToCome(t *testing.T) {
+	some := func(state previewing.State, done int64) *previewing.Status {
+		return &previewing.Status{State: state, Files: 9, Done: 4, Collections: []previewing.CollectionStatus{{Collection: "other", Files: 5}, {Collection: "trips", Files: 4, Done: done}}}
+	}
+	for name, tt := range map[string]struct {
+		status *previewing.Status
+		want   bool
+	}{
+		"no previews at all":      {nil, false},
+		"some are missing":        {some(previewing.Making, 3), true},
+		"only others are missing": {some(previewing.Making, 4), false},
+		"some cannot be read":     {some(previewing.Idle, 3), false},
+	} {
+		d := someData()
+		d.previews.Progress = tt.status
+		var html strings.Builder
+		if err := Previews(newPage(d, nil, golden.Now)).Render(t.Context(), &html); err != nil || strings.Contains(html.String(), " data-photogrid-coming") != tt.want {
+			t.Errorf("%s: %s, %v", name, html.String(), err)
+		}
+	}
+}
+
 func TestProgress(t *testing.T) {
 	for _, tt := range []struct {
 		status *previewing.Status
@@ -268,7 +291,7 @@ func TestProgress(t *testing.T) {
 	}{
 		{nil, ""},
 		{&previewing.Status{State: previewing.Idle, Files: 5, Done: 5}, ""},
-		{&previewing.Status{State: previewing.Making, Files: 4000, Done: 1000}, "Making previews: 1,000 of 4,000 photos and videos. They appear here by themselves. 25%"},
+		{&previewing.Status{State: previewing.Making, Files: 4000, Done: 1000}, "Making previews: 1,000 of 4,000 photos and videos. They appear here by themselves, in the order of the folder names. 25%"},
 		{&previewing.Status{State: previewing.Making, Files: 4000, Done: 1000, WaitsForJob: 57}, "3,000 previews are still missing. The work goes on after job #57 /jobs/57, so that both do not need the disk at once."},
 		{&previewing.Status{State: previewing.Idle, Files: 5, Done: 3}, "2 previews are still missing, because some files could not be read. tapeshelf tries again after the next scan."},
 	} {

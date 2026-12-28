@@ -104,9 +104,9 @@ func (a *App) Previews(ctx context.Context) (s app.PreviewsStatus, err error) {
 	s.Progress, _ = a.PreviewProgress(ctx)
 	for _, c := range a.home.collections {
 		if c.Kind == collection.Photos {
-			one := preview.Usage{Collection: c.ID}
-			if a.scenario != FreshInstall {
-				one.Bytes = 160_000_000
+			one := preview.Usage{Collection: c.ID, Bytes: 160_000_000}
+			if s.Progress != nil {
+				one.Bytes = s.Progress.Of(c.ID).Done * previewBytes
 			}
 			s.Usage = append(s.Usage, one)
 		}
@@ -117,8 +117,12 @@ func (a *App) Previews(ctx context.Context) (s app.PreviewsStatus, err error) {
 // madePreviews is how far the previews are on the first day, as in the mockup FirstDay (07).
 const madePreviews = 31 // percent
 
+// previewBytes is about what one preview with 160 px takes. The 33,000 that Everyday has here
+// take 160 MB.
+const previewBytes = 4_800
+
 // PreviewProgress returns the previews of the fresh install while they are being made, right
-// after the setup. The other scenarios have all of them.
+// after the setup. photoRuns says which ones are made. The other scenarios have all of them.
 func (a *App) PreviewProgress(context.Context) (*preview.Status, error) {
 	if a.scenario != FreshInstall {
 		return nil, nil

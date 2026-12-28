@@ -154,9 +154,9 @@ templ Selection(collection string) {
 }
 
 // Previews is the box about the previews of the collection. The buttons that load some are in
-// it, and the grid presses them.
+// it, and the grid presses them. The grid also looks there whether more previews are to come.
 templ Previews(vm PageVM) {
-	<div id={ vm.PreviewsID } class="photos-settings">
+	<div id={ vm.PreviewsID } class="photos-settings" data-photogrid-coming?={ vm.Previews.Coming }>
 		@previews(vm.Previews, vm.SettingsURL)
 	</div>
 }

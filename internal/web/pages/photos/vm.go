@@ -103,6 +103,7 @@ type PreviewsVM struct {
 	OnTape          string            // the tapes, or ""
 	Delete          ui.DialogBtnProps // without a URL if there are none
 	Load            []LoadVM
+	Coming          bool // some of this collection are still to be made
 }
 
 func newPage(d data, q url.Values, now time.Time) PageVM {
@@ -221,6 +222,10 @@ func newPreviews(d data) PreviewsVM {
 		if set.SaveGPS {
 			vm.GPS = copy.PhotosPreviewsGPSOn
 		}
+	}
+	if s := d.previews.Progress; s != nil && s.State == preview.Making {
+		one := s.Of(d.collection.ID)
+		vm.Coming = one.Done < one.Files
 	}
 	for _, p := range d.previews.Usage {
 		if p.Collection == d.collection.ID && p.Bytes > 0 {

@@ -14,6 +14,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
+	"github.com/tapeshelf-org/tapeshelf/internal/preview"
 )
 
 // The months say the same as the tapes, the collection and the page What changed.
@@ -284,6 +285,72 @@ func TestPreview(t *testing.T) {
 	}
 	if !slices.IsSorted([]string{firstPreview("5y"), firstPreview("1y"), firstPreview("none")}) || firstPreview("10y") != "2016-01" || firstPreview("all") != "" {
 		t.Error("the first months with previews are wrong")
+	}
+}
+
+// The day of the setup has as many pictures as the bar says, those of the oldest months, and every
+// page says the same about them.
+func TestPreviewsWhileTheyAreMade(t *testing.T) {
+	a := Open(FreshInstall)
+	status, err := a.Previews(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	progress := status.Progress.Of("photos")
+	if progress != (preview.CollectionStatus{Collection: "photos", Files: 48_211, Done: 14_946}) || status.Usage[0].Bytes != 14_946*previewBytes {
+		t.Errorf("the previews are %+v and take %+v", progress, status.Usage)
+	}
+	made := map[string]int64{}
+	var some, missing app.Photo
+	for next := ""; ; {
+		page, err := a.Photos(t.Context(), "photos", app.PhotoFilter{}, paging.Request{Limit: 5000, Cursor: next})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range page.Items {
+			switch p.Preview {
+			case app.PreviewLocal:
+				made[p.Day[:7]]++
+				some = p
+			case app.PreviewNone:
+				missing = p
+			}
+			if (p.Tag != "") != (p.Preview == app.PreviewLocal) {
+				t.Errorf("%s is %s with the tag %q", p.Path, p.Preview, p.Tag)
+			}
+		}
+		if next = page.Next; next == "" {
+			break
+		}
+	}
+	months, err := a.PhotoMonths(t.Context(), "photos", app.PhotoFilter{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := int64(0)
+	for _, m := range months.Items {
+		sum += made[m.Month]
+		switch {
+		case m.Month < "2016-02" && (made[m.Month] != m.Files || m.Previews != app.PreviewLocal),
+			m.Month == "2016-02" && (made[m.Month] == 0 || made[m.Month] == m.Files),
+			m.Month > "2016-02" && (made[m.Month] != 0 || m.Previews != app.PreviewNone):
+			t.Errorf("%s has %d of %d previews and is %s", m.Month, made[m.Month], m.Files, m.Previews)
+		}
+	}
+	if sum != progress.Done {
+		t.Errorf("%d photos have a preview, and the bar says %d", sum, progress.Done)
+	}
+	if picture, err := a.Preview(t.Context(), some.ID, 160); err != nil || len(picture.Content) == 0 {
+		t.Errorf("%s has no picture: %v", some.Path, err)
+	}
+	if _, err := a.Preview(t.Context(), missing.ID, 160); err == nil {
+		t.Errorf("%s has a picture", missing.Path)
+	}
+	if got, err := a.Thumbnails(t.Context(), []int64{some.ID, missing.ID}); err != nil || len(got) != 1 || got[some.ID].Tag == "" {
+		t.Errorf("the thumbnails are %v, %v", got, err)
+	}
+	if d, err := a.PreviewsToDelete(t.Context(), "photos"); err != nil || d.Files != 0 || d.StayFiles != progress.Done || d.StayBytes != status.Usage[0].Bytes {
+		t.Errorf("to delete: %+v, %v", d, err)
 	}
 }
 

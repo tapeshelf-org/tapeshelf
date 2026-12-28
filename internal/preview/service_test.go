@@ -413,6 +413,27 @@ func TestOnlyPhotosGetPreviews(t *testing.T) {
 	})
 }
 
+// The folders come by name, and the files in each by name, whenever they were found. With a folder
+// for each month, the oldest photos are the first ones. Demo mode shows the same order.
+func TestTheOrderOfThePreviews(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(r *rig) {
+		r.Workers = 1
+		r.write("photos/2026/09/a.jpg=1")
+		r.scan()
+		r.write("photos/2010/02/MOV_1.mp4=2", "photos/2010/02/DSC_9.jpg=3", "photos/2010/02-trip/b.jpg=4", "photos/2010/01/z.jpg=5", "photos/top.jpg=6")
+		r.scan()
+		r.run()
+		want := []string{"top.jpg", "z.jpg", "DSC_9.jpg", "MOV_1.mp4", "b.jpg", "a.jpg"}
+		for i := range want {
+			want[i] += " 256 details"
+		}
+		if got := locked(r, func() []string { return r.made }); !slices.Equal(got, want) {
+			t.Errorf("made %q, want %q", got, want)
+		}
+	})
+}
+
 // The content counts, not the path.
 func TestNothingIsMadeTwice(t *testing.T) {
 	t.Parallel()

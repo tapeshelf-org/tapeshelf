@@ -1092,7 +1092,7 @@ Photos collections also keep the camera and the length of videos. Positions are 
 - A photo that nobody has read yet is in the month of its modification time, without a preview. It moves to its real month as soon as the date is known.
 - Other files, such as the `.xmp` next to a photo, are neither there nor counted. The page Files has them.
 - The numbers above the grid and in the box "Previews" follow by themselves. The grid waits until nobody has scrolled or typed for a second, and what somebody looks at or has selected stays in its place.
-- While previews are missing, the page says how many are made, or what they wait for. These numbers are for all Photos collections together.
+- While previews are missing, the page says how many are made, or what they wait for. These numbers are for all Photos collections together. The folders come in the order of their names, so with a folder for each month the oldest photos get their previews first, and the newest months at the top of the page stay without pictures for a while. A month in which previews are missing then says "previews still to come". When the work is over, a month without any says "no previews yet".
 
 **Selecting photos.** A click, or Space on the keyboard, selects one photo. "Select all" next to a month selects the whole month, and "Select whole" above the grid a year or everything that is shown, such as everything on one tape. A photo can be taken out again.
 

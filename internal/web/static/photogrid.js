@@ -45,7 +45,8 @@
 // Around the element with data-photogrid-page, or else in the document, these are used if
 // they are there: a <form data-photogrid-filter> with fields named at, tape, q and size, a
 // place [data-photogrid-selection] for what is selected, and a button in
-// [data-photogrid-load="T003"], which the button in the grid presses.
+// [data-photogrid-load="T003"], which the button in the grid presses. While there is an element
+// with data-photogrid-coming, previews are still being made, and months in which some are missing say so.
 //
 // If that place has a <form data-photogrid-restore>, whole months can be selected too: in the
 // heading of a month, and by year in [data-photogrid-whole], which has a list and a button.
@@ -73,6 +74,7 @@
 		on_tape: "These previews are only on {tape}.",
 		maybe_on_tape: "{tape} may have the previews of photos that are gone from the NAS.",
 		no_previews: "no previews yet",
+		previews_coming: "previews still to come",
 		load: "Load from {tape}",
 		loading: "Loading …",
 		failed: "The photos could not be loaded.",
@@ -462,7 +464,10 @@
 			let text = filesText(s.files);
 			const selected = countChosen(s.buckets);
 			if (selected) text = fill(texts.in_month, { files: text, n: count.format(selected) });
-			if (s.buckets[0].previews === "none" && !loaded.get(s.key)?.items.some((one) => one.preview?.url || one.preview?.load)) text += " · " + texts.no_previews;
+			const none = s.buckets[0].previews === "none", items = loaded.get(s.key)?.items ?? [];
+			if (page.querySelector("[data-photogrid-coming]")) {
+				if (none || items.some((one) => one.preview?.available === "none")) text += " · " + texts.previews_coming;
+			} else if (none && !items.some((one) => one.preview?.url || one.preview?.load)) text += " · " + texts.no_previews;
 			if (!s.tape && texts.waits) text += " · " + texts.waits;
 			set(files, text);
 			all.hidden = !restoreForm || !s.tape || !s.buckets[0].month;

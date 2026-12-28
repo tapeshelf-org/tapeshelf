@@ -69,7 +69,7 @@ const (
 )
 
 func PhotosProgressMaking(done, files string) string {
-	return "Making previews: " + done + " of " + files + " photos and videos. They appear here by themselves."
+	return "Making previews: " + done + " of " + files + " photos and videos. They appear here by themselves, in the order of the folder names."
 }
 func PhotosProgressJob(job string) string { return "job #" + job }
 
