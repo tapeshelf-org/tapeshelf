@@ -468,14 +468,7 @@ func TestTheOrderWithRealDates(t *testing.T) {
 		r.write("photos/copied.jpg=1", "photos/b.jpg=2", "photos/c.jpg=3", "photos/wrong-clock.jpg=4")
 		r.date("photos/copied.jpg=2026-12-01 12:00", "photos/b.jpg=2020-01-01 12:00", "photos/c.jpg=2019-01-01 12:00", "photos/wrong-clock.jpg=2018-01-01 12:00")
 		r.scan()
-		r.onMake = func(ctx context.Context, _ string) (string, error) {
-			select {
-			case <-time.After(4 * time.Second):
-				return "", nil
-			case <-ctx.Done():
-				return "", context.Cause(ctx)
-			}
-		}
+		r.onMake = slowly
 		r.run()
 		pass(9 * time.Second)
 		r.end()
@@ -1003,14 +996,7 @@ func TestAJobWaitsForPreviews(t *testing.T) {
 		// A program ends when the work is interrupted, as those of preview.Tools do. One that
 		// went on would deliver its picture, which would be kept or not depending on whether
 		// the check of the file came before the end of its context.
-		r.onMake = func(ctx context.Context, _ string) (string, error) {
-			select {
-			case <-time.After(4 * time.Second):
-				return "", nil
-			case <-ctx.Done():
-				return "", context.Cause(ctx)
-			}
-		}
+		r.onMake = slowly
 		r.faults["family/broken.jpg"] = os.ErrPermission
 		r.run()
 		later()
@@ -1019,7 +1005,7 @@ func TestAJobWaitsForPreviews(t *testing.T) {
 			t.Errorf("%d are missing, %v", n, err)
 		}
 
-		end := r.Hurry(57, "family")
+		end := r.Hurry(57, "family", 0)
 		if _, working := r.Left(); !working {
 			t.Error("nobody works for the job")
 		}
@@ -1050,7 +1036,7 @@ func TestAJobWaitsForPreviews(t *testing.T) {
 		r.want("after the job", "photos", "a.jpg: 256 of a.jpg, details", "b.jpg: 256 of b.jpg, details")
 
 		// Nothing is left to do, so nobody waits long.
-		end = r.Hurry(58, "photos")
+		end = r.Hurry(58, "photos", 0)
 		settle()
 		if _, working := r.Left(); working {
 			t.Error("there is nothing to wait for")
@@ -1062,12 +1048,135 @@ func TestAJobWaitsForPreviews(t *testing.T) {
 		r.scan()
 		r.set(func() { r.broken = errors.New("no vips") })
 		later()
-		end = r.Hurry(59, "family")
+		end = r.Hurry(59, "family", 0)
 		later()
 		if _, working := r.Left(); working {
 			t.Error("nothing comes without the programs")
 		}
 		end()
+	})
+}
+
+// willWrite gives a job the photos that it writes to its next volume, and adds the job for 0.
+func (r *rig) willWrite(job int64, paths ...string) int64 {
+	r.t.Helper()
+	ctx := r.t.Context()
+	photos := r.number("photos")
+	must(r.t, r.store.WriteTx(ctx, func(q *gen.Queries) (err error) {
+		if job == 0 {
+			job, err = q.AddJob(ctx, gen.AddJobParams{Kind: "write", Title: "Write", Tapes: "[]", Params: "{}", State: "running", Access: "new"})
+		}
+		return errors.Join(err, q.DeleteJobItems(ctx, job))
+	}))
+	for n, path := range paths {
+		f, err := r.catalog.File(ctx, r.file(photos, path).ID)
+		must(r.t, err)
+		must(r.t, r.store.WriteTx(ctx, func(q *gen.Queries) error {
+			return q.AddJobItem(ctx, gen.AddJobItemParams{Job: job, N: int64(n) + 1, Item: f.Item})
+		}))
+	}
+	return job
+}
+
+// onTape puts photos of the collection "photos" on a tape, and returns its number.
+func (r *rig) onTape(paths ...string) int64 {
+	r.t.Helper()
+	ctx := r.t.Context()
+	photos := r.number("photos")
+	tape := catalogtest.Tape(r.t, r.store, photos)
+	var written []catalog.Written
+	for i, path := range paths {
+		f, err := r.catalog.File(ctx, r.file(photos, path).ID)
+		must(r.t, err)
+		written = append(written, catalog.Written{
+			Partition: "b", Block: int64(i), Size: f.Size, Content: &catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: *f.SHA256},
+		})
+	}
+	ids, err := r.catalog.RecordWritten(ctx, tape, 1, catalogtest.Now, written)
+	must(r.t, err)
+	must(r.t, r.catalog.Verified(ctx, ids, catalogtest.Now))
+	return tape
+}
+
+// slowly lets every preview take four seconds, unless the work is interrupted.
+func slowly(ctx context.Context, _ string) (string, error) {
+	select {
+	case <-time.After(4 * time.Second):
+		return "", nil
+	case <-ctx.Done():
+		return "", context.Cause(ctx)
+	}
+}
+
+// While a job waits, the photos of its volume come first, and of these the newest: those that it
+// writes, and those that the tape has already. So the tape gets as many as there is time for. Then
+// comes the rest of the collection. The next volume of the same job has photos of its own.
+func TestTheVolumeOfAJobComesFirst(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(r *rig) {
+		r.Workers = 1
+		r.create("family", collection.Photos)
+		r.write("photos/2005/there.jpg=1", "photos/2010/a.jpg=2", "photos/2010/b.jpg=3", "photos/2015/c.jpg=4", "photos/2016/d.jpg=5",
+			"photos/2026/e.jpg=6", "photos/2026/same-as-a.jpg=2", "family/f.jpg=7")
+		r.date("photos/2005/there.jpg=2005-01-01 12:00", "photos/2010/a.jpg=2010-01-01 12:00", "photos/2010/b.jpg=2010-01-02 12:00", "photos/2015/c.jpg=2015-01-01 12:00",
+			"photos/2016/d.jpg=2016-01-01 12:00", "photos/2026/e.jpg=2026-01-01 12:00", "photos/2026/same-as-a.jpg=2026-01-02 12:00")
+		r.scan()
+		tape := r.onTape("photos/2005/there.jpg")
+		job := r.willWrite(0, "photos/2010/a.jpg", "photos/2010/b.jpg")
+		r.onMake = slowly
+		r.run()
+		pass(time.Second)
+		r.wantOrder("before the job", "same-as-a.jpg")
+
+		r.set(func() { r.job = job })
+		later()
+		r.wantOrder("the job runs")
+		end := r.Hurry(job, "photos", tape)
+		pass(13 * time.Second)
+		r.wantOrder("for the first volume", "b.jpg", "a.jpg", "there.jpg", "e.jpg")
+		if left, working := r.Left(); left == 0 || !working {
+			t.Errorf("%d are left, working = %t", left, working)
+		}
+		end() // its time is over
+		later()
+		r.wantOrder("the job writes")
+
+		r.willWrite(job, "photos/2015/c.jpg")
+		end = r.Hurry(job, "photos", 0)
+		pass(9 * time.Second)
+		r.wantOrder("for the second volume", "c.jpg", "e.jpg", "d.jpg")
+
+		// The job is cancelled while it waits.
+		r.set(func() { r.job = 0 })
+		end()
+		later()
+		later()
+		r.wantOrder("after the job", "d.jpg", "f.jpg")
+		if s := r.Status(); s.State != preview.Idle || s.Files != 8 || s.Done != 8 {
+			t.Errorf("at the end: %+v", s)
+		}
+	})
+}
+
+// What is planned for a job that waits does not outlast it.
+func TestTheOrderAfterAJobWasCancelled(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(r *rig) {
+		r.Workers = 1
+		r.write("photos/a.jpg=1", "photos/b.jpg=2", "photos/c.jpg=3")
+		r.date("photos/a.jpg=2010-01-01 12:00", "photos/b.jpg=2011-01-01 12:00", "photos/c.jpg=2026-01-01 12:00")
+		r.scan()
+		job := r.willWrite(0, "photos/a.jpg", "photos/b.jpg")
+		r.onMake = slowly
+		r.set(func() { r.job = job })
+		r.run()
+		end := r.Hurry(job, "photos", 0)
+		pass(time.Second)
+		r.set(func() { r.job = 0 })
+		end()
+		later()
+		later()
+		r.wantOrder("the newest first again", "b.jpg", "c.jpg", "b.jpg", "a.jpg")
 	})
 }
 

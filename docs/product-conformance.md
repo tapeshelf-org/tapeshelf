@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1523 decisions; 1500 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1524 decisions; 1501 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1018,6 +1018,7 @@ As of December 24, 2026: 1523 decisions; 1500 with a test, 23 not testable here;
 | `previews.db` is in no backup of the catalog. | `internal/catalog/backup` `TestCatalogCopiesContainNoPreviews` (backup and tape export: no preview bytes or tables) |
 | A tape with photos gets `previews.zip` by hash and an `index.html` that shows them by month without tapeshelf or internet. | `internal/ontape` `TestPhotos`; `internal/web/pages/phototape` `TestThePageNeedsNothingElse`; `test/browser` `TestThePageOnATapeWithPhotos` |
 | Before writing, a job waits for previews that can still come, says how many, and they are made before other collections. | `internal/collection/archiving` `TestWaitingForPreviews`; `internal/preview` `TestAJobWaitsForPreviews` |
+| While a job waits, the photos of its volume come first, those that it writes and those that the tape has, then the rest of the collection; each volume has its own turn, and the usual order comes back afterwards. | `internal/preview` `TestTheVolumeOfAJobComesFirst`, `TestTheOrderAfterAJobWasCancelled`; `internal/collection/archiving` `TestThePhotosOfAVolume` |
 | The wait is one hour at most, and none when nothing can be made (programs missing). | `internal/collection/archiving` `TestWaitingForPreviews` (case "they take for ever"); `internal/preview` `TestAJobWaitsForPreviews` ("The programs are gone") |
 | While the drive writes, no previews are made. | `internal/preview` `TestAJobWaitsForPreviews` ("makers run while the job writes") |
 | A missing preview never stops a job; the log counts them and the next job adds what exists by then. | `internal/collection/archiving` `TestWaitingForPreviews`; `internal/collection/archiving` `TestNoWaitingForPreviews`; `internal/ontape` `TestPhotosThatComeLater` |

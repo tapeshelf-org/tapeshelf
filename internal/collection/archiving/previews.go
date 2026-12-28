@@ -11,6 +11,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // Previews makes the previews of the photos, which a tape with photos gets too. The only real
@@ -19,8 +20,9 @@ type Previews interface {
 	// Missing counts the photos and videos of a collection whose preview can still be made.
 	Missing(ctx context.Context, collection string) (int64, error)
 	// Hurry lets it make them now, although the job with this number runs, until that calls
-	// the result.
-	Hurry(job int64, collection string) (end func())
+	// the result. What is on the list of the job and what the tape has already come first. The
+	// tape is known by its number in the catalog.
+	Hurry(job int64, collection string, tape int64) (end func())
 	// Left says how many are left, and whether it works on them.
 	Left() (left int64, working bool)
 	// OnTape records that a zip file with these previews was read back from a tape, which is
@@ -66,7 +68,10 @@ func (w *work) waitForPreviews(ctx context.Context) (out job.Outcome, ready bool
 			return job.Outcome{}, false, err
 		}
 	}
-	end := w.Previews.Hurry(w.run.ID, c.ID)
+	if err := w.planForPreviews(ctx); err != nil && ctx.Err() == nil {
+		w.Log.WarnContext(ctx, "cannot plan again for the previews, so their order follows the first plan", "job", w.run.ID, "err", err)
+	}
+	end := w.Previews.Hurry(w.run.ID, c.ID, w.c.Row)
 	defer end()
 	for {
 		left, working := w.Previews.Left()
@@ -96,6 +101,26 @@ func (w *work) waitForPreviews(ctx context.Context) (out job.Outcome, ready bool
 		w.Log.WarnContext(ctx, "cannot say which previews are missing", "job", w.run.ID, "err", err)
 	}
 	return job.Outcome{}, true, w.save(nil)
+}
+
+// planForPreviews stores what the volume gets by the plan of this moment, because the previews of
+// that come first. The step plan did not know yet how much room a new tape has, and since then the
+// job may have waited for weeks for a blank one. The list is not fixed before list makes it.
+func (w *work) planForPreviews(ctx context.Context) error {
+	tapes := w.tapesHere(nil)
+	tapes.Leave = w.c.Leave
+	planned, err := w.Collections.Plan(ctx, w.p.Collection, tapes, true)
+	if err != nil {
+		return err
+	}
+	for _, v := range planned.Plan.Volumes {
+		if v.Number == w.c.Volume {
+			return w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+				return nil, w.run.SetItems(ctx, q, itemsOf(planned, &v), false)
+			})
+		}
+	}
+	return nil
 }
 
 // logPreviews says what the page with the photos on the tape has.

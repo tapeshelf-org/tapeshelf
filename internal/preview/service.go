@@ -110,9 +110,9 @@ type Service struct {
 
 	mu     sync.Mutex
 	status Status
-	// hurry is the job that waits, or the zero value, and left is about how many files are
+	// hurry is the job that waits, or nil, and left is about how many files are
 	// left for it. asked counts these jobs, and answered those of which nothing is left to do.
-	hurry           hurry
+	hurry           *hurry
 	left            int64
 	asked, answered int
 }
@@ -229,7 +229,8 @@ var errInterrupted = errors.New("the work has to begin again")
 func (s *Service) catchUp(ctx context.Context) error {
 	progress := events.NewProgress(s.Bus, events.PreviewsProgress{})
 	began := false
-	asked, looked := 0, hurry{}
+	asked := 0
+	var looked *hurry
 	defer func() {
 		s.answer(asked)
 		s.update(func(st *Status) { st.State, st.WaitsForJob = Idle, 0 })
@@ -239,7 +240,7 @@ func (s *Service) catchUp(ctx context.Context) error {
 	}()
 	_, asked = s.hurried()
 	for {
-		var now hurry
+		var now *hurry
 		now, asked = s.hurried()
 		// The scanner may read the last file after plan has looked for it, and be done before
 		// wait asks. Then nobody would say that there is more to do.
@@ -247,7 +248,7 @@ func (s *Service) catchUp(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		w, err := s.plan(ctx)
+		w, err := s.plan(ctx, now)
 		if err != nil {
 			return err
 		}
@@ -259,9 +260,8 @@ func (s *Service) catchUp(ctx context.Context) error {
 			}
 		})
 		// A job that waits gets its collection first, in a run of its own.
-		w.hurry = now
 		if now != looked {
-			mine := slices.DeleteFunc(slices.Clone(w.todo), func(t todo) bool { return w.collections[t.collection].Slug != now.collection })
+			mine := slices.DeleteFunc(slices.Clone(w.todo), func(t todo) bool { return now == nil || w.collections[t.collection].Slug != now.collection })
 			if len(mine) > 0 {
 				w.todo = mine
 				s.update(func(*Status) { s.left = int64(len(mine)) })
@@ -318,7 +318,10 @@ func (s *Service) catchUp(ctx context.Context) error {
 // free says whether nobody else needs the disk, and which job does.
 func (s *Service) free(ctx context.Context) (free bool, job int64, err error) {
 	now, _ := s.hurried()
-	waits := now.job
+	waits := int64(0)
+	if now != nil {
+		waits = now.job
+	}
 	job, err = s.Busy(ctx, waits)
 	// While a job waits for the previews, the scanner waits for the job, so it is not quiet
 	// before the previews are made.
@@ -418,6 +421,7 @@ type todo struct {
 	day           int32 // the one on which the page Photos has the file, counted from 1970
 	want          Want
 	hash          catalog.SHA256
+	first         bool // the volume for which a job waits has the file, or gets it
 }
 
 // work is everything that is missing at one moment.
@@ -429,7 +433,7 @@ type work struct {
 	todo        []todo
 	progress    *events.Progress
 	places      []storage.Place
-	hurry       hurry // the job for which this is done, or the zero value
+	hurry       *hurry // the job for which this is done, or nil
 
 	mu     sync.Mutex
 	dead   map[int]bool // the places that do not answer
@@ -444,10 +448,10 @@ type finished struct {
 	copied bool // the picture is from another collection
 }
 
-// plan finds everything that is missing, collection by collection. It keeps some bytes for
-// each file with work.
-func (s *Service) plan(ctx context.Context) (*work, error) {
-	w := &work{Service: s, dead: map[int]bool{}, stored: time.Now()}
+// plan finds everything that is missing, collection by collection, for the job that waits, or nil.
+// It keeps some bytes for each file with work.
+func (s *Service) plan(ctx context.Context, now *hurry) (*work, error) {
+	w := &work{Service: s, hurry: now, dead: map[int]bool{}, stored: time.Now()}
 	var err error
 	if w.collections, err = s.collections(ctx); err != nil || len(w.collections) == 0 {
 		return w, err
@@ -466,7 +470,8 @@ func (s *Service) plan(ctx context.Context) (*work, error) {
 
 // planCollection adds what is missing in a collection: the newest days first, as on the page
 // Photos. The files of one day come folder by folder and by name, so that the disk does not go
-// back and forth between the folders of two cameras.
+// back and forth between the folders of two cameras. If a job waits for the collection, what its
+// volume has or gets comes before everything else, in the same order.
 //
 // The day of a photo that nobody has looked into is that of its modification time. Its real one
 // becomes known together with its preview, so nothing has to be planned again for it.
@@ -503,7 +508,7 @@ func (w *work) planCollection(ctx context.Context, index int) error {
 				return err
 			}
 			if w.perFiles != nil { // Missing only counts one collection, and a job waits for it
-				if err := w.setDays(ctx, missing); err != nil {
+				if err := w.setOrder(ctx, c, missing); err != nil {
 					return err
 				}
 			}
@@ -515,7 +520,15 @@ func (w *work) planCollection(ctx context.Context, index int) error {
 		}
 	}
 	mine := w.todo[first:]
-	slices.SortStableFunc(mine, func(a, b todo) int { return cmp.Compare(b.day, a.day) })
+	slices.SortStableFunc(mine, func(a, b todo) int {
+		if a.first != b.first {
+			if a.first {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(b.day, a.day)
+	})
 	planned := make(map[int64]bool, len(mine)) // by content, which is worked on once
 	once := slices.DeleteFunc(mine, func(t todo) bool {
 		again := planned[t.content]
@@ -592,8 +605,8 @@ func (w *work) missing(ctx context.Context, c collection.PhotoCollection, page [
 	return list, nil
 }
 
-// setDays sets the days of some files.
-func (w *work) setDays(ctx context.Context, list []todo) error {
+// setOrder sets the days of some files of a collection, and which of them come first.
+func (w *work) setOrder(ctx context.Context, c collection.PhotoCollection, list []todo) error {
 	files := make([]int64, len(list))
 	for i, t := range list {
 		files[i] = t.file
@@ -601,6 +614,13 @@ func (w *work) setDays(ctx context.Context, list []todo) error {
 	taken, err := w.Catalog.PhotosTaken(ctx, files)
 	for i, t := range list {
 		list[i].day = int32(taken[t.file].Unix() / (24 * 60 * 60))
+	}
+	if err != nil || w.hurry == nil || w.hurry.collection != c.Slug {
+		return err
+	}
+	first, err := w.Catalog.OfVolume(ctx, w.hurry.job, w.hurry.tape, files)
+	for i, t := range list {
+		list[i].first = first[t.file]
 	}
 	return err
 }
@@ -664,7 +684,7 @@ func (w *work) watch(ctx context.Context, finish <-chan struct{}) error {
 			return err
 		}
 		hurry, _ := w.hurried()
-		if !free || !slices.Equal(now, w.collections) || hurry.job != 0 && hurry != w.hurry {
+		if !free || !slices.Equal(now, w.collections) || hurry != w.hurry {
 			return errInterrupted
 		}
 	}

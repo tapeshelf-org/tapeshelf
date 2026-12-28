@@ -359,6 +359,23 @@ func (c *Catalog) PhotosTaken(ctx context.Context, files []int64) (map[int64]tim
 	return taken, nil
 }
 
+// OfVolume says which of some files a job writes to its volume, by the list of the job, and which
+// have their first copy on the tape of the volume already.
+func (c *Catalog) OfVolume(ctx context.Context, job, tape int64, files []int64) (map[int64]bool, error) {
+	if len(files) == 0 {
+		return nil, nil
+	}
+	ids, err := c.store.Read().ListFilesOfVolume(ctx, gen.ListFilesOfVolumeParams{Files: files, Job: job, TapeID: tape})
+	if err != nil {
+		return nil, err
+	}
+	of := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		of[id] = true
+	}
+	return of, nil
+}
+
 // photos completes a page.
 func (t Tx) photos(list paging.Page[gen.Photo]) (page paging.Page[Photo], err error) {
 	page.Next = list.Next

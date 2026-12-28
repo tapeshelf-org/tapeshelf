@@ -22,7 +22,7 @@ Press **Browse** on the card of the collection on **Collections**.
 
 ![The page Photos, with small pictures by month, the tape of each month, and the box Previews on the right](screenshots/17-PhotosBrowse.png)
 
-You should see your photos and videos by month, the newest first. Next to each month is the tape that has it, or that it is not on tape yet. The pictures are there soon after the first scan, before anything is on tape. While some are being made, the page says how many are done. They appear by themselves, the newest first, and a month that waits for them says "previews still to come". Until a photo has its preview, the date of its file counts. That can be the day on which it was copied, so an old photo may come early, or a new one late. A scan or a job that needs the disk comes first.
+You should see your photos and videos by month, the newest first. Next to each month is the tape that has it, or that it is not on tape yet. The pictures are there soon after the first scan, before anything is on tape. While some are being made, the page says how many are done. They appear by themselves, the newest first. While a job waits for them before it writes a tape, those of that tape come first. A month that waits for its pictures says "previews still to come". Until a photo has its preview, the date of its file counts. That can be the day on which it was copied, so an old photo may come early, or a new one late. A scan or a job that needs the disk comes first.
 
 - **Jump to** goes to a year, and **Tape** shows only what is on one tape, or what is on none yet.
 - **Folder or name** finds photos by a part of their path, such as `2019/12`.

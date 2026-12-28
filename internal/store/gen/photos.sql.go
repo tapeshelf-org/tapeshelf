@@ -131,6 +131,54 @@ func (q *Queries) ListContentOwners(ctx context.Context, hashes [][]byte) ([]Lis
 	return items, nil
 }
 
+const listFilesOfVolume = `-- name: ListFilesOfVolume :many
+SELECT f.id FROM files f WHERE f.id IN (/*SLICE:files*/?) AND (
+    EXISTS (SELECT 1 FROM job_items l WHERE l.item = f.item_id AND l.job = ?)
+    OR EXISTS (SELECT 1 FROM photos p WHERE p.file_id = f.id AND p.tape_id = ? AND p.tape_id <> 0))
+`
+
+type ListFilesOfVolumeParams struct {
+	Files  []int64
+	Job    int64
+	TapeID int64
+}
+
+// Those of some files that are on the list of a job, or whose first copy is on its tape.
+func (q *Queries) ListFilesOfVolume(ctx context.Context, arg ListFilesOfVolumeParams) ([]int64, error) {
+	query := listFilesOfVolume
+	var queryParams []interface{}
+	if len(arg.Files) > 0 {
+		for _, v := range arg.Files {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:files*/?", strings.Repeat(",?", len(arg.Files))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:files*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.Job)
+	queryParams = append(queryParams, arg.TapeID)
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listHashes = `-- name: ListHashes :many
 SELECT id, sha256 FROM contents WHERE id IN (/*SLICE:contents*/?)
 `

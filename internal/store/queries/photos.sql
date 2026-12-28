@@ -50,6 +50,12 @@ DELETE FROM photo_changes;
 -- name: ListPhotoRows :many
 SELECT * FROM photos WHERE file_id IN (sqlc.slice(files));
 
+-- Those of some files that are on the list of a job, or whose first copy is on its tape.
+-- name: ListFilesOfVolume :many
+SELECT f.id FROM files f WHERE f.id IN (sqlc.slice(files)) AND (
+    EXISTS (SELECT 1 FROM job_items l WHERE l.item = f.item_id AND l.job = ?)
+    OR EXISTS (SELECT 1 FROM photos p WHERE p.file_id = f.id AND p.tape_id = ? AND p.tape_id <> 0));
+
 -- name: AddPhoto :exec
 INSERT INTO photos (file_id, collection_id, month, tape_id, taken, size, content_id, gone) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 

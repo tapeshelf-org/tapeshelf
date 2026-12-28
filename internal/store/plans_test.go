@@ -289,6 +289,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"AnyPhotoChange": {}, "ForgetPhotoChanges": {},
 		"ListPhotoChanges":      {"SEARCH x USING INTEGER PRIMARY KEY (rowid>?)", "SEARCH f " + byID, "SEARCH c " + byID},
 		"ListPhotoRows":         {byID},
+		"ListFilesOfVolume":     {"SEARCH f " + byID, "job_items_by_item (item=? AND job=?)", "SEARCH p " + byID},
 		"DeletePhoto":           {byID},
 		"ListReadableDirect":    {"tape_files_by_content (content_id=?)"},
 		"ListReadablePacked":    {"pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},

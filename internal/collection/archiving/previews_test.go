@@ -3,6 +3,8 @@ package archiving
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,7 +23,8 @@ type makers struct {
 	broken  error
 	job     int64 // the one that waits
 	waits   []int64
-	asked   []string // the collections
+	asked   []string              // the collections
+	begins  func(job, tape int64) // is called when a job begins to wait
 }
 
 // The tests of internal/preview/loading see what is recorded, with the real service.
@@ -40,7 +43,10 @@ func (m *makers) Missing(_ context.Context, slug string) (int64, error) {
 	return m.missing, m.broken
 }
 
-func (m *makers) Hurry(job int64, _ string) func() {
+func (m *makers) Hurry(job int64, _ string, tape int64) func() {
+	if m.begins != nil {
+		m.begins(job, tape)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.job, m.waits = job, append(m.waits, job)
@@ -164,5 +170,46 @@ func TestPauseWhileWaitingForPreviews(t *testing.T) {
 			t.Log("at once")
 		}
 		r.until(id, string(job.Cancelled))
+	})
+}
+
+// A job that waits says which photos belong to its volume: those that it is going to write there, and
+// those that the tape has already. It waits for each volume anew.
+func TestThePhotosOfAVolume(t *testing.T) {
+	t.Parallel()
+	with(t, 1000, func(t *testing.T, r *rig) {
+		r.known()
+		r.put("p/0/a.jpg", 400_000)
+		m := &makers{}
+		r.finish(r.album(m))
+
+		for n := range 4 {
+			r.put(fmt.Sprintf("p/%d/a.jpg", n+1), 500_000)
+		}
+		r.scan()
+		m.set(3, false)
+		var waits []string
+		m.begins = func(job, tape int64) {
+			var ids []int64
+			paths := map[int64]string{}
+			for n := range 5 {
+				path := fmt.Sprintf("p/%d/a.jpg", n)
+				f := must(r.kind.Catalog.FilesAt(t.Context(), "p", []string{path}))[path]
+				ids, paths[f.ID] = append(ids, f.ID), path
+			}
+			var of []string
+			for id := range must(r.kind.Catalog.OfVolume(t.Context(), job, tape, ids)) {
+				of = append(of, paths[id])
+			}
+			slices.Sort(of)
+			waits = append(waits, strings.Join(of, " "))
+		}
+		id := r.queue("p")
+		r.untilNext(id)
+		r.insert(r.blank())
+		r.finish(id)
+		if want := []string{"p/0/a.jpg p/1/a.jpg", "p/2/a.jpg p/3/a.jpg p/4/a.jpg"}; !slices.Equal(waits, want) {
+			t.Errorf("the job waited for %q, want %q", waits, want)
+		}
 	})
 }

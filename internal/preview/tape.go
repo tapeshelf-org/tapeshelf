@@ -86,28 +86,32 @@ func (s *Service) Missing(ctx context.Context, slug string) (int64, error) {
 	return 0, errors.New("the collection is gone")
 }
 
-// hurry is a job that waits for the previews of a collection.
+// hurry is a job that waits for the previews of a collection before it writes a volume.
+// It waits anew for each volume, and each time has a hurry of its own.
 type hurry struct {
 	job        int64
 	collection string
+	tape       int64 // that of the volume, by its number in the catalog
 }
 
 // Hurry makes the previews of a collection before all others, and at once, although a job
 // runs: the one that calls this, waits, and leaves the files of the user alone until it has
-// called the result. Only one job at a time can do that; for another one it does nothing.
-func (s *Service) Hurry(job int64, collection string) (end func()) {
+// called the result. The photos of the volume that it is going to write come first: those of the
+// items on its list, and those that the tape has already. Only one job at a time can do that; for
+// another one it does nothing.
+func (s *Service) Hurry(job int64, collection string, tape int64) (end func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.hurry != (hurry{}) {
+	if s.hurry != nil {
 		return func() {}
 	}
-	s.hurry = hurry{job, collection}
+	s.hurry = &hurry{job, collection, tape}
 	s.asked++
 	s.Wake()
 	return func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.hurry = hurry{}
+		s.hurry = nil
 	}
 }
 
@@ -119,8 +123,8 @@ func (s *Service) Wake() {
 	}
 }
 
-// hurried returns the job that waits, or the zero value, and its number in asked.
-func (s *Service) hurried() (now hurry, asked int) {
+// hurried returns the job that waits, or nil, and its number in asked.
+func (s *Service) hurried() (now *hurry, asked int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.hurry, s.asked
