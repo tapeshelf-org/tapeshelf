@@ -102,12 +102,15 @@ func TestStatus(t *testing.T) {
 	done := scan.Status{State: scan.Idle, FinishedAt: day(time.December, 17)}
 	busy := done
 	busy.State = scan.Walking
+	partly := done
+	partly.Report = scan.Report{Result: scan.Complete, Problems: []scan.Problem{{Path: "/storage/films", Reason: scan.Unreachable}}}
 	for _, tt := range []struct {
 		tapes, collections int
 		last               scan.Status
 		want               string
 	}{
 		{11, 6, done, "11 tapes · 6 collections · catalog synced Dec 17, 12:00"},
+		{11, 6, partly, "11 tapes · 6 collections · catalog synced Dec 17, 12:00, with 1 problem"},
 		{1, 1, busy, "1 tape · 1 collection · reading the storage folder now"},
 		{0, 0, scan.Status{State: scan.Idle}, "0 tapes · 0 collections · the storage folder was not read yet"},
 	} {

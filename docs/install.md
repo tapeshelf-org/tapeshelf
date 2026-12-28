@@ -174,7 +174,7 @@ docker compose logs
 level=INFO msg=versions tapeshelf=4cd5d3817f0a ltfs=2.4.9.0
 level=WARN msg="there is no sign-in: everybody who can reach this address can do everything, also erase tapes" help="set TAPESHELF_TRUSTED_PROXY to the address of a reverse proxy that handles sign-in"
 level=INFO msg=listening addr=[::]:8420
-level=INFO msg="the scan has ended" result=complete files=1204 …
+level=INFO msg="the scan has ended" result=complete problems=0 files=1204 …
 ```
 
 The warning is right: do not open the port to the internet. "Sign-in through a reverse proxy" below changes that.

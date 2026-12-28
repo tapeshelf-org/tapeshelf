@@ -7,6 +7,12 @@ const OverviewScanning = "reading the storage folder now"
 
 func OverviewSynced(at string) string { return "catalog synced " + at }
 
+// OverviewSyncedPartly is OverviewSynced for a scan that could not judge everything. problems is a
+// number with its word.
+func OverviewSyncedPartly(at, problems string) string {
+	return OverviewSynced(at) + ", with " + problems
+}
+
 const OverviewNeverSynced = "the storage folder was not read yet"
 
 // The search.

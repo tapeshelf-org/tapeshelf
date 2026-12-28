@@ -169,7 +169,8 @@ type Result string
 const (
 	Complete Result = "complete"
 	// Incomplete means that a folder of a collection could not be judged; Problems
-	// say why.
+	// say why. They also have the folders in no collection that could not be read, and
+	// those leave a scan Complete.
 	Incomplete Result = "incomplete"
 	Cancelled  Result = "cancelled"
 	// Interrupted means that the server stopped, or that another scan has taken the
@@ -549,7 +550,7 @@ func (s *Scanner) scan(ctx context.Context) (again bool) {
 	for _, e := range report.Emptied {
 		s.Log.InfoContext(ctx, "no file is left in a folder, and they count as deleted", "path", e.Path, "files", e.Files)
 	}
-	s.Log.InfoContext(ctx, "the scan has ended", "result", report.Result, "files", report.Found.Files, "took", finished.Sub(started).Round(time.Millisecond),
+	s.Log.InfoContext(ctx, "the scan has ended", "result", report.Result, "problems", len(report.Problems)+report.MoreProblems, "files", report.Found.Files, "took", finished.Sub(started).Round(time.Millisecond),
 		"new", report.Changes.New, "changed", report.Changes.Changed, "moved", report.Changes.Moved, "gone", report.Changes.Gone, "read", report.Read.Files)
 
 	s.mu.Lock()

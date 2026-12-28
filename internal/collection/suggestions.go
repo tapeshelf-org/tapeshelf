@@ -309,15 +309,14 @@ func (s *state) accepted(a catalog.Accepted) (*AcceptedSuggestion, error) {
 	return result, nil
 }
 
-// treeOf puts the folders into those above them, by path. A folder that the same scan has
-// not seen is not in the sums of the one above, so it stays out.
+// treeOf puts the folders into those above them, by path.
 func treeOf(stats []catalog.FolderStats) map[string]*measured {
 	tree := make(map[string]*measured, len(stats))
 	for _, f := range stats {
 		tree[f.Path] = &measured{FolderStats: f}
 	}
 	for _, f := range stats {
-		if up := tree[above(f.Path)]; f.Path != "" && up != nil && up.ScannedAt.Equal(f.ScannedAt) {
+		if up := tree[above(f.Path)]; f.Path != "" && up != nil {
 			up.inside = append(up.inside, tree[f.Path])
 		}
 	}

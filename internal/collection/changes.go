@@ -331,11 +331,8 @@ func (s *state) unassigned(stats []catalog.FolderStats, places []storage.Place) 
 		}
 		rest := known[path].Amount
 		for _, folder := range inside[path] {
-			// One that the same scan did not list, such as a share that was not there, is not
-			// in the sum of the folder above.
-			if known[folder].ScannedAt.Equal(known[path].ScannedAt) {
-				rest.Add(catalog.Amount{Files: -known[folder].Files, Bytes: -known[folder].Bytes})
-			}
+			// Also one with the numbers of an earlier scan, such as a share that did not answer.
+			rest.Add(catalog.Amount{Files: -known[folder].Files, Bytes: -known[folder].Bytes})
 			if err := visit(folder); err != nil {
 				return err
 			}

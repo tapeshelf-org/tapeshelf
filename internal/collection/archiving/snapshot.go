@@ -175,7 +175,7 @@ func (w *work) scan(ctx context.Context) (job.Outcome, error) {
 			}
 			switch s.Result {
 			case scan.Complete:
-				w.run.Detail("The storage folder has " + count(s.Found.Files, "file") + " now.")
+				w.run.Detail("The scan has found " + count(s.Found.Files, "file") + ".")
 				return w.seen(ctx)
 			case scan.Incomplete:
 				if err := w.log("The scan before the snapshot could not look everywhere. Folders that it could not read are in the snapshot as they were before."); err != nil {

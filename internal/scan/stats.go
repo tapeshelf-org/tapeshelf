@@ -119,10 +119,14 @@ func top(folder string, levels int) string {
 	return folder
 }
 
-// result adds each folder to those above it.
-func (s *stats) result() []catalog.FolderStats {
+// result adds each folder to those above it. kept are the folders of which the numbers of an
+// earlier scan stay. They are in the sums of the others and not in the result.
+func (s *stats) result(kept map[string]catalog.FolderStats) []catalog.FolderStats {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for p, f := range kept {
+		s.folders[p] = &f
+	}
 	for _, p := range slices.Collect(maps.Keys(s.folders)) {
 		// The folder above can be on a mount that nobody listed.
 		for p != "" {
@@ -135,7 +139,7 @@ func (s *stats) result() []catalog.FolderStats {
 	var all []catalog.FolderStats
 	for _, p := range slices.Backward(slices.Sorted(maps.Keys(s.folders))) {
 		f := s.folders[p]
-		if p != "" {
+		if _, whole := kept[parent(p)]; p != "" && !whole {
 			above := s.folders[parent(p)]
 			above.Amount.Add(f.Amount)
 			above.Newest = max(above.Newest, f.Newest)
@@ -148,6 +152,9 @@ func (s *stats) result() []catalog.FolderStats {
 			for kind, a := range f.Kinds {
 				addKind(above.Kinds, kind, a)
 			}
+		}
+		if _, old := kept[p]; old {
+			continue
 		}
 		stored := *f
 		stored.Kinds = largest(f.Kinds)
@@ -174,21 +181,22 @@ func largest(kinds map[string]catalog.Amount) map[string]catalog.Amount {
 	return kept
 }
 
-// storeStats replaces the statistics, except those of folders on a mount that was
-// not listed this time. What the scan skips on purpose has none.
+// storeStats replaces the statistics, except those of what could not be read or was not listed
+// this time. What the scan skips on purpose has none.
 func (r *run) storeStats(ctx context.Context) error {
-	stats := r.stats.result()
-	listed := map[string]bool{}
-	for _, f := range stats {
-		listed[f.Path] = true
-	}
 	old, err := r.Catalog.FolderStats(ctx)
 	if err != nil {
 		return err
 	}
+	kept := r.keptStats(old)
+	stats := r.stats.result(kept)
+	listed := map[string]bool{}
+	for _, f := range stats {
+		listed[f.Path] = true
+	}
 	var forget []string
 	for _, f := range old {
-		if p := r.placeOf(f.Path); !listed[f.Path] && (p.read && !p.dead || r.layout.Skipped(f.Path)) {
+		if _, stays := kept[f.Path]; !stays && !listed[f.Path] {
 			forget = append(forget, f.Path)
 		}
 	}
@@ -203,4 +211,38 @@ func (r *run) storeStats(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// keptStats returns those of the old statistics that stay. If a mount stopped answering in the
+// middle, they are better than what was listed before that, which is dropped.
+func (r *run) keptStats(old []catalog.FolderStats) map[string]catalog.FolderStats {
+	unread := map[string]*place{} // with numbers that can stay
+	for _, f := range old {
+		p := r.placeOf(f.Path)
+		why, failed := r.notRead[f.Path]
+		if failed && why != storage.NotThere || f.Path == p.Path && !p.read {
+			unread[f.Path] = p
+		}
+	}
+	// What is mounted below such a folder was read on its own.
+	stays := func(path string) bool {
+		p := r.placeOf(path)
+		for ; ; path = parent(path) {
+			if unread[path] == p {
+				return true
+			}
+			if path == p.Path || path == "" {
+				return false
+			}
+		}
+	}
+	maps.DeleteFunc(r.stats.folders, func(path string, _ *catalog.FolderStats) bool { return stays(path) })
+	kept := map[string]catalog.FolderStats{}
+	for _, f := range old {
+		p := r.placeOf(f.Path)
+		if !r.layout.Skipped(f.Path) && (stays(f.Path) || r.stats.folders[f.Path] == nil && (!p.read || p.dead)) {
+			kept[f.Path] = f
+		}
+	}
+	return kept
 }

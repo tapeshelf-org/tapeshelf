@@ -203,6 +203,12 @@ func (w *walker) trouble(path string, why storage.Trouble, owned bool) {
 	}
 	reason, message := explain(shown, why)
 	w.problems.add(owned, shown, reason, message)
+	w.mu.Lock()
+	w.notRead[path] = why
+	if w.place.dead {
+		w.notRead[w.place.Path] = why
+	}
+	w.mu.Unlock()
 	if w.place.dead {
 		w.breakAll(w.place.Path)
 	}

@@ -288,12 +288,12 @@ func TestNothingFromTheCloudIsSuggested(t *testing.T) {
 	}
 }
 
-// A folder that the last scan did not see is not in the sums of the one above, so it does
-// not count there either.
+// A folder that the last scan could not read is in the sums of the one above with its old
+// numbers, so it counts there too.
 func TestAFolderThatWasNotSeen(t *testing.T) {
 	stats := statsOf(some{"x/*/a.bin", 20, gb, old})
 	stats[2].ScannedAt = scanned.AddDate(0, 0, -1)
-	if got := len(treeOf(stats)["x"].inside); got != 19 {
-		t.Errorf("%d folders inside, want 19", got)
+	if got := len(treeOf(stats)["x"].inside); got != 20 {
+		t.Errorf("%d folders inside, want 20", got)
 	}
 }

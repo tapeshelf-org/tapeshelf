@@ -45,6 +45,9 @@ type run struct {
 	leaving map[int64]*leaving
 	// skipped are the patterns that leave out a folder into which the scan has not looked.
 	skipped map[string]bool
+	// notRead are the folders that could not be read when their turn came, with the reason. If the
+	// place stopped answering, its own folder is one of them.
+	notRead map[string]storage.Trouble
 }
 
 // place is a mount in a scan. The folders below it that are places too are left to
@@ -72,6 +75,7 @@ type region struct {
 	// same are the files that are there with the name and the size that the catalog has, and
 	// other those with another size.
 	same, other int
+	lost        int  // as many are missing as long as nobody knows why
 	broken      bool // a part of it could not be read
 	// emptied is true if everything was read, the catalog has files there, and none of
 	// them is left, or too few; see lacksMost. Nothing counts as deleted then before decide
@@ -107,6 +111,7 @@ func newRun(s *Scanner, id int64, started time.Time, o Options) *run {
 		Scanner: s, id: id, started: started, options: o, leads: map[string]bool{}, regions: map[regionKey]*region{},
 		visited: map[string]bool{}, replaced: map[string]bool{}, stats: newStats(started),
 		leftOut: map[string]*catalog.Amount{}, leaving: map[int64]*leaving{}, skipped: map[string]bool{},
+		notRead: map[string]storage.Trouble{},
 	}
 }
 
@@ -201,7 +206,11 @@ func (r *run) finish(ctx context.Context, at time.Time, report Report) error {
 			}
 		}
 		slices.Sort(complete)
-		if err := r.Catalog.SetSeen(ctx, r.seen()); err != nil {
+		seen, err := r.seen(ctx)
+		if err != nil {
+			return err
+		}
+		if err := r.Catalog.SetSeen(ctx, seen); err != nil {
 			return err
 		}
 		if err := r.storeStats(ctx); err != nil {
@@ -220,20 +229,45 @@ func (r *run) finish(ctx context.Context, at time.Time, report Report) error {
 
 // seen returns the folders whose files were missed since the catalog was recovered, and that
 // this scan has found, or about which the user has said that they were deleted.
-func (r *run) seen() (all []int64) {
+func (r *run) seen(ctx context.Context) (all []int64, err error) {
 	for _, source := range r.layout.Sources() {
 		if !source.Unseen || !r.visited[source.Path] {
 			continue
 		}
 		missed := false
 		for key, region := range r.regions {
-			missed = missed || key.source == source.ID && (region.place.skip || region.place.dead || region.emptied && region.broken)
+			if key.source != source.ID || missed {
+				continue
+			}
+			if missed = region.place.skip || region.place.dead || region.emptied && region.broken; missed {
+				continue
+			}
+			if missed, err = r.lacksUnread(ctx, region); err != nil {
+				return nil, err
+			}
 		}
 		if !missed {
 			all = append(all, source.ID)
 		}
 	}
-	return all
+	return all, nil
+}
+
+// lacksUnread is lacksMost for a region with folders that could not be read. What the catalog has
+// in them was not found either.
+func (r *run) lacksUnread(ctx context.Context, region *region) (bool, error) {
+	var unread int64
+	for folder := range r.notRead {
+		if !within(region.at(), folder) || r.placeOf(folder) != region.place {
+			continue
+		}
+		known, err := r.Catalog.FindFolder(ctx, region.source.Collection, folder)
+		if err != nil {
+			return false, err
+		}
+		unread += known.Files
+	}
+	return unread > 0 && int64(region.same) < int64(region.other+region.lost)+unread, nil
 }
 
 // incomplete says whether something of a collection could not be judged.
@@ -557,10 +591,13 @@ func (r *run) judgeSources(ctx context.Context) error {
 		r.visited[path] = true // there is no more to see
 	}
 	for _, region := range r.allRegions() {
+		region.lost = len(region.missing)
+		// After a recovery, what was not read can be most of it; see seen.
+		unsure := region.broken && region.source.Unseen
 		switch {
 		case region.place.dead:
 			region.missing = nil // what was listed before that may be wrong already
-		case len(region.missing) == 0 || region.files > 0 && !region.lacksMost():
+		case len(region.missing) == 0 || region.files > 0 && !region.lacksMost() && !unsure:
 		case region.broken:
 			region.missing = nil // the files can be in the part that was not read, and that is reported
 		default:

@@ -133,7 +133,11 @@ func newStatus(o app.Overview, last scan.Status, now time.Time) StatusVM {
 		synced = copy.OverviewScanning
 	case last.FinishedAt != nil:
 		// Not "3 min ago", because the page may be open for hours.
-		synced = copy.OverviewSynced(format.DateTime(*last.FinishedAt, now))
+		at := format.DateTime(*last.FinishedAt, now)
+		synced = copy.OverviewSynced(at)
+		if n := len(last.Problems) + last.MoreProblems; n > 0 { // also if the scan is complete
+			synced = copy.OverviewSyncedPartly(at, format.CountOf(n, "problem", "problems"))
+		}
 	}
 	return StatusVM{Text: join(format.CountOf(o.Volumes+o.Copies+o.Begun, "tape", "tapes"), format.CountOf(o.Collections, "collection", "collections"), synced)}
 }
