@@ -236,16 +236,85 @@ def _edition(game):
     return ", ".join(dict.fromkeys(part for part in parts if part))
 
 
-def _path(prefix, path):
-    """Returns the path below the storage folder, or None if it is none of a file there."""
-    if not isinstance(path, str) or re.search(r"[\\\0]", path) or any(part in ("", ".", "..") for part in path.split("/")):
-        return None
-    return prefix + path
+def _good(path):
+    """Says whether this is a path that stays below the folder where it begins."""
+    return isinstance(path, str) and not re.search(r"[\\\0]", path) and not any(part in ("", ".", "..") for part in path.split("/"))
+
+
+def _parts(path):
+    """Returns the parts of a path to compare them: "é" can be one character or two."""
+    return tuple(unicodedata.normalize("NFC", path).split("/"))
 
 
 def _inside(path, folders):
-    path = unicodedata.normalize("NFC", path)  # "é" can be one character or two
+    path = unicodedata.normalize("NFC", path)
     return any(not folder or (path + "/").startswith(folder + "/") for folder in folders)
+
+
+class Places:
+    """Knows where a path of RomM is below the storage folder of tapeshelf: in the folder of the
+    longest line of ROMM_FOLDERS that fits, and otherwise below ROMM_LIBRARY_PREFIX."""
+
+    def __init__(self, prefix, lines):
+        self._prefix = prefix.strip("/")
+        if self._prefix and not _good(self._prefix):
+            raise Error("ROMM_LIBRARY_PREFIX has to be a path below the storage folder of tapeshelf, such as games/retro")
+        self._folders = {}
+        # One in each line, because a name can have spaces and commas. A second "=" is refused:
+        # it is most likely a second folder in the same line.
+        for line in filter(None, map(str.strip, lines.split("\n"))):
+            there, *here = (path.strip() for path in line.split("="))
+            there = there.strip("/")
+            if len(here) != 1 or not here[0] or not _good(there) or here[0].strip("/") and not _good(here[0].strip("/")):
+                raise Error(f"ROMM_FOLDERS has the line {line!r}. Each line has to name one folder of RomM's library and the same "
+                            "folder below the storage folder of tapeshelf, such as roms=games")
+            if _parts(there) in self._folders:
+                raise Error(f"ROMM_FOLDERS names the folder {there!r} of RomM twice")
+            self._folders[_parts(there)] = here[0].strip("/")
+
+    def _named(self, parts):
+        """Returns how many parts of a path the line has that counts for it, or 0."""
+        return next((end for end in range(len(parts), 0, -1) if parts[:end] in self._folders), 0)
+
+    def find(self, path):
+        """Returns the path below the storage folder, or None if it is none of a file there."""
+        if not _good(path):
+            return None
+        parts = _parts(path)
+        end = self._named(parts)
+        here = self._folders[parts[:end]] if end else self._prefix
+        return "/".join(filter(None, [here, *path.split("/")[end:]])) or None
+
+    def hint(self, path, known):
+        """Returns what to set so that a game is in the collection, or None. known has paths of
+        the collection by their last part: one with the name of the game or of a folder around
+        it shows where that is."""
+        parts, there = _parts(path), path.split("/")
+        named = self._named(parts)
+        for end in range(len(parts), named, -1):
+            if parts[end - 1] not in known:
+                continue
+            here = known[parts[end - 1]].split("/")
+            # The folder as far up as possible, but not one that has a line already.
+            while here and end > (named + 1 if named else 0) and _parts(here[-1])[0] == parts[end - 1]:
+                here.pop()
+                end -= 1
+            there, here = "/".join(there[:end]), "/".join(here)
+            if not there:
+                return f"Perhaps ROMM_LIBRARY_PREFIX has to be {here!r}" if here != self._prefix else None
+            return f"Perhaps ROMM_FOLDERS needs the line {there + '=' + (here or '/')!r}" if "=" not in there + here else None
+        return None
+
+
+def _known(folders, items):
+    """Returns paths of the collection by their last part, for Places.hint."""
+    known = {}
+    paths = [item["path"] for item in items]
+    # The folder around an item is one of the collection, or in one.
+    for path in folders + paths + [path.rpartition("/")[0] for path in paths]:
+        if path:
+            known.setdefault(_parts(path)[-1], path)
+    return known
 
 
 class LeftOut:
@@ -367,10 +436,7 @@ def export(request, items, out):
     file = setting("ROMM_TOKEN_FILE", "")
     romm = RomM(_address("ROMM_URL", setting("ROMM_URL", "")), _token(file), file)
     public = _address("ROMM_PUBLIC_URL", setting("ROMM_PUBLIC_URL") or romm.url)
-    prefix = setting("ROMM_LIBRARY_PREFIX", "").strip("/")
-    if prefix and _path("", prefix) is None:
-        raise Error("ROMM_LIBRARY_PREFIX has to be a path below the storage folder of tapeshelf, such as games/retro")
-    prefix += "/" if prefix else ""
+    places = Places(setting("ROMM_LIBRARY_PREFIX", ""), setting("ROMM_FOLDERS", ""))
     resources = setting("ROMM_RESOURCES_DIR", "")
     if resources and not os.path.isdir(resources):
         raise Error(f"ROMM_RESOURCES_DIR is not a folder: {resources}")
@@ -381,7 +447,7 @@ def export(request, items, out):
     covers = Covers(romm, resources, left_out)
     platforms = romm.platforms()
     read = described = 0
-    elsewhere = None
+    elsewhere = hint = known_paths = None
     for game in romm.games():
         read += 1
         if _id(game) is None:
@@ -389,12 +455,16 @@ def export(request, items, out):
             continue
         if game.get("is_physical") or game.get("missing_from_fs"):
             continue  # it has no file, or not any more
-        path = _path(prefix, game.get("full_path"))
+        # Only this path says where a game is: the slug of a platform can differ from its folder.
+        path = places.find(game.get("full_path"))
         if path is None:
             left_out(f"game {game['id']}", "its path is none in the library")
             continue
         if not _inside(path, folders):
-            elsewhere = elsewhere or path
+            if not described and not hint:
+                known_paths = _known(folders, items) if known_paths is None else known_paths
+                hint = places.hint(game["full_path"], known_paths)
+                elsewhere = path if hint else elsewhere or path
             continue
         known = game.get("metadatum")
         known = known if isinstance(known, dict) else {}
@@ -422,7 +492,8 @@ def export(request, items, out):
     if not read:
         raise Error("RomM has no games that the user of the token can see")
     if elsewhere and not described:
-        raise Error(f"None of the {read} games in RomM is in {', '.join(folders)}. One of them would be {elsewhere!r}. Check ROMM_LIBRARY_PREFIX")
+        raise Error(f"None of the {read} games in RomM is in {', '.join(folders)}. One of them would be {elsewhere!r}. "
+                    f"Check ROMM_LIBRARY_PREFIX and ROMM_FOLDERS{'. ' + hint if hint else ''}")
     log(f"{described} of {read} games, {covers.count} covers, {time.monotonic() - started:.1f} seconds")
 
 

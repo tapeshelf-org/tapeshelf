@@ -114,7 +114,7 @@ test:
 test-exporters: EXPORTERS ?= test/exporters
 test-exporters:
 	TAPESHELF_TEST_EXPORTERS=$(abspath $(EXPORTERS)) go test -count=1 \
-		-run '^(TestTheSampleExporter.*|TestTheKit.*|TestThePythonFilesAreForPython39|TestTheExamplesOfExporters|TestTheExampleOfComposeForExporters|TestExporterCheck.*|TestTheExporterForRomM|TestWhatRomMCanDoWrong|TestWithTheExportersOfTheRepository)$$' \
+		-run '^(TestTheSampleExporter.*|TestTheKit.*|TestThePythonFilesAreForPython39|TestTheExamplesOfExporters|TestTheExampleOfComposeForExporters|TestExporterCheck.*|TestTheExporterForRomM|TestTheFoldersOfRomM|TestWhatRomMCanDoWrong|TestWithTheExportersOfTheRepository)$$' \
 		./cmd/tapeshelf ./test/e2e
 
 # The gating suite: the tiers under `gating` in test/budget.yml, one after

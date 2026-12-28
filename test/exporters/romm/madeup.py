@@ -20,8 +20,12 @@ TOKENS = {"Bearer rmm_madeup": 200, "Bearer rmm_lessrights": 403}
 MAX_PAGE = int(os.environ.get("PAGE", "4"))  # so that a few games are three pages
 COVERS = "/assets/romm/resources/roms/"
 STAMP = "?ts=2026-12-18 19:00:00+00:00"  # RomM sends the space as it is
-PLATFORMS = [{"id": 1, "name": "Game Boy Advance", "display_name": "Game Boy Advance", "fs_slug": "gba"},
-             {"id": 2, "name": "PlayStation", "display_name": "PlayStation (Sony)", "fs_slug": "psx"}]
+PLATFORMS = [{"id": 1, "name": "Game Boy Advance", "display_name": "Game Boy Advance", "slug": "gba", "fs_slug": "gba"},
+             {"id": 2, "name": "PlayStation", "display_name": "PlayStation (Sony)", "slug": "psx", "fs_slug": "psx"},
+             {"id": 3, "name": "PlayStation 4", "display_name": "PlayStation 4", "slug": "ps4", "fs_slug": "ps4"},
+             {"id": 4, "name": "PlayStation 5", "display_name": "PlayStation 5", "slug": "ps5", "fs_slug": "ps5"},
+             # The folder of a platform can have another name than its slug.
+             {"id": 5, "name": "PlayStation Vita", "display_name": "PlayStation Vita", "slug": "psvita", "fs_slug": "Vita, handheld"}]
 
 
 def png(number, side=8):
@@ -37,6 +41,7 @@ def game(number, platform, name, title, cover="", **more):
              "first_release_date": None, "average_rating": None}
     known.update(more.pop("known", {}))
     value = {"id": number, "platform_id": platform, "platform_display_name": PLATFORMS[platform - 1]["display_name"],
+             "platform_slug": PLATFORMS[platform - 1]["slug"],
              "fs_name": name, "full_path": f"roms/{PLATFORMS[platform - 1]['fs_slug']}/{name}", "name": title, "summary": None,
              "igdb_id": None, "ss_id": None, "moby_id": None, "launchbox_id": None, "flashpoint_id": None, "gamelist_id": f"random-{number}",
              "revision": None, "version": None, "regions": [], "languages": [], "tags": [], "path_cover_small": cover and COVERS + cover + STAMP, "metadatum": known,
@@ -80,6 +85,20 @@ VERSIONS = [
     game(213, 1, "Iron Lily.gba", "Iron Lily", igdb_id=9, ss_id=80),
 ]
 
+# Games of newer consoles: one file, or a folder. RomM may list fewer files than a folder has,
+# so only the path of the game counts.
+CONSOLES = [
+    game(301, 1, "Lantern Road (Europe).gba", "Lantern Road"),
+    game(302, 3, "Copper Tide.pkg", "Copper Tide", files=["Copper Tide.pkg"]),
+    game(303, 3, "Hollow Signal", "Hollow Signal", files=["Hollow Signal.pkg"]),  # and "Hollow Signal update.pkg" and DLC/
+    game(304, 4, "Night Ferry.ffpfsc", "Night Ferry", files=["Night Ferry.ffpfsc"]),
+    game(305, 4, "Paper Comet", "Paper Comet", files=["Paper Comet.pkg", "Paper Comet update.pkg"]),  # and dlc/
+    game(306, 4, "Salt and Cinder", "Salt and Cinder", files=[]),  # archive/Salt and Cinder.7z.001 and .002
+    game(307, 5, "Small Orbit", "Small Orbit"),
+    game(308, 2, "Old Drum.bin", "Old Drum", full_path="roms/ps/Old Drum.bin"),  # roms/ps is not roms/ps5
+    game(309, 1, "Zażółć.gba", "Zażółć", full_path="roms/Pokój/Zażółć.gba"),
+]
+
 # Nothing here is as it should be. The last one is, to show that the others cost only themselves.
 BAD = [
     "no game", None, {"name": "without an id"}, {"id": "1", "full_path": "roms/gba/text.gba"},
@@ -102,6 +121,7 @@ BAD = [
 
 WAYS = {
     "versions": "several files of one game",
+    "consoles": "games of newer consoles, as files and as folders",
     "bad": "games whose values are all wrong",
     "shrinks": "two games are deleted after the first page",
     "repeats": "the same page, whatever is asked for, and a total that grows",
@@ -153,7 +173,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.page(way, int(query["offset"]), min(int(query["limit"]), MAX_PAGE))
 
     def page(self, way, offset, limit):
-        games = {"bad": BAD, "versions": VERSIONS}.get(way, self.games)
+        games = {"bad": BAD, "versions": VERSIONS, "consoles": CONSOLES}.get(way, self.games)
         if way == "shrinks" and offset > 0:
             games = games[2:]
         page = {"items": games[offset:offset + limit], "total": len(games), "limit": limit, "offset": offset}
