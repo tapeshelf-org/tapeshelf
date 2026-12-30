@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -20,8 +22,10 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
@@ -466,7 +470,7 @@ func TestTreeNotes(t *testing.T) {
 		to: "docs", names: map[string]string{"ps5": "PS5", "ps4": "PS4", "docs": "Docs"},
 		kinds:  map[string]collection.Kind{"ps5": collection.Archive, "ps4": collection.Archive},
 		owners: map[string]string{"/storage/ps5": "ps5", "/storage/docs": "docs"}, excluded: []string{"/storage/movies"},
-		broken: map[string]bool{"/storage/secret": true}, root: "/storage",
+		unread: map[string]string{"/storage/secret": "could not be read at 03:13, no permission"}, root: "/storage",
 	}
 	seen := &storage.Totals{Bytes: 1, Files: 1}
 	for _, tt := range []struct {
@@ -483,13 +487,50 @@ func TestTreeNotes(t *testing.T) {
 		{storage.Node{Path: "/storage/a", Facts: storage.Facts{Totals: seen, CollectionsInside: []string{"ps5", "ps4"}}}, "parts in PS5, PS4", "", false},
 		{storage.Node{Path: "/storage/movies/old", Facts: storage.Facts{Totals: seen}}, "left out", "", false},
 		{storage.Node{Path: "/storage/movies", Facts: storage.Facts{Totals: seen, CollectionsInside: []string{"ps5"}}}, "left out, parts in PS5", "left this folder out", true},
-		{storage.Node{Path: "/storage/secret"}, "cannot be read", "", false},
+		{storage.Node{Path: "/storage/secret"}, "could not be read at 03:13, no permission", "", false},
 		{storage.Node{Path: "/storage/a/b/c"}, "not scanned", "", false},
 		{storage.Node{Path: "/storage/a/b/c/d"}, "no collection", "", false}, // too far down to have a size
 	} {
 		if got := tr.item(tt.n); got.Note != tt.note || got.Apart != tt.apart || (got.Why == "") != (tt.why == "") || !strings.Contains(got.Why, tt.why) {
 			t.Errorf("%s says %q, apart %t, %q; want %q, %t, %q", tt.n.Path, got.Note, got.Apart, got.Why, tt.note, tt.apart, tt.why)
 		}
+	}
+}
+
+// The notes say when the scan tried a folder, because it can be otherwise since then, and tell a
+// share that was away from a missing right.
+func TestUnreadFolders(t *testing.T) {
+	night := time.Date(2026, time.December, 18, 3, 13, 0, 0, golden.Now.Location())
+	begun, ended := night.AddDate(0, 0, -1), night.Add(2*time.Hour)
+	last := scan.Status{State: scan.Idle, StartedAt: &begun, FinishedAt: &ended, Report: scan.Report{
+		Problems: []scan.Problem{
+			{Path: "/storage/share", Reason: scan.Unreachable, At: &night}, {Path: "/storage/secret", Reason: scan.Forbidden, At: &night},
+			{Path: "/storage/away", Reason: scan.NotMounted, At: new(night.AddDate(0, 0, -1))}, {Path: "/storage/old", Reason: scan.Forbidden}, // from an older version
+			{Path: "/storage/films", Reason: scan.Empty, At: &night},
+		},
+		NotRead: []scan.NotRead{{Path: "/storage/closed", Reason: scan.Forbidden, At: night}, {Path: "/storage/nobody", Reason: scan.Unreachable, At: night}},
+	}}
+	want := map[string]string{
+		"/storage/share": "could not be reached at 03:13", "/storage/secret": "could not be read at 03:13, no permission", "/storage/away": "was not mounted on Dec 17, 03:13",
+		"/storage/old": "could not be read at 05:13, no permission", "/storage/closed": "could not be read at 03:13, no permission", "/storage/nobody": "could not be reached at 03:13",
+	}
+	if got := unreadFolders(last, golden.Now); !maps.Equal(got, want) {
+		t.Errorf("the notes are\n%v, want\n%v", got, want)
+	}
+
+	a := lastScan{newRecorder(), last}
+	golden.Check(t, "chooser-scan", ChooserScan(newChooserScan(last, golden.Now)))
+	body := ask(handler(a).Page, "GET", "/collections", routes.ChooseFolders(routes.Collections(), ""), nil).Body.String()
+	if !strings.Contains(body, copy.FoldersScanAgain) || !strings.Contains(body, `id="`+chooserScanID+`:post:/scan"`) {
+		t.Errorf("the dialog does not lead to a scan:\n%s", body)
+	}
+	last.State = scan.Walking
+	if vm := newChooserScan(last, golden.Now); vm.Text != copy.FoldersScanBegun || vm.Scan != nil {
+		t.Errorf("during a scan: %+v", vm)
+	}
+	last.State, last.Problems, last.NotRead = scan.Idle, last.Problems[4:], nil
+	if vm := newChooserScan(last, golden.Now); vm != (ChooserScanVM{}) {
+		t.Errorf("if every folder could be read: %+v", vm)
 	}
 }
 

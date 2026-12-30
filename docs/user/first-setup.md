@@ -115,7 +115,7 @@ Press **Next: plan**.
 
 ![The dialog that adds folders, with a box before each folder of /storage on the left and what is chosen on the right](screenshots/04-SetupAddFolder.png)
 
-1. On the left are the folders of `/storage`, with a box before each. The line of a folder says to which collection it belongs, or `no collection` or `left out`. Open a folder with the arrow in front of it.
+1. On the left are the folders of `/storage`, with a box before each. The line of a folder says to which collection it belongs, or `no collection` or `left out`. A red line, such as `could not be reached at 03:13`, is what the last scan found at that time: the share did not answer, or tapeshelf has no permission. Correct that, press **Scan now** above the list, and open the dialog again when the scan has ended. Open a folder with the arrow in front of it.
 2. Tick every folder that you want in the collection, such as four of the twenty folders in `/storage/games`. They can be anywhere in `/storage`. **Chosen folders** on the right lists them all, and below you see their number and size. The button × there takes a folder out again.
 3. For a new collection, change the **Name** if you like, and choose the **Kind**. If the dialog asks **Add to**, choose the collection there; the likely ones come first.
 4. **More settings** has the rest. You can leave it closed, and change all of it later.

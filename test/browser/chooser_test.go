@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -154,5 +155,38 @@ func TestAddFoldersToACollection(t *testing.T) {
 	p.waitUntil("the page has them", `!document.querySelector("`+foldersDialog+`") && location.search === "" && document.querySelectorAll("#collections-folders-retro .chip").length === 3`)
 	if got := n.foldersOf("retro"); !slices.Equal(got, []string{"games/bios", "games/cps1", "games/cps3"}) {
 		t.Errorf("the collection has %q", got)
+	}
+}
+
+// TestScanFromTheDialog reads in the dialog when a folder could not be read, and starts a scan
+// there, which leaves the dialog and what is chosen in it alone.
+func TestScanFromTheDialog(t *testing.T) {
+	t.Parallel()
+	n := newNAS(t)
+	closed := filepath.Join(n.root, "closed")
+	if err := os.Mkdir(closed, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(closed, 0o755) })
+	n.write("work/a")
+	p := open(t, serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))+routes.Collections())
+	opener := `[id="dialog:` + routes.CollectionNew() + `"]`
+	p.waitUntil("the scan has ended", shows("#collections-undecided-unread", "1 folder could not be read"))
+	p.click(opener)
+	p.waitUntil("the line says when it was", shows(entry(closed), "could not be read at ")+" && "+shows(entry(closed), "no permission"))
+	p.click(entry(filepath.Join(n.root, "work")) + " input")
+	p.waitUntil("a folder is chosen", shows(chosenFolder, "1 folder"))
+	if err := os.Chmod(closed, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p.click(`[id="collections-chooser-scan:post:/scan"]`)
+	p.waitUntil("the dialog says what follows", shows("#collections-chooser-scan", "open this dialog again")+" && "+shows(chosenFolder, "1 folder"))
+	p.waitUntil("the scan has ended", `!document.querySelector("#collections-undecided-unread")`)
+	p.press(kb.Escape)
+	p.waitUntil("the dialog is closed", focused(opener))
+	p.click(opener)
+	p.waitUntil("the line has nothing of it any more", shows(entry(closed), "no collection"))
+	if value[bool](p, `!!document.querySelector("#collections-chooser-scan .hint")`) {
+		t.Error("the dialog still speaks of a scan")
 	}
 }

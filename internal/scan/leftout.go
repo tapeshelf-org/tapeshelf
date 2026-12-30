@@ -58,7 +58,7 @@ type leaving struct {
 func (w *walker) withoutLeftOut(path string, entries []storage.Entry, found catalog.Amount) []storage.Entry {
 	if w.layout.LeftOut(path) {
 		if pattern := w.layout.LeftOutBy(path); pattern != "" && !w.layout.Excluded(path) {
-			w.countLeftOut(pattern, found)
+			w.place.countLeftOut(pattern, found)
 		}
 		return entries
 	}
@@ -69,35 +69,31 @@ func (w *walker) withoutLeftOut(path string, entries []storage.Entry, found cata
 		}
 		pattern := w.layout.FileLeftOut(e.Name)
 		if pattern != "" && !excluded {
-			w.countLeftOut(pattern, catalog.Amount{Files: 1, Bytes: e.Size})
+			w.place.countLeftOut(pattern, catalog.Amount{Files: 1, Bytes: e.Size})
 		}
 		return pattern != ""
 	})
 }
 
 // skips says whether not to look into a folder, and notes for which pattern.
-func (r *run) skips(path string) bool {
+func (r *run) skips(p *place, path string) bool {
 	if !r.layout.Skipped(path) {
 		return false
 	}
 	if pattern := r.layout.LeftOutBy(path); pattern != "" && !r.layout.Excluded(path) {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		r.skipped[pattern] = true
+		p.skipped[pattern] = true
 	}
 	return true
 }
 
-func (r *run) countLeftOut(pattern string, a catalog.Amount) {
+func (t *tally) countLeftOut(pattern string, a catalog.Amount) {
 	if a.Files == 0 {
 		return
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	sum := r.leftOut[pattern]
+	sum := t.leftOut[pattern]
 	if sum == nil {
 		sum = &catalog.Amount{}
-		r.leftOut[pattern] = sum
+		t.leftOut[pattern] = sum
 	}
 	sum.Add(a)
 }
@@ -147,6 +143,7 @@ func (r *run) leaveOut(ctx context.Context) error {
 			folders = nil
 		}
 	}
+	r.leaving = map[int64]*leaving{} // a second try notes its own
 	return nil
 }
 
@@ -167,13 +164,17 @@ func chunks(values []int64, n int) func(yield func([]int64) bool) {
 
 // leftOutReport has every pattern of the scan, in its order.
 func (r *run) leftOutReport() []LeftOut {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	report := []LeftOut{}
 	for _, pattern := range r.layout.Patterns() {
-		one := LeftOut{Pattern: pattern, Skipped: r.skipped[pattern], Unread: r.unreadBy[pattern]}
-		if a := r.leftOut[pattern]; a != nil && !one.Skipped {
-			one.Amount = *a
+		one := LeftOut{Pattern: pattern}
+		for _, p := range r.places {
+			one.Skipped, one.Unread = one.Skipped || p.skipped[pattern], one.Unread || p.unread[pattern]
+			if a := p.leftOut[pattern]; a != nil {
+				one.Amount.Add(*a)
+			}
+		}
+		if one.Skipped {
+			one.Amount = catalog.Amount{}
 		}
 		report = append(report, one)
 	}

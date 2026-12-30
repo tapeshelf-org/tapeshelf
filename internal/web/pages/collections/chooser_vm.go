@@ -25,6 +25,7 @@ type ChooserVM struct {
 	For     string // see fieldFor
 	URL     string // of the action, which says who may use the dialog
 	Tree    LevelVM
+	Scan    ChooserScanVM
 	NoMount bool
 	Chosen  ChosenVM
 }

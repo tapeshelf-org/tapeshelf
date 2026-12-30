@@ -1122,6 +1122,7 @@ err = folder.Check(ctx)
 - **A folder after a recovery** can have lost most of its files because the NAS is not complete. `region.lacksMost` makes a question of that, with the reason `mostly_gone`; see "Recover the catalog".
 - **The hash of a new file** can be missing for a while (`File.SHA256` is nil), and on a cloud mount for good. Whoever reads the file anyway records its hash: `RecordWritten` does.
 - **A folder without any file** is judged in `internal/scan/emptied.go`, and only there. `catalog.Unsaved` says what no tape has, also of items that are kept for later, because they would be lost as well.
+- **Whatever a scan finds out about a place belongs into its `tally`**, or `run.reset` in `internal/scan/again.go` has to remove it. Otherwise it counts twice when a share answers only at the second try.
 - **The disk belongs to jobs.** The scanner asks `App.JobWithFiles` every two seconds, so a job need not tell it anything.
 - **Never record what a long walk has found without `Batch.Belongs`.** The user can change the folders of a collection meanwhile. It also gives new files their items.
 

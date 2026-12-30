@@ -97,10 +97,10 @@ func (r *reader) read(ctx context.Context, disk string, list files) error {
 }
 
 // readable says whether a file is on a mount that can be read, and still in a folder
-// of its collection.
+// of its collection. One that has failed already is not tried again in the same scan.
 func readable(p *place, layout *collection.Layout, f catalog.Known) bool {
 	source, ok := layout.Owner(parent(f.Path))
-	return !p.skip && !p.dead && ok && source.Collection == f.Collection
+	return !p.skip && !p.dead && !p.failed[f.ID] && ok && source.Collection == f.Collection
 }
 
 // hash reads a file, again from the beginning if a job interrupts it.
@@ -204,6 +204,7 @@ func (r *reader) wait(ctx context.Context) error {
 
 // readNeeded reads the files that cannot be judged without their content.
 func (r *run) readNeeded(ctx context.Context) error {
+	defer func() { r.touched = nil }() // a second try notes its own
 	sizes, err := r.missingSizes(ctx)
 	if err != nil {
 		return err
@@ -239,7 +240,10 @@ func (r *run) readNeeded(ctx context.Context) error {
 	}); err != nil || total.Files == 0 {
 		return err
 	}
-	r.update(func(s *Status) { s.State, s.ToRead = Reading, total })
+	r.update(func(s *Status) {
+		s.State, s.ToRead = Reading, s.Read // what a place still had to read when it stopped answering is in total now
+		s.ToRead.Add(total)
+	})
 	return eachDisk(ctx, r.places, func(ctx context.Context, places []*place) error {
 		reader := reader{
 			Scanner: r.Scanner, places: r.places, layout: &r.layout, writer: newWriter(r.Scanner, r.id), types: r.keep.Type,
@@ -247,12 +251,13 @@ func (r *run) readNeeded(ctx context.Context) error {
 			failed: func(p *place, f catalog.Known, err error) {
 				source, _ := r.layout.Owner(parent(f.Path))
 				r.regionOf(source, p).broken = true
+				p.failed[f.ID] = true
 				shown := r.absolute(f.Path)
 				reason, message := explain(shown, storage.Why(err))
 				if errors.Is(err, storage.ErrChanged) {
 					reason, message = Changed, shown+" was changed while it was read. The next scan looks again."
 				}
-				r.problems.add(shown, reason, message)
+				p.problems.add(shown, reason, message)
 			},
 			done: func(f catalog.Known) {
 				r.update(func(s *Status) { s.Read.Add(catalog.Amount{Files: 1, Bytes: f.Size}) })
@@ -310,7 +315,9 @@ func (s *Scanner) readRest(ctx context.Context) error {
 	}
 	var places []*place
 	for _, p := range found {
-		places = append(places, &place{Place: p, skip: p.Kind == storage.Cloud})
+		one := newPlace(p, time.Now())
+		one.skip = p.Kind == storage.Cloud
+		places = append(places, one)
 	}
 	progress := events.NewProgress(s.Bus, events.ScanProgress{})
 	return eachDisk(ctx, places, func(ctx context.Context, on []*place) error {

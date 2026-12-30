@@ -494,7 +494,14 @@ func (r *rig) wantRepeated(before Status) {
 	r.t.Helper()
 	s := r.scan()
 	r.wantChanges(s, catalog.Changes{})
-	if !reflect.DeepEqual(s.Problems, before.Problems) {
+	withoutTime := func(all []Problem) []Problem {
+		all = slices.Clone(all)
+		for i := range all {
+			all[i].At = nil
+		}
+		return all
+	}
+	if !reflect.DeepEqual(withoutTime(s.Problems), withoutTime(before.Problems)) {
 		r.t.Errorf("the problems were %+v and are %+v", before.Problems, s.Problems)
 	}
 }

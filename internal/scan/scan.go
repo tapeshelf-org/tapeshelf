@@ -9,7 +9,9 @@
 //  2. It reads the files that cannot be judged without their content: one with the
 //     known size and another time, and a new one that is as large as a missing one,
 //     because it can be the same file at another path.
-//  3. Now it knows which of the missing files were moved, and which are gone.
+//  3. It does both once more for each share or disk that did not answer, if it answers now;
+//     see again.go.
+//  4. Now it knows which of the missing files were moved, and which are gone.
 //
 // Between two scans, the Scanner reads the other files that nobody has read yet. So
 // their hash is known when they are moved or turn out to be duplicates. A file that
@@ -21,7 +23,7 @@
 // the file is still not there when everything else is done. And never
 //
 //   - on a share that does not answer, or that was mounted or unmounted during the
-//     scan;
+//     scan, or that answers only since the second try;
 //   - where something else is mounted than when the files were last seen, unless it
 //     has at least half of them. A share that is not mounted leaves an ordinary
 //     folder behind, which can be empty or have files of its own;
@@ -232,6 +234,9 @@ type Problem struct {
 	Path    string `json:"path"` // absolute
 	Reason  Reason `json:"reason"`
 	Message string `json:"message"`
+	// At is when the scan has found it, which can be hours before it ended. It is nil in the
+	// report of an older version.
+	At *time.Time `json:"at"`
 	// Deletion is there if the user can say that the files were deleted on purpose. See
 	// ConfirmDeleted.
 	Deletion *Deletion `json:"deletion"`
@@ -540,8 +545,9 @@ func (s *Scanner) scan(ctx context.Context) (again bool) {
 	s.mu.Unlock()
 	report.Result = result
 	if r != nil {
-		report.Problems, report.MoreProblems = r.problems.list()
-		report.NotRead, report.MoreNotRead = r.problems.notRead()
+		problems := r.problems()
+		report.Problems, report.MoreProblems = problems.list()
+		report.NotRead, report.MoreNotRead = problems.notRead()
 		report.Emptied = r.emptied
 		report.LeftOut = r.leftOutReport()
 		if err := r.finish(ctx, finished, report); err != nil && ctx.Err() == nil {

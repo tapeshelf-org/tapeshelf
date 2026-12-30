@@ -5367,13 +5367,14 @@ components:
           description: What could not be judged, at most 100. The files there stay in the catalog as they were.
           items:
             type: object
-            required: [path, reason, message, deletion]
+            required: [path, reason, message, at, deletion]
             properties:
               path: { type: string, examples: [/storage/games] }
               reason:
                 type: string
                 enum: [unreachable, forbidden, missing, not_mounted, other_mount, empty, mostly_gone, changed]
               message: { type: string, description: A sentence that can be shown. }
+              at: { type: [string, "null"], format: date-time, description: "When the scan has found it. It can be otherwise since then. null for a scan of an older version." }
               deletion:
                 type: [object, "null"]
                 description: |

@@ -1,10 +1,12 @@
 package collections
 
 import (
+	"cmp"
 	"context"
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
@@ -29,14 +31,14 @@ type tree struct {
 	kinds    map[string]collection.Kind
 	owners   map[string]string // the collections by the paths of their folders
 	excluded []string
-	broken   map[string]bool // the last scan could not read them
+	unread   map[string]string // why the last scan could not read a folder, and when that was
 	// root is the storage folder, or "" if nothing is mounted there. Far below it, a folder
 	// without a size is not one that no scan has seen.
 	root string
 }
 
 func (h *Chooser) tree(ctx context.Context, to string) (*tree, error) {
-	t := &tree{list: h.app.StorageTree, to: to, names: map[string]string{}, kinds: map[string]collection.Kind{}, owners: map[string]string{}, broken: map[string]bool{}}
+	t := &tree{list: h.app.StorageTree, to: to, names: map[string]string{}, kinds: map[string]collection.Kind{}, owners: map[string]string{}}
 	all, err := h.app.Collections(ctx)
 	if err != nil {
 		return nil, err
@@ -56,19 +58,47 @@ func (h *Chooser) tree(ctx context.Context, to string) (*tree, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range status.Problems {
-		if slices.Contains([]scan.Reason{scan.Unreachable, scan.Forbidden, scan.NotMounted}, p.Reason) {
-			t.broken[p.Path] = true
-		}
-	}
-	for _, n := range status.NotRead {
-		t.broken[n.Path] = true
-	}
+	t.unread = unreadFolders(status, h.now())
 	top, err := t.list(ctx, "")
 	if len(top) > 0 {
 		t.root = path.Dir(top[0].Path)
 	}
 	return t, err
+}
+
+// unreadFolders says of each folder that the last scan could not read why, and when it tried.
+// Nobody has looked since then, so no text says that it is so now.
+func unreadFolders(last scan.Status, now time.Time) map[string]string {
+	all := map[string]string{}
+	note := func(path string, reason scan.Reason, at *time.Time) {
+		texts := map[scan.Reason]func(string) string{scan.Unreachable: copy.FoldersUnreachable, scan.Forbidden: copy.FoldersForbidden, scan.NotMounted: copy.FoldersNotMounted}
+		if at = cmp.Or(at, last.FinishedAt, last.StartedAt); texts[reason] != nil && at != nil {
+			all[path] = texts[reason](format.At(*at, now))
+		}
+	}
+	for _, p := range last.Problems {
+		note(p.Path, p.Reason, p.At)
+	}
+	for _, n := range last.NotRead {
+		note(n.Path, n.Reason, &n.At)
+	}
+	return all
+}
+
+// ChooserScanVM leads to a new scan if the last one could not read something.
+type ChooserScanVM struct {
+	Text string // or "" if there is nothing to say
+	Scan *ui.Action
+}
+
+func newChooserScan(last scan.Status, now time.Time) ChooserScanVM {
+	switch {
+	case last.State != scan.Idle:
+		return ChooserScanVM{Text: copy.FoldersScanBegun}
+	case len(unreadFolders(last, now)) > 0:
+		return ChooserScanVM{Text: copy.FoldersScanAgain, Scan: &ui.Action{Label: copy.DataScanNow, URL: routes.Scan(), Target: "#" + chooserScanID, Size: ui.Size32}}
+	}
+	return ChooserScanVM{}
 }
 
 // treeView is which part of the tree somebody sees.
@@ -302,8 +332,8 @@ func (t *tree) item(n storage.Node) ui.TreeItemProps {
 	}
 	names := strings.Join(inside, ", ")
 	switch {
-	case t.broken[n.Path]:
-		vm.Note, vm.NoteFill = copy.FoldersUnreadable, ui.FillRed
+	case t.unread[n.Path] != "":
+		vm.Note, vm.NoteFill = t.unread[n.Path], ui.FillRed
 		return vm
 	case n.Collection != "":
 		vm.Note, vm.NoteFill = t.names[n.Collection], KindFill(t.kinds[n.Collection])

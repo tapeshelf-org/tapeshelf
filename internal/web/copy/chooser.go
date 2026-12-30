@@ -24,7 +24,6 @@ const (
 	FoldersNotScanned   = "not scanned"
 	FoldersNoCollection = "no collection"
 	FoldersLeftOut      = "left out"
-	FoldersUnreadable   = "cannot be read"
 
 	FoldersChosenTitle = "Chosen folders"
 	FoldersNone        = "No folder is ticked"
@@ -57,6 +56,18 @@ const (
 	FoldersNothing   = "Nothing is written yet, and nothing on the NAS changes."
 	FoldersInTheWay  = "One of the folders cannot be added. The list says why."
 	FoldersUncounted = "not counted yet"
+)
+
+// What the last scan could not read. at is when it tried, such as "at 03:13", because nobody knows
+// whether it is still so. A share that is away and a missing right need different things.
+
+func FoldersUnreachable(at string) string { return "could not be reached " + at }
+func FoldersForbidden(at string) string   { return "could not be read " + at + ", no permission" }
+func FoldersNotMounted(at string) string  { return "was not mounted " + at }
+
+const (
+	FoldersScanAgain = "The last scan could not read some folders. The list says when that was, and it can be otherwise now. Scan again to find out."
+	FoldersScanBegun = "A scan has begun. When it has ended, open this dialog again to see what it has found."
 )
 
 func FoldersAddTo(folders, collection string) string { return "Add " + folders + " to " + collection }

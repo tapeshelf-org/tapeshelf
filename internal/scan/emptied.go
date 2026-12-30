@@ -45,10 +45,17 @@ func heldBy(emptied []*region, id int64) *region {
 
 // decide records the files of an emptied region as deleted if a tape has each of them,
 // or if the user has confirmed exactly this. Otherwise nothing changes, and there is a
-// problem.
+// problem. The same goes for every missing file on a place that answers only since the second
+// try, because a server that has just started may not have all of its disks yet.
 func (r *run) decide(ctx context.Context, region *region, w *writer) error {
 	if len(region.held) == 0 {
 		return nil // all of them were moved
+	}
+	if region.place.again {
+		region.broken = true
+		shown := r.absolute(region.at())
+		region.place.problems.add(shown, Changed, shown+" did not answer earlier in this scan, and now some of its files are not there. Nothing counts as deleted. The next scan looks again.")
+		return nil
 	}
 	d, err := r.deletion(ctx, region, region.held)
 	if err != nil {
@@ -57,7 +64,7 @@ func (r *run) decide(ctx context.Context, region *region, w *writer) error {
 	shown := r.absolute(region.at())
 	if (d.NotOnTape.Files > 0 || region.source.Unseen) && !slices.Contains(r.options.confirmed, d.Version) {
 		region.broken = true
-		r.problems.addProblem(region.problem(shown, d))
+		region.place.problems.addProblem(region.problem(shown, d))
 		return nil
 	}
 	for _, id := range region.held {

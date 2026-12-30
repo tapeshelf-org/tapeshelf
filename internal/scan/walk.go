@@ -48,12 +48,12 @@ func eachDisk(ctx context.Context, places []*place, work func(context.Context, [
 	return context.Cause(ctx)
 }
 
-// walkAll lists every folder and records what is new or changed.
-func (r *run) walkAll(ctx context.Context) error {
-	err := eachDisk(ctx, r.places, func(ctx context.Context, places []*place) error {
+// walkAll lists every folder of some places and records what is new or changed.
+func (r *run) walkAll(ctx context.Context, places []*place) error {
+	err := eachDisk(ctx, places, func(ctx context.Context, places []*place) error {
 		w := walker{run: r, writer: newWriter(r.Scanner, r.id)}
 		for _, p := range places {
-			if !r.wanted(p, p.Path) || r.skips(p.Path) {
+			if !r.wanted(p, p.Path) || r.skips(p, p.Path) {
 				continue
 			}
 			w.place, w.failed = p, 0
@@ -67,7 +67,7 @@ func (r *run) walkAll(ctx context.Context) error {
 		return err
 	}
 	// At the next scan, the same has to be mounted there.
-	for _, p := range r.places {
+	for _, p := range places {
 		if p.remember && p.read && !p.dead {
 			if err := r.Catalog.SetScannedMount(ctx, p.Path, p.Identity); err != nil {
 				return err
@@ -116,7 +116,8 @@ func (w *walker) folder(ctx context.Context, path string, known, collection int6
 		w.visited[path] = true
 		w.mu.Unlock()
 	}
-	found := w.stats.add(path, entries)
+	found := w.place.stats.add(path, entries)
+	w.place.found.Add(found)
 	w.update(func(s *Status) { s.Found.Add(found) })
 	entries = w.withoutLeftOut(path, entries, found)
 
@@ -168,7 +169,7 @@ func (w *walker) folder(ctx context.Context, path string, known, collection int6
 			}
 		}
 		// What the catalog has of a folder leaves its collection also if nobody looks into it.
-		if w.isPlace(below) || !w.wanted(w.place, below) || w.skips(below) {
+		if w.isPlace(below) || !w.wanted(w.place, below) || w.skips(w.place, below) {
 			continue
 		}
 		if err := w.folder(ctx, below, id, collection); err != nil {
@@ -195,7 +196,7 @@ func (w *walker) trouble(path string, why storage.Trouble, owned bool) {
 	w.breakAll(path)
 	shown := w.absolute(path)
 	if path == "" && why == storage.NotThere {
-		w.problems.add(shown, Missing, "There is no folder "+shown+". Mount the files that you want to archive there.")
+		w.place.problems.add(shown, Missing, "There is no folder "+shown+". Mount the files that you want to archive there.")
 		return
 	}
 	if why == storage.NoAnswer || why == storage.Broken {
@@ -205,7 +206,7 @@ func (w *walker) trouble(path string, why storage.Trouble, owned bool) {
 	// With the place, the scan loses what collections have elsewhere on it.
 	if owned || path == "" || w.place.dead && len(w.sourcesOn(w.place, w.place.Path)) > 0 {
 		reason, message := explain(shown, why)
-		w.problems.add(shown, reason, message)
+		w.place.problems.add(shown, reason, message)
 	} else if why != storage.NotThere {
 		w.aside(path, why)
 	}
@@ -223,18 +224,16 @@ func (w *walker) trouble(path string, why storage.Trouble, owned bool) {
 // aside notes that a folder in no collection could not be read. That is no problem: there is
 // nothing in it that somebody wants on tape, and a warning that comes back every night teaches
 // people to look at none.
-func (r *run) aside(path string, why storage.Trouble) {
+func (w *walker) aside(path string, why storage.Trouble) {
 	reason, _ := explain("", why)
-	one := NotRead{Path: r.absolute(path), Reason: reason, At: time.Now().UTC()}
-	excluded := r.layout.Excluded(path)
+	one := NotRead{Path: w.absolute(path), Reason: reason, At: time.Now().UTC()}
+	excluded := w.layout.Excluded(path)
 	if !excluded {
-		one.Pattern = r.layout.LeftOutBy(path)
+		one.Pattern = w.layout.LeftOutBy(path)
 	}
-	r.problems.addNotRead(one, excluded || one.Pattern != "")
+	w.place.problems.addNotRead(one, excluded || one.Pattern != "")
 	if one.Pattern != "" {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		r.unreadBy[one.Pattern] = true
+		w.place.unread[one.Pattern] = true
 	}
 }
 
@@ -343,7 +342,7 @@ func (w *walker) file(ctx context.Context, region *region, known *catalog.Known,
 	if e.Type == storage.Unreadable {
 		region.broken = true
 		reason, message := explain(w.absolute(path), storage.Broken)
-		w.problems.add(w.absolute(path), reason, message)
+		w.place.problems.add(w.absolute(path), reason, message)
 		return nil
 	}
 	if known != nil && known.Size == e.Size {

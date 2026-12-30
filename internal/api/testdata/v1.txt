@@ -4921,6 +4921,10 @@ answer ScanStatus.not_read[].reason: value unreachable
 answer ScanStatus.not_read[]: object
 answer ScanStatus.problems: always there
 answer ScanStatus.problems: array
+answer ScanStatus.problems[].at: always there
+answer ScanStatus.problems[].at: can be null !
+answer ScanStatus.problems[].at: format date-time
+answer ScanStatus.problems[].at: string
 answer ScanStatus.problems[].deletion.bytes: always there
 answer ScanStatus.problems[].deletion.bytes: integer
 answer ScanStatus.problems[].deletion.files: always there

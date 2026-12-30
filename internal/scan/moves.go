@@ -49,7 +49,7 @@ func (r *run) settle(ctx context.Context) error {
 	var emptied []*region
 	for _, region := range r.allRegions() {
 		missing = append(missing, region.missing...)
-		if region.emptied && len(region.missing) > 0 {
+		if (region.emptied || region.place.again) && len(region.missing) > 0 {
 			slices.Sort(region.missing)
 			emptied = append(emptied, region)
 		}
@@ -59,7 +59,7 @@ func (r *run) settle(ctx context.Context) error {
 	if err := m.match(ctx); err != nil {
 		return err
 	}
-	// Only now it is known which files of the emptied folders are somewhere else.
+	// Only now it is known which of these files are somewhere else.
 	for _, region := range emptied {
 		slices.Sort(region.held)
 		if err := r.decide(ctx, region, m.writer); err != nil {
@@ -96,7 +96,7 @@ func (r *run) lookAgain(ctx context.Context, region *region) error {
 			if why := storage.Why(err); why != storage.NoTrouble {
 				region.broken = true
 				reason, message := explain(r.absolute(path), why)
-				r.problems.add(r.absolute(path), reason, message)
+				region.place.problems.add(r.absolute(path), reason, message)
 				if why == storage.NoAnswer {
 					region.place.dead = true
 					region.missing = nil
@@ -120,7 +120,7 @@ func (r *run) lookAgain(ctx context.Context, region *region) error {
 		if !region.broken {
 			region.broken = true
 			shown := r.absolute(region.at())
-			r.problems.add(shown, Changed, "The files in "+shown+" were gone and are coming back. The next scan looks again.")
+			region.place.problems.add(shown, Changed, "The files in "+shown+" were gone and are coming back. The next scan looks again.")
 		}
 	}
 	return nil
@@ -151,7 +151,7 @@ func (r *run) samePlaces(ctx context.Context) error {
 		region.missing, region.broken = nil, true
 		if !p.dead && !reported[p] {
 			reported[p] = true
-			r.problems.add(r.absolute(p.Path), Changed, "Something was mounted or unmounted at "+r.absolute(p.Path)+" during the scan. The next scan looks again.")
+			p.problems.add(r.absolute(p.Path), Changed, "Something was mounted or unmounted at "+r.absolute(p.Path)+" during the scan. The next scan looks again.")
 		}
 	}
 	return nil

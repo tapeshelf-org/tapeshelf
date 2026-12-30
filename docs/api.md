@@ -403,7 +403,7 @@ type ScanStatus struct {
     WaitsForJob   *int           // the job that has to end before the scan reads on
     Changes struct{ New, Changed, Returned, Moved, Deleted int }
     Emptied []struct{ Path string; Files int; Bytes int64 } // folders without a file, and nothing is wrong with that
-    // {path, reason, message, deletion}; at most 100
+    // {path, reason, message, at, deletion}; at most 100. at: when the scan has found it, or null after an update
     // reason: unreachable|forbidden|missing|not_mounted|other_mount|empty|mostly_gone|changed
     // deletion: {files, bytes, not_on_tape: {files, bytes}, version} or null
     Problems []ScanProblem; MoreProblems int
@@ -799,6 +799,7 @@ type ArchiveVolume struct {
 
 - **`POST /scan`** during a scan starts nothing twice and returns the one that runs. If that one waits for a job (`waits_for_job`), the new one takes its place. With `include_cloud`, another scan follows one that runs without it. The answer to a wrong path, a share that is gone or a folder without permission is not an error of the request: `problems` has it.
 - **Progress.** `found` grows while the state is `walking`, and `expected_files` is what the scan before has found, so "about 80%" is possible from the second scan on. `to_read` is exact as soon as the state is `reading`.
+- **A second try.** Before a scan ends, it lists each share again that did not answer, if it answers now. Then `state` goes back from `reading` to `walking`, `found` loses what the first try had counted there, and `to_read` can grow.
 - **`emptied`** has the folders whose last files count as deleted since this scan, because tapes have all of them or because the user has confirmed it. The files are in `changes.deleted` too. The next scan does not repeat it.
 - **`not_read`** has the folders in no collection that could not be read, with the time `at` when the scan tried. They need no answer and do not make a scan `incomplete`. First come at most 100 about which nobody has decided, and `more_not_read` counts the others of these; then at most 100 that are left out, on purpose or by a `pattern`. A folder of a collection is in `problems`.
 - **`deletion`** of a problem is there if no file is left in a folder and tapes do not have all of them, with the reason `empty`, or `missing` if the folder itself is gone. It is also there with `mostly_gone`: the catalog came back from the tapes, and no scan has found at least half of its files in that folder since, whether tapes have them or not. Nothing counts as deleted then. `POST /scan` looks again. `POST /scan/confirm-deleted` with the `path` of the problem and the `version` of its `deletion` says that the files were deleted on purpose. It begins a scan, which marks them if everything is still the same. Afterwards `GET /changes/files` has them with the `tape_state` `never` or `older_version`, or `lost`.

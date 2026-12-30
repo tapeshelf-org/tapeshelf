@@ -66,6 +66,9 @@ const (
 	// chosenID is a fragment without an event: nothing touches what somebody chooses there.
 	chosenID     = "collections-chooser-chosen"
 	newPreviewID = "collections-chooser-preview"
+	// chooserScanID is a fragment without an event as well, because no page has it before the
+	// dialog is open.
+	chooserScanID = "collections-chooser-scan"
 )
 
 // The fields that only the chooser has.
@@ -88,6 +91,10 @@ func NewChooser(rd render.Renderer, live *sse.Live, a ChooserApp, now func() tim
 	live.Add(chosenID, access.Read, func(ctx context.Context) (templ.Component, error) {
 		vm, err := h.chosen(ctx, url.Values{}, problem{})
 		return Chosen(vm), err
+	})
+	live.Add(chooserScanID, access.Read, func(ctx context.Context) (templ.Component, error) {
+		last, err := h.app.Scan(ctx)
+		return ChooserScan(newChooserScan(last, h.now())), err
 	})
 	return h
 }
@@ -135,6 +142,11 @@ func (h *Chooser) dialog(ctx context.Context, v url.Values) (vm ChooserVM, err e
 	if vm.Chosen, err = h.chosen(ctx, v, problem{}); err != nil {
 		return vm, err
 	}
+	last, err := h.app.Scan(ctx)
+	if err != nil {
+		return vm, err
+	}
+	vm.Scan = newChooserScan(last, h.now())
 	vm.Tree, _, err = h.level(ctx, v)
 	vm.NoMount = len(vm.Tree.Items) == 0
 	return vm, err

@@ -1856,6 +1856,13 @@ form:has([name="kind"][value="snapshot"]:checked) :is(.for-archive, .for-photos)
 .chooser-tree, .chooser-side { height: min(480px, 56dvh); overflow: auto; }
 .chooser-tree { padding: var(--space-12) var(--space-14); }
 .chooser-tree > .hint { padding: var(--space-10) var(--space-8) 0; }
+.chooser-scan:has(.hint) {
+	display: flex;
+	gap: var(--space-12);
+	align-items: center;
+	justify-content: space-between;
+	padding: 0 var(--space-8) var(--space-10);
+}
 .chooser-chosen { display: contents; }
 .chooser-side {
 	display: flex;

@@ -63,12 +63,29 @@ templ chooserForm(vm ChooserVM) {
 			if vm.NoMount {
 				<p>{ copy.FoldersNoMount }</p>
 			} else {
+				<div data-stays>
+					@ChooserScan(vm.Scan)
+					@ui.ActionError(chooserScanID, "")
+				</div>
 				@Tree(vm.Tree, "")
 				<p class="hint">{ copy.FoldersHow }</p>
 			}
 		</div>
 		@Chosen(vm.Chosen)
 	</form>
+}
+
+// ChooserScan is above the tree, because the notes in it can be old. It is empty if the last scan
+// could read everything.
+templ ChooserScan(vm ChooserScanVM) {
+	<div id="collections-chooser-scan" class="chooser-scan" role="status">
+		if vm.Text != "" {
+			<p class="hint">{ vm.Text }</p>
+		}
+		if vm.Scan != nil {
+			@ui.ActionBtn(*vm.Scan)
+		}
+	</div>
 }
 
 // Tree has all folders that somebody sees. wrong is about the field above it.

@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1538 decisions; 1515 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1545 decisions; 1522 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1595,7 +1595,9 @@ As of December 24, 2026: 1538 decisions; 1515 with a test, 23 not testable here;
 | "Scan now" starts the first scan; a scan can include cloud mounts when asked. | `internal/web/pages/setup` `TestDataActions` |
 | Each collection card saves every change at once; a change of another field is kept, the same field is refused, showing what is stored and what was typed. | `internal/web/pages/collections` `TestQuickAfterSomebodyElse`; `internal/collection` `TestUpdatesAtTheSameTime` |
 | One dialog chooses the folders of a collection, wherever somebody opens it, and no other page has a field for them. | `internal/web` `TestOneWayToChooseFolders`; `internal/web/pages/collections` `TestChooserDialog`; `internal/web/pages/setup` `TestDialogOverTheStep`, `TestGuessesLeadToTheDialog` |
-| Each folder in the dialog's tree says to whom it belongs, or that it is left out, not scanned or unreadable, and why it cannot be ticked. | `internal/web/pages/collections` `TestTreeNotes`; `test/browser` `TestTreeChoosesSeveral` |
+| Each folder in the dialog's tree says to whom it belongs, or that it is left out or not scanned, and why it cannot be ticked. | `internal/web/pages/collections` `TestTreeNotes`; `test/browser` `TestTreeChoosesSeveral` |
+| If the last scan could not read a folder, its line says when that was, and tells a share that did not answer or was not mounted from a missing right. | `internal/web/pages/collections` `TestUnreadFolders` |
+| Then the dialog has "Scan now", which leaves it open with what is chosen. | `internal/web/pages/collections` `TestUnreadFolders`; `test/browser` `TestScanFromTheDialog` |
 | Any number of folders can be ticked, with the mouse and with the keyboard. What is ticked stays in sight when its folder is closed or filtered away, and when a scan changes the page. | `test/browser` `TestChooseFourOfMany` |
 | A ticked folder has everything in it; the folders inside cannot be unticked one by one, and pressing one says why. | `test/browser` `TestTreeChoosesSeveral`; `internal/collection` `TestFoldersInfoTogether` |
 | All ticked folders are added, or none, and the dialog names the one that is refused. | `internal/collection` `TestAddFolders`; `internal/web/pages/collections` `TestAdd`, `TestCreateFails`; `test/browser` `TestAddFoldersToACollection` |
@@ -1696,6 +1698,11 @@ As of December 24, 2026: 1538 decisions; 1515 with a test, 23 not testable here;
 | Cloud mounts outside collections are not listed unless asked; inside a collection they are listed but not read. | `internal/scan` `TestACloudMount`; `internal/scan` `TestChangesSayWhatIsOutOfDate` |
 | Folders in no collection keep only totals by age, size and kind, down to three levels. | `internal/scan` `TestFolderStatistics`; `internal/collection` `TestUnassignedFarDown` |
 | A disk missing from a pool looks like deleted files, and they count as back when it returns. | `internal/scan` `TestAPoolThatHasLostADisk` |
+| Before a scan ends, it tries each share or disk once more that did not answer, and scans it from its beginning if it answers; everything counts once. | `internal/scan` `TestAShareThatAnswersAgain`, `TestAShareWithErrorsAnswersAgain`, `TestANewShareThatAnswersAgain`, `TestAShareOfNobodyThatAnswersAgain`, `TestTheSecondTryIsOnlyForTheShare` |
+| If it still does not answer, everything stays as after the first try, and there is no third one; the same goes for another share at the same place. | `internal/scan` `TestAShareThatStaysAway`, `TestAShareThatIsMountedAnew` |
+| Nothing counts as deleted on a share that answers only at the second try, also if tapes have all of it; the next scan decides. | `internal/scan` `TestAShareThatComesBackWithLess`, `TestAShareThatComesBackAfterARecovery` |
+| A file that has moved away from such a share counts as moved. | `internal/scan` `TestAFileMovesAwayFromAShareThatAnswersAgain` |
+| If the share goes away again during the second try, or the scan is cancelled then, nothing counts as deleted. | `internal/scan` `TestAShareThatGoesAwayAgain`, `TestAShareThatGoesAwayBeforeTheLastLook`, `TestCancelInTheSecondTry` |
 | A folder in no collection that cannot be read is no problem and leaves the scan complete, however often a scan finds it; the log names it without a warning. | `internal/scan` `TestAFolderInNoCollectionIsNoProblem`, `TestTheLogCountsProblems` |
 | "Not in a collection" lists these folders with reason and time, "Leave out" takes one off at once, and one with a line of its own has the note there. | `internal/web/pages/collections` `TestNotRead`, `TestNotReadOnThePage`; `internal/web/pages/setup` `TestNotReadInTheSetup`; `test/browser` `TestLeaveOutAFolderThatCannotBeRead` |
 | A folder that is left out and could not be read, or a part of it, says that its size is not known; for a pattern the box says it. | `internal/web/pages/collections` `TestNotRead`, `TestPatternsBox` (case "a part could not be read") |

@@ -17,15 +17,13 @@ import (
 // run is one scan.
 type run struct {
 	*Scanner
-	id       int64
-	started  time.Time
-	options  Options
-	layout   collection.Layout
-	keep     filemeta.Keep
-	leads    map[string]bool // the folders above those of collections
-	places   []*place
-	problems problems
-	stats    *stats
+	id      int64
+	started time.Time
+	options Options
+	layout  collection.Layout
+	keep    filemeta.Keep
+	leads   map[string]bool // the folders above those of collections
+	places  []*place
 	// forget are the mounts that are gone although their files are still there.
 	forget  []string
 	emptied []Emptied
@@ -39,14 +37,9 @@ type run struct {
 	replaced map[string]bool
 	// touched are files with the known size and another time.
 	touched []int64
-	// leftOut is what each pattern of names has left out, and leaving what the catalog has
-	// of it in each collection, by its number; see leftout.go.
-	leftOut map[string]*catalog.Amount
+	// leaving is what the catalog has of each collection, by its number, and the patterns of
+	// names leave out now; see leftout.go.
 	leaving map[int64]*leaving
-	// skipped are the patterns that leave out a folder into which the scan has not looked.
-	skipped map[string]bool
-	// unreadBy are the patterns that leave out a folder that could not be read.
-	unreadBy map[string]bool
 	// notRead are the folders that could not be read when their turn came, with the reason. If the
 	// place stopped answering, its own folder is one of them.
 	notRead map[string]storage.Trouble
@@ -64,8 +57,37 @@ type place struct {
 	read bool
 	// dead is true when it stopped answering.
 	dead bool
+	// silent is true if it did not answer when the scan began, so its files could not be
+	// compared.
+	silent bool
+	// again is true if it answers only since the second try. Nothing counts as deleted there;
+	// see again.go.
+	again bool
+	*tally
+}
+
+// tally is what a scan has found out about one place. Each place has its own, so that a second try
+// begins from nothing. One goroutine uses it at a time: that of the disk, or that of the scan.
+type tally struct {
 	// plain is true if its file system has no extended attributes.
 	plain bool
+	found catalog.Amount
+	stats *stats
+	// failed are the files that could not be read.
+	failed   map[int64]bool
+	problems problems
+	// leftOut is what each pattern of names has left out; see leftout.go.
+	leftOut map[string]*catalog.Amount
+	// skipped are the patterns that leave out a folder into which the scan has not looked.
+	skipped map[string]bool
+	// unread are the patterns that leave out a folder that could not be read.
+	unread map[string]bool
+}
+
+func newPlace(p storage.Place, now time.Time) *place { return &place{Place: p, tally: newTally(now)} }
+
+func newTally(now time.Time) *tally {
+	return &tally{stats: newStats(now), failed: map[int64]bool{}, leftOut: map[string]*catalog.Amount{}, skipped: map[string]bool{}, unread: map[string]bool{}}
 }
 
 // region is what a folder of a collection has on one place.
@@ -111,9 +133,7 @@ type regionKey struct {
 func newRun(s *Scanner, id int64, started time.Time, o Options) *run {
 	return &run{
 		Scanner: s, id: id, started: started, options: o, leads: map[string]bool{}, regions: map[regionKey]*region{},
-		visited: map[string]bool{}, replaced: map[string]bool{}, stats: newStats(started),
-		leftOut: map[string]*catalog.Amount{}, leaving: map[int64]*leaving{}, skipped: map[string]bool{}, unreadBy: map[string]bool{},
-		notRead: map[string]storage.Trouble{},
+		visited: map[string]bool{}, replaced: map[string]bool{}, leaving: map[int64]*leaving{}, notRead: map[string]storage.Trouble{},
 	}
 }
 
@@ -143,17 +163,18 @@ func (r *run) do(ctx context.Context) (changed bool, err error) {
 		case <-time.After(waitFor):
 		}
 	}
-	if err := r.walkAll(ctx); err != nil {
+	if err := r.look(ctx, r.places); err != nil {
 		return false, err
 	}
-	if err := r.judgeSources(ctx); err != nil {
+	// As late as possible, because a server that starts again takes a few minutes.
+	back, err := r.again(ctx)
+	if err != nil {
 		return false, err
 	}
-	if err := r.leaveOut(ctx); err != nil {
-		return false, err
-	}
-	if err := r.readNeeded(ctx); err != nil {
-		return false, err
+	if len(back) > 0 {
+		if err := r.look(ctx, back); err != nil {
+			return false, err
+		}
 	}
 	if err := r.settle(ctx); err != nil {
 		return false, err
@@ -172,6 +193,20 @@ func (r *run) do(ctx context.Context) (changed bool, err error) {
 		changed = changed || !r.layout.SameIn(source.Path, &now)
 	}
 	return changed, nil
+}
+
+// look lists places and reads what is needed to judge their files.
+func (r *run) look(ctx context.Context, places []*place) error {
+	if err := r.walkAll(ctx, places); err != nil {
+		return err
+	}
+	if err := r.judgeSources(ctx, places); err != nil {
+		return err
+	}
+	if err := r.leaveOut(ctx); err != nil {
+		return err
+	}
+	return r.readNeeded(ctx)
 }
 
 // prepare finds out what there is to look at, and changes nothing.
@@ -241,7 +276,7 @@ func (r *run) seen(ctx context.Context) (all []int64, err error) {
 			if key.source != source.ID || missed {
 				continue
 			}
-			if missed = region.place.skip || region.place.dead || region.emptied && region.broken; missed {
+			if missed = region.place.skip || region.place.dead || (region.emptied || region.place.again) && region.broken; missed {
 				continue
 			}
 			if missed, err = r.lacksUnread(ctx, region); err != nil {
@@ -348,7 +383,7 @@ func (r *run) findPlaces(ctx context.Context) error {
 		return err
 	}
 	for _, p := range now {
-		r.places = append(r.places, &place{Place: p})
+		r.places = append(r.places, newPlace(p, r.started))
 	}
 	// A mount that has gone needs a place too, so that nobody takes the folder that it
 	// leaves behind for its files.
@@ -356,43 +391,53 @@ func (r *run) findPlaces(ctx context.Context) error {
 	for path := range before {
 		if !r.isPlace(path) {
 			gone[path] = true
-			ordinary := *r.placeOf(path)
+			ordinary := newPlace(r.placeOf(path).Place, r.started)
 			ordinary.Path = path
-			r.places = append(r.places, &ordinary)
+			r.places = append(r.places, ordinary)
 		}
 	}
 	slices.SortFunc(r.places, func(a, b *place) int { return strings.Compare(a.Path, b.Path) })
 
 	for _, p := range r.places {
-		if before[p.Path] == p.Identity && !gone[p.Path] {
-			continue
-		}
-		ok, trouble, err := r.hasItsFiles(ctx, p)
-		if err != nil {
+		if err := r.accept(ctx, p, before[p.Path], gone[p.Path]); err != nil {
 			return err
-		}
-		switch {
-		case ok && gone[p.Path]:
-			r.forget = append(r.forget, p.Path)
-		case ok, !gone[p.Path] && trouble == storage.NoTrouble && r.unseenOn(p):
-			p.remember = true
-		default:
-			p.skip = true
-			shown := r.absolute(p.Path)
-			reason, message := OtherMount, "Something else than before is mounted at "+shown+", and most of the files are not there. Nothing was changed in the catalog. "+
-				"If the files are gone for good, remove the folder from its collection and add it again."
-			switch {
-			case trouble != storage.NoTrouble:
-				reason, message = explain(shown, trouble)
-			case gone[p.Path]:
-				reason, message = NotMounted, "The share that was mounted at "+shown+" is not there. Its files stay in the catalog as they were. "+
-					"If it is gone for good, leave the folder out, or remove it from its collection."
-			}
-			r.problems.add(shown, reason, message)
-			r.breakAll(p.Path)
 		}
 	}
 	r.places = slices.DeleteFunc(r.places, func(p *place) bool { return slices.Contains(r.forget, p.Path) })
+	return nil
+}
+
+// accept decides whether the files at a place may be judged. before is the identity of what was
+// mounted there, and gone says that nothing is now.
+func (r *run) accept(ctx context.Context, p *place, before string, gone bool) error {
+	if before == p.Identity && !gone {
+		return nil
+	}
+	ok, trouble, err := r.hasItsFiles(ctx, p)
+	if err != nil {
+		return err
+	}
+	switch {
+	case ok && gone:
+		r.forget = append(r.forget, p.Path)
+	case ok, !gone && trouble == storage.NoTrouble && r.unseenOn(p):
+		p.remember = true
+	default:
+		p.skip = true
+		p.silent = !gone && (trouble == storage.NoAnswer || trouble == storage.Broken)
+		shown := r.absolute(p.Path)
+		reason, message := OtherMount, "Something else than before is mounted at "+shown+", and most of the files are not there. Nothing was changed in the catalog. "+
+			"If the files are gone for good, remove the folder from its collection and add it again."
+		switch {
+		case trouble != storage.NoTrouble:
+			reason, message = explain(shown, trouble)
+		case gone:
+			reason, message = NotMounted, "The share that was mounted at "+shown+" is not there. Its files stay in the catalog as they were. "+
+				"If it is gone for good, leave the folder out, or remove it from its collection."
+		}
+		p.problems.add(shown, reason, message)
+		r.breakAll(p.Path)
+	}
 	return nil
 }
 
@@ -558,12 +603,12 @@ func find(entries []storage.Entry, name string) (storage.Entry, bool) {
 	return entries[i], true
 }
 
-// judgeSources finds the folders of collections that do not exist, and the regions
-// of which nothing at all is left.
-func (r *run) judgeSources(ctx context.Context) error {
+// judgeSources finds the folders of collections on some places that do not exist, and the regions
+// there of which nothing at all is left.
+func (r *run) judgeSources(ctx context.Context, places []*place) error {
 	for _, source := range r.layout.Sources() {
 		path := source.Path
-		if r.visited[path] {
+		if r.visited[path] || !slices.Contains(places, r.placeOf(path)) {
 			continue
 		}
 		region := r.regionOf(source, r.placeOf(path))
@@ -573,7 +618,7 @@ func (r *run) judgeSources(ctx context.Context) error {
 		// Every folder above it that exists was read to the end, on the right mount.
 		if link := r.replacedAt(path); link != "" {
 			region.broken = true
-			r.problems.add(r.absolute(path), Missing, "There is no folder "+r.absolute(path)+" any more, because "+r.absolute(link)+" is a link or a file now, and links are not followed. "+
+			region.place.problems.add(r.absolute(path), Missing, "There is no folder "+r.absolute(path)+" any more, because "+r.absolute(link)+" is a link or a file now, and links are not followed. "+
 				"Its files stay in the catalog as they were. Mount the folder to which the link points, or remove "+r.absolute(path)+" from its collection.")
 			continue
 		}
@@ -583,7 +628,7 @@ func (r *run) judgeSources(ctx context.Context) error {
 		}
 		if folder.Files == 0 && source.Scan == 0 {
 			region.broken = true
-			r.problems.add(r.absolute(path), Missing, "There is no folder "+r.absolute(path)+", and no scan has ever seen it. If it was moved or deleted, remove it from its collection.")
+			region.place.problems.add(r.absolute(path), Missing, "There is no folder "+r.absolute(path)+", and no scan has ever seen it. If it was moved or deleted, remove it from its collection.")
 			continue
 		}
 		if err := r.missingIn(ctx, region.place, path, folder.ID, source.Collection); err != nil {
@@ -593,6 +638,9 @@ func (r *run) judgeSources(ctx context.Context) error {
 		r.visited[path] = true // there is no more to see
 	}
 	for _, region := range r.allRegions() {
+		if !slices.Contains(places, region.place) {
+			continue
+		}
 		region.lost = len(region.missing)
 		// After a recovery, what was not read can be most of it; see seen.
 		unsure := region.broken && region.source.Unseen
@@ -633,9 +681,8 @@ func explain(shown string, why storage.Trouble) (Reason, string) {
 	return Unreachable, shown + " cannot be read."
 }
 
-// problems collects what goes wrong. It is safe for concurrent use.
+// problems collects what goes wrong.
 type problems struct {
-	mu   sync.Mutex
 	all  []Problem
 	more int
 	// open are folders about which nobody has decided, and leftOut those that are left out.
@@ -647,9 +694,27 @@ func (p *problems) add(shown string, reason Reason, message string) {
 	p.addProblem(Problem{Path: shown, Reason: reason, Message: message})
 }
 
+// problems returns those of all places.
+func (r *run) problems() (all problems) {
+	for _, p := range r.places {
+		for _, one := range p.problems.all {
+			all.addProblem(one)
+		}
+		for _, one := range p.problems.open {
+			all.addNotRead(one, false)
+		}
+		for _, one := range p.problems.leftOut {
+			all.addNotRead(one, true)
+		}
+		all.more, all.moreOpen = all.more+p.problems.more, all.moreOpen+p.problems.moreOpen
+	}
+	return all
+}
+
 func (p *problems) addProblem(one Problem) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	if one.At == nil {
+		one.At = new(time.Now().UTC())
+	}
 	if len(p.all) == maxProblems {
 		p.more++
 		return
@@ -658,8 +723,6 @@ func (p *problems) addProblem(one Problem) {
 }
 
 func (p *problems) addNotRead(one NotRead, leftOut bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	switch {
 	case leftOut && len(p.leftOut) < maxProblems:
 		p.leftOut = append(p.leftOut, one)
@@ -672,8 +735,6 @@ func (p *problems) addNotRead(one NotRead, leftOut bool) {
 }
 
 func (p *problems) list() ([]Problem, int) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	all := slices.Concat([]Problem{}, p.all)
 	slices.SortStableFunc(all, func(a, b Problem) int { return strings.Compare(a.Path, b.Path) })
 	return all, p.more
@@ -681,8 +742,6 @@ func (p *problems) list() ([]Problem, int) {
 
 // notRead returns the folders in no collection, those about which nobody has decided first.
 func (p *problems) notRead() ([]NotRead, int) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	byPath := func(a, b NotRead) int { return strings.Compare(a.Path, b.Path) }
 	return slices.Concat([]NotRead{}, slices.SortedFunc(slices.Values(p.open), byPath), slices.SortedFunc(slices.Values(p.leftOut), byPath)), p.moreOpen
 }

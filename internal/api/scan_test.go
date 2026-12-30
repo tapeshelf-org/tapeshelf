@@ -163,7 +163,7 @@ func TestScanInJSON(t *testing.T) {
 			Changes: catalog.Changes{New: 1, Changed: 2, Returned: 3, Moved: 4, Gone: 5, Unchanged: 6},
 			Emptied: []scan.Emptied{{Path: "/storage/films", Amount: catalog.Amount{Files: 8, Bytes: 9}}},
 			Problems: []scan.Problem{{Path: "/storage/games", Reason: scan.NotMounted, Message: "It is not there."}, {
-				Path: "/storage/retro", Reason: scan.Empty, Message: "It is empty.",
+				Path: "/storage/retro", Reason: scan.Empty, Message: "It is empty.", At: new(at.UTC()),
 				Deletion: &scan.Deletion{Amount: catalog.Amount{Files: 5, Bytes: 50}, NotOnTape: catalog.Amount{Files: 1, Bytes: 10}, Version: "9f3a"},
 			}}, MoreProblems: 7,
 			NotRead: []scan.NotRead{{Path: "/storage/backups", Reason: scan.Forbidden, At: at}, {Path: "/storage/home/.cache", Reason: scan.Unreachable, At: at, Pattern: ".cache/"}}, MoreNotRead: 2,
@@ -172,8 +172,8 @@ func TestScanInJSON(t *testing.T) {
 	want := fmt.Sprintf(`{"state":"reading","result":null,"started_at":%[1]q,"finished_at":null,"found":{"files":10,"bytes":20},"expected_files":11,`+
 		`"to_read":{"files":3,"bytes":4},"read":{"files":1,"bytes":2},"waits_for_job":57,`+
 		`"changes":{"new":1,"changed":2,"returned":3,"moved":4,"deleted":5},"emptied":[{"path":"/storage/films","files":8,"bytes":9}],`+
-		`"problems":[{"path":"/storage/games","reason":"not_mounted","message":"It is not there.","deletion":null},`+
-		`{"path":"/storage/retro","reason":"empty","message":"It is empty.","deletion":{"files":5,"bytes":50,"not_on_tape":{"files":1,"bytes":10},"version":"9f3a"}}],"more_problems":7,`+
+		`"problems":[{"path":"/storage/games","reason":"not_mounted","message":"It is not there.","at":null,"deletion":null},`+
+		`{"path":"/storage/retro","reason":"empty","message":"It is empty.","at":%[1]q,"deletion":{"files":5,"bytes":50,"not_on_tape":{"files":1,"bytes":10},"version":"9f3a"}}],"more_problems":7,`+
 		`"not_read":[{"path":"/storage/backups","reason":"forbidden","at":%[1]q,"pattern":null},{"path":"/storage/home/.cache","reason":"unreachable","at":%[1]q,"pattern":".cache/"}],"more_not_read":2,"unread":{"files":5,"bytes":6},"next_at":%[1]q}`,
 		at.UTC().Format(time.RFC3339))
 	if err != nil || string(got) != want {

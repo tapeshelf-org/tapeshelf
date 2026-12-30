@@ -14,6 +14,10 @@
   <form id="collections-chooser-form" class="chooser" novalidate data-refills hx-post="/collections/folders/chosen" hx-trigger="change" hx-target="#collections-chooser-chosen" hx-swap="outerMorph" hx-sync="replace">
     <input type="hidden" name="for" value="">
     <div class="chooser-tree">
+      <div data-stays>
+        <div id="collections-chooser-scan" class="chooser-scan" role="status"></div>
+        <div id="collections-chooser-scan-error" class="error action-error" role="alert"></div>
+      </div>
       <div id="collections-chooser-tree">
         <ul class="tree" role="tree" aria-label="Folders" aria-multiselectable="true" data-included="This folder comes with the ticked folder around it. To leave it out, untick that one, and tick the others in it.">
           &#32;
