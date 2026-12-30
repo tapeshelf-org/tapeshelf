@@ -5,11 +5,18 @@ import "strings"
 // The last step of the setup.
 const (
 	FirstTapeIntro = "Push it into the drive until it pulls itself in. tapeshelf looks at it before anything is written."
+	// The title is DecideTape while a tape with data is in the drive, and FirstTapeYours once there is a
+	// job for tape 1.
+	FirstTapeIntroUsed = "The tape in the drive has data on it. Nothing on it is changed until you decide."
+	FirstTapeYours     = "Your first tape"
+	FirstTapeYoursHow  = "This page says what becomes of tape 1."
 
 	FirstTapeSkip  = "Skip, I'll insert it later"
 	FirstTapeStart = "Start writing tape 1"
 	// FirstTapeNotYet says why the button to start cannot be used.
 	FirstTapeNotYet = "You can start when a blank tape is in the drive."
+	// FirstTapeNotDecided is in its place while the tape in the drive can be decided about.
+	FirstTapeNotDecided = "Decide about the tape in the drive, or insert a blank one."
 	// FirstTapeLeave is in place of FirstTapeSkip when the setup has ended already.
 	FirstTapeLeave = "Go to Overview"
 )
@@ -26,6 +33,10 @@ const (
 	FirstTapeUsed        = "Tape is not blank"
 	FirstTapeUsedOther   = "It has data that tapeshelf does not know."
 	FirstTapeUsedHow     = "Nothing on it is changed. Take it out and insert a blank one."
+	FirstTapeUsedAsk     = "Insert a blank one, or decide about this one."
+	FirstTapeUsedKept    = "tapeshelf never erases a tape that the catalog counts on. Take it out and insert a blank one."
+	FirstTapeUsedLocked  = "It is write-protected too, so nothing can change it. Take it out and insert a blank one. If this one may be erased, slide the red tab on the cartridge back and insert it again."
+	FirstTapeNoChip      = "The chip in the cartridge cannot be read, so tapeshelf cannot tell this tape from others."
 	FirstTapeProtected   = "Tape is write-protected"
 	FirstTapeProtectedBy = "Take it out, slide the red tab on the cartridge back and insert it again."
 	FirstTapeUnreadable  = "Tape cannot be read"
@@ -38,6 +49,13 @@ func FirstTapeInsertBlank(generation string) string { return "Insert a blank " +
 // FirstTapeUsedLibrary is about a tape of the library, such as "T007".
 func FirstTapeUsedLibrary(tape string) string { return "It is " + tape + " of your library." }
 func FirstTapeUsedVolume(name string) string  { return "It has the LTFS volume “" + name + "”." }
+
+// What DecideTape does on this page.
+const (
+	FirstTapeDecideHow = "That starts the job for tape 1 and ends the setup. The job looks at what is on the tape, shows it here and asks. Nothing is erased unless you type ERASE."
+	// FirstTapeOtherFirst is for a second drive that is empty.
+	FirstTapeOtherFirst = "A job takes an empty drive first, so it asks for a tape there. Then you can insert this one there."
+)
 
 // FirstTapeUsedByJob is about a drive that works.
 func FirstTapeUsedByJob(job string) string { return "Job #" + job + " is using the drive." }
@@ -105,6 +123,9 @@ const (
 // The first tape has begun.
 const (
 	FirstTapeUnderWay    = "Tape 1 is under way"
+	FirstTapeWaits       = "Tape 1 waits for you"
+	FirstTapePrepares    = "Tape 1 is being prepared"
+	FirstTapePreparesHow = "The job looks at the tape in the drive before it writes. If there is data on it, it asks here."
 	FirstTapeUnderWayHow = "You can close this page. Jobs shows how far it is, and asks for a blank tape if it needs one."
 	FirstTapeSeeJob      = "See the job"
 	FirstTapeBegun       = "You have your first tape"
@@ -113,6 +134,11 @@ const (
 
 // FirstTapeJob is such as "Job #1 writes T001."
 func FirstTapeJob(job, tape string) string { return "Job #" + job + " writes " + tape + "." }
+
+// FirstTapeJobWill is about a job that has written nothing yet.
+func FirstTapeJobWill(job, tape string) string {
+	return "Job #" + job + " is going to write " + tape + "."
+}
 
 // Without something to write, or without a drive.
 const (
@@ -142,10 +168,10 @@ const (
 	FirstTapeLabelStick = "(A4 label sheets). Stick it on before the tape goes back in its case."
 
 	FirstTapeElse    = "Inserted something else?"
-	FirstTapeElseHow = "A tape with data on it is never overwritten without you typing ERASE. A write-protected one is ejected with a note about the red tab. A cleaning cartridge just cleans."
+	FirstTapeElseHow = "A tape with data on it is never overwritten without you typing ERASE. This page leads to the question. A write-protected one is ejected with a note about the red tab. A cleaning cartridge just cleans."
 
 	FirstTapeDone      = "Then setup is done"
-	FirstTapeDoneHow   = "Starting tape 1 ends setup and opens Overview, where you can watch it. tapeshelf tells you when it's done, also on your phone if you have set that up. Then you put the tape away, and tape 2 goes in whenever you like."
+	FirstTapeDoneHow   = "Starting tape 1 ends setup and opens Overview, where you can watch it. With a used tape, you decide about it here first. tapeshelf tells you when it's done, also on your phone if you have set that up. Then you put the tape away, and tape 2 goes in whenever you like."
 	FirstTapeNoBlank   = "No blank tape at hand?"
 	FirstTapeNoBlankIs = "Skip it. Setup ends too, the plan stays, and nothing is written until you start tape 1, here or from Overview."
 )

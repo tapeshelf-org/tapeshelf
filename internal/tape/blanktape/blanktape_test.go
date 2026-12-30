@@ -61,19 +61,23 @@ func TestTapesThatAreEjected(t *testing.T) {
 			return tp
 		}, "This cartridge is T001, and the catalog still counts on it, although it is blank.", "T001"},
 		{"with an unreadable chip", func(r *rig) *fake.Tape {
-			r.drive.answer = func(s *tape.Status) {
-				if s.Tape != nil {
-					s.Tape.Cartridge = ""
+			r.drive.set(func() {
+				r.drive.answer = func(s *tape.Status) {
+					if s.Tape != nil {
+						s.Tape.Cartridge = ""
+					}
 				}
-			}
+			})
 			return r.foreign("no-chip", "a")
 		}, "", ""},
 		{"with unknown content", func(r *rig) *fake.Tape {
-			r.drive.answer = func(s *tape.Status) {
-				if s.Tape != nil {
-					s.Tape.Content, s.Tape.Volume = tape.ContentUnknown, tape.VolumeInfo{}
+			r.drive.set(func() {
+				r.drive.answer = func(s *tape.Status) {
+					if s.Tape != nil {
+						s.Tape.Content, s.Tape.Volume = tape.ContentUnknown, tape.VolumeInfo{}
+					}
 				}
-			}
+			})
 			return r.foreign("unknown", "a")
 		}, "", ""},
 	} {
@@ -82,6 +86,11 @@ func TestTapesThatAreEjected(t *testing.T) {
 			with(t, func(t *testing.T, r *rig) {
 				tp := tt.make(r)
 				check := r.unchanged(tp)
+				r.insert(tp)
+				r.wantAsks(tp, false) // before there is a job
+				check()
+				r.must(r.drive.PullOut())
+				r.wait(settled)
 				id := r.queue("uses")
 				r.insert(tp)
 				j := r.want(id, "waiting blank_tape")
@@ -119,6 +128,17 @@ func TestTapesThatAreEjected(t *testing.T) {
 				check()
 			})
 		})
+	}
+}
+
+// wantAsks compares what Asks says about the tape in the drive with what the job does.
+func (r *rig) wantAsks(tp *fake.Tape, want bool) {
+	r.t.Helper()
+	status, err := r.drive.Status(r.t.Context())
+	r.must(err)
+	got, err := r.finder.Asks(r.t.Context(), *status.Tape, r.drive.Info())
+	if err != nil || got != want {
+		r.t.Errorf("a job would ask about the tape %s: %t, %v, want %t", tp.ID(), got, err, want)
 	}
 }
 
@@ -197,6 +217,7 @@ func TestTapesThatAreAskedAbout(t *testing.T) {
 					t.Errorf("the question has %+v, %+v, %+v", q.Found, q.Archive, q.Known)
 				}
 				r.wantEjected(tp, false)
+				r.wantAsks(tp, true)
 				for _, word := range []string{"", "erase", "Erase", "ERASE ", " ERASE", "ERASED", "yes"} {
 					r.wantRefused(r.answer(p, word), fault.ConfirmRequired)
 				}

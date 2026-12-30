@@ -25,6 +25,7 @@ var others = []Screen{
 	{URL: in(fixture.UsedTape, routes.Overview())},           // the first job asks about the tape in the drive
 	{URL: in(fixture.UsedTape, routes.Jobs())},
 	{URL: in(fixture.UsedTape, routes.JobInsertTape(1))},
+	{URL: in(fixture.UsedTape, routes.SetupFirstTape())},
 	{URL: in(fixture.FreshInstall, routes.JobInsertTape(2))},               // nothing is in the drive
 	{URL: in(fixture.FreshInstall, routes.Problems())},                     // no problem
 	{URL: in(fixture.Everyday, routes.CollectionSummary("projects-docs"))}, // a collection that cannot have an exporter

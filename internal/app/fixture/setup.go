@@ -76,6 +76,10 @@ func (a *App) FirstTape(context.Context) (app.FirstTape, error) {
 		Volume: 1, Name: h.volumeName(row.Collection, 1), Bytes: bytes, Total: row.Bytes,
 		Format: formatting, Write: h.writing(bytes), Read: reading(bytes), Finish: formatting,
 	}
+	if a.scenario == UsedTape {
+		// The evening of the job, which asks about the tape in the drive.
+		first.Drives, first.Job, first.Done = slices.Clone(h.drives), &h.jobs[0], true
+	}
 	if a.scenario == FreshInstall {
 		t := h.tape(number)
 		first.Drives[0].Loaded = &drives.Loaded{Blank: true, Cartridge: tape.Tape{Cartridge: t.Cartridge, Generation: t.Generation, Content: tape.ContentBlank}}

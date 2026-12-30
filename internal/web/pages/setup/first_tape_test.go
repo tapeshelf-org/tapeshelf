@@ -18,6 +18,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/blanktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
@@ -39,7 +40,7 @@ func TestFirstTapePage(t *testing.T) {
 		a := fixture.Open(s)
 		rd, live := newLive(a)
 		rec := ask(NewFirstTape(rd, live, a, func() time.Time { return now }).Page, "GET", "/setup/first-tape")
-		checkPage(t, "first-tape-page-"+string(s), rec, firstTapeID, firstLabelID, firstStartID)
+		checkPage(t, "first-tape-page-"+string(s), rec, firstHeadID, firstTapeID, firstLabelID, firstStartID)
 	}
 }
 
@@ -112,6 +113,117 @@ func TestFirstTape(t *testing.T) {
 	check(t, "first-tape-lto9", FirstTape(newFirstTape(app.FirstTape{Drives: []drives.Drive{drive(func(d *drives.Drive) { d.Generation = 9 })}, Next: lto9}, settings.ComputerStates{}, now)))
 	check(t, "first-tape-no-drive", FirstTape(newFirstTape(app.FirstTape{Next: nextTape(t)}, settings.ComputerStates{}, now)))
 	check(t, "first-tape-start", FirstStart(newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Next: nextTape(t)}, settings.ComputerStates{}, now)))
+}
+
+// A tape with data leads on only if the job would ask about it, and the page says why another one does not.
+func TestFirstTapeWithData(t *testing.T) {
+	used := func(f func(*drives.Drive)) drives.Drive {
+		d := with(tape.Tape{Cartridge: "C", Generation: 5, Content: tape.ContentVolume, Volume: tape.VolumeInfo{Name: "Old"}})
+		d.Loaded.Stay = "stay"
+		if f != nil {
+			f(&d)
+		}
+		return d
+	}
+	empty := drive(func(d *drives.Drive) { d.Serial, d.Model = "IBM2", "Other drive" })
+	kept := used(func(d *drives.Drive) { d.Serial, d.Loaded.Tape = "IBM3", "T007" })
+	asks := []string{used(nil).Serial}
+	blocked := nextTape(t)
+	blocked.Blocked = app.BlockedTooLarge
+	for name, tt := range map[string]struct {
+		first  app.FirstTape
+		decide bool
+		want   string
+	}{
+		"can be decided":       {app.FirstTape{Drives: []drives.Drive{used(nil)}, Asks: asks}, true, "unless you type ERASE"},
+		"other drive is empty": {app.FirstTape{Drives: []drives.Drive{empty, used(nil)}, Asks: asks}, true, "A job takes an empty drive first"},
+		"other tape is kept":   {app.FirstTape{Drives: []drives.Drive{kept, used(nil)}, Asks: asks}, true, "It has the LTFS volume “Old”."},
+		"other tape is blank":  {app.FirstTape{Drives: []drives.Drive{used(nil), with(blank())}, Asks: asks}, false, "Blank tape found"},
+		"counts":               {app.FirstTape{Drives: []drives.Drive{kept}}, false, "never erases a tape that the catalog counts on"},
+		"protected":            {app.FirstTape{Drives: []drives.Drive{used(func(d *drives.Drive) { d.Loaded.Cartridge.WriteProtected = true })}}, false, "red tab"},
+		"without a number":     {app.FirstTape{Drives: []drives.Drive{used(func(d *drives.Drive) { d.Loaded.Cartridge.Cartridge = "" })}}, false, "The chip in the cartridge cannot be read"},
+		"too large":            {app.FirstTape{Drives: []drives.Drive{used(nil)}, Asks: asks, Next: blocked}, false, "cannot be written"},
+	} {
+		if tt.first.Next == nil {
+			tt.first.Next = nextTape(t)
+		}
+		vm := newFirstTape(tt.first, settings.ComputerStates{}, now)
+		var html strings.Builder
+		if err := FirstTape(vm).Render(t.Context(), &html); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(html.String(), tt.want) || strings.Contains(html.String(), copy.DecideTape) != tt.decide {
+			t.Errorf("%s: want %q and the button to decide: %t, in\n%s", name, tt.want, tt.decide, html.String())
+		}
+		if title := vm.Title; (title == copy.DecideTape) != tt.decide {
+			t.Errorf("%s: the title is %q", name, title)
+		}
+	}
+	nothing := newFirstTape(app.FirstTape{Drives: []drives.Drive{used(nil)}, Asks: asks}, settings.ComputerStates{}, now)
+	if nothing.Decide.URL != "" || !strings.Contains(nothing.How, copy.FirstTapeUsedHow) || nothing.Title != copy.SetupFirstTape {
+		t.Errorf("without a plan: %+v", nothing)
+	}
+}
+
+// The job for tape 1 never looks further than it is, and asks on this page.
+func TestFirstTapeFollowsItsJob(t *testing.T) {
+	a := fixture.Open(fixture.UsedTape)
+	request, err := a.TapeRequest(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	show := func(change func(*app.TapeRequest)) (FirstTapeVM, string) {
+		r := request
+		r.Job.Steps, r.Drive = slices.Clone(r.Job.Steps), new(*r.Drive)
+		if change != nil {
+			change(&r)
+		}
+		vm := newFirstTape(app.FirstTape{Done: true, Job: &r.Job, Next: nextTape(t)}, settings.ComputerStates{}, now)
+		vm.ask(r)
+		var html strings.Builder
+		if err := FirstTape(vm).Render(t.Context(), &html); err != nil {
+			t.Fatal(err)
+		}
+		return vm, html.String()
+	}
+	vm, html := show(nil)
+	if vm.Title != copy.DecideTape || !strings.Contains(html, `name="confirm"`) || !strings.Contains(html, "Old backups") || !strings.Contains(html, "Waiting for your decision") || strings.Contains(html, "under way") {
+		t.Errorf("the question: %q\n%s", vm.Title, html)
+	}
+	_, html = show(func(r *app.TapeRequest) {
+		r.Erase = new(*r.Erase)
+		r.Erase.Archive = &blanktape.Archive{Tape: "T004", Collection: "Films"}
+	})
+	if !strings.Contains(html, `href="/recovery"`) || !strings.Contains(html, "do not erase it") {
+		t.Errorf("a tape of another tapeshelf:\n%s", html)
+	}
+	// The tape was exchanged after the page had asked.
+	_, html = show(func(r *app.TapeRequest) { r.Drive.Loaded = new(*r.Drive.Loaded); r.Drive.Loaded.Stay = "another" })
+	if strings.Contains(html, `name="confirm"`) {
+		t.Errorf("the question is about another tape:\n%s", html)
+	}
+	for name, tt := range map[string]struct {
+		change        func(*job.Job)
+		title, detail string
+	}{
+		"looks":        {func(j *job.Job) { j.State, j.Wait, j.Problem = job.Running, nil, nil }, copy.FirstTapePrepares, "is going to write T001"},
+		"queued":       {func(j *job.Job) { j.State, j.Wait, j.Problem = job.Queued, nil, nil }, copy.FirstTapePrepares, "is going to write T001"},
+		"needs a tape": {func(j *job.Job) { j.Wait, j.Problem = &job.Wait{Reason: job.ReasonBlankTape, Generation: 5}, nil }, copy.FirstTapeWaits, "Insert the tape"},
+		"paused":       {func(j *job.Job) { j.State, j.Wait, j.Problem = job.Paused, nil, nil }, copy.FirstTapeWaits, "Paused"},
+		"writes": {func(j *job.Job) {
+			j.State, j.Wait, j.Problem = job.Running, nil, nil
+			for i := range j.Steps {
+				if j.Steps[i].Name == job.StepWrite {
+					j.Steps[i].State = job.StepRunning
+				}
+			}
+		}, copy.FirstTapeUnderWay, "writes T001"},
+	} {
+		vm, html := show(func(r *app.TapeRequest) { r.Erase = nil; tt.change(&r.Job) })
+		if vm.Empty.Title != tt.title || !strings.Contains(html, tt.detail) || strings.Contains(html, `name="confirm"`) || vm.Title != copy.FirstTapeYours {
+			t.Errorf("%s: want %q and %q in\n%s", name, tt.title, tt.detail, html)
+		}
+	}
 }
 
 // What a job cannot write cannot be started, and the page says what to do instead.
@@ -219,6 +331,14 @@ func TestCompleteTheSetup(t *testing.T) {
 		accesstest.As(accesstest.Owner, http.HandlerFunc(h.Complete)).ServeHTTP(rec, r)
 		return rec
 	}
+	// The job asks about a tape with data, so the page stays.
+	if rec := send("ask=projects-docs"); rec.Code != 200 || rec.Header().Get("HX-Redirect") != "" || !strings.Contains(rec.Body.String(), "setup-first-start") {
+		t.Errorf("with a tape to decide about: %d %v %s", rec.Code, rec.Header(), rec.Body)
+	}
+	if want := []string{"true projects-docs"}; !slices.Equal(a.calls, want) {
+		t.Errorf("the calls are %q, want %q", a.calls, want)
+	}
+	a.calls = nil
 	for _, form := range []string{"", "collection=projects-docs"} {
 		if rec := send(form); rec.Code != 200 || rec.Header().Get("HX-Redirect") != "/" || rec.Body.Len() != 0 {
 			t.Errorf("%q: %d %v %s", form, rec.Code, rec.Header(), rec.Body)

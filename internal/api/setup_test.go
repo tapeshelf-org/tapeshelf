@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -123,8 +124,10 @@ func TestTheSetupEndsWithTheFirstTape(t *testing.T) {
 			}
 		}
 		refused("without a tape", "conflict", "No blank tape is ready", startFirst)
-		w.insert(simulator.TapeVolume)
-		refused("with a tape of somebody else", "conflict", "is not blank", startFirst)
+		w.must(w.sim.AddTape(simulator.TapeVolume, 5, true))
+		w.must(w.sim.Insert(w.sim.State().Tapes[0].ID))
+		w.pass(time.Minute)
+		refused("with a write-protected tape of somebody else", "conflict", "is not blank", startFirst)
 		w.want(204, "", "POST", driveURL+"/eject", "")
 		w.must(w.sim.TakeOut())
 		w.insertBlank()
@@ -168,6 +171,28 @@ func TestTheSetupEndsWithTheFirstTape(t *testing.T) {
 			if e.name == "setup.updated" && strings.Contains(e.data, `"done":true`) {
 				break
 			}
+		}
+	})
+}
+
+// With a tape that has data, the job begins and asks. Nothing on the tape changes before the answer, and
+// a tape on which the library counts starts nothing.
+func TestTheFirstTapeHasData(t *testing.T) {
+	t.Parallel()
+	inSetup(t, nil, func(t *testing.T, w *workshop) {
+		w.waiting(1, "docs", "snapshot", 300, 400)
+		w.insert(simulator.TapeVolume)
+		before := w.sim.State().Tapes[0]
+		j := w.started(startFirst)
+		if j == nil || j.Collection != "docs" || fmt.Sprint(j.Tapes) != "[T001]" {
+			t.Fatalf("the first tape gives %+v", j)
+		}
+		if s := w.call("GET", setupURL, "").Body.String(); !strings.Contains(s, `"done":true`) {
+			t.Errorf("with the job, the setup is %s", s)
+		}
+		w.pass(10 * time.Minute)
+		if after := w.sim.State().Tapes[0]; !reflect.DeepEqual(after, before) {
+			t.Errorf("without an answer, the tape was %+v and is %+v", before, after)
 		}
 	})
 }

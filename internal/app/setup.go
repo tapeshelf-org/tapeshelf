@@ -138,9 +138,11 @@ func (a *App) WatchSetup(ctx context.Context, log *slog.Logger) {
 }
 
 // CompleteSetup ends the setup. With start, it also adds the job for the first tape, or
-// nothing happens at all: the setup ends only together with the job, and only if a blank tape
-// is in a drive and the plan still begins with the same collection. Without start, it always
-// ends, so nobody is stuck without a drive, a tape or a collection.
+// nothing happens at all: the setup ends only together with the job, and only if the plan still
+// begins with the same collection and a drive has a blank tape, or one with data about which the
+// job asks. The job is what asks, because only a job that has the drive can look at what is on the
+// tape, and because the answer counts for the tape that is in the drive then. Without start, the
+// setup always ends, so nobody is stuck without a drive, a tape or a collection.
 //
 // collection is the one that the caller has seen in FirstTape.Next. If it is "", the first one
 // of the plan is taken as it is now.
@@ -182,10 +184,11 @@ func (a *App) startFirstTape(ctx context.Context, first FirstTape, seen string) 
 	case seen != "" && seen != next.Collection.ID:
 		return nil, collection.ErrPlanChanged()
 	}
-	if err := a.haveBlankTape(); err != nil {
+	haveTape := func() error { return a.haveFirstTape(ctx) }
+	if err := haveTape(); err != nil {
 		return nil, err
 	}
-	still, ended := a.setup.EndWith(a.collections.StillFirst(first.Next.order, a.haveBlankTape))
+	still, ended := a.setup.EndWith(a.collections.StillFirst(first.Next.order, haveTape))
 	spec := archiving.Spec(first.Next.Collection.ID, first.Next.force)
 	if first.Next.Collection.Kind == collection.Snapshot {
 		spec = archiving.SnapshotSpec(first.Next.Collection.ID)
@@ -199,9 +202,9 @@ func (a *App) startFirstTape(ctx context.Context, first FirstTape, seen string) 
 	return j, nil
 }
 
-// haveBlankTape returns an error unless a job can begin a new tape at once. The job looks at
-// the tape again before it writes, and asks about one that is not blank any more.
-func (a *App) haveBlankTape() error {
+// haveFirstTape returns an error unless a job can begin a new tape at once, or ask about the one
+// that is in a drive. The job looks at the tape again before it writes.
+func (a *App) haveFirstTape(ctx context.Context) error {
 	writers := a.firstDrives()
 	if len(writers) == 0 {
 		return fault.New(fault.NoDrive, "There is no drive that writes new tapes. Connect one, or end the setup without a tape.")
@@ -219,10 +222,22 @@ func (a *App) haveBlankTape() error {
 			if unfit == "" {
 				return nil
 			}
+			asks, err := a.asksAbout(ctx, d)
+			if asks || err != nil {
+				return err
+			}
 			why = unfit + " " + why
 		}
 	}
 	return fault.New(fault.Conflict, "No blank tape is ready. %s", why)
+}
+
+// asksAbout reports whether the job for the first tape would ask about the tape in a drive.
+func (a *App) asksAbout(ctx context.Context, d drives.Drive) (bool, error) {
+	if a.blank == nil || d.Loaded == nil || d.State == drives.StateGone || d.Job != 0 || !d.Calibrating.IsZero() {
+		return false, nil
+	}
+	return a.blank.Asks(ctx, d.Loaded.Cartridge, d.DriveInfo)
 }
 
 // firstDrives returns the drives that write new tapes.
@@ -246,6 +261,9 @@ type FirstTape struct {
 	// Drives are those that write new tapes, the oldest first, with the tape that is in
 	// each. There may be none.
 	Drives []drives.Drive
+	// Asks has the serial numbers of the Drives with a tape that has data and about which the job
+	// would ask. CompleteSetup starts the job for such a tape too.
+	Asks []string
 	// Next is what goes on the next blank tape, or nil if nothing is planned.
 	Next *NextTape
 	// Later is how many collections are kept for later. Without a Next it says why.
@@ -295,6 +313,15 @@ func (a *App) FirstTape(ctx context.Context) (FirstTape, error) {
 	var err error
 	if f.Done, err = a.setup.Done(ctx); err != nil {
 		return FirstTape{}, err
+	}
+	for _, d := range f.Drives {
+		asks, err := a.asksAbout(ctx, d)
+		if err != nil {
+			return FirstTape{}, err
+		}
+		if asks {
+			f.Asks = append(f.Asks, d.Serial)
+		}
 	}
 	all, err := a.collections.List(ctx)
 	if err != nil {

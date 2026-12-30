@@ -430,7 +430,7 @@ func NewQuestion(r app.TapeRequest, fragment string) *QuestionVM {
 			ID: insertID + "-erase-" + strconv.FormatInt(w.Problem, 10), URL: routes.ProblemResolve(w.Problem), Target: "#" + fragment, Action: "erase",
 			Word: copy.EraseWord, Label: copy.EraseLabel(q.Name, q.Cartridge), Hint: copy.EraseHint, Button: copy.EraseButton(q.Name),
 		},
-		Name: q.Name, Files: copy.EraseUnreadable, Eject: ejectTape(*r.Drive, fragment),
+		Name: q.Name, Files: copy.EraseUnreadable, Eject: EjectTape(*r.Drive, fragment),
 		Lead: copy.WrongForeign, Text: copy.EraseForeignNote,
 		Choice: copy.QuestionChoice(strings.ToLower(instead[:1]) + instead[1:]),
 	}
@@ -487,7 +487,7 @@ func newWrong(r app.TapeRequest) *WrongVM {
 		// The step knows best what was wrong with it.
 		return &WrongVM{Title: title, Text: cmp.Or(currentDetail(j), copy.WrongEjected)}
 	}
-	vm := &WrongVM{Eject: ejectTape(*r.Drive, requestID(j.ID))}
+	vm := &WrongVM{Eject: EjectTape(*r.Drive, requestID(j.ID))}
 	wantsBlank := j.Wait.Reason != job.ReasonTape
 	generation, refusal := loaded.Cartridge.Generation, r.Drive.Refusal()
 	if generation == 0 && loaded.Cartridge.Variant == tape.Ordinary {

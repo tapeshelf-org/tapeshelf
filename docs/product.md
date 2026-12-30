@@ -711,7 +711,7 @@ A job that needs a blank tape, also a drive test, does this:
 
 **Where the question is.** It is one question with the same words everywhere: what kind of tape it is, its name, what LTFS finds on it, the field for ERASE, and "Eject now". For a tape that tapeshelf has written, it has the way to the recovery of the catalog too.
 
-- It is on the job on Jobs, and on the page of the job, `/jobs/{id}/insert-tape`. Overview has an amber box above everything else, "The tape in the drive has data on it", with the name of the tape and one button, "Decide about this tape". The notification says that a decision is needed.
+- It is on the job on Jobs, on the page of the job, `/jobs/{id}/insert-tape`, and for tape 1 on the page First tape of the setup. Overview has an amber box above everything else, "The tape in the drive has data on it", with the name of the tape and one button, "Decide about this tape". The notification says that a decision is needed.
 - **A job that waits does not look like one that writes.** Overview, Jobs and the box of the drive say "Waiting for your decision". A job that waits and has moved nothing yet has no bar and no percentage.
 - **Names follow what somebody has to do.** The page of the job and every link to it say "Insert a tape" or "Insert the tape" only while the job needs one: the drive is empty, or a wrong tape is in it. With a question, both say "Decide about this tape". While the drive asks for a cleaning, the title is "Clean the drive". If nobody has to do anything, it is "The tape of this job": the job works or is over, tapeshelf has yet to look at the tape that is inside, or the drive is cleaning itself, and then the page says to leave the cartridge in.
 
@@ -1575,7 +1575,7 @@ With `TAPESHELF_DEMO=1`, tapeshelf shows every finished screen with sample data,
 | --- | --- | --- |
 | Everyday | `/demo/everyday/` | a library after one year; job #57 writes to T008 |
 | Fresh install | `/demo/fresh-install/` | the setup is done, and job #1 writes the first tape, which stops too often, because nothing is mounted at `/staging`; the pages of the setup show the same data |
-| Used tape | `/demo/used-tape/` | Fresh install a few minutes earlier, with a tape of another program in the drive: job #1 asks whether it may erase it, and has written nothing |
+| Used tape | `/demo/used-tape/` | Fresh install a few minutes earlier, with a tape of another program in the drive: job #1 asks whether it may erase it, and has written nothing; the page First tape of the setup shows the same question |
 | Migration | `/demo/migration/` | Everyday with a second drive, LTO-7, and the plan to move the collections to T012 to T015. Nothing has begun; only the pages about one collection are an example from some weeks later, and say so |
 | Another computer | `/demo/another-computer/` | Everyday with its drive in the computer workshop, which is connected; job #57 writes to T008 through the spool there |
 | Computer off | `/demo/computer-off/` | Another computer after workshop was switched off while job #57 wrote: that job and the three after it wait for the drive |
@@ -1600,10 +1600,12 @@ Another computer and Computer off have the household of Everyday, with the same 
 4. Plan: the order of writing (drag or arrows; the top collection goes on tape 1), "Later" per collection, blank tapes needed, reminders. Single items are chosen after the setup; see "Choosing what goes on tape".
 5. First tape: insert a blank tape → it becomes T001. "Start writing tape 1" or "Skip, I'll insert it later".
 
-Nothing in the setup erases a tape or offers to:
+No step of the setup erases a tape. Only a job does, and only after somebody has typed ERASE:
 
 - The page Drive shows what can be used and what not: no drive (with the lines for `compose.yml`, and a link to where a computer that has the drive is connected), one that is not connected, one that only reads, a new one that has no role yet. The test of each drive says which tape it takes, and what it would do with the one that is in the drive now. Without a drive, the user can go on.
-- On the page First tape, "Start writing tape 1" can be used only while a blank tape is in the drive. For any other tape the page says what is wrong and that nothing on it is changed. With several drives it is about the one with the blank tape.
+- On the page First tape, "Start writing tape 1" can be used only while a blank tape is in the drive. For any other tape the page says what is wrong and that nothing on it is changed. With several drives it is about the one with the blank tape, or else about one with a tape that can be decided about.
+- **A used tape is no dead end.** If the job for tape 1 would ask about the tape in the drive, the page has the button "Decide about this tape". It starts that job, which ends the setup, and the page stays open and shows the question of the job; see "Where the question is". The step does not ask by itself: only a job that has the drive can look at what is on the tape, and an answer counts only for the tape that was in the drive when the job asked. So there is one set of checks, and not a weaker one for the setup. A tape that the catalog counts on, a write-protected one, one of another kind and one that the drive cannot read have no such button. If there is also an empty drive, the job takes that one first, and the page says so.
+- Once there is a job, the page says how far it is: that it looks at the tape, that it waits and for what, or that it writes.
 
 Both buttons end setup and open Overview in its first-day state: a "Setup is done" card with a short checklist (notifications tested, print labels, buy tapes), the plan shown as dashed volumes, and the drive card writing T001 (or, if skipped, saying "Insert a blank tape to start").
 
@@ -1612,7 +1614,7 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 - Every other page leads to the step with which the setup goes on. That step follows from what the user has done: it is not where somebody was last. Each step can be opened at any time, and two tabs can be at different ones.
 - What the steps lead to works already: the folders and their collections, the test of the drive with the page Jobs, the problems, the places, the labels, the settings and the recovery. A drive test is the only job that can write to a tape, and it asks for ERASE if there is data on it. While the catalog comes back from tapes, every other page leads to the page Recovery; see "Recovering the catalog".
 - "Skip" always ends the setup: without a drive, without a blank tape, without a collection, and with everything kept for later.
-- "Start writing tape 1" ends the setup only together with the job. If the blank tape is gone, or if the plan begins with another collection than the one on the page, nothing ends and no job is added, and the page says why. Pressed twice, also in two tabs, it makes one job.
+- "Start writing tape 1" and "Decide about this tape" end the setup only together with the job. If no tape is there with which the job could begin or about which it would ask, or if the plan begins with another collection than the one on the page, nothing ends and no job is added, and the page says why. Pressed twice, also in two tabs, it makes one job.
 - Tape 1 is for the first collection in the plan that gets a tape. If each has less than its threshold, the first one that has anything is taken all the same. If it cannot be written, because an item or a whole snapshot is too large for a tape, the page says so and leads to the plan. A collection whose folders no scan has seen yet is named there too, with "Scan now".
 - The setup ends once. After that its pages can still be opened, and what is changed there counts. The page First tape offers "Start writing tape 1" until a job for it is there, and then says how it goes on.
 - An installation from before this rule has its setup behind it if it has a collection or a tape.

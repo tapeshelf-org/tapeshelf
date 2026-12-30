@@ -161,9 +161,7 @@ func (f *Finder) find(ctx context.Context, run *job.Run, becomes string) (*tape.
 		out := Another(run, why, in, number, becomes)
 		return nil, out, out.Eject(drive)
 	}
-	// Only a tape that the drive can identify, and that tapeshelf would use, is worth a question.
-	erasable := in.Cartridge != "" && tape.Refusal(drive.Info(), in) == "" && (in.Content == tape.ContentVolume || in.Content == tape.ContentOther)
-	if unfit := tape.Unfit(in, drive.Info()); unfit != "" && !erasable {
+	if unfit := tape.Unfit(in, drive.Info()); unfit != "" && !worthAsking(in, drive.Info()) {
 		numbers, err := f.library.Numbers(ctx, []string{in.Volume.UUID})
 		if err != nil {
 			return nil, job.Outcome{}, err
@@ -191,6 +189,23 @@ func (f *Finder) find(ctx context.Context, run *job.Run, becomes string) (*tape.
 	}
 	out, err := f.ask(ctx, run, in, known)
 	return nil, out, err
+}
+
+// worthAsking reports whether a tape has data and is one that the drive can identify and that
+// tapeshelf would use. Any other tape is ejected without a question.
+func worthAsking(in *tape.Tape, drive tape.DriveInfo) bool {
+	return in.Cartridge != "" && tape.Refusal(drive, in) == "" && (in.Content == tape.ContentVolume || in.Content == tape.ContentOther)
+}
+
+// Asks reports whether a job that needs a blank tape would ask about this one. It is false for a
+// blank tape, and for one that the job would eject. Asks gives no consent and changes nothing:
+// Find looks at the tape again when the job has the drive.
+func (f *Finder) Asks(ctx context.Context, in tape.Tape, drive tape.DriveInfo) (bool, error) {
+	if in.WriteProtected || !worthAsking(&in, drive) {
+		return false, nil
+	}
+	known, err := f.library.Cartridge(ctx, in)
+	return err == nil && known.Keep == "", err
 }
 
 // Answered reports whether the job is called because the user has allowed to erase the tape.

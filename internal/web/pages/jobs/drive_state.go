@@ -54,7 +54,7 @@ func NewDrives(list []drives.Drive, hub remote.HubState, jobs []job.Job, now tim
 		}
 		// The tape of a paused job stays, because it goes on with it.
 		if d.Loaded != nil && d.State != drives.StateGone && d.Job == 0 && (holder == nil || holder.State == job.Waiting) {
-			one.Eject = ejectTape(d, fragment)
+			one.Eject = EjectTape(d, fragment)
 		}
 		vm.Drives = append(vm.Drives, one)
 	}
@@ -127,9 +127,9 @@ func newDrive(d drives.Drive, holder *job.Job, now time.Time, fragment string) D
 	return vm
 }
 
-// ejectTape ejects the tape that is in the drive now, and no other one that somebody inserts
+// EjectTape ejects the tape that is in the drive now, and no other one that somebody inserts
 // before the button is pressed.
-func ejectTape(d drives.Drive, target string) ui.Action {
+func EjectTape(d drives.Drive, target string) ui.Action {
 	return forStay(ui.Action{Label: copy.DriveEject, URL: routes.DriveEject(d.Serial)}, d, target)
 }
 

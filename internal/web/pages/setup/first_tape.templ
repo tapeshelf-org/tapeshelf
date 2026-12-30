@@ -4,6 +4,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
@@ -12,7 +13,7 @@ import (
 // what comes next.
 templ FirstTapePage(vm FirstTapePageVM) {
 	@layout.LiveSetupShell(vm.Shell) {
-		@ui.Header(ui.HeaderProps{Title: copy.SetupFirstTape, Sub: copy.FirstTapeIntro})
+		@vm.Head
 		@ui.Two(ui.Ratio32) {
 			<div>
 				@vm.Tape
@@ -39,6 +40,13 @@ templ FirstTapePage(vm FirstTapePageVM) {
 	}
 }
 
+// FirstHead is the title. It asks for a tape only while one is needed.
+templ FirstHead(vm FirstTapeVM) {
+	<div id="setup-first-head">
+		@ui.Header(ui.HeaderProps{Title: vm.Title, Sub: vm.Intro})
+	</div>
+}
+
 // FirstTape is the tape in the drive and what will happen to it.
 templ FirstTape(vm FirstTapeVM) {
 	<div id="setup-first-tape" class="stack">
@@ -60,7 +68,22 @@ templ FirstTape(vm FirstTapeVM) {
 					}
 				</div>
 			}
-			if vm.Next != nil {
+			if vm.DecideHow != "" {
+				<p>{ vm.DecideHow }</p>
+			}
+			if vm.Decide.URL != "" || vm.Eject.URL != "" {
+				<div class="row insert-buttons">
+					if vm.Decide.URL != "" {
+						@ui.ActionBtn(vm.Decide)
+					}
+					if vm.Eject.URL != "" {
+						@ui.ActionBtn(vm.Eject)
+					}
+				</div>
+			}
+			if vm.Question != nil {
+				@jobs.Question(*vm.Question)
+			} else if vm.Next != nil {
 				<h2 class="setup-becomes">{ vm.Next.Becomes } <code>{ vm.Next.Tape }</code> · { vm.Next.Name }</h2>
 				if vm.Next.Blocked != "" {
 					<p><b>{ vm.Next.Blocked }</b></p>

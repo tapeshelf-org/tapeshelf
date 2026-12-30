@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>
-  <body class="setup" hx-sse:connect="/events?show=setup-first-tape,setup-first-label,setup-first-start,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="setup" hx-sse:connect="/events?show=setup-first-head,setup-first-tape,setup-first-label,setup-first-start,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="setup-header">
         <div class="brand">
@@ -35,12 +35,15 @@
       </header>
       <div id="setup-recovery" role="status" hidden></div>
       <div id="setup-recovery-error" class="error action-error" role="alert"></div>&#32;
-      <header class="header">
-        <div class="header-text">
-          <h1>Insert your first blank tape</h1>
-          <p>Push it into the drive until it pulls itself in. tapeshelf looks at it before anything is written.&#32;</p>
-        </div>
-      </header>
+      <div id="setup-first-head">
+        <header class="header">
+          <div class="header-text">
+            <h1>Insert your first blank tape</h1>
+            <p>Push it into the drive until it pulls itself in. tapeshelf looks at it before anything is written.&#32;</p>
+          </div>
+        </header>
+      </div>
+      <div id="setup-first-head-error" class="error action-error" role="alert"></div>
       <div class="two two--32">
         <div>
           <div id="setup-first-tape" class="stack">
@@ -122,7 +125,7 @@
                 <h2>Inserted something else?</h2>
               </div>
             </div>
-            <p class="small">A tape with data on it is never overwritten without you typing ERASE. A write-protected one is ejected with a note about the red tab. A cleaning cartridge just cleans.</p>
+            <p class="small">A tape with data on it is never overwritten without you typing ERASE. This page leads to the question. A write-protected one is ejected with a note about the red tab. A cleaning cartridge just cleans.</p>
           </div>
           <div class="box box--raised">
             <div class="heading">
@@ -130,7 +133,7 @@
                 <h2>Then setup is done</h2>
               </div>
             </div>
-            <p class="small">Starting tape 1 ends setup and opens Overview, where you can watch it. tapeshelf tells you when it&#39;s done, also on your phone if you have set that up. Then you put the tape away, and tape 2 goes in whenever you like.</p>
+            <p class="small">Starting tape 1 ends setup and opens Overview, where you can watch it. With a used tape, you decide about it here first. tapeshelf tells you when it&#39;s done, also on your phone if you have set that up. Then you put the tape away, and tape 2 goes in whenever you like.</p>
             <p class="small">
               <b>No blank tape at hand?</b>
               &#32;Skip it. Setup ends too, the plan stays, and nothing is written until you start tape 1, here or from Overview.

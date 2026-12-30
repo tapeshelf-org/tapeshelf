@@ -30,8 +30,10 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/schedule"
 	"github.com/tapeshelf-org/tapeshelf/internal/settings"
+	"github.com/tapeshelf-org/tapeshelf/internal/setup"
 	"github.com/tapeshelf-org/tapeshelf/internal/setup/setuptest"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
+	"github.com/tapeshelf-org/tapeshelf/internal/store"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/blanktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
@@ -60,6 +62,12 @@ func newNAS(t *testing.T) *nas {
 // newNASWith has the drives that find returns. Jobs stay in the queue until work.
 func newNASWith(t *testing.T, find drives.Source) *nas {
 	t.Helper()
+	return openNAS(t, find, setuptest.Done)
+}
+
+// openNAS is newNASWith with a setup that may not have ended.
+func openNAS(t *testing.T, find drives.Source, begin func(testing.TB, *store.Store, *events.Bus) *setup.Setup) *nas {
+	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +90,7 @@ func newNASWith(t *testing.T, find drives.Source) *nas {
 	}
 	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
 	a := app.New(log, st, registry, jobs, app.Versions{})
-	a.UseSetup(setuptest.Done(t, st, bus))
+	a.UseSetup(begin(t, st, bus))
 	a.UseSettings(current)
 	tapes := library.New(st, bus, current)
 	a.UseLibrary(tapes)

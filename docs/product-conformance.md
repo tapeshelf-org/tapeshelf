@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1527 decisions; 1504 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1529 decisions; 1506 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1571,10 +1571,12 @@ As of December 24, 2026: 1527 decisions; 1504 with a test, 23 not testable here;
 | --- | --- |
 | The setup has the steps Drive, Storage, Your data, Plan and First tape, and each step follows from what the user has done. | `internal/setup` `TestStepOf`; `internal/api` `TestTheStepsOfTheSetup` |
 | The drive test is optional: it writes up to 2 GB to a blank tape, reads it back, reports both speeds and erases the tape. | `internal/tape/selftest` `TestADriveThatWorks` |
-| Nothing in the setup erases a tape or offers to. | `internal/web/pages/setup` `TestNothingErases` |
+| No step of the setup erases a tape; only a job does, after somebody has typed ERASE. | `internal/web/pages/setup` `TestNothingErases`; `test/browser` `TestTheFirstTapeIsAUsedOne` |
 | The page Drive shows no drive (with lines for `compose.yml` and a link for a drive in another computer), a gone one, a read-only one and a new one without a role; the user can go on without a drive. | `internal/web/pages/setup` `TestDriveChecks` (golden `drive-checks-none`, `drive-checks-gone`, `drive-checks-read-only`, `drive-checks-two`); `internal/web/pages/setup` `TestWhereToLookForADrive` |
 | The test of each drive says which tape it takes and what it would do with the tape in the drive now. | `internal/web/pages/setup` `TestInspect`, `TestDriveTests` |
-| "Start writing tape 1" works only with a blank tape in a drive; any other tape is named as the problem and left unchanged. | `internal/api` `TestTheSetupEndsWithTheFirstTape` (cases "without a tape", "with a tape of somebody else"); `internal/web/pages/setup` `TestNothingErases` |
+| "Start writing tape 1" works only with a blank tape in a drive; any other tape is named as the problem and left unchanged. | `internal/api` `TestTheSetupEndsWithTheFirstTape` (cases "without a tape", "with a write-protected tape of somebody else"); `internal/web/pages/setup` `TestNothingErases`, `TestFirstTape` |
+| A used tape leads on: "Decide about this tape" starts the job, which asks on the same page, for exactly the tape in the drive; a tape that counts, a protected or an unusable one has no such button. | `internal/web/pages/setup` `TestFirstTapeWithData`; `internal/tape/blanktape` `TestTapesThatAreAskedAbout`, `TestTapesThatAreEjected` (`wantAsks`); `internal/api` `TestTheFirstTapeHasData`; `test/e2e` and `test/browser` `TestTheFirstTapeIsAUsedOne` |
+| Once there is a job for tape 1, the page First tape says whether it looks, waits or writes. | `internal/web/pages/setup` `TestFirstTapeFollowsItsJob` |
 | Both buttons end the setup and open Overview in its first-day state with a checklist (notifications, labels, blank tapes). | `test/e2e` `TestSetupUntilTheFirstTape`, `TestSkipTheFirstTape`; `internal/api` `TestTheStepsOfTheSetup` |
 | Until the setup has ended, every other page leads to the step where it goes on; two tabs can be at different steps. | `internal/web` `TestRoutesDuringTheSetup`; `test/e2e` `TestSetupUntilTheFirstTape` (`wantStep`) |
 | What the steps lead to already works; nothing on a setup page leads to a closed page. | `internal/web` `TestNothingInTheSetupIsClosed`; `internal/api` `TestWhatWorksDuringTheSetup` |

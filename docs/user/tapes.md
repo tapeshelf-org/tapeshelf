@@ -121,10 +121,11 @@ If you do not have the tape now:
 
 A tape with data is never overwritten unless you say so. If a job needs a blank tape, and the one in the drive has data that is not from your catalog, the job says **Waiting for your decision**. It is not writing: nothing is written until you decide. You also get a message, if you have set that up.
 
-You find the question in two places, and it is the same in both:
+You find the question in these places, and it is the same everywhere:
 
 - **Overview** has a box at the top, **The tape in the drive has data on it**. Press **Decide about this tape**.
 - **Jobs** has the question on the job itself.
+- In the first setup, the step [First tape](first-setup.md#6-the-first-tape) has it for tape 1.
 
 The question shows the name of the tape, how many files are on it and its first folders, as far as LTFS can read them.
 

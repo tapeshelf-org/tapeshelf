@@ -642,7 +642,8 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 
 In `POST /setup/complete`, `start_first_tape` adds the job for the first collection of the plan and ends the setup in one step, or changes nothing:
 
-- It is `conflict` if no blank tape is in a drive that writes, if `collection` is not the one that the first tape is for any more, if a job cannot write it, or if the library has a tape already. It is `no_drive` if no drive writes new tapes.
+- With a tape that has data in the drive, the job begins too, and asks what to do about it, as every job does: it waits for a `decision` with a problem of the kind `erase`, and writes nothing before the answer.
+- It is `conflict` if no drive that writes has a blank tape or one about which the job would ask, if `collection` is not the one that the first tape is for any more, if a job cannot write it, or if the library has a tape already. It is `no_drive` if no drive writes new tapes.
 - Of a plan with several collections, the first one that gets a tape is taken. If each has too little for a volume to begin by itself, the first one with anything is taken all the same, as with `force`.
 - The same request again returns the same job, as long as the job has not ended.
 - It works after the end of the setup too, if nobody has started a tape yet.

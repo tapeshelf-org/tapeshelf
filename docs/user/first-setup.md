@@ -11,7 +11,7 @@ The pictures show tapeshelf with made-up data, the household of its demo mode. Y
 | [3. Collections](#3-collections) | **Your data** | decide which folders go on tape, and how |
 | [4. Add folders](#4-add-folders) | a dialog of **Your data** | put folders into a collection |
 | [5. The plan](#5-the-plan) | **Plan** | choose which collection goes on tape first |
-| [6. The first tape](#6-the-first-tape) | **First tape** | insert a blank tape and start, or skip |
+| [6. The first tape](#6-the-first-tape) | **First tape** | insert a blank tape and start, decide about a used one, or skip |
 | [7. The first day](#7-the-first-day) | **Overview** | watch tape 1, and do what is left |
 
 You need no blank tape for steps 1 to 5. You can end the setup without one and start the first tape later.
@@ -162,10 +162,18 @@ Insert a blank tape. After some seconds, the page says **Blank tape found**, and
 
 Now choose one of the two buttons. Both end the setup and open Overview.
 
-- **Start writing tape 1** adds the job that writes tape 1 and starts it. It works only while a blank tape is in the drive.
+- **Start writing tape 1** adds the job that writes tape 1 and starts it. It works only while a blank tape is in the drive. For a used tape, see below.
 - **Skip, I'll insert it later** writes nothing. The plan stays, and nothing is written until you start tape 1.
 
-If you insert another tape, the page says what is wrong with it, and nothing on it changes. A tape with data on it is never overwritten unless you type ERASE. A write-protected tape is ejected. A cleaning cartridge only cleans the drive.
+If you have only a used tape, insert it. The page says **Tape is not blank**, and nothing on it changes.
+
+1. Press **Decide about this tape**. That adds the job for tape 1 and ends the setup, but you stay on this page. The job looks at what is on the tape and writes nothing.
+2. After a moment you should see **The tape in the drive has data on it**, with the name of the tape, how many files are on it, and its first folders.
+3. If you do not need any of that, type ERASE into the field, in capital letters, and press the button below. The job erases the tape and writes tape 1 to it. If you are not sure, press **Eject now**, and insert another tape. The job waits for it.
+
+What you type counts only for the tape that is in the drive at that moment. If you exchange it, the page asks again about the other one. If tapeshelf has written the tape, the question says so. If it is yours, do not erase it: press **Read this tape**, which leads to the page where tapeshelf brings a catalog back from tapes. [Use a tape again](tapes.md#use-a-tape-again) says more.
+
+Some tapes cannot be used this way, and the page says why: a tape that your catalog still counts on, one of the wrong generation, and one that the drive cannot read. For a write-protected tape, slide the red tab on the cartridge back and insert it again. **Eject now** takes such a tape out. A cleaning cartridge only cleans the drive.
 
 If the plan has no collection for tape 1, the page says **Nothing is planned for tape 1** and leads back with **Pick folders**.
 

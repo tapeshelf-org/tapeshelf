@@ -369,6 +369,8 @@ func TestNothingErases(t *testing.T) {
 		for _, d := range []drives.Drive{with(tape.Tape{Cartridge: "C", Generation: 5, Content: tape.ContentVolume}), with(tape.Tape{Cartridge: "C", Generation: 5, Content: tape.ContentOther})} {
 			vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{d}, Next: nextTape(t)}, settings.ComputerStates{}, now)
 			html += check(t, "first-tape-used-"+d.Loaded.Cartridge.Content.String(), FirstTape(vm)) + check(t, "first-tape-start-disabled", FirstStart(vm))
+			vm = newFirstTape(app.FirstTape{Drives: []drives.Drive{d}, Asks: []string{d.Serial}, Next: nextTape(t)}, settings.ComputerStates{}, now)
+			html += check(t, "first-tape-decide-"+d.Loaded.Cartridge.Content.String(), FirstTape(vm)) + check(t, "first-tape-start-undecided", FirstStart(vm))
 		}
 		return html
 	}()
