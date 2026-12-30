@@ -1168,6 +1168,19 @@ POST /api/v1/collections/{id}/summary/update path id: has to be sent !
 POST /api/v1/collections/{id}/summary/update path id: string
 POST /api/v1/collections/{id}/summary/update: scope queue
 POST /api/v1/collections: scope manage
+POST /api/v1/drive-agents/knocking/{id}/accept answers 201: Token
+POST /api/v1/drive-agents/knocking/{id}/accept answers 201: application/json
+POST /api/v1/drive-agents/knocking/{id}/accept answers 201: possible
+POST /api/v1/drive-agents/knocking/{id}/accept answers default: Error
+POST /api/v1/drive-agents/knocking/{id}/accept answers default: application/json
+POST /api/v1/drive-agents/knocking/{id}/accept answers default: possible
+POST /api/v1/drive-agents/knocking/{id}/accept header Idempotency-Key: can be left out
+POST /api/v1/drive-agents/knocking/{id}/accept header Idempotency-Key: maxLength 255 !
+POST /api/v1/drive-agents/knocking/{id}/accept header Idempotency-Key: minLength 1 !
+POST /api/v1/drive-agents/knocking/{id}/accept header Idempotency-Key: string
+POST /api/v1/drive-agents/knocking/{id}/accept path id: has to be sent !
+POST /api/v1/drive-agents/knocking/{id}/accept path id: string
+POST /api/v1/drive-agents/knocking/{id}/accept: scope admin
 POST /api/v1/drive-agents/{token}/poweroff answers 204: possible
 POST /api/v1/drive-agents/{token}/poweroff answers default: Error
 POST /api/v1/drive-agents/{token}/poweroff answers default: application/json
@@ -3053,6 +3066,9 @@ answer DriveAgents.computers[]: DriveComputer
 answer DriveAgents.ended: AgentEvent
 answer DriveAgents.ended: always there
 answer DriveAgents.ended: can be null !
+answer DriveAgents.knocking: always there
+answer DriveAgents.knocking: array
+answer DriveAgents.knocking[]: KnockingComputer
 answer DriveAgents.refused: AgentEvent
 answer DriveAgents.refused: always there
 answer DriveAgents.refused: can be null !
@@ -3868,6 +3884,37 @@ answer JobWait.wrong_tape: string
 answer JobWait.wrong_tape_number: always there
 answer JobWait.wrong_tape_number: string
 answer JobWait: object
+answer KnockingComputer.accepted_at: always there
+answer KnockingComputer.accepted_at: can be null !
+answer KnockingComputer.accepted_at: format date-time
+answer KnockingComputer.accepted_at: string
+answer KnockingComputer.address: always there
+answer KnockingComputer.address: string
+answer KnockingComputer.address_before: always there
+answer KnockingComputer.address_before: string
+answer KnockingComputer.code: always there
+answer KnockingComputer.code: string
+answer KnockingComputer.first_at: always there
+answer KnockingComputer.first_at: format date-time
+answer KnockingComputer.first_at: string
+answer KnockingComputer.id: always there
+answer KnockingComputer.id: string
+answer KnockingComputer.last_at: always there
+answer KnockingComputer.last_at: format date-time
+answer KnockingComputer.last_at: string
+answer KnockingComputer.name: always there
+answer KnockingComputer.name: string
+answer KnockingComputer.program: always there
+answer KnockingComputer.program: string
+answer KnockingComputer.proxy: always there
+answer KnockingComputer.proxy: string
+answer KnockingComputer.revoked_at: always there
+answer KnockingComputer.revoked_at: can be null !
+answer KnockingComputer.revoked_at: format date-time
+answer KnockingComputer.revoked_at: string
+answer KnockingComputer.token: always there
+answer KnockingComputer.token: string
+answer KnockingComputer: object
 answer LabelCaseForm.form: always there
 answer LabelCaseForm.form: string
 answer LabelCaseForm.form: value case

@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"net"
@@ -23,6 +24,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
+	"github.com/tapeshelf-org/tapeshelf/internal/token"
 )
 
 const (
@@ -42,7 +44,7 @@ func connects(t *testing.T) {
 	defer hub.Close()
 	c.api.app.UseDriveAgents(hub)
 	agent := access.Caller{Name: "garage", Via: access.ViaToken, Scope: access.Drive, Token: "tok_garage"}
-	c.want(http.StatusOK, `{"computers":[],"refused":null,"ended":null}`, "GET", agentsURL, "")
+	c.want(http.StatusOK, `{"computers":[],"refused":null,"ended":null,"knocking":[]}`, "GET", agentsURL, "")
 
 	// Without a token for a drive, and the refusal is kept for Settings › Drives.
 	c.wantError(http.StatusForbidden, "forbidden_scope", "GET", agentURL, "", "Connection", "Upgrade", "Upgrade", remote.Upgrade)
@@ -184,20 +186,112 @@ func TestDriveAgentsInJSON(t *testing.T) {
 			}},
 		}},
 		Ended: &remote.Event{At: at.Add(-time.Hour), Name: "Workshop drive", From: "192.0.2.40:50100", Computer: "workshop", Reason: "the other side does not answer"},
+		Knocks: []remote.Knock{
+			{ID: "knock_1", Name: "garage", Program: "tapeshelf/0.9.0", From: "192.0.2.41", Proxy: "192.0.2.5", Before: "192.0.2.42", Code: "K7QF-3MXA-P2TD", First: at, Last: at.Add(time.Minute)},
+			{ID: "knock_2", From: "192.0.2.43", Code: "A7QF-3MXA-P2TD", First: at, Last: at, Revoked: at.Add(-time.Hour), Token: "old"},
+		},
 	}
 	status := switchoff.Status{At: at.Add(time.Hour), Job: 57}
-	got, err := json.Marshal(DriveAgents{Computers: each(s.Agents, func(c remote.AgentState) DriveComputer { return toDriveComputer(c, status) }), Refused: toAgentEvent(s.Refused), Ended: toAgentEvent(s.Ended)})
+	got, err := json.Marshal(DriveAgents{Computers: each(s.Agents, func(c remote.AgentState) DriveComputer { return toDriveComputer(c, status) }), Refused: toAgentEvent(s.Refused), Ended: toAgentEvent(s.Ended), Knocking: each(s.Knocks, toKnocking)})
 	want := `{"computers":[{"name":"workshop","token":"Workshop drive","address":"192.0.2.40:50112","program":"tapeshelf/0.9.0","connected_at":"2026-12-18T19:02:00Z",` +
 		`"connecting":false,"version":"0.9.0","ltfs":"2.4.8.1","scheme":"http","sent_bytes":1210000000000,"sent_seconds":19516,"drives":[{"id":"HU10427XJK","vendor":"HP",` +
 		`"model":"Ultrium 3000","generation":"lto5","device":"/dev/nst0","spool_bytes":200000000000,"without_spool":"","disk_alone_bytes_per_second":231000000,` +
 		`"disk_both_bytes_per_second":182000000,"work":"write","refusal":""}],` +
 		`"power_off":{"switching":false,"at":"2026-12-18T20:02:00Z","job":57,"problem":"It is still on."}}],"refused":null,"ended":{"at":"2026-12-18T18:02:00Z","token":"Workshop drive",` +
-		`"address":"192.0.2.40:50100","computer":"workshop","code":"","reason":"the other side does not answer"}}`
+		`"address":"192.0.2.40:50100","computer":"workshop","code":"","reason":"the other side does not answer"},` +
+		`"knocking":[{"id":"knock_1","name":"garage","program":"tapeshelf/0.9.0","address":"192.0.2.41","proxy":"192.0.2.5","address_before":"192.0.2.42","code":"K7QF-3MXA-P2TD",` +
+		`"first_at":"2026-12-18T19:02:00Z","last_at":"2026-12-18T19:03:00Z","revoked_at":null,"accepted_at":null,"token":""},` +
+		`{"id":"knock_2","name":"","program":"","address":"192.0.2.43","proxy":"","address_before":"","code":"A7QF-3MXA-P2TD",` +
+		`"first_at":"2026-12-18T19:02:00Z","last_at":"2026-12-18T19:02:00Z","revoked_at":"2026-12-18T18:02:00Z","accepted_at":null,"token":"old"}]}`
 	if err != nil || string(got) != want {
 		t.Errorf("%v\n%s, want\n%s", err, got, want)
 	}
 	if err := newClient(t, app.Versions{}).spec.checkSchema("DriveAgents", want); err != nil {
 		t.Error(err)
+	}
+}
+
+// TestAcceptAComputer lets a computer knock through the gate, with a token that nobody knows here, and
+// accepts it. test/e2e has the whole way.
+func TestAcceptAComputer(t *testing.T) {
+	t.Parallel()
+	c := newClient(t, app.Versions{})
+	log := &strings.Builder{}
+	hub := remote.NewHub(remote.HubOptions{Log: slog.New(slog.NewTextHandler(log, nil)), Valid: func(context.Context, string) error { return nil }})
+	defer hub.Close()
+	c.api.app.UseDriveAgents(hub)
+	tokens := token.New(slog.New(slog.NewTextHandler(log, nil)), c.store)
+	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir(), "TAPESHELF_TRUSTED_PROXY=192.0.2.5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := access.NewGate(func(context.Context) (config.Settings, error) { return cfg.WithUI(nil) }, tokens.Caller, "")
+	secret := access.NewSecret()
+	knock := func() string {
+		t.Helper()
+		r := httptest.NewRequestWithContext(t.Context(), "GET", agentURL, nil)
+		r.RemoteAddr = "192.0.2.5:50112"
+		r.Header.Set("Authorization", "Bearer "+secret)
+		r.Header.Set("X-Forwarded-For", "192.0.2.99, 192.0.2.41") // the first one is of the other side
+		r.Header.Set("User-Agent", "tapeshelf/test")
+		r.Header.Set(remote.ComputerHeader, "garage")
+		rec := httptest.NewRecorder()
+		requestid.Middleware(gate.Middleware(c.api)).ServeHTTP(rec, r)
+		if rec.Code != http.StatusUnauthorized && rec.Code != http.StatusUpgradeRequired {
+			t.Errorf("a knock answers %d %s", rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+	list := func() []KnockingComputer {
+		t.Helper()
+		var agents DriveAgents
+		if err := json.Unmarshal(c.call("GET", agentsURL, "").Body.Bytes(), &agents); err != nil {
+			t.Fatal(err)
+		}
+		return agents.Knocking
+	}
+	code := access.HashOf(secret).Code()
+	if body := knock(); !strings.Contains(body, code) || !strings.Contains(body, "Settings › Drives") {
+		t.Errorf("the computer is told %s", body)
+	}
+	all := list()
+	if len(all) != 1 || all[0].Name != "garage" || all[0].Address != "192.0.2.41" || all[0].Proxy != "192.0.2.5" || all[0].Code != code || all[0].Program != "tapeshelf/test" {
+		t.Fatalf("the list is %+v", all)
+	}
+	accept := agentsURL + "/knocking/" + all[0].ID + "/accept"
+	c.caller = access.Caller{Name: "script", Via: access.ViaToken, Scope: access.Manage, Token: "tok_script"}
+	c.wantError(http.StatusForbidden, "forbidden_scope", "POST", accept, "")
+	c.caller = accesstest.Owner
+	c.wantError(http.StatusNotFound, "not_found", "POST", agentsURL+"/knocking/knock_other/accept", "")
+
+	rec := c.call("POST", accept, "")
+	var accepted Token
+	if err := json.Unmarshal(rec.Body.Bytes(), &accepted); err != nil || rec.Code != http.StatusCreated || accepted.Name != "garage, accepted" || len(accepted.Scopes) != 1 || accepted.Scopes[0] != access.Drive {
+		t.Fatalf("the answer is %d %s, %v", rec.Code, rec.Body, err)
+	}
+	c.wantError(http.StatusConflict, "conflict", "POST", accept, "")
+	if all := list(); len(all) != 1 || all[0].AcceptedAt == nil || all[0].Token != accepted.Name {
+		t.Errorf("after that, the list is %+v", all)
+	}
+	// Now the token counts: what is wrong with the request is only the upgrade.
+	if body := knock(); !strings.Contains(body, "upgrade_required") {
+		t.Errorf("the accepted computer is told %s", body)
+	}
+
+	c.call("DELETE", "/api/v1/tokens/"+accepted.ID, "")
+	if body := knock(); !strings.Contains(body, "was revoked in tapeshelf on ") {
+		t.Errorf("after it was revoked, the computer is told %s", body)
+	}
+	all = list()
+	if len(all) != 1 || all[0].RevokedAt == nil || all[0].Token != accepted.Name {
+		t.Fatalf("a revoked one is %+v", all)
+	}
+	c.wantError(http.StatusConflict, "conflict", "POST", agentsURL+"/knocking/"+all[0].ID+"/accept", "")
+	hash := access.HashOf(secret)
+	for _, text := range []string{log.String(), c.log.String()} {
+		if strings.Contains(text, secret) || strings.Contains(text, hex.EncodeToString(hash[:4])) {
+			t.Errorf("the log has the token or its hash:\n%s", text)
+		}
 	}
 }
 

@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>
-  <body class="setup" hx-sse:connect="/events?show=" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="setup" hx-sse:connect="/events?show=elsewhere-knocks" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="setup-header">
         <div class="brand">
@@ -30,6 +30,10 @@
         <h1>Rebuild your catalog from tapes</h1>
         <p class="soft">Every tape carries a copy of the whole catalog from the day on which it was written, so one tape gets you almost everything, and the newest one gets you all of it. You can stop at any time and go on another day, with the tapes in any order.</p>
       </div>&#32;
+      <section id="elsewhere-knocks" class="visually-hidden" aria-label="Computers that want to connect">
+        <p class="visually-hidden" role="status"></p>
+      </section>
+      <div id="elsewhere-knocks-error" class="error action-error" role="alert"></div>&#32;
       <div class="box box--ok">
         <div class="heading">
           <div class="heading-text">

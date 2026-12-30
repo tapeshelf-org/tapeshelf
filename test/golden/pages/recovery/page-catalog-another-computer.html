@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>
-  <body class="setup" hx-sse:connect="/events?show=recovery-steps,recovery-tapes,recovery-drive,recovery-finish" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="setup" hx-sse:connect="/events?show=elsewhere-knocks,recovery-steps,recovery-tapes,recovery-drive,recovery-finish" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="setup-header">
         <div class="brand">
@@ -33,6 +33,42 @@
       <div class="box box--info">
         <p>This is an example. Nothing has happened to the catalog of this household.</p>
       </div>&#32;
+      <section id="elsewhere-knocks" class="stack" aria-label="Computers that want to connect">
+        <p class="visually-hidden" role="status">garage: Wants to connect.&#32;</p>
+        <article id="elsewhere-knocks-K7QF-3MXA-P2TD" aria-label="garage">
+          <div class="box box--info">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>garage</h2>
+              </div>
+              <span class="pill pill--info">Wants to connect</span>
+            </div>
+            <p>It has a token that this tapeshelf does not know. That is how it looks after the catalog was lost, or if the computer belongs to another tapeshelf. If it is yours, accept it: then the token that it has counts here too, only for connecting a drive.</p>&#32;
+            <dl class="kv">
+              <dt>Address</dt>
+              <dd>192.0.2.41</dd>
+              <dt>Program</dt>
+              <dd>tapeshelf/1.0.0</dd>
+              <dt>First try</dt>
+              <dd>Dec 18, 21:17</dd>
+              <dt>Last try</dt>
+              <dd>Dec 18, 21:23</dd>
+              <dt>Code</dt>
+              <dd>
+                <code>K7QF-3MXA-P2TD</code>
+              </dd>
+            </dl>&#32;
+            <p class="small">Accept it only if it is your computer. Its log has the same code. Look there, in the folder with compose.agent.yml:</p>
+            <pre class="code">docker compose -f compose.agent.yml logs --tail 20</pre>
+            <p class="small">If the log has no code, because the program there is older, compare the address, and whether the log says at the time of the first try that tapeshelf does not take this computer.</p>
+            <p class="small">The name and the program are only what the computer says about itself. Whoever is accepted gets the files that jobs write to its drive.</p>
+            <div class="row">
+              <button type="button" id="elsewhere-knocks:post:/drive-agents/knocking/knock_garage/accept" class="btn btn--primary btn--44" hx-action="/drive-agents/knocking/knock_garage/accept" hx-method="post" hx-target="#elsewhere-knocks" hx-swap="outerMorph" hx-sync="drop" aria-label="Accept this computer, garage">Accept this computer</button>
+            </div>&#32;
+          </div>
+        </article>
+      </section>
+      <div id="elsewhere-knocks-error" class="error action-error" role="alert"></div>&#32;
       <div class="two two--32">
         <div>
           <section id="recovery-steps" aria-label="What happens">

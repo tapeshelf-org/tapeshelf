@@ -25,17 +25,23 @@ func words(html string) string {
 // wantPage checks what a page says.
 func (s *scenario) wantPage(path string, parts ...string) {
 	s.t.Helper()
-	page, err := s.process.request(http.MethodGet, path, nil)
-	s.must(err)
-	_, main, ok := strings.Cut(string(page), "<main")
-	if !ok {
-		main = string(page) // a fragment
-	}
+	main := s.htmlOf(path)
 	for _, part := range parts {
 		if text := words(main); !strings.Contains(text, part) {
 			s.t.Errorf("%s does not say %q:\n%s", path, part, text)
 		}
 	}
+}
+
+// htmlOf returns the HTML of a page without its head and its navigation, or of a fragment.
+func (s *scenario) htmlOf(path string) string {
+	s.t.Helper()
+	page, err := s.process.request(http.MethodGet, path, nil)
+	s.must(err)
+	if _, main, ok := strings.Cut(string(page), "<main"); ok {
+		return main
+	}
+	return string(page)
 }
 
 // press sends what a button on a page sends, and wants an answer with a status that says some words.

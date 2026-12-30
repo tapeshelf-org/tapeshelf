@@ -27,6 +27,7 @@ import (
 
 type DrivesPageVM struct {
 	Frame         FrameVM
+	Knocks        templ.Component // the computers that want to connect
 	Computers     templ.Component // the other computers with drives
 	Drives, Tapes templ.Component
 	Eject         templ.Component

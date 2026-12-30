@@ -19,6 +19,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -90,7 +91,7 @@ func (h *CatalogHandler) Page(w http.ResponseWriter, r *http.Request) {
 		live.Fail(w, layout.Settings, err)
 		return
 	}
-	vm := CatalogVM{Example: p.Example}
+	vm := CatalogVM{Example: p.Example, Knocks: live.Fragment(elsewhere.KnocksID)}
 	if p.Possible {
 		vm.Steps, vm.Tapes, vm.Drive, vm.Finish = live.Fragment(stepsID), live.Fragment(tapesID), live.Fragment(driveID), live.Fragment(finishID)
 	}
@@ -128,6 +129,7 @@ type CatalogVM struct {
 	Example                     bool
 	Steps, Tapes, Drive, Finish templ.Component
 	Add                         templ.Component
+	Knocks                      templ.Component // the computers with a drive that want to connect
 }
 
 // StepsVM is what happens one after the other. The buttons belong to the current step.

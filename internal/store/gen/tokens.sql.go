@@ -9,6 +9,22 @@ import (
 	"context"
 )
 
+const addRevokedToken = `-- name: AddRevokedToken :exec
+INSERT INTO revoked_tokens (hash, name, revoked_at) VALUES (?, ?, ?)
+ON CONFLICT (hash) DO NOTHING
+`
+
+type AddRevokedTokenParams struct {
+	Hash      []byte
+	Name      string
+	RevokedAt int64
+}
+
+func (q *Queries) AddRevokedToken(ctx context.Context, arg AddRevokedTokenParams) error {
+	_, err := q.db.ExecContext(ctx, addRevokedToken, arg.Hash, arg.Name, arg.RevokedAt)
+	return err
+}
+
 const addToken = `-- name: AddToken :exec
 INSERT INTO tokens (id, name, scope, hash, created_at) VALUES (?, ?, ?, ?, ?)
 `
@@ -42,6 +58,17 @@ func (q *Queries) DeleteToken(ctx context.Context, id string) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const getRevokedToken = `-- name: GetRevokedToken :one
+SELECT hash, name, revoked_at FROM revoked_tokens WHERE hash = ?
+`
+
+func (q *Queries) GetRevokedToken(ctx context.Context, hash []byte) (RevokedToken, error) {
+	row := q.db.QueryRowContext(ctx, getRevokedToken, hash)
+	var i RevokedToken
+	err := row.Scan(&i.Hash, &i.Name, &i.RevokedAt)
+	return i, err
 }
 
 const getToken = `-- name: GetToken :one
@@ -78,6 +105,33 @@ func (q *Queries) GetTokenByHash(ctx context.Context, hash []byte) (Token, error
 		&i.LastUsedAt,
 	)
 	return i, err
+}
+
+const listRevokedTokens = `-- name: ListRevokedTokens :many
+SELECT hash, name, revoked_at FROM revoked_tokens ORDER BY revoked_at, name
+`
+
+func (q *Queries) ListRevokedTokens(ctx context.Context) ([]RevokedToken, error) {
+	rows, err := q.db.QueryContext(ctx, listRevokedTokens)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RevokedToken
+	for rows.Next() {
+		var i RevokedToken
+		if err := rows.Scan(&i.Hash, &i.Name, &i.RevokedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listTokens = `-- name: ListTokens :many

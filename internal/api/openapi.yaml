@@ -2653,6 +2653,31 @@ paths:
               schema: { $ref: "#/components/schemas/DriveAgents" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/drive-agents/knocking/{id}/accept:
+    parameters:
+      - { name: id, in: path, required: true, description: "`id` of a computer in `knocking` of `GET /drive-agents`.", schema: { type: string }, example: knock_8fk2m7zpq4xa }
+    post:
+      operationId: acceptComputer
+      security: [{ token: [admin] }]
+      summary: Accepts a computer with tape drives that has a token which this tapeshelf does not know.
+      description: |
+        The token that the computer has already counts here from now on, only for connecting a drive (scope `drive`). The
+        computer connects by itself at its next try, within about a minute. Compare `code` with the log of the computer first:
+        whoever is accepted gets the files that jobs write to its drive.
+
+        `id` stands for exactly what `GET /drive-agents` has said. If the computer comes from another address since, says
+        something else about itself, or does not try any more, the answer is `not_found`, and nothing is accepted. It is
+        `conflict` for a token that was revoked here, and for a computer that is accepted already.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "201":
+          description: The token, as in `GET /tokens`. Its name says that it was accepted. Its secret is not known here.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Token" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/drive-agents/{token}/poweroff:
     parameters:
       - { name: token, in: path, required: true, description: "The name of the token with which the computer is connected, `token` in `GET /drive-agents`.", schema: { type: string }, example: Workshop drive }
@@ -6803,7 +6828,7 @@ components:
         read_at: { type: string, format: date-time }
     DriveAgents:
       type: object
-      required: [computers, refused, ended]
+      required: [computers, refused, ended, knocking]
       properties:
         computers: { type: array, items: { $ref: "#/components/schemas/DriveComputer" } }
         refused:
@@ -6812,6 +6837,29 @@ components:
         ended:
           anyOf: [{ $ref: "#/components/schemas/AgentEvent" }, { type: "null" }]
           description: The last connection that has ended since tapeshelf has started, or null.
+        knocking:
+          type: array
+          items: { $ref: "#/components/schemas/KnockingComputer" }
+          description: |
+            The computers that try to connect with a token that is not valid here, in the order in which they came. Each is
+            there until five minutes after its last try, and there are at most eight.
+    KnockingComputer:
+      type: object
+      description: A computer that wants to connect; see `POST /drive-agents/knocking/{id}/accept`.
+      required: [id, name, program, address, proxy, address_before, code, first_at, last_at, revoked_at, accepted_at, token]
+      properties:
+        id: { type: string, description: "For exactly what is here. It is another one as soon as something of `name`, `program`, `address`, `proxy` or `revoked_at` changes.", examples: [knock_8fk2m7zpq4xa] }
+        name: { type: string, description: "What the computer calls itself, which nobody has checked. Empty from an older agent.", examples: [workshop] }
+        program: { type: string, description: "Its header User-Agent, which nobody has checked either." }
+        address: { type: string, description: "Where it comes from. Behind the trusted proxy, it is what the proxy says, or empty if it says nothing.", examples: [192.0.2.40] }
+        proxy: { type: string, description: "The address of the trusted proxy, if the request came through it, or empty." }
+        address_before: { type: string, description: "Another address from which the same token has come before, or empty. Then somebody may have a copy of the token." }
+        code: { type: string, description: "Made from the hash of the token. The log of the computer has the same one.", examples: [K7QF-3MXA-P2TD] }
+        first_at: { type: string, format: date-time }
+        last_at: { type: string, format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time, description: "When the token was revoked here. Such a computer cannot be accepted. Otherwise null." }
+        accepted_at: { type: [string, "null"], format: date-time, description: "When somebody has accepted the computer, which has not connected since. Otherwise null." }
+        token: { type: string, description: "The name of the token, if it was revoked or accepted, or empty." }
     DriveComputer:
       type: object
       required: [name, token, address, program, connected_at, connecting, version, ltfs, scheme, sent_bytes, sent_seconds, drives, power_off]

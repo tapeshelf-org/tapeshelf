@@ -22,6 +22,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
@@ -71,7 +72,7 @@ func NewDrive(rd render.Renderer, live *sse.Live, a DriveApp, now func() time.Ti
 func (h *DriveHandler) Page(w http.ResponseWriter, r *http.Request) {
 	p := h.live.Page(r)
 	vm := DrivePageVM{
-		Summary: p.Fragment(driveSummaryID), Checks: p.Fragment(driveChecksID), Tests: p.Fragment(driveTestsID), Can: p.Fragment(driveCanID),
+		Knocks: p.Fragment(elsewhere.KnocksID), Summary: p.Fragment(driveSummaryID), Checks: p.Fragment(driveChecksID), Tests: p.Fragment(driveTestsID), Can: p.Fragment(driveCanID),
 	}
 	vm.Shell = shell(p, copy.Setup, layout.StepDrive)
 	h.render.OK(w, r, DrivePage(vm))
@@ -123,6 +124,7 @@ func (h *DriveHandler) tests(ctx context.Context) (templ.Component, error) {
 type DrivePageVM struct {
 	Shell                       layout.SetupVM
 	Summary, Checks, Tests, Can templ.Component
+	Knocks                      templ.Component // the computers that want to connect
 }
 
 // DriveChecksVM is what tapeshelf has found out by itself.

@@ -60,7 +60,7 @@ The agent does fetch the prepared content, as the owner has put it, in the sense
 
 **It belongs to the process.** The connection is kept outside of the rounds of `server.Run`, so it survives a recovery, and it is there during the setup, which needs a drive.
 
-**Connecting again.** The agent tries again after 5 seconds, then more and more seldom, up to once a minute. A refusal because of the token, the version or the proxy is logged once and not every minute.
+**Connecting again.** The agent tries again after 5 seconds, then more and more seldom, up to once a minute. A refusal because of the token, the version or the proxy is logged once and not every minute. After somebody has accepted the computer (see "A computer that knocks"), it can take a minute until it is there. The page says so; a shorter time would make every computer that is refused knock more often.
 
 ### Versions
 
@@ -77,6 +77,23 @@ The versions of the programs may differ as long as this number is the same. It g
 - **Revoking the token** closes the connection at the next look, as for the event streams. A job on the drive waits then.
 
 **What somebody with a stolen token can do:** pretend to be a drive while the real agent is off. With the serial number of the real drive, which is no secret, that drive has its role. It then gets the files of every job that runs on it, can say that they were written and read back correctly, and can send wrong content for a restore, which the checksums show. So a token of the agent is worth as much as the files themselves. It is not enough to read the catalog or any page, start or change a job, see the files that no job sends, or erase a real tape. Against it: TLS, the token in a file that only the agent can read, the address and the time of the connection in Settings › Drives, and a check of a tape with the real drive, which finds a tape that was never written. A signature for each connection would protect no better, because its key would be in the same place.
+
+### A computer that knocks
+
+Tokens are on no tape and in no backup, on purpose. So after the catalog was lost, the computer with the drive goes on to ask for a connection with a token that nobody knows any more, and the tape that would bring the catalog back is in its drive. A person who recognises the computer accepts it with one click, on the first page of the setup, on Settings › Drives or on the page Recovery. The token that it has then counts here, only for the scope `drive`. The way with a new token stays.
+
+- **Only the hash is kept**, the same SHA-256 that the table `tokens` has. The secret is gone when the check of the token ends. `access.TokenHash` does not print itself, and neither does the error of an unknown token, so neither of them gets into a log or an answer.
+- **How a person recognises the computer.** The page shows a code such as `K7QF-3MXA-P2TD`, the address, and the time of the first and the last try. The code is the only thing that nobody else can have: it is 60 bits of a hash of the hash, so it says nothing about the token, and nobody can look for another token with the same code in a useful time. The agent writes it into its log when it starts, and the refusal, which the agent logs too, has it as well. So the log of an agent from before the code has it in the text of the refusal. In case it has no code all the same, the page says what to compare then: the address, and the time of the first try.
+- **The address** is that of the connection. If that is the trusted proxy, the page has the last entry of `X-Forwarded-For`, and says that the proxy says so. This header still counts for nothing in the question who may do what. nginx passes on what the other side has sent unless it is told to write the header; `docs/install.md`, "3. Let the upgrade through the proxy", has the line.
+- **What the computer says about itself is a claim**, and the page says so: its name in the header `Tapeshelf-Computer`, and its program in `User-Agent`. Both are cut to 64 printable characters. An older agent sends no name. tapeshelf does not ask for the drives before the computer is accepted: that would need the connection which the refusal keeps from being made.
+- **Nothing is accepted by itself.** The button needs what making a token needs: the sign-in, or a token with the scope `admin` for `POST /drive-agents/knocking/{id}/accept`. Requests from other websites are refused as for every other button.
+- **What was shown is what is accepted.** The button has the id of this knock. If the same token comes from another address, with another name or with another program, the id is a new one, and the old one is refused with a sentence, together with what is there now. If the address has changed, the page also says that somebody may have a copy of the token.
+- **A flood** finds little. Only a text of the exact form of a token counts, `ts_` and 26 characters. The list is in memory: at most 8 computers, and 3 from one address, where a `/64` of IPv6 is one address. A computer that goes on to knock has one line, which goes five minutes after its last try. When the list is full, a new one is left out, and an old one never goes for it, so the line that somebody is looking at stays. What is left out is logged at most once a minute. Somebody can fill the list from many addresses and keep a computer out of it; then a new token still helps, and the refusal says so.
+- **A token that was revoked here** is no unknown one. The table `revoked_tokens` keeps its hash, its name and when it was revoked. The page says that and offers to make a new token; it cannot be accepted, and the code that accepts looks into this table once more, in the same transaction.
+- **A token that is here with another scope** is refused with `403` as before, and is not offered. It would connect a drive with a token that somebody has made for scripts.
+- **A recovery** puts another catalog in the place of this one. The tokens are carried over, and with them the accepted ones and the list of the revoked ones. The connection stays.
+
+**What this does not see:** `revoked_tokens` is not in the copies of the catalog, because the names of tokens are nobody's business. So after the catalog was lost, a token that was revoked before looks like an unknown one. The same goes for one that was revoked by a version before this table. The person who accepts has to know that the computer is one of theirs, and the page says what is at stake: the files that jobs write.
 
 ## The drive and its volume over the network
 

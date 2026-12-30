@@ -1,0 +1,64 @@
+package elsewhere
+
+import (
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
+)
+
+// Knocks are the computers that want to connect. Without any, the fragment is hidden.
+templ Knocks(vm KnocksVM) {
+	<section
+		id="elsewhere-knocks"
+		if len(vm.Cards) == 0 {
+			class="visually-hidden"
+		} else {
+			class="stack"
+		}
+		aria-label={ copy.Knocks }
+	>
+		<p class="visually-hidden" role="status">{ vm.Status }</p>
+		for _, c := range vm.Cards {
+			<article id={ c.ID } aria-label={ c.Title }>
+				@ui.Box(ui.BoxProps{Kind: c.Box}) {
+					@ui.H2(c.Title, "") {
+						@ui.Pill(c.State, c.Tone)
+					}
+					for _, text := range c.Text {
+						<p>{ text }</p>
+					}
+					if c.Warn != "" {
+						<p class="text-warn">{ c.Warn }</p>
+					}
+					if len(c.Facts) > 0 {
+						@ui.KV() {
+							for _, f := range c.Facts {
+								@ui.KVRow(f.Label) {
+									if f.Code {
+										<code>{ f.Value }</code>
+									} else {
+										{ f.Value }
+									}
+								}
+							}
+						}
+					}
+					if c.Accept != nil {
+						<p class="small">{ copy.KnockCompare }</p>
+						@ui.Code(copy.KnockLog)
+						<p class="small">{ copy.KnockNoCode }</p>
+						<p class="small">{ copy.KnockClaim }</p>
+						<div class="row">
+							@ui.ActionBtn(*c.Accept)
+						</div>
+					}
+					if c.NewToken {
+						<div class="row">
+							@ui.Btn(ui.BtnProps{Label: copy.KnockMakeToken, Href: routes.SettingsAccess(), Size: ui.Size40})
+						</div>
+					}
+				}
+			</article>
+		}
+	</section>
+}

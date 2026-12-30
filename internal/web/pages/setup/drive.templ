@@ -16,6 +16,7 @@ templ DrivePage(vm DrivePageVM) {
 		}
 		@ui.Two(ui.RatioSide) {
 			<div>
+				@vm.Knocks
 				@vm.Checks
 				@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
 					<div class="setup-line">

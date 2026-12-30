@@ -5,14 +5,18 @@
 // slow hash such as bcrypt protects passwords, which can be guessed from a list.
 // Nobody can guess 130 random bits, however fast the hash is, so it would only
 // slow down every request.
+//
+// A revoked token leaves its hash and its name. So a computer that still sends it does not look like
+// one with a token that nobody knows, which a person may accept: see Accept.
 package token
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -92,11 +96,8 @@ func (t *Tokens) Create(ctx context.Context, name string, scopes []string) (Toke
 		return Token{}, config.Secret{}, err
 	}
 
-	secret := access.TokenPrefix + rand.Text()
-	// The id is not a secret. 40 bits are enough to never see the same twice.
-	row := gen.AddTokenParams{
-		ID: "tok_" + strings.ToLower(rand.Text()[:8]), Name: name, Scope: string(scope), Hash: hash(secret), CreatedAt: time.Now().Unix(),
-	}
+	secret := access.NewSecret()
+	row := newRow(name, scope, access.HashOf(secret))
 	err = t.store.WriteTx(ctx, func(q *gen.Queries) error {
 		rows, err := q.ListTokens(ctx)
 		if err != nil {
@@ -111,7 +112,51 @@ func (t *Tokens) Create(ctx context.Context, name string, scopes []string) (Toke
 	if err != nil {
 		return Token{}, config.Secret{}, err
 	}
-	return fromRow(gen.Token{ID: row.ID, Name: row.Name, Scope: row.Scope, CreatedAt: row.CreatedAt}), config.NewSecret(secret), nil
+	return made(row), config.NewSecret(secret), nil
+}
+
+func newRow(name string, scope access.Scope, hash access.TokenHash) gen.AddTokenParams {
+	// The id is not a secret. 40 bits are enough to never see the same twice.
+	return gen.AddTokenParams{ID: "tok_" + strings.ToLower(rand.Text()[:8]), Name: name, Scope: string(scope), Hash: hash[:], CreatedAt: time.Now().Unix()}
+}
+
+func made(row gen.AddTokenParams) Token {
+	return fromRow(gen.Token{ID: row.ID, Name: row.Name, Scope: row.Scope, CreatedAt: row.CreatedAt})
+}
+
+// Accept adds a token of which only the hash is known: somebody has recognised the computer that sends
+// it. It can only connect a drive, whatever it could do where it was made. It gets the name, with a number
+// behind it if another token has that already.
+//
+// A token that is here already, or was revoked here, is refused with a fault.Conflict.
+func (t *Tokens) Accept(ctx context.Context, name string, hash access.TokenHash) (Token, error) {
+	row := newRow(name, access.Drive, hash)
+	err := t.store.WriteTx(ctx, func(q *gen.Queries) error {
+		if _, err := q.GetRevokedToken(ctx, hash[:]); err == nil {
+			return fault.New(fault.Conflict, "The token of this computer was revoked, so it cannot be accepted. Make a new one for it.")
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		rows, err := q.ListTokens(ctx)
+		if err != nil {
+			return err
+		}
+		taken := map[string]bool{}
+		for _, other := range rows {
+			if bytes.Equal(other.Hash, hash[:]) {
+				return fault.New(fault.Conflict, "The token of this computer is accepted already, with the name %s.", other.Name)
+			}
+			taken[other.Name] = true
+		}
+		for n := 2; taken[row.Name]; n++ {
+			row.Name = fmt.Sprintf("%s %d", name, n)
+		}
+		return q.AddToken(ctx, row)
+	})
+	if err != nil {
+		return Token{}, err
+	}
+	return made(row), nil
 }
 
 func largest(scopes []string) (access.Scope, error) {
@@ -138,20 +183,38 @@ func largest(scopes []string) (access.Scope, error) {
 	return result, nil
 }
 
-func hash(secret string) []byte {
-	sum := sha256.Sum256([]byte(secret))
-	return sum[:]
-}
-
-// Revoke deletes a token. It works for no request that starts after this.
+// Revoke deletes a token, and keeps only that it was revoked. It works for no request that starts after this.
 func (t *Tokens) Revoke(ctx context.Context, id string) error {
 	return t.store.WriteTx(ctx, func(q *gen.Queries) error {
-		deleted, err := q.DeleteToken(ctx, id)
-		if err == nil && deleted == 0 {
+		row, err := q.GetToken(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
 			return fault.New(fault.NotFound, "There is no token %s.", id)
+		} else if err != nil {
+			return err
 		}
+		if err := q.AddRevokedToken(ctx, gen.AddRevokedTokenParams{Hash: row.Hash, Name: row.Name, RevokedAt: time.Now().Unix()}); err != nil {
+			return err
+		}
+		_, err = q.DeleteToken(ctx, id)
 		return err
 	})
+}
+
+// Unknown is the Cause of the fault.Unauthorized of Caller for a secret that has the form of one, but
+// that no token has. It has the hash and never the secret, and its text has neither.
+type Unknown struct {
+	Hash access.TokenHash
+	// Revoked is when a token with this secret was revoked here, and Name the name that it had. Revoked is zero if
+	// there never was one.
+	Revoked time.Time
+	Name    string
+}
+
+func (u *Unknown) Error() string {
+	if u.Revoked.IsZero() {
+		return "no token has this secret"
+	}
+	return "the token with this secret was revoked"
 }
 
 // Caller returns who has the secret, and remembers that the token was used. The
@@ -160,13 +223,33 @@ func (t *Tokens) Revoke(ctx context.Context, id string) error {
 // The database searches for the hash. How long that takes can say something about
 // the hash of a wrong secret, but nobody can find a secret for a given hash.
 func (t *Tokens) Caller(ctx context.Context, secret string) (access.Caller, error) {
-	row, err := t.store.Read().GetTokenByHash(ctx, hash(secret))
-	if err != nil {
+	hash := access.HashOf(secret)
+	row, err := t.store.Read().GetTokenByHash(ctx, hash[:])
+	if errors.Is(err, sql.ErrNoRows) && access.IsSecret(secret) {
+		return access.Caller{}, t.unknown(ctx, hash)
+	} else if err != nil {
 		return access.Caller{}, unlessMissing(err)
 	}
 	t.noteUse(ctx, row.ID)
 	return access.Caller{Name: row.Name, Via: access.ViaToken, Scope: access.Scope(row.Scope), Token: row.ID}, nil
 }
+
+// unknown says what is known of a secret that no token has.
+func (t *Tokens) unknown(ctx context.Context, hash access.TokenHash) error {
+	u := &Unknown{Hash: hash}
+	f := fault.New(fault.Unauthorized, wrongOrRevoked)
+	f.Cause = u
+	switch row, err := t.store.Read().GetRevokedToken(ctx, hash[:]); {
+	case err == nil:
+		u.Revoked, u.Name = time.Unix(row.RevokedAt, 0), row.Name
+		f.Message = "The API token was revoked on " + u.Revoked.Format(time.DateOnly) + ". Make a new one."
+	case !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
+	return f
+}
+
+const wrongOrRevoked = "The API token is wrong or was revoked."
 
 // StillValid returns a fault.Unauthorized when the token with this id was revoked.
 func (t *Tokens) StillValid(ctx context.Context, id string) error {
@@ -176,7 +259,7 @@ func (t *Tokens) StillValid(ctx context.Context, id string) error {
 
 func unlessMissing(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
-		f := fault.New(fault.Unauthorized, "The API token is wrong or was revoked.")
+		f := fault.New(fault.Unauthorized, wrongOrRevoked)
 		f.Cause = errors.New("no token has this secret")
 		return f
 	}

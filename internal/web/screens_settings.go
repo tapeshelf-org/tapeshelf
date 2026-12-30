@@ -3,6 +3,7 @@ package web
 import (
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 )
 
@@ -14,11 +15,17 @@ var (
 	_ settings.AccessApp  = (*app.App)(nil)
 	_ settings.CatalogApp = (*app.App)(nil)
 	_ settings.SaveApp    = (*app.App)(nil)
+	_ elsewhere.KnocksApp = (*app.App)(nil)
 )
 
 // /settings is the first of the pages, and takes the changes of all of them.
 func settingsScreens(s *site) {
 	var forms []settings.Form
+	// The setup and the page Recovery have its fragment too.
+	if a, ok := appFor[elsewhere.KnocksApp](s); ok {
+		h := elsewhere.NewKnocks(s.live, a, s.now)
+		s.mux.HandleFunc("POST /drive-agents/knocking/{id}/accept", access.Admin, h.Accept)
+	}
 	if a, ok := appFor[settings.DrivesApp](s); ok {
 		h := settings.NewDrives(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /settings", access.Read, h.Page)

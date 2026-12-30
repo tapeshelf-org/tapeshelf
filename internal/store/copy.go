@@ -31,6 +31,9 @@ var notInCopies = []string{
 	// The hashes of the tokens. With them, a recovery would bring a token back that
 	// was revoked after the copy was made.
 	"tokens",
+	// The names of tokens are nobody's business either. What it costs is in docs/drive-agent.md, "A computer that
+	// knocks": after the loss of the catalog, nobody knows any more which tokens were revoked.
+	"revoked_tokens",
 	// What the user was told. A recovered instance tells once more what is still so. The
 	// rest is old news, and tapes are kept by other people too.
 	"notices", "notice_sends", "notices_since", "channel_messages",

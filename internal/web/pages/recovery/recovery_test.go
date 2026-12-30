@@ -30,6 +30,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -70,7 +71,9 @@ func handler(a *fake) *Handler {
 
 func catalogHandler(s fixture.Scenario) *CatalogHandler {
 	rd, a := render.New(slog.New(slog.DiscardHandler)), fixture.Open(s)
-	return NewCatalog(rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed)), a, now)
+	live := sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed))
+	elsewhere.NewKnocks(live, a, now)
+	return NewCatalog(rd, live, a, now)
 }
 
 func send(h http.HandlerFunc, method, url, id, form string) *httptest.ResponseRecorder {

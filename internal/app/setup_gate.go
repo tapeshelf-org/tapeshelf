@@ -62,6 +62,7 @@ var duringSetup = []struct {
 	}},
 	{"the second copy of a collection goes to a place, and Setup data leads to where one is added", []string{"GET /trips", "POST /places", "PATCH /places/{id}", "DELETE /places/{id}"}},
 	{"a drive writes nothing without a role, and a new one has none", []string{"POST /drives/{id}/adopt", "PATCH /drives/{id}"}},
+	{"the drive can be in another computer, which has a token from before the catalog was lost", []string{"POST /drive-agents/knocking/{id}/accept"}},
 	{"the other way to begin: the catalog comes from the tapes", []string{
 		"GET /recovery", "POST /recovery/read-tape", "POST /recovery/skip-tape", "POST /recovery/start-fresh",
 	}},

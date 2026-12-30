@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
@@ -132,7 +133,7 @@ func TestTheAgentConnectsAgain(t *testing.T) {
 		}
 		r := m.asked[0]
 		if r.URL.Path != "/tapes/api/v1/drive-agent" || r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer ts_secret" ||
-			r.Header.Get("Upgrade") != Upgrade || r.Header.Get("Connection") != "Upgrade" || r.Header.Get("User-Agent") != "tapeshelf/1.2" {
+			r.Header.Get("Upgrade") != Upgrade || r.Header.Get("Connection") != "Upgrade" || r.Header.Get("User-Agent") != "tapeshelf/1.2" || r.Header.Get(ComputerHeader) != "garage" {
 			t.Errorf("the request is %s %s %v", r.Method, r.URL, r.Header)
 		}
 		mu.Lock()
@@ -157,6 +158,31 @@ func TestTheAgentConnectsAgain(t *testing.T) {
 		agent.Shutdown(t.Context())
 		<-ran
 		next.Close()
+	})
+}
+
+// The log has the code of the token, to compare it with the one in tapeshelf, and never the token.
+func TestTheAgentSaysItsCode(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		m := &mainProgram{t: t, answer: func(*http.Request) (int, string) { return http.StatusUnauthorized, "" }}
+		log := &lines{}
+		agent := NewAgent(AgentOptions{Log: slog.New(slog.NewTextHandler(log, nil)), Drives: func(context.Context) ([]tape.Drive, error) { return nil, nil }})
+		server, err := url.Parse("http://nas.example.org")
+		if err != nil {
+			t.Fatal(err)
+		}
+		secret, ran := access.NewSecret(), make(chan struct{})
+		go func() {
+			defer close(ran)
+			agent.Run(t.Context(), Reach{Server: server, Token: secret, Dial: m.dial})
+		}()
+		time.Sleep(time.Second)
+		agent.Shutdown(t.Context())
+		<-ran
+		if log.count("code="+access.HashOf(secret).Code()) != 1 || log.count(secret) > 0 {
+			t.Errorf("the log is\n%s", log.text.String())
+		}
 	})
 }
 

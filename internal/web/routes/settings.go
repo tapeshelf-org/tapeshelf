@@ -34,6 +34,11 @@ func DriveAgentPowerOff(token string) string {
 	return "/drive-agents/" + url.PathEscape(token) + "/poweroff"
 }
 
+// KnockAccept accepts a computer with a drive that has tried to connect, by the id of what the page has shown.
+func KnockAccept(id string) string {
+	return "/drive-agents/knocking/" + url.PathEscape(id) + "/accept"
+}
+
 // BufferCheck looks at the staging folder again and measures its disk.
 func BufferCheck() string { return "/storage/buffer/check" }
 

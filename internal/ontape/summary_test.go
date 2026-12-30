@@ -491,7 +491,7 @@ func TestNoRoomForASummary(t *testing.T) {
 		pictures bool // some
 	}{
 		{"for all pictures", 450_000, 0, 20, true},
-		{"for any picture", 150_000, 0, 20, false},
+		{"for any picture", 180_000, 0, 20, false}, // in the middle of what fits: the copy of the catalog takes a part, and grows with each table
 		{"for the entries", 60_000, 0, 0, false},
 		{"although the tape said so", 3_000_000, 60_000, 0, false},
 	} {

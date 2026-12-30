@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>
-  <body class="setup" hx-sse:connect="/events?show=recovery-steps,recovery-tapes,recovery-drive,recovery-finish" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="setup" hx-sse:connect="/events?show=elsewhere-knocks,recovery-steps,recovery-tapes,recovery-drive,recovery-finish" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="setup-header">
         <div class="brand">
@@ -33,6 +33,10 @@
       <div class="box box--info">
         <p>This is an example. Nothing has happened to the catalog of this household.</p>
       </div>&#32;
+      <section id="elsewhere-knocks" class="visually-hidden" aria-label="Computers that want to connect">
+        <p class="visually-hidden" role="status"></p>
+      </section>
+      <div id="elsewhere-knocks-error" class="error action-error" role="alert"></div>&#32;
       <div class="two two--32">
         <div>
           <section id="recovery-steps" aria-label="What happens">

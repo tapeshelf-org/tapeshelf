@@ -8,6 +8,7 @@ import (
 
 	"github.com/chromedp/chromedp/kb"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -136,5 +137,45 @@ func TestSwitchAComputerOff(t *testing.T) {
 	agent.Shutdown(t.Context())
 	for _, one := range []*page{p, wide} {
 		one.waitUntil("it is off", shows(computers, "Switched off by tapeshelf at ")+" && !"+shows(computers, "Not connected"))
+	}
+}
+
+// TestAcceptAComputerThatKnocks has the page open while a computer comes with a token that nobody knows. The
+// page shows it by itself, one press accepts it, and it goes from every page when it has connected.
+func TestAcceptAComputerThatKnocks(t *testing.T) {
+	t.Parallel()
+	s := openWaitingSite(t)
+	p, wide := s.open(routes.SettingsDrives(), 390, 844), s.open(routes.SettingsDrives(), 1440, 900)
+	const knocks, computers = "#elsewhere-knocks", "#settings-drives-computers"
+	hash := access.HashOf("ts_a")
+	_ = s.hub.Knock(remote.Arrival{Sender: "192.0.2.41", Computer: "garage"}, remote.Stranger{Hash: hash})
+	for _, one := range []*page{p, wide} {
+		one.waitUntil("the computer is there", shows(knocks, "garage")+" && "+shows(knocks, hash.Code()))
+	}
+	if got := value[string](p, tooWide) + value[string](p, tooSmall); got != "" {
+		t.Errorf("on a phone: %s", got)
+	}
+	accept := button(routes.KnockAccept(s.hub.State().Knocks[0].ID))
+	p.run(`document.querySelector('` + accept + `').focus()`)
+	p.press(kb.Enter)
+	for _, one := range []*page{p, wide} {
+		one.waitUntil("it is accepted", shows(knocks, "It connects by itself")+` && !document.querySelector('`+accept+`')`)
+	}
+
+	tokens, err := s.app.Tokens(t.Context())
+	s.must(err)
+	if len(tokens) != 1 || tokens[0].Name != "garage, accepted" || tokens[0].Scope != access.Drive {
+		t.Fatalf("the tokens are %+v", tokens)
+	}
+	agent := remote.NewAgent(remote.AgentOptions{
+		Log: slog.New(slog.DiscardHandler), Computer: remote.Computer{Name: "garage"},
+		Drives: func(context.Context) ([]tape.Drive, error) { return nil, nil },
+	})
+	main, other := net.Pipe()
+	go func() { _ = agent.Serve(other) }()
+	t.Cleanup(func() { agent.Shutdown(context.Background()) })
+	s.must(s.hub.Accept(t.Context(), remote.Arrival{Token: tokens[0].ID, Name: tokens[0].Name, Upgrade: remote.Upgrade}, func() (net.Conn, error) { return main, nil }))
+	for _, one := range []*page{p, wide} {
+		one.waitUntil("it is connected", `!`+shows(knocks, "garage")+" && "+shows(computers, "garage")+" && !"+shows(computers, "A computer was refused"))
 	}
 }

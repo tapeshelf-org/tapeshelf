@@ -33,6 +33,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/token"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -70,6 +71,7 @@ func handlers(a application) site {
 	live := sse.New(rd, a, eventstream.New(events.New(), func(context.Context) error { return nil }))
 	now := func() time.Time { return golden.Now }
 	collections.AddLeftOut(live, a, now)
+	elsewhere.NewKnocks(live, fixture.Open(fixture.FreshInstall), now) // nobody knocks
 	s := site{
 		live: live, drives: NewDrives(rd, live, a, now), buffer: NewBuffer(rd, live, a, now), notify: NewNotify(rd, live, a, now),
 		access: NewAccess(rd, live, a, now), catalog: NewCatalog(rd, live, a, now),

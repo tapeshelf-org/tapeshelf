@@ -33,6 +33,11 @@ func create(t *testing.T, tokens *Tokens, name string, scopes ...string) (Token,
 	return token, secret.Reveal()
 }
 
+func hashed(secret string) string {
+	hash := access.HashOf(secret)
+	return string(hash[:])
+}
+
 func isUnauthorized(err error) bool {
 	f, ok := errors.AsType[*fault.Error](err)
 	return ok && f.Code == fault.Unauthorized
@@ -56,7 +61,7 @@ func TestLifeOfAToken(t *testing.T) {
 	if err := tokens.StillValid(t.Context(), cron.ID); err != nil {
 		t.Errorf("StillValid = %v", err)
 	}
-	for _, wrong := range []string{"", "ts_", cron.ID, strings.ToLower(secret), secret + " ", secret[:28], string(hash(secret))} {
+	for _, wrong := range []string{"", "ts_", cron.ID, strings.ToLower(secret), secret + " ", secret[:28], hashed(secret)} {
 		if got, err := tokens.Caller(t.Context(), wrong); !isUnauthorized(err) || got != (access.Caller{}) {
 			t.Errorf("Caller(%q) = %+v, %v, want a fault.Unauthorized", wrong, got, err)
 		}
@@ -94,6 +99,71 @@ func TestATokenForADrive(t *testing.T) {
 	}
 }
 
+// A computer has a token from before the catalog was lost. Whoever accepts it knows only the hash.
+func TestAcceptAToken(t *testing.T) {
+	t.Parallel()
+	st := storetest.New(t)
+	tokens := newTokens(t, st)
+	secret := access.NewSecret()
+	unknown := func(secret string) *Unknown {
+		t.Helper()
+		_, err := tokens.Caller(t.Context(), secret)
+		u, ok := errors.AsType[*Unknown](err)
+		if !isUnauthorized(err) || !ok {
+			t.Fatalf("Caller = %v, want an Unknown", err)
+		}
+		hash := access.HashOf(secret)
+		// The log prints the error and its cause.
+		for _, text := range []string{fmt.Sprintf("%v %+v", err, err), fmt.Sprintf("%v %+v %#v", u, *u, u.Hash), fmt.Sprintf("%#v", *u)} {
+			if strings.Contains(text, secret) || strings.Contains(text, fmt.Sprintf("%x", hash[:4])) || strings.Contains(text, fmt.Sprint(hash[0], " ", hash[1], " ", hash[2])) {
+				t.Errorf("the error has the token or its hash: %s", text)
+			}
+		}
+		return u
+	}
+	conflict := func(what string, err error) {
+		t.Helper()
+		if f, ok := errors.AsType[*fault.Error](err); !ok || f.Code != fault.Conflict {
+			t.Errorf("%s: %v, want a conflict", what, err)
+		}
+	}
+	u := unknown(secret)
+	if u.Hash != access.HashOf(secret) || !u.Revoked.IsZero() || u.Name != "" {
+		t.Errorf("an unknown token is %+v", u)
+	}
+	// What has not the form of a token is only wrong.
+	for _, text := range []string{"ts_old", secret + "x", strings.ToLower(secret), "ts_" + strings.Repeat("1", 26)} {
+		_, err := tokens.Caller(t.Context(), text)
+		if _, ok := errors.AsType[*Unknown](err); ok || !isUnauthorized(err) {
+			t.Errorf("Caller(%q) = %v", text, err)
+		}
+	}
+
+	create(t, tokens, "workshop, accepted", "read")
+	accepted, err := tokens.Accept(t.Context(), "workshop, accepted", u.Hash)
+	if err != nil || accepted.Scope != access.Drive || accepted.Name != "workshop, accepted 2" {
+		t.Fatalf("Accept = %+v, %v", accepted, err)
+	}
+	if c, err := tokens.Caller(t.Context(), secret); err != nil || c.Scope != access.Drive || c.Token != accepted.ID || c.Name != accepted.Name {
+		t.Errorf("the caller is %+v, %v", c, err)
+	}
+	_, err = tokens.Accept(t.Context(), "again", u.Hash)
+	conflict("a token that is here", err)
+
+	// After it was revoked, it is known as such, and stays revoked.
+	if err := tokens.Revoke(t.Context(), accepted.ID); err != nil {
+		t.Fatal(err)
+	}
+	if u := unknown(secret); time.Since(u.Revoked) > time.Minute || u.Name != accepted.Name {
+		t.Errorf("a revoked token is %+v", u)
+	}
+	_, err = tokens.Accept(t.Context(), "again", u.Hash)
+	conflict("a revoked token", err)
+	if list, err := tokens.List(t.Context()); err != nil || len(list) != 1 {
+		t.Errorf("List = %+v, %v", list, err)
+	}
+}
+
 // The catalog is copied to every tape, so it must not have a secret in any form
 // that can be turned back.
 func TestTheSecretIsNotInTheCatalog(t *testing.T) {
@@ -114,7 +184,7 @@ func TestTheSecretIsNotInTheCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(content, []byte("nas-cron")) || !bytes.Contains(content, hash(secret)) {
+	if !bytes.Contains(content, []byte("nas-cron")) || !bytes.Contains(content, []byte(hashed(secret))) {
 		t.Fatal("the token is not in the catalog, so this test proves nothing")
 	}
 	if bytes.Contains(content, []byte(secret[len(access.TokenPrefix):])) {

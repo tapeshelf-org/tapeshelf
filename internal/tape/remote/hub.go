@@ -56,6 +56,9 @@ type Hub struct {
 	ended    *Event
 	off      map[string]time.Time // see HubState.Off
 	told     func()               // see Tell
+	knocks   []knocking           // see Knock
+	fading   *time.Timer          // nil without knocks
+	crowded  time.Time            // when the last refusal without room for a knock was told
 }
 
 // connected is a computer that has connected.
@@ -78,6 +81,9 @@ type Arrival struct {
 	From string
 	// Upgrade and Program are the headers Upgrade and User-Agent.
 	Upgrade, Program string
+	// Computer is the header ComputerHeader, and Sender and Proxy are what access.Sender returns. They are
+	// only for a Knock: a connection says itself which computer it is.
+	Computer, Sender, Proxy string
 }
 
 // Event is what has happened last to a computer with drives, for Settings › Drives.
@@ -89,6 +95,8 @@ type Event struct {
 	// Code is the code of a refusal.
 	Code   fault.Code
 	Reason string
+	// TokenCode is the Code of a Knock, if it was refused because of its token.
+	TokenCode string
 	// Silent says that a connection has ended because the computer did not answer any more, which
 	// is then the Reason.
 	Silent bool
@@ -103,6 +111,8 @@ type HubState struct {
 	// Off has the computers that tapeshelf has switched off and that have not connected since, with
 	// the time when the connection has ended. The names are those of tape.DriveInfo.Computer.
 	Off map[string]time.Time
+	// Knocks are the computers that have tried to connect with a token that is not valid here.
+	Knocks []Knock
 }
 
 // AgentState is a computer that is connected.
@@ -143,6 +153,9 @@ func NewHub(o HubOptions) *Hub {
 func (h *Hub) Close() {
 	h.cancel()
 	h.mu.Lock()
+	if h.fading != nil {
+		h.fading.Stop()
+	}
 	all := slices.Clone(h.agents)
 	h.mu.Unlock()
 	for _, a := range all {
@@ -155,6 +168,9 @@ func (h *Hub) Close() {
 // otherwise calls upgrade, which answers with 101 and returns the connection. Everything else happens
 // in the background, so Accept returns soon.
 func (h *Hub) Accept(ctx context.Context, a Arrival, upgrade func() (net.Conn, error)) error {
+	h.mu.Lock()
+	h.arrivedWith(a.Name) // also if it is refused now, for another reason
+	h.mu.Unlock()
 	if err := speaks(a); err != nil {
 		h.Refuse(a.Name, a.From, err)
 		return err
@@ -186,6 +202,7 @@ func (h *Hub) Accept(ctx context.Context, a Arrival, upgrade func() (net.Conn, e
 	c := &connected{Arrival: a, since: time.Now(), gone: make(chan struct{})}
 	h.mu.Lock()
 	h.agents = append(h.agents, c)
+	h.arrivedWith(a.Name) // if it was accepted since the beginning
 	h.mu.Unlock()
 	h.changed()
 	h.tasks.Go(func() { h.serve(c, conn) })
@@ -405,20 +422,25 @@ func (h *Hub) watch(c *connected, conn *Connection) error {
 // Refuse notes a request for a connection that was refused, here or because of its token. name is
 // that of the token, or "".
 func (h *Hub) Refuse(name, from string, err error) {
-	e := &Event{At: time.Now(), Name: name, From: from, Code: fault.Internal, Reason: err.Error()}
+	e := Event{Name: name, From: from, Code: fault.Internal, Reason: err.Error()}
 	if f, ok := errors.AsType[*fault.Error](err); ok {
 		e.Code, e.Reason = f.Code, f.Message
 	}
+	h.refuse(e, err)
+}
+
+func (h *Hub) refuse(e Event, err error) {
+	e.At = time.Now()
 	h.mu.Lock()
-	h.refused = e
+	h.refused = &e
 	h.mu.Unlock()
 	h.changed()
-	h.o.Log.Warn("a computer with tape drives was refused", "token", name, "from", from, "code", e.Code, "reason", err)
+	h.o.Log.Warn("a computer with tape drives was refused", "token", e.Name, "from", e.From, "code", e.Code, "reason", err)
 }
 
 // Tell sets what is called after State has changed: a computer has connected, has said which drives
-// it has or what they do, a connection has ended, or one was refused. f must not wait. The Hub lives longer
-// than a round of the server, so each round tells it its own.
+// it has or what they do, a connection has ended, one was refused, or a computer does not knock any more. f
+// must not wait. The Hub lives longer than a round of the server, so each round tells it its own.
 func (h *Hub) Tell(f func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -502,7 +524,7 @@ func (h *Hub) offers(f func(*connected, Offer, string)) {
 func (h *Hub) State() HubState {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := HubState{Agents: []AgentState{}, Refused: h.refused, Ended: h.ended, Off: maps.Clone(h.off)}
+	s := HubState{Agents: []AgentState{}, Refused: h.refused, Ended: h.ended, Off: maps.Clone(h.off), Knocks: h.listKnocks()}
 	at := map[*connected]int{}
 	for _, c := range h.agents {
 		at[c] = len(s.Agents)

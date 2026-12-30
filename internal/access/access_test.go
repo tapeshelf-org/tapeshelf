@@ -3,9 +3,11 @@ package access
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -167,6 +169,51 @@ func TestAddressOfTheProxy(t *testing.T) {
 		if got := err == nil && caller == (Caller{Name: "mikolaj", Via: ViaProxy, Scope: Admin}); got != tt.trusted {
 			t.Errorf("proxy %s, request from %s: %+v, %v; want trusted: %v", tt.proxy, tt.from, caller, err, tt.trusted)
 		}
+	}
+}
+
+// Sender is for people who recognise a computer by its address.
+func TestSender(t *testing.T) {
+	for _, tt := range []struct {
+		from, forwarded string
+		address, by     string
+	}{
+		{"192.0.2.40:4000", "", "192.0.2.40", ""},
+		{"[::ffff:192.0.2.40]:4000", "", "192.0.2.40", ""},
+		{"192.0.2.40:4000", "203.0.113.1", "192.0.2.40", ""}, // not the proxy, so its header says nothing
+		{"172.20.0.5:4000", "192.0.2.40", "192.0.2.40", "172.20.0.5"},
+		{"172.20.0.5:4000", "203.0.113.1, 192.0.2.40", "192.0.2.40", "172.20.0.5"},
+		{"172.20.0.5:4000", "", "", "172.20.0.5"},
+		{"172.20.0.5:4000", "192.0.2.40, <b>", "", "172.20.0.5"},
+	} {
+		r := request(tt.from, "Remote-User", "owner")
+		if tt.forwarded != "" {
+			r.Header.Set("X-Forwarded-For", tt.forwarded)
+		}
+		_, after, _ := pass(gate(t, "TAPESHELF_TRUSTED_PROXY=172.20.0.5"), r)
+		if address, by := Sender(after.Context()); address != tt.address || by != tt.by {
+			t.Errorf("%+v: %q, %q", tt, address, by)
+		}
+	}
+	if address, by := Sender(t.Context()); address+by != "" {
+		t.Errorf("without a gate: %q, %q", address, by)
+	}
+}
+
+func TestSecrets(t *testing.T) {
+	secret := NewSecret()
+	if !IsSecret(secret) || IsSecret(secret+"A") || IsSecret(secret[1:]) || IsSecret(secret+"\n") || IsSecret("") {
+		t.Errorf("IsSecret is wrong about %q", secret)
+	}
+	hash := HashOf(secret)
+	if code := hash.Code(); !regexp.MustCompile(`^[A-Z2-7]{4}(-[A-Z2-7]{4}){2}$`).MatchString(code) || code != HashOf(secret).Code() || code == HashOf(NewSecret()).Code() {
+		t.Errorf("the code is %q", code)
+	}
+	if got := HashOf("ts_AAAAAAAAAAAAAAAAAAAAAAAAAA").Code(); got != "OJYJ-GMG7-4RJY" {
+		t.Errorf("the code of a known token is %s; an agent of another version would show another one than tapeshelf", got)
+	}
+	if text := fmt.Sprintf("%v %s %#v", hash, hash, hash); strings.Contains(text, fmt.Sprint(hash[0], " ", hash[1])) || strings.Contains(text, string(hash[:4])) {
+		t.Errorf("a hash prints itself: %s", text)
 	}
 }
 

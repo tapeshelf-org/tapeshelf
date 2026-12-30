@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 30, 2026: 1580 decisions; 1556 with a test, 24 not testable here; none waits for an issue.
+As of December 30, 2026: 1587 decisions; 1563 with a test, 24 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1364,6 +1364,13 @@ As of December 30, 2026: 1580 decisions; 1556 with a test, 24 not testable here;
 | The drives of a computer that is off stay in the list as gone, with its name, also after a restart. | `internal/tape/drives` `TestDriveOnAnotherComputer` |
 | Overview and Jobs say "N jobs wait. Switch on the computer with the drive." with about how long they take. | `internal/web/pages/elsewhere` `TestCard` (golden `away`, `away-one`) |
 | A refused computer is shown with its reason in plain words: token, older version, dropped upgrade, same token, same serial number. | `internal/tape/remote` `TestTheHubRefusesWhatItDoesNotSpeak`, `TestEachDriveOnce` |
+| A computer with a token that nobody knows here can be accepted, on the first page of the setup, Settings › Drives and Recovery; then its token counts, only for a drive. | `test/e2e` `TestAcceptAComputerAndRecover`; `internal/api` `TestAcceptAComputer`; `internal/token` `TestAcceptAToken` |
+| The page shows the code of the token, which the log of the computer has too, the address, and the first and the last try, and says that the name is a claim. | `internal/web/pages/elsewhere` `TestKnocks`; `internal/tape/remote` `TestTheAgentSaysItsCode`; `internal/access` `TestSecrets`, `TestSender` |
+| Nothing is accepted by itself, and only what the page has shown; a computer that has changed since is refused. | `internal/tape/remote` `TestAComputerKnocks`; `test/e2e` `TestAcceptAComputerAndRecover` |
+| The page changes by itself when a computer knocks and when it is connected, and says that this can take a minute. | `test/browser` `TestAcceptAComputerThatKnocks` |
+| A computer whose token was revoked here says so with the time, cannot be accepted, and the page leads to a new token. | `test/e2e` `TestARevokedComputerKnocks`; `internal/tape/remote` `TestARevokedKnock`; `internal/recovery` `TestTokensAndDrives` |
+| Settings › Access & API lists the accepted token with a name that says so. | `test/e2e` `TestAcceptAComputerAndRecover` |
+| At most eight computers are shown, three from one address, until five minutes after the last try; a new one never takes the place of another. | `internal/tape/remote` `TestAFloodOfKnocks` |
 | When the tape starts in such a drive is a setting: as soon as it can run without stopping, or when all files are there. | `internal/tape/spool` `TestWhenTheTapeStarts` (case "everything first"); `internal/config` `TestPrecedenceOfEverySetting` (case "writing.spool_start") |
 | tapeshelf opens only devices that `/sys` calls a usable tape drive, never a disk or a library robot, and first sends only INQUIRY. | `internal/tape/ltfs` `TestOnlyTapeDrivesAreOpened` |
 | A drive is its serial number: it keeps its role and history under another device name, also when two drives swap names. | `internal/tape/drives` `TestDriveComesBackUnderAnotherName`; `internal/tape/ltfs` `TestSwappedNames` |

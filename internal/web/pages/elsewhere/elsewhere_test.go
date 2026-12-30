@@ -98,3 +98,32 @@ func TestMeasuredOf(t *testing.T) {
 		t.Error(NewWay(usual).Full)
 	}
 }
+
+func TestKnocks(t *testing.T) {
+	at := golden.Now
+	knock := remote.Knock{ID: "knock_1", Name: "garage", Program: "tapeshelf/1.0.0", From: "192.0.2.41", Code: "K7QF-3MXA-P2TD", First: at.Add(-6 * time.Minute), Last: at}
+	for name, change := range map[string]func(k *remote.Knock){
+		"knock":          func(*remote.Knock) {},
+		"knock-older":    func(k *remote.Knock) { k.Name = "" },
+		"knock-proxy":    func(k *remote.Knock) { k.Proxy = "192.0.2.5" },
+		"knock-unknown":  func(k *remote.Knock) { k.Name, k.Program, k.From, k.Proxy = "", "", "", "192.0.2.5" },
+		"knock-copied":   func(k *remote.Knock) { k.Before = "192.0.2.42" },
+		"knock-revoked":  func(k *remote.Knock) { k.Revoked, k.Token = at.Add(-48*time.Hour), "Garage drive" },
+		"knock-accepted": func(k *remote.Knock) { k.Accepted, k.Token = at, "garage, accepted" },
+		// What a computer says about itself is text, whatever it is.
+		"knock-hostile": func(k *remote.Knock) { k.Name, k.Program = "<script>alert(1)</script>", `"><img src=x>` },
+	} {
+		k := knock
+		change(&k)
+		card := Knocks(newKnocks([]remote.Knock{k}, at))
+		golden.Check(t, name, card)
+		var html strings.Builder
+		if err := card.Render(t.Context(), &html); err != nil {
+			t.Fatal(err)
+		}
+		if can := strings.Contains(html.String(), "/drive-agents/knocking/knock_1/accept"); can != (k.Revoked.IsZero() && k.Accepted.IsZero()) {
+			t.Errorf("%s: it can be accepted: %t", name, can)
+		}
+	}
+	golden.Check(t, "knock-none", Knocks(newKnocks(nil, at)))
+}

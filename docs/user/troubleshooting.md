@@ -134,6 +134,7 @@ If a tape was written after the backup, do step 5 there before you let tapeshelf
 Every tape has a copy of the whole catalog from the day on which it was written. So one tape brings back almost everything, and the newest one all of it. Tapes are only read for this.
 
 1. Start tapeshelf with an empty folder `data`, and with your folders at the same places as before, if you still have them. If the files on the NAS are lost too, that is no problem.
+   If the drive is in another computer, the page Drive shows that computer with **Wants to connect**, because the new catalog does not know its token. Press **Accept this computer** after you have compared the code, as in [Accept a computer that has a token](another-computer.md#accept-a-computer-that-has-a-token). It connects by itself within about a minute.
 2. Insert a tape. The one that was written last is the best, but any other works. Within a minute, tapeshelf opens the page **Rebuild your catalog from tapes**. If you are in the setup, the button **Rebuild catalog →** on the page Drive leads there. <!-- hardware: how long a real drive takes until the page has the tape -->
 
    ![The page Rebuild your catalog from tapes, with the four steps, the tapes in the catalog, and which ones may have something newer](screenshots/27-RebuildCatalog.png)

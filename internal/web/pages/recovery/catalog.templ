@@ -20,6 +20,7 @@ templ Catalog(vm CatalogVM) {
 				<p>{ copy.RecoveryExample }</p>
 			}
 		}
+		@vm.Knocks
 		if vm.Add != nil {
 			@vm.Add
 		}

@@ -15,6 +15,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -31,6 +32,7 @@ func newLive(a *fixture.App) (render.Renderer, *sse.Live) {
 	rd := render.New(slog.New(slog.DiscardHandler))
 	live := sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed))
 	AddRecovery(live, a)
+	elsewhere.NewKnocks(live, a, func() time.Time { return now })
 	collections.AddScan(live, a, func() time.Time { return now })
 	return rd, live
 }

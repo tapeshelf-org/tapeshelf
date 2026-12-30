@@ -620,10 +620,13 @@ and this location next to the others of tapeshelf. The request has a token, so i
         proxy_http_version 1.1;
         proxy_set_header   Host $http_host;
         proxy_set_header   Remote-User "";
+        proxy_set_header   X-Forwarded-For $remote_addr;
         proxy_set_header   Upgrade $http_upgrade;
         proxy_set_header   Connection $connection_upgrade;
     }
 ```
+
+`X-Forwarded-For` is only for a computer that you have to recognise before you accept it: the page then shows its address, as the proxy says it. Without this line, nginx passes on what the computer itself has sent.
 
 Without the two headers, tapeshelf answers `426`. Settings › Drives then says under "A computer was refused" that the proxy has to pass on the headers `Upgrade` and `Connection`, and so does the log of the agent. Both sides send a ping when nothing has come for 15 seconds, so the 60 seconds of `proxy_read_timeout` are enough.
 
@@ -800,13 +803,17 @@ You need this when the disk with `data` is broken, when tapeshelf says that the 
 
    The page says what is new in the catalog. A script can do the same with `POST /api/v1/recovery/read-tape`; see [api.md](api.md#catalog-and-recovery), "Catalog and recovery". If the page says that the files were not added, see [A tape that is not added](#a-tape-that-is-not-added).
 
-6. Create new API tokens. They are not in a backup, so that one that you have revoked does not come back.
+6. Create new API tokens. They are not in a backup, so that one that you have revoked does not come back. A computer with a tape drive needs no new one: open Settings › Drives and press "Accept this computer", as in the next section.
 
 7. When everything is right, delete the old files: `sudo rm -r data/old`.
 
 ## Recover the catalog without a backup
 
-Every tape has a copy of the catalog from when it was written. Start tapeshelf with an empty `data`, and insert the tape that you wrote last. Open tapeshelf: it finds the tape within a minute, and leads you to the page Recovery. It only reads tapes. [product.md](product.md#recovering-the-catalog), "Recovering the catalog", says what comes back and what does not.
+Every tape has a copy of the catalog from when it was written. Start tapeshelf with an empty `data`, and insert the tape that you wrote last. Open tapeshelf: it finds the tape within a minute, and leads you to the page Recovery. It only reads tapes.
+
+If the drive is in another computer, that one goes on to connect with the token that it has, which the empty catalog does not know. The first page of the setup shows it within about a minute, under its name and with a code. Compare the code with the one in the log on that computer, `docker compose -f compose.agent.yml logs --tail 20`, and press "Accept this computer". It connects by itself, which can take another minute, and the tape in its drive is found then. You can also create a new token as before.
+
+[product.md](product.md#recovering-the-catalog), "Recovering the catalog", says what comes back and what does not.
 
 When no tape is asked for any more, tapeshelf compares the catalog with the files in `/storage`. It opens none that has the known size and time. The last step on the page lists what is on no tape, with links: the addresses for notifications, the commands before a snapshot, and the API tokens. Then press Finish. Nothing is written to a tape by itself before that. You do not have to wait for the comparison.
 

@@ -38,7 +38,7 @@ The small program on that computer is called the drive agent. It is the same ima
 
 Open **Settings › Drives**. Within some seconds, you should see the computer with **Connected**, and below it a card for its drive. During the first setup, the page **Drive** says it too.
 
-![Settings, Drives, with the computer workshop, which is connected, its drive that writes to T008, the spool with what waits there, and the slowest part of the way](screenshots/51-DrivesAgent.png)
+![Settings, Drives, with the computer garage, which wants to connect, the computer workshop, which is connected, its drive that writes to T008, the spool with what waits there, and the slowest part of the way](screenshots/51-DrivesAgent.png)
 
 If it is the only drive that tapeshelf has ever seen, it gets all jobs by itself. If there is another one, the new drive says **New** and gets no jobs until you choose; [A new drive](new-drive.md#a-second-drive) goes on from there.
 
@@ -132,7 +132,9 @@ Afterwards, the pages say "Switched off by tapeshelf", with the time. That is no
 
 | What you see | What to do |
 | --- | --- |
-| "The API token is wrong or was revoked." | Make a new token, and put it into `secrets/drive_token` with the same command as before. Then restart the agent |
+| **Wants to connect** next to the name of the computer | tapeshelf does not know its token. [Accept a computer that has a token](#accept-a-computer-that-has-a-token) says what to do |
+| **Token revoked** next to the name of the computer | Somebody has revoked its token here. Make a new token, and put it into `secrets/drive_token` with the same command as before. Then restart the agent |
+| "The API token is wrong or was revoked." | The file has no whole token. Make a new one, and store it in the same way |
 | nothing in tapeshelf, and "permission denied" in the log of the agent | The file with the token belongs to you and not to root. Run `sudo chown root:root secrets/drive_token`. The agent then starts by itself |
 | "install the same version on both" | One of the programs is older, and the text says which. Build its image from the version of the other one |
 | "the proxy has to pass on the headers Upgrade and Connection" | [Install](../install.md#3-let-the-upgrade-through-the-proxy) has the lines |
@@ -141,3 +143,21 @@ Afterwards, the pages say "Switched off by tapeshelf", with the time. That is no
 | **Settings › Drives** says nothing at all | The computer does not reach tapeshelf. Look at the address in `compose.agent.yml`, and open it in a browser on that computer |
 
 The agent tries again by itself, at least once a minute. You restart it only after you have changed one of its files.
+
+## Accept a computer that has a token
+
+If the catalog of tapeshelf was lost, your computer still has its token, but the new tapeshelf does not know it. You do not have to make another one.
+
+1. Open tapeshelf. The first page of the setup shows the computer with **Wants to connect**. If the setup is over, open **Settings › Drives**.
+2. Compare the **Code** on the page with the one in the log of the agent. On the computer with the drive, in the folder with `compose.agent.yml`:
+
+   ```
+   docker compose -f compose.agent.yml logs --tail 20
+   ```
+
+   If the codes are the same, it is your computer. The name proves nothing, because every computer can call itself as it likes. If the log of an older agent has no code, compare the **Address** and the time of the **First try**.
+3. Press **Accept this computer**. It connects by itself, which can take a minute, and the page then shows its drive.
+
+If the page shows a computer that is not yours, do nothing. It cannot connect, and it goes from the page five minutes after its last try.
+
+**Settings › Access & API** has the token with a name such as "workshop, accepted". You can revoke it there as every other.

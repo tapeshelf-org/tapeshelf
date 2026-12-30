@@ -125,6 +125,7 @@ func (a *API) table() []route {
 
 		{on: "GET /api/v1/drives", scope: access.Read, do: a.listDrives},
 		{on: "GET /api/v1/drive-agents", scope: access.Read, do: a.listDriveAgents},
+		{on: "POST /api/v1/drive-agents/knocking/{id}/accept", scope: access.Admin, do: a.acceptComputer},
 		{on: "POST /api/v1/drive-agents/{token}/poweroff", scope: access.Manage, do: a.powerOffComputer},
 		{on: "GET /api/v1/drives/{id}", scope: access.Read, do: a.getDrive},
 		{on: "PATCH /api/v1/drives/{id}", scope: access.Admin, do: a.changeDrive},

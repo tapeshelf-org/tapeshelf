@@ -1,0 +1,35 @@
+<section id="elsewhere-knocks" class="stack" aria-label="Computers that want to connect">
+  <p class="visually-hidden" role="status">A computer at 192.0.2.5: Wants to connect.&#32;</p>
+  <article id="elsewhere-knocks-K7QF-3MXA-P2TD" aria-label="A computer at 192.0.2.5">
+    <div class="box box--info">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>A computer at 192.0.2.5</h2>
+        </div>
+        <span class="pill pill--info">Wants to connect</span>
+      </div>
+      <p>It has a token that this tapeshelf does not know. That is how it looks after the catalog was lost, or if the computer belongs to another tapeshelf. If it is yours, accept it: then the token that it has counts here too, only for connecting a drive.</p>&#32;
+      <dl class="kv">
+        <dt>Name</dt>
+        <dd>it does not say it</dd>
+        <dt>Address</dt>
+        <dd>not known, because the reverse proxy 192.0.2.5 does not say it</dd>
+        <dt>First try</dt>
+        <dd>Dec 18, 21:18</dd>
+        <dt>Last try</dt>
+        <dd>Dec 18, 21:24</dd>
+        <dt>Code</dt>
+        <dd>
+          <code>K7QF-3MXA-P2TD</code>
+        </dd>
+      </dl>&#32;
+      <p class="small">Accept it only if it is your computer. Its log has the same code. Look there, in the folder with compose.agent.yml:</p>
+      <pre class="code">docker compose -f compose.agent.yml logs --tail 20</pre>
+      <p class="small">If the log has no code, because the program there is older, compare the address, and whether the log says at the time of the first try that tapeshelf does not take this computer.</p>
+      <p class="small">The name and the program are only what the computer says about itself. Whoever is accepted gets the files that jobs write to its drive.</p>
+      <div class="row">
+        <button type="button" id="elsewhere-knocks:post:/drive-agents/knocking/knock_1/accept" class="btn btn--primary btn--44" hx-action="/drive-agents/knocking/knock_1/accept" hx-method="post" hx-target="#elsewhere-knocks" hx-swap="outerMorph" hx-sync="drop" aria-label="Accept this computer, A computer at 192.0.2.5">Accept this computer</button>
+      </div>&#32;
+    </div>
+  </article>
+</section>

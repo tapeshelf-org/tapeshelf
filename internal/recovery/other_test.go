@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/archiving"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
@@ -21,6 +23,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/token"
 )
 
 // one writes one tape.
@@ -359,10 +362,26 @@ func TestTokensAndDrives(t *testing.T) {
 		tp := r.one()
 		r.lose()
 		add("NEW", "b", &role)
+		// A computer that was accepted before the catalog came back, and another whose token was revoked.
+		tokens := token.New(slog.New(slog.DiscardHandler), r.store)
+		secret, gone := access.NewSecret(), access.NewSecret()
+		accepted, err := tokens.Accept(r.Context(), "workshop, accepted", access.HashOf(secret))
+		r.must(err)
+		revoked, err := tokens.Accept(r.Context(), "garage, accepted", access.HashOf(gone))
+		r.must(err)
+		r.must(tokens.Revoke(r.Context(), revoked.ID))
 		r.read(tp)
 		got := r.dump()
-		if tokens := strings.Join(got["tokens"], ""); len(got["tokens"]) != 1 || !strings.Contains(tokens, "name=b") {
-			r.Errorf("the tokens are %s", tokens)
+		if all := strings.Join(got["tokens"], ""); len(got["tokens"]) != 2 || !strings.Contains(all, "name=b") || strings.Contains(all, "name=a") {
+			r.Errorf("the tokens are %s", all)
+		}
+		tokens = token.New(slog.New(slog.DiscardHandler), r.store)
+		if c, err := tokens.Caller(r.Context(), secret); err != nil || c.Token != accepted.ID || c.Scope != access.Drive {
+			r.Errorf("the accepted computer is %+v, %v after the recovery", c, err)
+		}
+		_, err = tokens.Caller(r.Context(), gone)
+		if u, ok := errors.AsType[*token.Unknown](err); !ok || u.Revoked.IsZero() || u.Name != "garage, accepted" {
+			r.Errorf("the revoked token: %v", err)
 		}
 		list, err := r.store.Read().ListDrives(r.Context())
 		r.must(err)

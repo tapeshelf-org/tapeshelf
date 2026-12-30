@@ -631,6 +631,12 @@ type RestoreRead struct {
 	Size       int64
 }
 
+type RevokedToken struct {
+	Hash      []byte
+	Name      string
+	RevokedAt int64
+}
+
 type Scan struct {
 	ID         int64
 	StartedAt  int64

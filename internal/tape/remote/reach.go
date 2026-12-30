@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
 )
 
 // Reach is how an Agent finds the main program.
@@ -22,6 +24,9 @@ type Reach struct {
 	Token string
 	// Program is the name and version of this program, for the header User-Agent.
 	Program string
+	// Computer is the name of this computer, for a person who has to recognise it before there is a
+	// connection. Run sets it.
+	Computer string
 	// Dial opens a connection. nil is a net.Dialer. With https, TLS goes over it.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 	// TLS is the configuration for https. nil checks the certificate with the certificates of the
@@ -54,10 +59,14 @@ const (
 // connection that runs goes on until then.
 func (a *Agent) Run(ctx context.Context, r Reach) {
 	a.mu.Lock()
+	r.Computer = a.o.Computer.Name
 	a.o.Computer.Scheme = r.Server.Scheme // for Settings › Drives, which warns about http
 	a.mu.Unlock()
 	if r.Server.Scheme == "http" {
 		a.o.Log.Warn("the connection to tapeshelf is not encrypted: everybody in the network can read the token and the files", "server", r.Server.String())
+	}
+	if access.IsSecret(r.Token) {
+		a.o.Log.Info("the token of this computer has a code: tapeshelf shows the same one if somebody has to accept this computer there", "code", access.HashOf(r.Token).Code())
 	}
 	status := func(err error) {
 		if r.Status != nil {
@@ -151,6 +160,9 @@ func (r Reach) upgrade(ctx context.Context, conn net.Conn, host string) (net.Con
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", Upgrade)
 	req.Header.Set("User-Agent", r.Program)
+	if name := claim(r.Computer); name != "" {
+		req.Header.Set(ComputerHeader, name)
+	}
 	if err := req.Write(conn); err != nil {
 		return conn, err
 	}

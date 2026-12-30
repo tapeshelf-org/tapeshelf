@@ -8,6 +8,7 @@ import (
 
 templ DrivesPage(vm DrivesPageVM) {
 	@Frame(vm.Frame) {
+		@vm.Knocks
 		@vm.Computers
 		@vm.Drives
 		@ui.Two(ui.RatioEqual) {

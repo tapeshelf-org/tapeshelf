@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>
-  <body class="setup" hx-sse:connect="/events?show=setup-drive-summary,setup-drive-checks,setup-drive-tests,setup-drive-can,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="setup" hx-sse:connect="/events?show=elsewhere-knocks,setup-drive-summary,setup-drive-checks,setup-drive-tests,setup-drive-can,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="setup-header">
         <div class="brand">
@@ -44,6 +44,10 @@
       </header>
       <div class="two two--side">
         <div>
+          <section id="elsewhere-knocks" class="visually-hidden" aria-label="Computers that want to connect">
+            <p class="visually-hidden" role="status"></p>
+          </section>
+          <div id="elsewhere-knocks-error" class="error action-error" role="alert"></div>
           <section id="setup-drive-checks" class="setup-checks" aria-label="What tapeshelf has found">
             <div id="setup-drive-checks-HU10427XJK" class="box setup-check">
               <span class="setup-mark setup-mark--ok" aria-hidden="true">✓</span>

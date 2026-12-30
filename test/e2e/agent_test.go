@@ -593,3 +593,83 @@ func TestAnAgentDuringTheRecovery(t *testing.T) {
 		}
 	})
 }
+
+// The catalog is lost, and with it the token of the computer that has the only drive. The computer goes on
+// to knock with it. One click accepts it, and then the tape in its drive brings the catalog back. The
+// computer stays connected.
+func TestAcceptAComputerAndRecover(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		garage := s.realComputerWith("GARAGE") // the first one that is no simulated one gets the jobs by itself
+		s.onlyThere(garage)
+		s.nas.games("games", 1)
+		games := s.collectSmall("PS5", collection.Archive, "games")
+		s.scan()
+		tp := s.blank()
+		garage.drive.insert(tp)
+		s.wait(s.archive(games), "done")
+		s.must(garage.drive.PullOut())
+
+		s.loseData()
+		s.drive.breaks() // as a NAS without a drive
+		garage.drive.insert(tp)
+		s.pass(time.Minute + 10*time.Second)
+		wantRefused(t, "after the catalog was lost", garage.lastTry(), http.StatusUnauthorized, "somebody can accept the computer")
+		code := access.HashOf(garage.token.Secret).Code()
+		const accept = "Accept this computer"
+		for _, url := range []string{"/setup", "/settings/drives", "/recovery"} {
+			s.wantPage(url, "garage", accept, code)
+		}
+		if page := s.htmlOf("/settings/drives"); strings.Contains(page, "A computer was refused") {
+			t.Error("the page says the same twice")
+		}
+		knocking := get[api.DriveAgents](s, "/api/v1/drive-agents").Knocking
+		if len(knocking) != 1 || knocking[0].Code != code {
+			t.Fatalf("the computers that knock are %+v", knocking)
+		}
+		s.press(http.MethodPost, "/drive-agents/knocking/knock_other/accept", "elsewhere-knocks", nil, http.StatusNotFound, "Nothing was accepted.")
+		s.press(http.MethodPost, "/drive-agents/knocking/"+knocking[0].ID+"/accept", "elsewhere-knocks", nil, http.StatusOK, "It connects by itself at its next try.")
+		s.wantPage("/setup", "It connects by itself at its next try.")
+		s.pass(time.Minute + 30*time.Second)
+		if err := garage.lastTry(); err != nil {
+			t.Fatalf("the accepted computer: %v", err)
+		}
+		if left := get[api.DriveAgents](s, "/api/v1/drive-agents"); len(left.Knocking) != 0 || len(left.Computers) != 1 || left.Computers[0].Token != "garage, accepted" {
+			t.Errorf("after it has connected: %+v", left)
+		}
+		s.wantPage("/settings/access", "garage, accepted")
+		if page := s.htmlOf("/setup"); strings.Contains(page, accept) || !strings.Contains(page, `href="/recovery"`) {
+			t.Errorf("the setup does not offer the recovery:\n%s", words(page))
+		}
+
+		send[api.Job](s, http.MethodPost, recoveryURL+"/read-tape", nil)
+		s.pass(2 * time.Minute)
+		if !strings.Contains(s.log.String(), "everything starts again, with another catalog") {
+			t.Fatalf("the catalog was not replaced:\n%s", s.log.String())
+		}
+		s.wantRecovery(true, "T001 source")
+		tokens := get[[]api.Token](s, "/api/v1/tokens")
+		if len(tokens) != 1 || tokens[0].Name != "garage, accepted" || !slices.Equal(tokens[0].Scopes, []access.Scope{access.Drive}) {
+			t.Errorf("with the catalog from the tape, the tokens are %+v", tokens)
+		}
+		if err := garage.lastTry(); err != nil {
+			t.Errorf("after the recovery: %v", err)
+		}
+		if strings.Contains(s.log.String(), garage.token.Secret) {
+			t.Error("the log has the token")
+		}
+	})
+}
+
+// A computer whose token was revoked here says so on the page, and nobody can accept it.
+func TestARevokedComputerKnocks(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		garage := s.computerWith("GARAGE")
+		send[struct{}](s, http.MethodDelete, "/api/v1/tokens/"+garage.token.ID, nil)
+		s.pass(2 * time.Minute)
+		wantRefused(t, "after the revocation", garage.lastTry(), http.StatusUnauthorized, "was revoked in tapeshelf on")
+		s.wantPage("/settings/drives", "Token revoked", "Its token is the one with the name “GARAGE”, which was revoked here on", "Make a new token")
+		if strings.Contains(s.htmlOf("/settings/drives"), "Accept this computer") {
+			t.Error("a revoked computer can be accepted")
+		}
+	})
+}

@@ -22,6 +22,29 @@ type DriveAgents struct {
 	// since tapeshelf has started. They are null if there was none.
 	Refused *AgentEvent `json:"refused"`
 	Ended   *AgentEvent `json:"ended"`
+	// Knocking are the computers whose token is not valid here. Somebody can accept them.
+	Knocking []KnockingComputer `json:"knocking"`
+}
+
+// KnockingComputer is a remote.Knock.
+type KnockingComputer struct {
+	ID string `json:"id"`
+	// Name and Program are what the computer says about itself.
+	Name    string `json:"name"`
+	Program string `json:"program"`
+	// Address is "" if only the proxy is known, and Proxy is "" if the request came past it.
+	Address string `json:"address"`
+	Proxy   string `json:"proxy"`
+	// AddressBefore is another address from which the same token has come, or "".
+	AddressBefore string    `json:"address_before"`
+	Code          string    `json:"code"`
+	FirstAt       time.Time `json:"first_at"`
+	LastAt        time.Time `json:"last_at"`
+	// RevokedAt and AcceptedAt are null, except for a token that was revoked here, and for a computer that
+	// was accepted and has not connected yet. Token is the name of the token then.
+	RevokedAt  *time.Time `json:"revoked_at"`
+	AcceptedAt *time.Time `json:"accepted_at"`
+	Token      string     `json:"token"`
 }
 
 // DriveComputer is a computer that is connected.
@@ -85,7 +108,30 @@ func (a *API) listDriveAgents(*http.Request) (*response, error) {
 	s := a.app.DriveComputers()
 	return ok(DriveAgents{Computers: each(s.Agents, func(c remote.AgentState) DriveComputer {
 		return toDriveComputer(c, s.Status[c.Name])
-	}), Refused: toAgentEvent(s.Refused), Ended: toAgentEvent(s.Ended)})
+	}), Refused: toAgentEvent(s.Refused), Ended: toAgentEvent(s.Ended), Knocking: each(s.Knocks, toKnocking)})
+}
+
+func toKnocking(k remote.Knock) KnockingComputer {
+	c := KnockingComputer{
+		ID: k.ID, Name: k.Name, Program: k.Program, Address: k.From, Proxy: k.Proxy, AddressBefore: k.Before, Code: k.Code,
+		FirstAt: k.First.UTC(), LastAt: k.Last.UTC(), Token: k.Token,
+	}
+	if !k.Revoked.IsZero() {
+		c.RevokedAt = new(k.Revoked.UTC())
+	}
+	if !k.Accepted.IsZero() {
+		c.AcceptedAt = new(k.Accepted.UTC())
+	}
+	return c
+}
+
+// acceptComputer answers POST /api/v1/drive-agents/knocking/{id}/accept.
+func (a *API) acceptComputer(r *http.Request) (*response, error) {
+	t, err := a.app.AcceptComputer(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	return created(toToken(t))
 }
 
 // powerOffComputer answers POST /api/v1/drive-agents/{token}/poweroff.
@@ -144,13 +190,17 @@ func toAgentEvent(e *remote.Event) *AgentEvent {
 func (a *API) driveAgent(w http.ResponseWriter, r *http.Request) {
 	// 426 needs it too.
 	w.Header().Set("Upgrade", remote.Upgrade)
-	arrival := remote.Arrival{From: r.RemoteAddr, Upgrade: upgradeOf(r), Program: r.Header.Get("User-Agent")}
-	if err := a.app.ConnectDrive(r.Context(), arrival, func() (net.Conn, error) { return switchProtocols(w) }); err != nil {
+	if err := a.app.ConnectDrive(r.Context(), arrivalOf(r), func() (net.Conn, error) { return switchProtocols(w) }); err != nil {
 		write(w, a.fail(r, err))
 	}
 }
 
-// driveAgentRefused is told when the token of such a request is wrong. No proxy says who is signed in
+func arrivalOf(r *http.Request) remote.Arrival {
+	return remote.Arrival{From: r.RemoteAddr, Upgrade: upgradeOf(r), Program: r.Header.Get("User-Agent"), Computer: r.Header.Get(remote.ComputerHeader)}
+}
+
+// driveAgentRefused is told when the token of such a request is wrong, and a computer with a token that nobody
+// knows can be accepted then. No proxy says who is signed in
 // here, so a request without a token gets a text about the token.
 func (a *API) driveAgentRefused(r *http.Request, err error) error {
 	if errors.Is(err, access.ErrNobody) {
@@ -158,8 +208,7 @@ func (a *API) driveAgentRefused(r *http.Request, err error) error {
 		f.Cause = err
 		err = f
 	}
-	a.app.DriveRefused(r.Context(), r.RemoteAddr, err)
-	return err
+	return a.app.DriveRefused(r.Context(), arrivalOf(r), err)
 }
 
 // upgradeOf returns the header Upgrade, if the request is one for an upgrade. A proxy that does not

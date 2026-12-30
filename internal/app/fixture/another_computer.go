@@ -30,7 +30,16 @@ var (
 	workshopSince = on(19, 2)
 )
 
-// anotherComputer is everyday with its drive in workshop, which is connected. Job 57
+// garage is a second computer with a drive, from before. It has a token that this tapeshelf does not know,
+// and somebody can accept it.
+func garage() remote.Knock {
+	return remote.Knock{
+		ID: "knock_garage", Name: "garage", Program: "tapeshelf/" + version, From: "192.0.2.41",
+		Code: "K7QF-3MXA-P2TD", First: on(21, 17), Last: on(21, 23),
+	}
+}
+
+// anotherComputer is everyday with its drive in workshop, which is connected, while garage knocks. Job 57
 // writes through the spool there.
 func anotherComputer() *household {
 	h := inWorkshop()
@@ -53,6 +62,7 @@ func anotherComputer() *household {
 		Sent:     sent, Took: time.Duration(sent/workshopNetwork) * time.Second,
 		Drives: []remote.OfferState{{Info: h.drives[0].DriveInfo, Spool: workshopSpool, Disk: &workshopDisk}},
 	}}
+	h.agents.Knocks = []remote.Knock{garage()}
 	return h
 }
 

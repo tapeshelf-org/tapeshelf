@@ -23,6 +23,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -102,7 +103,7 @@ func (h *DrivesHandler) Page(w http.ResponseWriter, r *http.Request) {
 	h.app.DrivesUsed() // a person looks at the drives now
 	live := h.live.Page(r)
 	vm := DrivesPageVM{
-		Computers: live.Fragment(computersID), Drives: live.Fragment(drivesID), Tapes: live.Fragment(tapesID), Eject: live.Fragment(ejectID), Writing: live.Fragment(writingID), Device: deviceOf(h.app.Drives()),
+		Knocks: live.Fragment(elsewhere.KnocksID), Computers: live.Fragment(computersID), Drives: live.Fragment(drivesID), Tapes: live.Fragment(tapesID), Eject: live.Fragment(ejectID), Writing: live.Fragment(writingID), Device: deviceOf(h.app.Drives()),
 		Finds: h.app.DriveDevice() == config.AnyDrive,
 	}
 	status := live.Fragment(summaryID)

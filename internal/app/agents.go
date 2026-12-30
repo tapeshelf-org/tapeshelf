@@ -1,18 +1,22 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
 	"slices"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
+	"github.com/tapeshelf-org/tapeshelf/internal/token"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 )
 
 // UseDriveAgents sets what takes the connections of the computers with tape drives. It lives longer
@@ -35,13 +39,39 @@ func (a *App) ConnectDrive(ctx context.Context, arrival remote.Arrival, upgrade 
 }
 
 // DriveRefused notes that a computer with tape drives was refused because of its token, for
-// Settings › Drives.
-func (a *App) DriveRefused(ctx context.Context, from string, err error) {
+// Settings › Drives, and returns what the computer is told. One whose token nobody knows can be accepted:
+// see AcceptComputer.
+func (a *App) DriveRefused(ctx context.Context, arrival remote.Arrival, err error) error {
 	if a.agents == nil {
-		return
+		return err
+	}
+	if unknown, ok := errors.AsType[*token.Unknown](err); ok {
+		arrival.Sender, arrival.Proxy = access.Sender(ctx)
+		return a.agents.Knock(arrival, remote.Stranger{Hash: unknown.Hash, Revoked: unknown.Revoked, Token: unknown.Name})
 	}
 	caller, _ := access.From(ctx)
-	a.agents.Refuse(caller.Name, from, err)
+	a.agents.Refuse(caller.Name, arrival.From, err)
+	return err
+}
+
+// AcceptComputer makes the token valid that a computer with tape drives has already, because a person has
+// recognised it: only for connecting drives. id is that of the remote.Knock which the person has seen, so
+// nothing else is ever accepted. The computer connects by itself at its next try.
+func (a *App) AcceptComputer(ctx context.Context, id string) (token.Token, error) {
+	if a.agents == nil {
+		return token.Token{}, fault.New(fault.NotFound, "This tapeshelf takes no computers with tape drives.")
+	}
+	k, hash, err := a.agents.Knocking(id)
+	if err != nil {
+		return token.Token{}, err
+	}
+	accepted, err := a.tokens.Accept(ctx, copy.ComputerAccepted(k.Name, cmp.Or(k.From, k.Proxy)), hash)
+	if err != nil {
+		return token.Token{}, err
+	}
+	a.agents.Accepted(hash, accepted.Name)
+	a.publish(events.TokensChanged{})
+	return accepted, nil
 }
 
 // UseSwitcher sets what switches off a computer with tape drives that nothing needs. Call it before

@@ -9,6 +9,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
+	"github.com/tapeshelf-org/tapeshelf/internal/token"
 )
 
 // Only AnotherComputer and ComputerOff have a drive on another computer; another_computer.go
@@ -82,6 +83,11 @@ func (a *App) DriveComputers() app.DriveComputers {
 
 // PowerOffComputer is refused, as every other action.
 func (a *App) PowerOffComputer(context.Context, string) error { return Refused() }
+
+// AcceptComputer is refused, as every other action.
+func (a *App) AcceptComputer(context.Context, string) (token.Token, error) {
+	return token.Token{}, Refused()
+}
 
 // DrivesUsed does nothing.
 func (a *App) DrivesUsed() {}

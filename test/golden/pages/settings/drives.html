@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=settings-drives-computers,settings-drives-list,settings-drives-tapes,settings-drives-eject,settings-writing,settings-drives-summary,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=elsewhere-knocks,settings-drives-computers,settings-drives-list,settings-drives-tapes,settings-drives-eject,settings-writing,settings-drives-summary,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -48,6 +48,10 @@
         <a class="tab" href="/settings/access">Access &amp; API</a>
         <a class="tab" href="/settings/catalog">Catalog &amp; previews</a>
       </nav>
+      <section id="elsewhere-knocks" class="visually-hidden" aria-label="Computers that want to connect">
+        <p class="visually-hidden" role="status"></p>
+      </section>
+      <div id="elsewhere-knocks-error" class="error action-error" role="alert"></div>
       <section id="settings-drives-computers" class="visually-hidden" aria-label="Computers with drives"></section>
       <div id="settings-drives-computers-error" class="error action-error" role="alert"></div>
       <section id="settings-drives-list" class="settings-drives" aria-label="Drives">

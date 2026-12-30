@@ -117,12 +117,17 @@ func (r *Recovery) complete(ctx context.Context, dir string, p *prepared) (err e
 	return nil
 }
 
-// carryOver keeps what belongs to this instance and not to the catalog: the tokens and the
+// carryOver keeps what belongs to this instance and not to the catalog: the tokens, also those that
+// were revoked and those that somebody has accepted from a computer that had them already, and the
 // addresses for notifications, which are on no tape, so that a script that recovers the catalog
 // can go on and nobody sets them twice; and which drive gets the jobs, because the one of the
 // lost instance may be gone.
 func (r *Recovery) carryOver(ctx context.Context, st *store.Store) error {
 	tokens, err := r.Store.Read().ListTokens(ctx)
+	if err != nil {
+		return err
+	}
+	revoked, err := r.Store.Read().ListRevokedTokens(ctx)
 	if err != nil {
 		return err
 	}
@@ -155,6 +160,11 @@ func (r *Recovery) carryOver(ctx context.Context, st *store.Store) error {
 				return err
 			}
 			if err := q.AddToken(ctx, gen.AddTokenParams{ID: t.ID, Name: t.Name, Scope: t.Scope, Hash: t.Hash, CreatedAt: t.CreatedAt}); err != nil {
+				return err
+			}
+		}
+		for _, t := range revoked {
+			if err := q.AddRevokedToken(ctx, gen.AddRevokedTokenParams(t)); err != nil {
 				return err
 			}
 		}

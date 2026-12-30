@@ -343,10 +343,11 @@ func whyAway(hub remote.HubState, name string, now time.Time) (why string, off b
 }
 
 // newRefusedAgent is nil if no computer was refused. A refusal that a connection with the same token
-// has followed is over, such as one of a proxy that was fixed since.
+// has followed is over, such as one of a proxy that was fixed since. One because of a token has a card of its
+// own as long as the computer knocks; see elsewhere.Knocks.
 func newRefusedAgent(hub remote.HubState, now time.Time) *RefusedAgentVM {
 	e := hub.Refused
-	if e == nil || slices.ContainsFunc(hub.Agents, func(a remote.AgentState) bool { return a.Name == e.Name && a.Since.After(e.At) }) {
+	if e == nil || slices.ContainsFunc(hub.Knocks, func(k remote.Knock) bool { return k.Code == e.TokenCode }) || slices.ContainsFunc(hub.Agents, func(a remote.AgentState) bool { return a.Name == e.Name && a.Since.After(e.At) }) {
 		return nil
 	}
 	return &RefusedAgentVM{At: copy.ElsewhereRefusedAt(format.DateTime(e.At, now), e.From, e.Name), Reason: e.Reason}
