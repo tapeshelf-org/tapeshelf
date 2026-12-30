@@ -418,6 +418,21 @@ func TestInterruptedUnmountCanBeRepeated(t *testing.T) {
 	}
 }
 
+// The mount is gone long before LTFS has written its last index. A question gets the same error then as
+// after an unmount by somebody else, so nobody may ask during an unmount; see mountedVolume.endSession.
+func TestUsageWhileLTFSEnds(t *testing.T) {
+	d, k := install(t, script{Text: "1 LTFS14029I Ready\n1 LTFS11034I Volume unmounted successfully.\n", Until: "14029I", Deaf: true})
+	m := mountTape(t, d, k, MountOptions{})
+	k.unmount(k.dir)
+	if _, err := m.Usage(t.Context()); !errors.Is(err, tape.ErrUnmounted) {
+		t.Errorf("Usage = %v, want ErrUnmounted", err)
+	}
+	k.signal(syscall.SIGUSR1)
+	if err := m.Unmount(t.Context()); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestFinishLeftover(t *testing.T) {
 	t.Run("nothing", func(t *testing.T) {
 		d, k := install(t, script{})

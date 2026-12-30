@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -44,6 +45,7 @@ func TestRealDrive(t *testing.T) {
 		t.Run("past the last index", testPastTheLastIndex)
 		t.Run("killed while it writes a file", testKilledInFile)
 		t.Run("visitor", testVisitor)
+		t.Run("asked during an unmount", func(t *testing.T) { testAskedDuringUnmount(t, newDirRig(t, 220).Drive) })
 		return
 	}
 
@@ -61,11 +63,17 @@ func TestRealDrive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if t.Run("suite", func(t *testing.T) { realSuite(t, d, serial) }) {
-		// TestRealPrograms would refuse the volume of the last test.
-		if err := d.Erase(t.Context(), serial); err != nil {
+	erase := func() bool {
+		err := d.Erase(t.Context(), serial)
+		if err != nil {
 			t.Error(err)
 		}
+		return err == nil
+	}
+	if t.Run("suite", func(t *testing.T) { realSuite(t, d, serial) }) && erase() {
+		t.Run("asked during an unmount", func(t *testing.T) { testAskedDuringUnmount(t, d) })
+		// TestRealPrograms would refuse the volume of the last test.
+		erase()
 	}
 }
 
@@ -396,5 +404,54 @@ func testVisitor(t *testing.T) {
 	}
 	if err := v.Unmount(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// testAskedDuringUnmount asks for the free space all the time while the tape is unmounted, as the agent
+// for a drive in another computer does every few seconds. The tape in the drive is blank.
+func testAskedDuringUnmount(t *testing.T, d *Drive) {
+	log, before := &lockedBuffer{}, d.log
+	d.log = slog.New(slog.NewTextHandler(io.MultiWriter(log, t.Output()), nil))
+	defer func() { d.log = before }()
+	if err := d.Format(t.Context(), options); err != nil {
+		t.Fatal(err)
+	}
+	for _, synced := range []bool{true, false} {
+		v, err := d.Mount(t.Context(), tape.ReadWrite)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := fmt.Sprintf("synced %t", synced)
+		if err := writeTo(t.Context(), v, name, strings.Repeat("x", 5<<20)); err != nil {
+			t.Fatal(err)
+		}
+		if synced {
+			if err := v.Sync(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		asked := make(chan int)
+		go func() {
+			n := 0
+			for ; ; n++ {
+				if _, err := v.Usage(); err != nil {
+					if !errors.Is(err, tape.ErrUnmounted) {
+						t.Errorf("%s: Usage = %v", name, err)
+					}
+					break
+				}
+				time.Sleep(time.Millisecond)
+			}
+			asked <- n
+		}()
+		if err := v.Unmount(); err != nil {
+			t.Errorf("%s: Unmount = %v", name, err)
+		}
+		t.Logf("%s: %d questions were answered", name, <-asked)
+	}
+	for _, wrong := range []string{lossInLog, "the tape cannot be unmounted"} {
+		if strings.Contains(log.String(), wrong) {
+			t.Errorf("the log says: %s", wrong)
+		}
 	}
 }

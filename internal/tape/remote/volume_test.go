@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -410,6 +411,39 @@ func TestStopAndLeave(t *testing.T) {
 		r.want("0", "1", "2", "3")
 		r.ok(r.mount().Unmount())
 	})
+}
+
+// The log of the agent says who wants an unmount, because LTFS and the drive cannot tell.
+func TestWhoUnmounts(t *testing.T) {
+	t.Parallel()
+	for _, spooled := range []bool{false, true} {
+		in(t, func(t *testing.T) {
+			var around func(tape.Drive) tape.Drive
+			if spooled {
+				around = withSpool(t, 10_000)
+			}
+			r := newRig(t, usual, fake.DriveOptions{}, 150e6, around)
+			var log bytes.Buffer // slog writes one line at a time, and it is read when nothing runs
+			r.log = slog.New(slog.NewTextHandler(&log, nil))
+			r.start()
+			r.ready()
+			r.connect(newLine().way)
+			r.ok(r.mount().Unmount())
+			synctest.Wait()
+			const asked, over = "the main program unmounts the tape", "the main program does not use the tape any more"
+			if got := log.String(); strings.Count(got, asked) != 1 || strings.Contains(got, over) {
+				t.Errorf("spool %t, after Unmount:\n%s", spooled, got)
+			}
+			log.Reset()
+			r.mount()
+			r.conn.Close()
+			r.agent.Shutdown(t.Context())
+			synctest.Wait()
+			if got := log.String(); strings.Contains(got, asked) || strings.Count(got, over) != 1 {
+				t.Errorf("spool %t, after the end of the connection:\n%s", spooled, got)
+			}
+		})
+	}
 }
 
 // A cancelled Drain returns at once, and the tape goes on.

@@ -57,6 +57,7 @@ type mountedVolume struct {
 	label   *string
 	usage   tape.Usage
 	asking  chan struct{} // closed when the question for the free space is answered
+	leaving bool          // endSession runs, or has run, so nothing is asked any more
 	ended   bool
 }
 
@@ -336,7 +337,8 @@ func (v *mountedVolume) changeFailed(err error) error {
 }
 
 // Usage implements tape.Volume. LTFS asks the drive for it, and does not answer while it
-// writes an index. The last answer is returned then.
+// writes an index. The last answer is returned then, and also while the tape is being unmounted: a
+// question would find no mount any more, as after a loss, long before LTFS has written its last index.
 func (v *mountedVolume) Usage() (tape.Usage, error) {
 	v.mu.Lock()
 	if err := v.usable(); err != nil {
@@ -344,16 +346,18 @@ func (v *mountedVolume) Usage() (tape.Usage, error) {
 		return tape.Usage{}, err
 	}
 	asking := v.asking
-	if asking == nil {
+	if asking == nil && !v.leaving {
 		asking = make(chan struct{})
 		v.asking = asking
 		go v.askUsage(v.s)
 	}
 	v.mu.Unlock()
 
-	select {
-	case <-asking:
-	case <-time.After(usageWait):
+	if asking != nil {
+		select {
+		case <-asking:
+		case <-time.After(usageWait):
+		}
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -751,7 +755,7 @@ func (v *mountedVolume) syncByRemount() error {
 		return fmt.Errorf("mount the full tape again: %w: %w", tape.ErrDriveGone, err)
 	}
 	v.mu.Lock()
-	v.s = s
+	v.s, v.leaving = s, false
 	v.mu.Unlock()
 	v.t, err = s.files()
 	return err
@@ -787,6 +791,7 @@ func (v *mountedVolume) Unmount() error {
 	v.busy = true
 	v.mu.Unlock()
 
+	v.d.log.Info("unmounting the tape", "volume", v.info.Name)
 	err := v.finish()
 	clean := err == nil
 	v.mu.Lock()
@@ -828,6 +833,18 @@ func (v *mountedVolume) finish() error {
 // endSession unmounts the tape. LTFS has ended after it, whatever it returns. It runs in
 // do, or after the last call there.
 func (v *mountedVolume) endSession(ctx context.Context) error {
+	// Usage does not run in do. An open question would keep the tape mounted, or take the unmount for
+	// a loss. So what a question finds before this is a real one.
+	v.mu.Lock()
+	v.leaving = true
+	asking := v.asking
+	v.mu.Unlock()
+	if asking != nil {
+		select {
+		case <-asking:
+		case <-ctx.Done():
+		}
+	}
 	if v.t != nil {
 		// An open folder would keep the tape mounted.
 		if err := v.t.close(); err != nil {

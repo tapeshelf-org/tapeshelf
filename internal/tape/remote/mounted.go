@@ -144,7 +144,9 @@ func (v *mounted) leave() {
 	default:
 	}
 	log := v.s.a.o.Log.With("volume", v.volume.Info().Name)
+	const over = "the main program does not use the tape any more"
 	if v.spooled == nil {
+		log.Info(over + "; unmounting it")
 		if err := v.volume.Unmount(); err != nil {
 			log.Warn("a tape that nobody uses any more was not unmounted properly", "err", err)
 		}
@@ -153,6 +155,12 @@ func (v *mounted) leave() {
 	if err := v.spooled.Leave(); err != nil {
 		log.Error("the spool does not give the tape back", "err", err)
 		return
+	}
+	select {
+	case <-v.spooled.Done():
+		return
+	default:
+		log.Info(over + "; it is unmounted when it has got the rest of the spool")
 	}
 	select {
 	case <-v.spooled.Done():
@@ -401,6 +409,7 @@ func (s *session) handleVolumes(handle func(string, func(*call) error)) {
 		return v.failed(v.volume.SetLabel(args.Text))
 	})
 	on("unmount", func(_ *call, v *mounted) error {
+		v.s.a.o.Log.Info("the main program unmounts the tape", "volume", v.volume.Info().Name)
 		err := v.volume.Unmount()
 		if !errors.Is(err, tape.ErrBusy) {
 			v.askSpool()

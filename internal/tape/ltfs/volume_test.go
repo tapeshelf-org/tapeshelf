@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -442,6 +444,170 @@ func TestUsageWhileLTFSIsBusy(t *testing.T) {
 			t.Errorf("LTFS was asked %d times, want one question to be open at a time", len(calls)-1)
 		}
 		goOn()
+	})
+}
+
+// slowUnmount lets the unmount take 20 seconds, as LTFS needs for its last index. The mount is gone from
+// the beginning of that, so a question finds what TestUsageWhileLTFSEnds finds. log is what the drive logs.
+func (r *rig) slowUnmount() (log *lockedBuffer) {
+	log = &lockedBuffer{}
+	r.log = slog.New(slog.NewTextHandler(io.MultiWriter(log, r.t.Output()), nil))
+	var gone atomic.Bool
+	r.ltfs.on(func(what string) error {
+		switch {
+		case what == "unmount":
+			gone.Store(true)
+			<-time.After(20 * time.Second) // of the fake clock: such an unmount belongs into a bubble
+		case what == "mount":
+			gone.Store(false)
+		case what == "usage" && gone.Load():
+			return tape.ErrUnmounted
+		}
+		return nil
+	})
+	return log
+}
+
+// ask asks for the free space every 5 seconds until stop, as the agent for a drive in another computer
+// does, also while a job unmounts the tape.
+func (r *rig) ask(v tape.Volume) (stop func()) {
+	ctx, cancel := context.WithCancel(r.t.Context())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(5 * time.Second):
+			}
+			if _, err := v.Usage(); err != nil && !errors.Is(err, tape.ErrUnmounted) {
+				r.t.Errorf("Usage: %v", err)
+			}
+		}
+	}()
+	return func() { cancel(); <-ended }
+}
+
+const lossInLog = "the mounted volume is lost"
+
+// TestUsageDuringUnmount asks for the free space while the volume itself unmounts the tape. That is no loss.
+func TestUsageDuringUnmount(t *testing.T) {
+	for _, synced := range []bool{true, false} {
+		t.Run(fmt.Sprintf("synced %t", synced), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r, v := mountedRig(t)
+				log := r.slowUnmount()
+				r.write(v, "a", "x")
+				if synced {
+					r.must(v.Sync())
+				}
+				stop := r.ask(v)
+				err := v.Unmount()
+				stop()
+				r.must(err)
+				if strings.Contains(log.String(), lossInLog) {
+					t.Error("the log has a loss")
+				}
+				if !strings.Contains(log.String(), "unmounting the tape") {
+					t.Error("the log does not say that the tape is unmounted")
+				}
+				if got := r.onTape(); !slices.Equal(got, []string{"a"}) {
+					t.Errorf("on the tape: %q", got)
+				}
+			})
+		})
+	}
+	t.Run("full tape", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r, v := mountedRig(t)
+			log := r.slowUnmount()
+			content := strings.Repeat("x", 2*reserve)
+			r.write(v, "a", content)
+			r.tape.set(func() { r.tape.capacity = r.tape.used - reserve })
+			begun := time.Now()
+			stop := r.ask(v)
+			err := v.Sync() // unmounts the tape and mounts it again
+			stop()
+			r.must(err)
+			if took := time.Since(begun); took != 20*time.Second {
+				t.Errorf("Sync took %v, so it has not unmounted the tape", took)
+			}
+			if strings.Contains(log.String(), lossInLog) {
+				t.Error("the log has a loss")
+			}
+			if got := r.read(v, "a"); got != content {
+				t.Error("the content is different")
+			}
+			r.ltfs.called()
+			_, err = v.Usage()
+			r.must(err)
+			if got := r.ltfs.called(); !slices.Equal(got, []string{"usage"}) {
+				t.Errorf("LTFS was called for %q, want a question again after the mount", got)
+			}
+			r.must(v.Unmount())
+		})
+	})
+}
+
+// TestUnmountWaitsForUsage unmounts the tape while LTFS has not answered yet.
+func TestUnmountWaitsForUsage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, v := mountedRig(t)
+		goOn := r.hang("usage")
+		_, err := v.Usage()
+		r.must(err)
+		r.ltfs.called()
+		time.AfterFunc(time.Minute, func() {
+			r.wantCalls() // not even the unmount
+			goOn()
+		})
+		r.must(v.Unmount())
+		r.wantCalls("unmount")
+	})
+}
+
+// TestLossThatUsageFinds has an LTFS that ends without this volume.
+func TestLossThatUsageFinds(t *testing.T) {
+	t.Run("before the unmount", func(t *testing.T) {
+		r, v := mountedRig(t)
+		log := r.slowUnmount()
+		r.write(v, "a", "x")
+		r.ltfs.session.kill()
+		_, err := v.Usage()
+		r.want("Usage", err, tape.ErrProgramEnded)
+		if strings.Count(log.String(), lossInLog) != 1 {
+			t.Error("the log does not have the loss once")
+		}
+		r.ltfs.on(nil)
+		r.want("Unmount", v.Unmount(), tape.ErrProgramEnded)
+	})
+	t.Run("by somebody else", func(t *testing.T) {
+		r, v := mountedRig(t)
+		log := r.slowUnmount()
+		r.write(v, "a", "x")
+		r.fault("usage", tape.ErrUnmounted)
+		_, err := v.Usage()
+		r.want("Usage", err, tape.ErrProgramEnded)
+		if strings.Count(log.String(), lossInLog) != 1 {
+			t.Error("the log does not have the loss once")
+		}
+		r.want("Unmount", v.Unmount(), tape.ErrProgramEnded)
+	})
+	t.Run("during the unmount", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r, v := mountedRig(t)
+			r.slowUnmount()
+			r.write(v, "a", "x")
+			stop := r.ask(v)
+			time.AfterFunc(12*time.Second, func() { r.ltfs.session.kill() })
+			err := v.Unmount()
+			stop()
+			r.want("Unmount", err, tape.ErrProgramEnded)
+			if r.known != nil {
+				t.Error("the drive still believes that the tape was unmounted properly")
+			}
+		})
 	})
 }
 
