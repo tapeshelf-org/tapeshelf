@@ -52,6 +52,13 @@ type fakeDrive struct {
 	held    bool
 	door    atomic.Bool // true while a route other than /dev/sg* is open
 	written []byte      // the last WRITE ATTRIBUTE
+
+	blocks    func(partition int) [][]byte // of the tape; nil is a file mark
+	partition int
+	at        uint64
+	// failures are for the next commands with an operation code: the sense key and the two bytes
+	// of the code.
+	failures map[byte][][3]byte
 }
 
 func newFakeDrive(t *testing.T) *fakeDrive {
@@ -94,7 +101,34 @@ func (d *fakeDrive) Do(r scsi.Request) (scsi.Response, error) {
 	if b, ok := d.answers[string(r.CDB[:min(3, len(r.CDB))])]; ok {
 		return scsi.Response{Data: b}, nil
 	}
+	answer := func(key, asc, ascq byte) (scsi.Response, error) {
+		return scsi.Response{Status: 2, Sense: []byte{0x70, 0, key, 0, 0, 0, 0, 10, 0, 0, 0, 0, asc, ascq, 0, 0, 0, 0}}, nil
+	}
+	if op := r.CDB[0]; len(d.failures[op]) > 0 {
+		s := d.failures[op][0]
+		d.failures[op] = d.failures[op][1:]
+		return answer(s[0], s[1], s[2])
+	}
 	switch r.CDB[0] {
+	case 0x5A: // MODE SENSE
+		if r.CDB[2] == 0x11 {
+			b := make([]byte, 16, 28)
+			b[7], b[8] = 8, 0x58
+			return scsi.Response{Data: append(b, 0x11, 10, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0)}, nil
+		}
+	case 0x92: // LOCATE
+		d.partition, d.at = int(r.CDB[3]), binary.BigEndian.Uint64(r.CDB[4:])
+		return scsi.Response{}, nil
+	case 0x08: // READ
+		blocks := d.blocks(d.partition)
+		if d.at >= uint64(len(blocks)) {
+			return answer(8, 0, 5)
+		}
+		d.at++
+		if b := blocks[d.at-1]; b != nil {
+			return scsi.Response{Data: b[:min(len(b), r.In)]}, nil
+		}
+		return answer(0x80, 0, 1)
 	case 0x00: // TEST UNIT READY
 		return scsi.Response{}, nil
 	case 0x4D:
@@ -111,8 +145,7 @@ func (d *fakeDrive) Do(r scsi.Request) (scsi.Response, error) {
 		d.memory[id] = scsi.Attribute{ID: id, Format: scsi.Format(r.Out[6]), Value: r.Out[9:]}
 		return scsi.Response{}, nil
 	}
-	// CHECK CONDITION, ILLEGAL REQUEST, invalid field in CDB.
-	return scsi.Response{Status: 2, Sense: []byte{0x70, 0, 5, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0x24, 0, 0, 0, 0, 0}}, nil
+	return answer(5, 0x24, 0) // ILLEGAL REQUEST, invalid field in CDB
 }
 
 func (d *fakeDrive) Close() error { return nil }
@@ -217,14 +250,6 @@ type fakeNode struct {
 	at     int
 }
 
-func (n *fakeNode) read(size int) ([]byte, error) {
-	if n.at >= len(*n.blocks) {
-		return nil, syscall.EIO
-	}
-	n.at++
-	return (*n.blocks)[n.at-1], nil
-}
-
 func (n *fakeNode) write(p []byte) error {
 	*n.blocks = append((*n.blocks)[:n.at], bytes.Clone(p[:min(len(p), 64)]))
 	n.at++
@@ -242,7 +267,8 @@ type fakeLab struct {
 	programs string
 	content  string // of the tape, while it is not mounted too
 	drive    *fakeDrive
-	blocks   [][]byte // of the tape, as /dev/nst* sees it
+	blocks   [][]byte // of the tape, on its first partition
+	second   [][]byte // and on the other one
 	opened   []string // the device files that were opened
 	busy     int      // how often another program still has the drive when it is opened
 	inFormat func() error
@@ -259,6 +285,12 @@ func newFakeLab(t *testing.T) *fakeLab {
 	root := t.TempDir()
 	limitDisk(t, root)
 	f := &fakeLab{t: t, out: &bytes.Buffer{}, programs: t.TempDir(), content: filepath.Join(root, "content"), drive: newFakeDrive(t)}
+	f.drive.blocks = func(partition int) [][]byte {
+		if partition == 0 {
+			return f.blocks
+		}
+		return f.second
+	}
 	testdata, err := filepath.Abs(recordings)
 	if err != nil {
 		t.Fatal(err)
@@ -293,7 +325,7 @@ func newFakeLab(t *testing.T) *fakeLab {
 			}
 			return scsi.NewWritable(f.drive), nil
 		},
-		openTape: func(path string, write bool) (tapeNode, error) {
+		openTape: func(path string) (tapeNode, error) {
 			f.opened = append(f.opened, path)
 			return &fakeNode{&f.blocks, 0}, nil
 		},

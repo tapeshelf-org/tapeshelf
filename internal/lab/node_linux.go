@@ -29,12 +29,8 @@ type mtOp struct {
 
 type stNode struct{ fd int }
 
-func openTapeNode(path string, write bool) (tapeNode, error) {
-	flags := unix.O_RDONLY
-	if write {
-		flags = unix.O_RDWR
-	}
-	fd, err := openNode(path, flags, stMajor)
+func openTapeNode(path string) (tapeNode, error) {
+	fd, err := openNode(path, unix.O_RDWR, stMajor)
 	if err != nil {
 		return nil, err
 	}
@@ -73,15 +69,6 @@ func (n *stNode) do(op int16, count int32) error {
 		return errno
 	}
 	return nil
-}
-
-func (n *stNode) read(size int) ([]byte, error) {
-	b := make([]byte, size)
-	got, err := unix.Read(n.fd, b)
-	if err != nil {
-		return nil, err
-	}
-	return b[:got], nil
 }
 
 func (n *stNode) write(p []byte) error {

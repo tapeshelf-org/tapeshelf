@@ -314,7 +314,13 @@ func (run *throughputRun) openRaw(ctx context.Context, t *target, o targetOption
 	if scsi.InUse(noCounters) {
 		return noCounters
 	}
-	node, err := run.l.openTape(t.Drive.NST, true)
+	if dev != nil {
+		// Linux does not open /dev/nst* while the tape moves.
+		if err := waitReady(ctx, dev, run.r.say); err != nil {
+			return errors.Join(err, dev.Close())
+		}
+	}
+	node, err := run.l.openTape(t.Drive.NST)
 	if err != nil {
 		if dev != nil {
 			err = errors.Join(err, dev.Close())
@@ -724,15 +730,6 @@ type fileNode struct {
 func newFileNode(path string, room *space) (tapeNode, error) {
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o644)
 	return &fileNode{f: f, space: room}, err
-}
-
-func (n *fileNode) read(size int) ([]byte, error) {
-	b := make([]byte, size)
-	got, err := n.f.Read(b)
-	if err == io.EOF {
-		err = errNothingThere
-	}
-	return b[:got], err
 }
 
 // write asks only for what makes the file longer.

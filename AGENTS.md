@@ -421,7 +421,7 @@ A change of the contract needs a check in `internal/tape/tapetest`. `internal/ta
 Rules for `internal/tape/ltfs`:
 
 - `Drive` sends no SCSI command while a volume is mounted. `Status` answers from memory then.
-- A tape is blank only if the drive reports the end of the data at the beginning of every partition. Any doubt is `ContentUnknown`.
+- A tape is blank only if the drive reports the end of the data at the beginning of every partition. Any doubt is `ContentUnknown`. A command that the drive answers with `scsi.ErrMoving` was not carried out: something else still moves the tape, and what is read then says nothing about its beginning.
 - Change files on the tape only through the `tree`, which holds the root folder open. After an unmount, a path below the mountpoint is a directory on the disk of the NAS.
 - A call that LTFS has to answer can hang. Make it through `do` or `change`.
 - `/dev/sg*` is opened with `O_EXCL`, as LTFS does it, so two programs never move the same tape. If another program was first, the error is `tape.ErrInUse`, never `tape.ErrDriveGone`. Only an operation waits for the other program, and before each attempt it looks at the tape again.

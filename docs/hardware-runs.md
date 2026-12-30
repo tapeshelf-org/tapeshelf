@@ -36,6 +36,7 @@ Run 1 comes first: if it fails, the others cannot work. The power cut comes last
 
 ## What can go wrong
 
+- **"beginning of the tape"** in `lab probe` says "nothing, because the tape is blank" only if the drive finds the end of the data at the beginning of every partition. "not read, so there may be data on it" is an error, with the sense data of the drive.
 - **A command erases a tape only if you type its serial number** after `--erase`. Without it, the command shows what is on the tape and stops. Read that before you copy the number.
 - The commands write to tape drives only. The kernel says which devices these are, and a disk is refused.
 - The commands cannot fill the disks of the NAS. With a tape, only the reports go to a disk: a command writes at most 200 MB of them, and it stops when the disk has less than 1 GB free. It then unmounts the tape in order and says why. Generated data is never stored on a disk first.

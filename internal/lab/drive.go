@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -108,7 +107,7 @@ func waitReady(ctx context.Context, d *scsi.Device, say func(string, ...any)) er
 		case errors.Is(err, scsi.ErrCleaningCartridge):
 			return errors.New("the cartridge in the drive is a cleaning cartridge. Insert a data tape")
 		case errors.Is(err, scsi.ErrUnitAttention): // news, such as a new tape; the next answer counts
-		case !errors.Is(err, scsi.ErrBecomingReady) && !errors.Is(err, scsi.ErrBusy) && !errors.Is(err, scsi.ErrNotLoaded):
+		case !errors.Is(err, scsi.ErrBecomingReady) && !errors.Is(err, scsi.ErrBusy) && !errors.Is(err, scsi.ErrNotLoaded) && !errors.Is(err, scsi.ErrMoving):
 			return fmt.Errorf("the drive is not ready: %w", err)
 		case time.Since(start) > readyWithin:
 			return fmt.Errorf("the tape is still not ready after %s: %w", readyWithin, err)
@@ -178,7 +177,7 @@ func (l *lab) identifyTape(ctx context.Context, d drive, say func(string, ...any
 	if id.Cartridge, err = dev.Cartridge(0); err != nil {
 		return id, err
 	}
-	id.Beginning = l.readBeginning(d)
+	id.Beginning = readBeginning(ctx, dev, say)
 	return id, nil
 }
 
@@ -187,37 +186,60 @@ func (l *lab) identifyTape(ctx context.Context, d drive, say func(string, ...any
 // busy". LTFS writes blocks of this size.
 const largestBlock = 512 << 10
 
-// readBeginning looks at the first block of the tape. The cartridge memory knows
-// LTFS tapes, but a tape written by tar looks like a new one there.
-func (l *lab) readBeginning(d drive) string {
-	if d.NST == "" {
-		return "not read, because the kernel has no /dev/nst* for the drive (module st)"
+// blankTape is the beginning of a tape on which nothing was written.
+const blankTape = "nothing, because the tape is blank"
+
+// beginningLength is how much of the first block is read.
+const beginningLength = 64 << 10
+
+// readBeginning looks at the first block of the tape. The cartridge memory knows LTFS tapes, but
+// a tape written by tar looks like a new one there. It sends its own commands, because /dev/nst*
+// has the same input/output error for a blank tape, a tape that still moves and a bad one. Only
+// the sense data of the drive tells them apart.
+func readBeginning(ctx context.Context, dev *scsi.Device, say func(string, ...any)) string {
+	what, err := lookAtBeginning(dev)
+	if err != nil && waitReady(ctx, dev, say) == nil {
+		// The first commands after an insertion can fail for reasons that pass.
+		first := err
+		what, err = lookAtBeginning(dev)
+		if what == blankTape && errors.Is(first, scsi.ErrMedium) {
+			err = first // only something that was written can be unreadable
+		}
 	}
-	node, err := l.openTape(d.NST, false)
 	if err != nil {
-		return fmt.Sprintf("not read: %v", err)
+		return fmt.Sprintf("not read, so there may be data on it: %v", err)
 	}
-	defer node.close()
-	if err := node.rewind(); err != nil {
-		return fmt.Sprintf("not read: %v", err)
-	}
-	b, err := node.read(largestBlock)
-	if rewindErr := node.rewind(); err == nil && rewindErr != nil {
-		return fmt.Sprintf("not read: %v", rewindErr)
-	}
-	return describeBeginning(b, err)
+	return what
 }
 
-// describeBeginning says what the first block of a tape is, without its content.
-func describeBeginning(b []byte, err error) string {
+// lookAtBeginning calls a tape blank only if the drive finds the end of the data at the beginning
+// of every partition.
+func lookAtBeginning(dev *scsi.Device) (string, error) {
+	partitions, err := dev.Partitions()
+	if err != nil {
+		return "", err
+	}
+	for p := range partitions {
+		if err := dev.Locate(uint8(p), 0); err != nil {
+			return "", err
+		}
+		switch b, err := dev.ReadBlock(beginningLength); {
+		case errors.Is(err, scsi.ErrEndOfData):
+		case err != nil && !errors.Is(err, scsi.ErrFilemark):
+			return "", err
+		case p > 0:
+			return fmt.Sprintf("nothing, but there is data in partition %d", p), nil
+		default:
+			return describeBeginning(b), nil
+		}
+	}
+	return blankTape, nil
+}
+
+// describeBeginning says what the first block of a tape is, without its content. A file mark has
+// none.
+func describeBeginning(b []byte) string {
 	switch {
-	case errors.Is(err, syscall.EIO), errors.Is(err, syscall.ENOSPC), errors.Is(err, errNothingThere):
-		// The st driver reports a blank tape as an input/output error.
-		return "nothing can be read there, as on a blank tape"
-	case errors.Is(err, syscall.ENOMEM), errors.Is(err, syscall.EOVERFLOW):
-		return "data in blocks of more than 512 KiB"
-	case err != nil:
-		return fmt.Sprintf("not read: %v", err)
 	case len(b) == 0:
 		return "a file mark, so there may be data after it"
 	case bytes.HasPrefix(b, []byte("VOL1")) && bytes.Contains(b[:min(len(b), 80)], []byte("LTFS")):
@@ -226,6 +248,8 @@ func describeBeginning(b []byte, err error) string {
 		return "the label of a backup program"
 	case len(b) >= 262 && bytes.Equal(b[257:262], []byte("ustar")):
 		return "a tar archive"
+	case len(b) >= beginningLength:
+		return "data of an unknown kind, in a block of 64 KiB or more"
 	}
 	return fmt.Sprintf("data of an unknown kind, in a block of %d bytes", len(b))
 }

@@ -38,6 +38,7 @@ var (
 	lostWrite    = sense{key: 3, code: 0x0C00, deferred: true}
 	noTape       = sense{key: 2, code: 0x3A00}
 	loading      = sense{key: 2, code: 0x0401}
+	locating     = sense{code: 0x0019}
 	notLoaded    = sense{key: 2, code: 0x0402}
 	cleaning     = sense{key: 2, code: 0x3003}
 	unreadable   = sense{key: 3, code: 0x1100}

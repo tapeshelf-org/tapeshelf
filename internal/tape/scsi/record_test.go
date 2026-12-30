@@ -128,6 +128,7 @@ func TestRedact(t *testing.T) {
 		"written":         {CDB: writeAttributeCDB(0, 100), Out: append([]byte{0, 0, 0, 15, 8, 6, 1, 0, 10}, "2012345678"...)},
 		"mode page":       {CDB: modeSenseCDB(64), Data: ibm},
 		"unknown command": {CDB: []byte{0x83}, Data: ibm, Out: ibm},
+		"read a block":    {CDB: []byte{0x08, 2, 0, 0, 100, 0}, Data: ibm},
 		"no command":      {Data: ibm, Out: ibm},
 		"sense":           {CDB: make([]byte, 6), Sense: sense},
 	} {
@@ -137,6 +138,10 @@ func TestRedact(t *testing.T) {
 		if strings.Contains(all, "12345") || strings.Contains(all, "VOL001") {
 			t.Errorf("%s: %q", name, all)
 		}
+	}
+	// The spaces between the words would tell something about a text.
+	if red := Redact(Exchange{CDB: []byte{0x08, 2, 0, 0, 100, 0}, Data: []byte("two words")}); !bytes.Equal(red.Data, make([]byte, 9)) {
+		t.Errorf("redacted block: %q", red.Data)
 	}
 	if s, _ := parseSense(Redact(Exchange{Sense: sense}).Sense); s != (Sense{Key: 3, ASC: 0x11}) {
 		t.Errorf("redacted sense: %v", s)

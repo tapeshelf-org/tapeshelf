@@ -899,6 +899,125 @@ func TestStates(t *testing.T) {
 	})
 }
 
+// Something else moves the tape, such as a program that was killed while it looked at it. The
+// drive answers with the sense key NO SENSE then, which is no error by itself.
+func TestTapeThatIsStillMoving(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		move := func(lasts time.Duration) {
+			r.scsi.set(func() { r.scsi.state = locating })
+			time.AfterFunc(lasts, func() { r.scsi.set(func() { r.scsi.state = sense{} }) })
+		}
+		move(20 * time.Second)
+		if st := r.status(); st.State != tape.StateMoving || st.Tape != nil || !st.Calibrating.IsZero() {
+			t.Errorf("the state is %+v", st)
+		}
+		begun := time.Now()
+		r.must(r.Format(t.Context(), options))
+		if took := time.Since(begun); took < 20*time.Second || took > 25*time.Second {
+			t.Errorf("the format took %v", took)
+		}
+		r.wantCalls("format")
+		move(20 * time.Second)
+		r.must(r.Eject())
+
+		// It never ends. That is no blank tape and no drive that is gone.
+		r = newRig(t)
+		move(24 * time.Hour)
+		begun = time.Now()
+		r.want("Format", r.Format(t.Context(), options), tape.ErrBusy)
+		r.want("Eject", r.Eject(), tape.ErrBusy)
+		if took := time.Since(begun); took < 2*settleLimit || took > 3*settleLimit {
+			t.Errorf("both took %v", took)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		r.want("Format with a deadline", r.Format(ctx, options), context.DeadlineExceeded)
+		r.wantCalls()
+	})
+}
+
+// A LOCATE that the drive has not carried out leaves the tape where it is. If that is behind the
+// data, the drive finds nothing there, and that must not make a full tape blank.
+func TestLocateThatDidNotHappen(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.tape.blocks[0] = []any{[]byte("holiday.tar")}
+		r.scsi.set(func() {
+			r.scsi.refuse[0x92] = locating
+			r.scsi.position = 1000
+		})
+		if st := r.status(); st.State != tape.StateMoving || st.Tape != nil {
+			t.Errorf("the state is %+v with %+v", st, st.Tape)
+		}
+		r.want("Format", r.Format(t.Context(), options), tape.ErrBusy)
+		r.wantCalls()
+		r.scsi.set(func() { delete(r.scsi.refuse, 0x92) })
+		if got := r.loadedTape().Content; got != tape.ContentOther {
+			t.Errorf("the content is %s", got)
+		}
+		r.want("Format", r.Format(t.Context(), options), tape.ErrNotBlank)
+	})
+}
+
+// The first look at a tape fails, and the second one does not.
+func TestSecondLookAtATape(t *testing.T) {
+	t.Parallel()
+	aborted := sense{key: 0xB, code: 0x4700}
+	for _, tt := range []struct {
+		name   string
+		data   []any
+		first  sense
+		fails  int // how many times
+		want   tape.Content
+		format error
+	}{
+		{"blank", nil, aborted, 1, tape.ContentBlank, nil},
+		{"data", []any{[]byte("holiday.tar")}, aborted, 1, tape.ContentOther, tape.ErrNotBlank},
+		{"it fails again", nil, aborted, 2, tape.ContentUnknown, nil},
+		{"it always fails", nil, aborted, 1000, tape.ContentUnknown, tape.ErrNotBlank},
+		// Something was there, whatever the drive says later.
+		{"unreadable once", nil, unreadable, 1, tape.ContentUnknown, tape.ErrNotBlank},
+		{"no data where some was expected", nil, sense{key: 8, code: 0x1401}, 1, tape.ContentUnknown, tape.ErrNotBlank},
+		{"data that was unreadable once", []any{[]byte("holiday.tar")}, unreadable, 1, tape.ContentOther, tape.ErrNotBlank},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t)
+			r.tape.blocks[0] = tt.data
+			reads := 0
+			r.scsi.onCommand = func(cdb []byte) {
+				if cdb[0] != 0x08 {
+					return
+				}
+				reads++
+				r.scsi.set(func() {
+					if delete(r.scsi.refuse, 0x08); reads <= tt.fails {
+						r.scsi.refuse[0x08] = tt.first
+					}
+				})
+			}
+			if got := r.loadedTape().Content; got != tt.want {
+				t.Errorf("the tape is %s, want %s", got, tt.want)
+			}
+			r.want("Format", r.Format(t.Context(), options), tt.format)
+			if tt.format == nil {
+				r.wantCalls("format")
+				return
+			}
+			r.wantCalls()
+			if tt.fails == 1 {
+				r.must(r.Erase(t.Context(), r.tape.serial))
+				if got := r.loadedTape().Content; got != tape.ContentBlank {
+					t.Errorf("after the erasure, the tape is %s", got)
+				}
+			}
+		})
+	}
+}
+
 // TestUnknownHealth: what the drive does not say is not 0, and not "no alerts".
 func TestUnknownHealth(t *testing.T) {
 	for page, unknown := range map[byte]func(tape.Status) bool{

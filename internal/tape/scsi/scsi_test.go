@@ -489,6 +489,12 @@ func TestErrors(t *testing.T) {
 		{"good", Response{}, nil, nil, ""},
 		{"good with sense", Response{Driver: 8}, nil, nil, ""},
 		{"recovered", checkCondition(1, 0x5D, 0), nil, nil, ""},
+		{"operation in progress", checkCondition(0, 0, 0x16), ErrMoving, nil, "sense 0/0016h"},
+		{"erasing", checkCondition(0, 0, 0x18), ErrMoving, nil, ""},
+		{"rewinding", checkCondition(0, 0, 0x1A), ErrMoving, nil, ""},
+		// From a recording of an HP LTO-5 drive: TEST UNIT READY, with the progress in the last bytes.
+		{"locating", descriptor(0x70, 0, 0, 0, 0, 0, 0, 0x10, 0, 0, 0, 0, 0, 0x19, 0, 0x80, 0x19, 0xFD, 0, 0, 0, 0, 0, 0), ErrMoving, nil, "sense 0/0019h"},
+		{"no sense", checkCondition(0, 0, 0), nil, nil, ""},
 		{"no tape", checkCondition(2, 0x3A, 0), ErrNoMedium, ErrNotReady, "sense 2/3A00h"},
 		{"loading", checkCondition(2, 0x04, 1), ErrBecomingReady, ErrNotReady, ""},
 		{"not loaded", checkCondition(2, 0x04, 2), ErrNotLoaded, ErrNotReady, ""},
@@ -515,7 +521,7 @@ func TestErrors(t *testing.T) {
 		{"fixed, key only", descriptor(0x70, 0, 6), ErrUnitAttention, nil, ""},
 		// Byte 7 says that bytes 12 and 13 are not valid.
 		{"fixed, short", descriptor(0x70, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x3A, 0), ErrNotReady, nil, "2/0000h"},
-		{"no sense", Response{Status: 2}, ErrFailed, nil, "CHECK CONDITION"},
+		{"no sense data", Response{Status: 2}, ErrFailed, nil, "CHECK CONDITION"},
 		{"unknown sense", descriptor(0x7F, 0, 2, 0), ErrFailed, nil, ""},
 		{"sense wins over host status", func() Response { r := checkCondition(2, 0x3A, 0); r.Host = 0x10; return r }(), ErrNoMedium, nil, ""},
 		{"busy", Response{Status: 0x08}, ErrBusy, nil, ""},

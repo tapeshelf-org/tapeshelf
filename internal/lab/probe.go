@@ -193,7 +193,7 @@ func (l *lab) probeDrive(ctx context.Context, r *report, table *table, p *probed
 		problem("cartridge memory of partition 1", err)
 	}
 	p.Cartridge = describeCartridge(c, second)
-	p.Beginning = l.readBeginning(p.Drive)
+	p.Beginning = readBeginning(ctx, dev, r.say)
 	fmt.Fprintf(l.out, "Tape in the drive:\n%s", tapeIdentity{Drive: id, Medium: scsi.Medium{WriteProtected: p.Protected}, Cartridge: c, Beginning: p.Beginning}.describe())
 }
 
@@ -287,6 +287,9 @@ func probeSummary(l *lab, results []*probed) string {
 	for _, p := range results {
 		fmt.Fprintf(&b, "Drive at %s: %s, firmware %s\n", p.Drive.SG, p.Model, p.Firmware)
 		fmt.Fprintf(&b, "  tape ready: %s\n  TapeAlert flags: %s\n", p.Ready, strings.Join(append(slices.Clone(p.Alerts), fmt.Sprintf("(%d set)", len(p.Alerts))), ", "))
+		if p.Beginning != "" {
+			fmt.Fprintf(&b, "  beginning of the tape: %s\n", p.Beginning)
+		}
 		fmt.Fprintf(&b, "  log pages: %s\n", strings.Join(p.LogPages, " "))
 		if slices.Contains(p.LogPages, "34h") {
 			b.WriteString("  the drive counts repositions (log page 34h)\n")

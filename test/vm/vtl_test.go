@@ -200,7 +200,7 @@ func (m machine) recognised() {
 		m.blank(name)
 		m.insert(drive, name)
 		out, err := m.contain("", "tapeshelf lab probe --drive "+devices[drive])
-		for _, want := range []string{tt.is, name + "_", tt.tape, "tape ready: ok"} {
+		for _, want := range []string{tt.is, name + "_", tt.tape, "tape ready: ok", "beginning of the tape: nothing, because the tape is blank"} {
 			if err != nil || !strings.Contains(out, want) {
 				m.t.Errorf("lab probe does not say %q: %v\n%s", want, err, out)
 			}

@@ -4,7 +4,7 @@ package lab
 
 import "github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 
-func openTapeNode(string, bool) (tapeNode, error) { return nil, errNotLinux }
+func openTapeNode(string) (tapeNode, error) { return nil, errNotLinux }
 
 func openRoute(string, string) (*scsi.Device, error) { return nil, errNotLinux }
 

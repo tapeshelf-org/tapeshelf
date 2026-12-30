@@ -41,7 +41,7 @@ func TestHeaderLayout(t *testing.T) {
 // Nothing but a character device of the right driver is opened.
 func TestOnlyTapeNodes(t *testing.T) {
 	for _, path := range []string{"/dev/null", "/dev/zero", t.TempDir(), filepath.Join(t.TempDir(), "missing")} {
-		if n, err := openTapeNode(path, true); err == nil {
+		if n, err := openTapeNode(path); err == nil {
 			n.close()
 			t.Errorf("openTapeNode(%s) = nil", path)
 		}

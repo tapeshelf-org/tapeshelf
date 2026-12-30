@@ -46,6 +46,9 @@ func Redact(x Exchange) Exchange {
 	case opWriteAttribute:
 		blank(x.Data)
 		redactAttributes(x.Out)
+	case opRead6: // what somebody has written on the tape, so not even its spaces stay
+		clear(x.Data)
+		blank(x.Out)
 	default:
 		blank(x.Data)
 		blank(x.Out)

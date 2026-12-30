@@ -87,6 +87,12 @@ type Drive struct {
 	cleaning  bool // a cleaning cartridge was at work at the last look
 	// moving is since when every look has found that the tape is not ready, or zero.
 	moving time.Time
+	// positioning is true if the tape was moved by something else at the last look, such as an
+	// earlier tapeshelf that was ended in the middle of a command.
+	positioning bool
+	// damaged is true after the drive has found the beginning of the tape unreadable. The tape
+	// does not count as blank then until it leaves the drive or is erased.
+	damaged bool
 
 	mu     sync.Mutex
 	user   string         // the operation that runs, or ""
@@ -375,14 +381,22 @@ const maxNews = 5
 
 // ask is look with an open device.
 func (d *Drive) ask(ctx context.Context, dev *scsi.Device) (st tape.Status, err error) {
+	d.positioning = false
 	for range maxNews {
-		if st, err = d.askOnce(ctx, dev); !news(err) {
+		st, err = d.askOnce(ctx, dev)
+		if errors.Is(err, scsi.ErrMoving) {
+			// Whatever moves it can also have changed it. This is no calibration.
+			d.known, d.moving, d.positioning = nil, time.Time{}, true
+			return d.status(tape.StateMoving), nil
+		}
+		if !news(err) {
 			return st, err
 		}
 		d.log.Info("the drive has news", "news", err)
 		// The tape may be another one, or the same after a reset, which begins everything
 		// again.
 		d.known, d.moving = nil, time.Time{}
+		d.damaged = d.damaged && !errors.Is(err, scsi.ErrMediumChanged)
 	}
 	// It goes on resetting, or somebody changes tapes all the time.
 	d.log.Warn("the drive does not come to rest", "news", err)
@@ -421,6 +435,7 @@ func (d *Drive) askOnce(ctx context.Context, dev *scsi.Device) (tape.Status, err
 	if state != tape.StateLoaded {
 		d.known = nil
 	}
+	d.damaged = d.damaged && state != tape.StateNoTape
 	if calibrating, err := d.calibrates(dev, state); err != nil {
 		return tape.Status{}, err
 	} else if calibrating {
@@ -432,7 +447,7 @@ func (d *Drive) askOnce(ctx context.Context, dev *scsi.Device) (tape.Status, err
 	}
 	inserted := state == tape.StateLoaded && d.known == nil
 	if inserted {
-		identify := func() (identity, error) { return identify(ctx, dev, d.info.Generation, d.log) }
+		identify := func() (identity, error) { return d.identify(ctx, dev) }
 		if incompatible {
 			identify = func() (identity, error) { return identifyIncompatible(dev, d.info.Generation, d.log) }
 		}
@@ -461,6 +476,29 @@ func (d *Drive) askOnce(ctx context.Context, dev *scsi.Device) (tape.Status, err
 		st.Tape = new(d.known.Tape)
 	}
 	return st, nil
+}
+
+// identify is the function identify, which it calls a second time if the first look has left a
+// doubt: the first commands after an insertion can fail for reasons that pass. Neither a second
+// look nor a later one makes a tape blank on which the drive has found a place that it could
+// not read, because only something that was written can be unreadable.
+func (d *Drive) identify(ctx context.Context, dev *scsi.Device) (id identity, err error) {
+	for range 2 {
+		if id, err = identify(ctx, dev, d.info.Generation, d.log); err != nil {
+			return id, err
+		}
+		if errors.Is(id.doubt, scsi.ErrMedium) {
+			d.damaged = true
+		}
+		if id.doubt == nil {
+			break
+		}
+	}
+	if d.damaged && id.Content == tape.ContentBlank {
+		d.log.Warn("the content of the tape stays unknown, because its beginning could not be read before")
+		id.Content = tape.ContentUnknown
+	}
+	return id, nil
 }
 
 // calibrates reports whether the drive measures a new tape; see tape.Status.Calibrating.
@@ -713,7 +751,7 @@ func (d *Drive) Eject() error {
 		return err
 	}
 	defer end()
-	st, err := d.look(ctx)
+	st, err := d.settled(ctx)
 	switch {
 	case err != nil:
 		return err
@@ -754,6 +792,21 @@ func (d *Drive) Eject() error {
 	return err
 }
 
+// settled is look, but it waits for the end of a movement that something else has begun.
+func (d *Drive) settled(ctx context.Context) (tape.Status, error) {
+	for begun := time.Now(); ; {
+		st, err := d.look(ctx)
+		if err != nil || !d.positioning || time.Since(begun) >= settleLimit {
+			return st, err
+		}
+		select {
+		case <-ctx.Done():
+			return tape.Status{}, ctx.Err()
+		case <-time.After(loadEvery):
+		}
+	}
+}
+
 // loaded returns the tape in the drive, or why there is none that can be used now. With
 // fresh it reads the tape even if it is known.
 func (d *Drive) loaded(ctx context.Context, fresh bool) (*identity, error) {
@@ -761,7 +814,7 @@ func (d *Drive) loaded(ctx context.Context, fresh bool) (*identity, error) {
 		d.known = nil
 	}
 	d.refreshed = time.Time{} // so that the chip is compared
-	st, err := d.look(ctx)
+	st, err := d.settled(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -863,6 +916,7 @@ func (d *Drive) Erase(ctx context.Context, cartridge string) error {
 	if err != nil {
 		return err
 	}
+	d.damaged = false
 	id, err := d.loaded(context.WithoutCancel(ctx), true)
 	if err != nil {
 		return fmt.Errorf("after the erasure: %w", err)

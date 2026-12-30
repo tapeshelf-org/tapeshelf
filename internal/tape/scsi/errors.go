@@ -25,6 +25,9 @@ var (
 	ErrBecomingReady     = errors.New("the drive is still loading the tape")
 	ErrNotLoaded         = errors.New("a tape is in the drive but not loaded")
 	ErrCleaningCartridge = errors.New("a cleaning cartridge is in the drive")
+	// ErrMoving is not an ErrNotReady: the tape is loaded, and the drive has not come to the end
+	// of a movement that somebody else has begun. The command was not carried out.
+	ErrMoving = errors.New("the drive is still moving the tape")
 
 	// News that the drive attached to this command, which it did not carry out.
 	// The same command can be sent again.

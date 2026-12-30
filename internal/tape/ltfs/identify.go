@@ -23,6 +23,8 @@ type identity struct {
 	// volume without a change. LTFS decides the same way; see ltfs_mount in
 	// libltfs/ltfs.c.
 	clean bool
+	// doubt is why Content is tape.ContentUnknown, or nil if the drive cannot read the tape at all.
+	doubt error
 }
 
 // firstBytes is how much of a block identify reads. A label is shorter, and the name of
@@ -42,7 +44,7 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 			return identity{}, about
 		}
 		log.Warn("the content of the tape stays unknown", "step", what, "err", err)
-		id.Content, id.Volume = tape.ContentUnknown, tape.VolumeInfo{}
+		id.Content, id.Volume, id.doubt = tape.ContentUnknown, tape.VolumeInfo{}, err
 		return id, nil
 	}
 
@@ -316,7 +318,7 @@ func deviceError(err error) error {
 		return nil
 	case scsi.InUse(err), errors.Is(err, scsi.ErrReserved): // the second by another computer
 		return wrap(tape.ErrInUse)
-	case errors.Is(err, scsi.ErrBusy):
+	case errors.Is(err, scsi.ErrBusy), errors.Is(err, scsi.ErrMoving):
 		return wrap(tape.ErrBusy)
 	case errors.Is(err, scsi.ErrNoDevice), errors.Is(err, scsi.ErrTimeout), errors.Is(err, scsi.ErrTransport):
 		return wrap(tape.ErrDriveGone)

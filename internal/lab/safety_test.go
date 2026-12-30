@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -132,20 +131,63 @@ func TestDescribeBeginning(t *testing.T) {
 	copy(tar[257:], "ustar")
 	for _, tt := range []struct {
 		block []byte
-		err   error
 		want  string
 	}{
-		{[]byte("VOL1LAB001L             LTFS"), nil, "LTFS volume"},
-		{[]byte("VOL1ARCH01"), nil, "backup program"},
-		{tar, nil, "tar archive"},
-		{[]byte("secret words"), nil, "unknown kind, in a block of 12 bytes"},
-		{nil, nil, "file mark"},
-		{nil, syscall.EIO, "blank"},
-		{nil, syscall.ENOMEM, "more than 512 KiB"},
-		{nil, syscall.EACCES, "not read"},
+		{[]byte("VOL1LAB001L             LTFS"), "LTFS volume"},
+		{[]byte("VOL1ARCH01"), "backup program"},
+		{tar, "tar archive"},
+		{[]byte("secret words"), "unknown kind, in a block of 12 bytes"},
+		{nil, "file mark"},
+		{make([]byte, beginningLength), "64 KiB or more"},
 	} {
-		if got := describeBeginning(tt.block, tt.err); !strings.Contains(got, tt.want) {
-			t.Errorf("describeBeginning(%.10q, %v) = %q, want %q in it", tt.block, tt.err, got, tt.want)
+		if got := describeBeginning(tt.block); !strings.Contains(got, tt.want) {
+			t.Errorf("describeBeginning(%.10q) = %q, want %q in it", tt.block, got, tt.want)
+		}
+	}
+}
+
+// A tape is blank only if the drive says so for every partition.
+func TestBeginningOfATape(t *testing.T) {
+	type failures = map[byte][][3]byte
+	const ready, locate, read = 0x00, 0x92, 0x08
+	aborted, unreadable, locating, inserted := [3]byte{0xB, 0x47, 0}, [3]byte{3, 0x11, 0}, [3]byte{0, 0, 0x19}, [3]byte{6, 0x28, 0}
+	data := [][]byte{[]byte("holiday.tar")}
+	for _, tt := range []struct {
+		name          string
+		first, second [][]byte
+		failures      failures
+		want          string
+	}{
+		{"blank", nil, nil, nil, blankTape},
+		{"data", data, nil, nil, "data of an unknown kind"},
+		{"file mark", [][]byte{nil, data[0]}, nil, nil, "a file mark"},
+		{"data on the second partition", nil, data, nil, "there is data in partition 1"},
+		{"the tape was just inserted", nil, nil, failures{ready: {inserted}}, blankTape},
+		{"the tape still moves", nil, nil, failures{ready: {locating, locating, locating}}, blankTape},
+		{"it moves again", nil, nil, failures{locate: {locating}}, blankTape},
+		{"data, and the tape moves again", data, nil, failures{locate: {locating}}, "data of an unknown kind"},
+		{"it does not stop", nil, nil, failures{locate: {locating, locating}}, "not read"},
+		{"a failure that passes", nil, nil, failures{read: {aborted}}, blankTape},
+		{"a failure that stays", nil, nil, failures{read: {aborted, aborted}}, "not read"},
+		{"unreadable", nil, nil, failures{read: {unreadable, unreadable}}, "not read"},
+		{"unreadable once", nil, nil, failures{read: {unreadable}}, "not read"},
+	} {
+		f := newFakeLab(t)
+		f.connect()
+		f.blocks, f.second = tt.first, tt.second
+		f.drive.failures = tt.failures
+		dir := f.must("probe")
+		var results []*probed
+		readReport(t, dir, &results)
+		if len(results) != 1 || !strings.Contains(results[0].Beginning, tt.want) {
+			t.Errorf("%s: %+v, want %q", tt.name, results, tt.want)
+			continue
+		}
+		if got := results[0].Beginning; tt.want != blankTape && strings.Contains(got, "blank") {
+			t.Errorf("%s: %q", tt.name, got)
+		}
+		if !strings.Contains(f.out.String(), results[0].Beginning) {
+			t.Errorf("%s: the terminal does not say it:\n%s", tt.name, f.out)
 		}
 	}
 }

@@ -45,6 +45,10 @@ const (
 	loadLimit = 20 * time.Minute
 	loadGrace = 15 * time.Second
 
+	// settleLimit is how long an operation waits for the end of a movement of the tape that
+	// something else has begun. A whole LTO tape goes by in less than two minutes.
+	settleLimit = 3 * time.Minute
+
 	// A new LTO-9 tape is calibrated first; see tape.Status.Calibrating. A drive that does
 	// not say so is believed to do it when the tape is not ready after
 	// calibrationAssumed: one that was calibrated before takes 30 seconds at most.

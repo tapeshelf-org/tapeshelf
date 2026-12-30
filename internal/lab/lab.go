@@ -56,7 +56,7 @@ type lab struct {
 	sys, dev, proc string // "/sys", "/dev" and "/proc"
 	openSCSI       func(path string) (*scsi.Device, error)
 	openWritable   func(path string) (*scsi.Device, error)
-	openTape       func(path string, write bool) (tapeNode, error)
+	openTape       func(path string) (tapeNode, error)
 	openRoute      func(route, path string) (*scsi.Device, error)
 	newLTFS        func(ltfs.Config) (ltfsDevice, error)
 	ltfsVersion    func(context.Context) (string, error)

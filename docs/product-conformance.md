@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1530 decisions; 1507 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1531 decisions; 1508 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -664,6 +664,7 @@ As of December 24, 2026: 1530 decisions; 1507 with a test, 23 not testable here;
 | A cleaning cartridge cleans, and the job asks for its tape again. | `internal/tape/blanktape` `TestCleaningCartridgeInsteadOfATape`; `test/e2e` `TestCleanTheDrive` |
 | Only destroyed or retired tapes may be erased, with the files that exist nowhere else; also a copy of that volume. | `internal/library` `TestWhichTapesMayBeErased`, `TestFilesThatExistNowhereElse`; `test/e2e` `TestEraseATapeThatWasGivenUp` |
 | A tape of another tapeshelf is asked about, named, with a warning that a lost catalog can come from it. | `internal/tape/blanktape` `TestTapesThatAreAskedAbout` (case "a tape of another tapeshelf"); `test/e2e` `TestTapeOfAnotherTapeshelf` |
+| A tape that still moves is not judged; a first look that fails gets a second one, and a tape whose beginning was unreadable once is not blank until it is erased or inserted again. | `internal/tape/ltfs` `TestTapeThatIsStillMoving`, `TestLocateThatDidNotHappen`, `TestSecondLookAtATape`, `TestIdentify`; `internal/tape/scsi` `TestErrors`; `internal/lab` `TestBeginningOfATape` |
 | Interrupted formatting or erasing, or data of a failed drive test, is not blank and is asked about. | `test/e2e` `TestTapeOfACancelledTest`, `TestPowerCutDuringErase`; `internal/tape/blanktape` `TestInterruptedErase` |
 | A format that was interrupted uses up its tape number. | `internal/library` `TestANumberIsUsedFromBeginOn` |
 | ERASE is exactly that word, checked by the server. | `internal/tape/blanktape` `TestTapesThatAreAskedAbout` |

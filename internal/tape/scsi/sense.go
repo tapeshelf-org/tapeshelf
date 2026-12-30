@@ -101,7 +101,15 @@ func (s Sense) kind() error {
 		return ErrFilemark
 	}
 	switch s.Key {
-	case keyNoSense, keyRecovered:
+	case keyNoSense:
+		switch code {
+		// An operation, an erasure, a locate or a rewind is in progress (SPC-4). A recording of an
+		// HP LTO-5 drive has 0019h as the answer to TEST UNIT READY.
+		case 0x0016, 0x0018, 0x0019, 0x001A:
+			return ErrMoving
+		}
+		return nil
+	case keyRecovered:
 		return nil
 	case keyBlankCheck:
 		// Nothing but "end-of-data detected" proves that nothing was written. 1401h

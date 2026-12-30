@@ -687,7 +687,7 @@ A job that needs a blank tape, also a drive test, does this:
 
 | In the drive | What happens |
 | --- | --- |
-| a blank tape that the drive can write | It is used. Blank means that the drive has proved it. Any doubt, such as an error while reading, counts as "not blank". |
+| a blank tape that the drive can write | It is used. Blank means that the drive has proved it. Any doubt, such as an error while reading, counts as "not blank". While the drive still moves the tape, tapeshelf waits and does not judge it. If the first look fails, there is a second one, but a tape whose beginning the drive could not read once stays "not blank" until it is erased or inserted again. |
 | a tape of the library | It stays in the drive, and nothing is written to it. If somebody has inserted it by mistake, the message names it and its number, and the page "Insert a tape" has "Eject now". |
 | a blank tape on a cartridge of the library | The same, as long as the catalog counts on that cartridge. |
 | a tape with data that nobody here counts on | The job asks. The user types ERASE, or inserts another tape. |
