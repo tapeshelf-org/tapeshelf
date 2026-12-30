@@ -365,6 +365,165 @@ func TestFormatThatWasCutOff(t *testing.T) {
 	}
 }
 
+// Another program, such as tapeshelf lab, has the drive for a moment. It can keep both ways to it
+// busy: the one of a Drive and the one of LTFS.
+func TestAnotherProgramHasTheDrive(t *testing.T) {
+	t.Parallel()
+	formatted := func(r *rig) { r.must(r.Format(r.t.Context(), options)) }
+	mount := func(r *rig) error {
+		v, err := r.Mount(r.t.Context(), tape.ReadWrite)
+		if err == nil {
+			err = v.Unmount()
+		}
+		return err
+	}
+	for name, tt := range map[string]struct {
+		before func(*rig)
+		do     func(*rig) error
+		what   string // the program that is kept from the drive
+	}{
+		"format": {func(*rig) {}, func(r *rig) error { return r.Format(r.t.Context(), options) }, "format"},
+		"erase":  {formatted, func(r *rig) error { return r.Erase(r.t.Context(), r.tape.serial) }, "wipe"},
+		"mount":  {formatted, mount, "mount"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				busy := func(r *rig, is bool) { r.scsi.set(func() { r.scsi.busy = is }) }
+				r := newRig(t)
+				tt.before(r)
+				busy(r, true)
+				time.AfterFunc(5*time.Second, func() { busy(r, false) })
+				begun := time.Now()
+				r.must(tt.do(r))
+				if took := time.Since(begun); took < 5*time.Second || took > 6*time.Second {
+					t.Errorf("it took %v", took)
+				}
+
+				// It comes back right before LTFS, and each time again.
+				r = newRig(t)
+				tt.before(r)
+				r.ltfs.called()
+				tries := 0
+				r.ltfs.on(func(what string) error {
+					if what != tt.what {
+						return nil
+					}
+					if tries++; tries < 4 {
+						return tape.ErrInUse
+					}
+					return nil
+				})
+				r.must(tt.do(r))
+				if tries != 4 {
+					t.Errorf("LTFS was started %d times", tries)
+				}
+
+				// It stays.
+				r = newRig(t)
+				tt.before(r)
+				r.status()
+				r.ltfs.called()
+				busy(r, true)
+				begun = time.Now()
+				err := tt.do(r)
+				r.want(name, err, tape.ErrInUse)
+				if took := time.Since(begun); errors.Is(err, tape.ErrDriveGone) || took < 10*time.Second || took > time.Minute {
+					t.Errorf("%v after %v", err, took)
+				}
+				r.wantCalls()
+				// Nobody waits for the state, because it is asked for again soon.
+				begun = time.Now()
+				_, err = r.Status(t.Context())
+				if r.want("Status", err, tape.ErrInUse); time.Since(begun) != 0 {
+					t.Errorf("Status took %v", time.Since(begun))
+				}
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+				defer cancel()
+				r.want("Load with a deadline", r.Load(ctx), tape.ErrInUse)
+				if took := time.Since(begun); took > 2*time.Second {
+					t.Errorf("Load took %v although its context had ended", took)
+				}
+			})
+		})
+	}
+}
+
+// What the other program does with the tape is seen before the next attempt.
+func TestAnotherProgramChangesTheTape(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		during := func(r *rig, change func()) {
+			r.ltfs.called()
+			r.ltfs.on(func(what string) error {
+				if what == "leftover" {
+					return nil
+				}
+				change()
+				return tape.ErrInUse
+			})
+		}
+		r := newRig(t)
+		during(r, func() { r.tape.blocks[0] = []any{[]byte("holiday.tar")} })
+		r.want("Format", r.Format(t.Context(), options), tape.ErrNotBlank)
+		r.wantCalls("format")
+
+		// A tape that cannot be read any more is not blank either.
+		r = newRig(t)
+		during(r, func() { r.tape.blocks[0] = []any{unreadable} })
+		r.want("Format", r.Format(t.Context(), options), tape.ErrNotBlank)
+		r.wantCalls("format")
+
+		r = newRig(t)
+		other := newCartridge("OTHER")
+		other.format("Family archive", "T00010")
+		during(r, func() { r.scsi.insert(other) })
+		r.want("Erase", r.Erase(t.Context(), r.tape.serial), tape.ErrWrongTape)
+		r.wantCalls("wipe")
+
+		r = newRig(t)
+		r.must(r.Format(t.Context(), options))
+		during(r, func() { r.scsi.set(func() { r.scsi.reel = newCartridge("OTHER") }) })
+		_, err := r.Mount(t.Context(), tape.ReadWrite)
+		r.want("Mount", err, tape.ErrNoVolume)
+		r.wantCalls("mount")
+	})
+}
+
+// A job never gets into the look at an inserted tape: the programs of LTFS begin when the Drive
+// has closed the device. The registry gives the drive to a job while the look still goes on,
+// because a command cannot be cancelled. fakeLTFS fails if the device is open.
+func TestJobDuringTheLookAtATape(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		reading, looks := make(chan struct{}), 0
+		r.scsi.onCommand = func(cdb []byte) {
+			if cdb[0] == 0x08 { // READ
+				if looks++; looks == 1 {
+					close(reading)
+					time.Sleep(time.Minute)
+				}
+			}
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		asked := make(chan error)
+		go func() {
+			_, err := r.Status(ctx)
+			asked <- err
+		}()
+		<-reading
+		cancel()
+		r.want("Status", <-asked, context.Canceled)
+		begun := time.Now()
+		r.must(r.Format(t.Context(), options))
+		if took := time.Since(begun); took < time.Minute {
+			t.Errorf("the format began %v after the look", took)
+		}
+		r.wantCalls("format")
+	})
+}
+
 // TestEraseThatWasCutOff ends mkltfs, and somebody changes the tape before the next try.
 func TestEraseThatWasCutOff(t *testing.T) {
 	r := newRig(t)

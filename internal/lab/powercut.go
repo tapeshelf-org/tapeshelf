@@ -210,7 +210,7 @@ func (l *lab) powercutWrite(ctx context.Context, args []string) (err error) {
 	if err := t.prepare(ctx, &o, r); err != nil {
 		return err
 	}
-	v, err := t.mount(ctx, ltfs.MountOptions{})
+	v, err := t.mount(ctx, r, ltfs.MountOptions{})
 	if err != nil {
 		return err
 	}

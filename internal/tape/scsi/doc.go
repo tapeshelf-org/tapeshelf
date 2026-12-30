@@ -16,9 +16,10 @@
 //     Inquiry does not collect them ([HP5] pre-execution checks). During a job,
 //     such an error returned here is one that LTFS never sees, so the caller
 //     must act on it.
-//   - LTFS opens /dev/sg* with O_EXCL ([LTFS] linux/sg/sg_tape.c). While it runs,
-//     Open returns ErrBusy; while a Device is open, LTFS cannot start. Open a
-//     Device only for as long as it is needed.
+//   - LTFS opens /dev/sg* with O_EXCL ([LTFS] linux/sg/sg_tape.c), and so does Open.
+//     While LTFS or another Device has it, Open returns ErrBusy, and InUse is true for
+//     the error; while a Device is open, LTFS cannot start. Open a Device only for as
+//     long as it is needed.
 //   - A command cannot be cancelled. If it times out, Linux aborts it and may
 //     reset the drive, so the timeouts are generous.
 //

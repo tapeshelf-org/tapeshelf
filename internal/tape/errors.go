@@ -15,6 +15,9 @@ var (
 	ErrNoTape = errors.New("no tape in the drive")
 	// ErrBusy means that something else uses the drive or the volume.
 	ErrBusy = errors.New("the tape drive is busy")
+	// ErrInUse means that a program which is not this one uses the drive. Nothing was done
+	// with the tape. It is an ErrBusy, and a job waits until the drive is free.
+	ErrInUse error = inUse{}
 
 	// ErrGeneration means that the drive cannot read the tape, or cannot write it
 	// when the operation writes.
@@ -44,6 +47,12 @@ type programEnded struct{}
 
 func (programEnded) Error() string { return "LTFS ended before it was done" }
 func (programEnded) Unwrap() error { return ErrDriveGone }
+
+// inUse is a type of its own so that its text says who has the drive.
+type inUse struct{}
+
+func (inUse) Error() string { return "another program uses the tape drive" }
+func (inUse) Unwrap() error { return ErrBusy }
 
 // IsFinal reports whether an error of reading concerns the whole volume. After any other
 // one, such as ErrMedia, other files may still be readable.

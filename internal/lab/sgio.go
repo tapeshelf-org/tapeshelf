@@ -273,11 +273,11 @@ func (run *sgioRun) all(ctx context.Context) (err error) {
 	if err := run.shortPhases(ctx, stateBefore); err != nil {
 		return err
 	}
-	run.label("before the mount, through /dev/sg*", labBarcode+"001L5", run.writeLabel, run.readLabel)
+	run.label(ctx, "before the mount, through /dev/sg*", labBarcode+"001L5", run.writeLabel, run.readLabel)
 
 	mount := func(opts ltfs.MountOptions) error {
 		run.r.say("Mounting the tape.")
-		v, err := run.t.mount(ctx, opts)
+		v, err := run.t.mount(ctx, run.r, opts)
 		if err == nil {
 			run.v = v
 		}
@@ -304,7 +304,7 @@ func (run *sgioRun) all(ctx context.Context) (err error) {
 	if err := run.whileWriting(ctx); err != nil {
 		return err
 	}
-	run.label("while mounted, through LTFS", labBarcode+"002L5", func(code string) error {
+	run.label(ctx, "while mounted, through LTFS", labBarcode+"002L5", func(_ context.Context, code string) error {
 		return run.l.setAttribute(run.v.Dir(), attributeBarcode, code)
 	}, run.readLabel)
 	if err := run.clear(ctx); err != nil {
@@ -313,11 +313,11 @@ func (run *sgioRun) all(ctx context.Context) (err error) {
 	if err := unmount(); err != nil {
 		return err
 	}
-	run.label("after the unmount: is the one from LTFS still there?", "", nil, run.readLabel)
+	run.label(ctx, "after the unmount: is the one from LTFS still there?", "", nil, run.readLabel)
 	if err := run.shortPhases(ctx, stateAfter); err != nil {
 		return err
 	}
-	run.label("after the unmount, through /dev/sg*", labBarcode+"003L5", run.writeLabel, run.readLabel)
+	run.label(ctx, "after the unmount, through /dev/sg*", labBarcode+"003L5", run.writeLabel, run.readLabel)
 
 	// The label must not harm the volume, and the files must be good.
 	if err := mount(ltfs.MountOptions{ReadOnly: true}); err != nil {
@@ -329,12 +329,12 @@ func (run *sgioRun) all(ctx context.Context) (err error) {
 	if err := unmount(); err != nil {
 		return err
 	}
-	run.label("after another mount: is it still there?", "", nil, run.readLabel)
+	run.label(ctx, "after another mount: is it still there?", "", nil, run.readLabel)
 	return run.r.save()
 }
 
 // device opens a route.
-func (run *sgioRun) device(route string) (*scsi.Device, error) {
+func (run *sgioRun) device(ctx context.Context, route string) (*scsi.Device, error) {
 	path := ""
 	if d := run.t.Drive; d != nil {
 		path = map[string]string{routeSG: d.SG, routeBSG: d.BSG, routeNST: d.NST}[route]
@@ -348,8 +348,10 @@ func (run *sgioRun) device(route string) (*scsi.Device, error) {
 		return nil, errors.New("a directory has no drive")
 	case path == "":
 		return nil, errors.New("the kernel has no such device for the drive")
+	case route == routeSG && run.v != nil:
+		return run.l.openSCSI(path) // LTFS has it, and that is the result
 	case route == routeSG:
-		return run.l.openSCSI(path)
+		return openFree(ctx, run.r.say, run.l.openSCSI, path)
 	}
 	return run.l.openRoute(route, path)
 }
@@ -375,12 +377,12 @@ func (run *sgioRun) phase(ctx context.Context, state, route string, lasting time
 	var dev *scsi.Device
 	if route != routeNone {
 		// /dev/nst* can be open only once, so the two do not overlap.
-		d, openErr := run.device(route)
+		d, openErr := run.device(ctx, route)
 		if openErr == nil {
 			if err := run.recordedRound(p, d, start); err != nil {
 				return err
 			}
-			d, openErr = run.device(route)
+			d, openErr = run.device(ctx, route)
 		}
 		if openErr != nil {
 			run.r.change(func() { p.OpenErr = openErr.Error() })
@@ -734,23 +736,23 @@ func clearingVerdict(before, again, after []string) string {
 
 // writeLabel and readLabel use the cartridge memory while the tape is not
 // mounted. readLabel also works while it is, through LTFS.
-func (run *sgioRun) writeLabel(code string) error {
+func (run *sgioRun) writeLabel(ctx context.Context, code string) error {
 	if run.t.Drive == nil {
 		return errors.New("a directory has no cartridge memory")
 	}
-	dev, err := run.l.openWritable(run.t.Drive.SG)
+	dev, err := openFree(ctx, run.r.say, run.l.openWritable, run.t.Drive.SG)
 	if err != nil {
 		return err
 	}
 	return errors.Join(dev.WriteLabel(run.t.id.Cartridge.Serial, scsi.Label{Barcode: code}), dev.Close())
 }
 
-func (run *sgioRun) readLabel() (string, error) {
+func (run *sgioRun) readLabel(ctx context.Context) (string, error) {
 	route := routeSG
 	if run.v != nil {
 		route = routeAttributes
 	}
-	dev, err := run.device(route)
+	dev, err := run.device(ctx, route)
 	if err != nil {
 		return "", err
 	}
@@ -760,14 +762,14 @@ func (run *sgioRun) readLabel() (string, error) {
 
 // label writes a bar code and reads it back. Without write it expects the last
 // one that was stored. A failure is a result and not an error.
-func (run *sgioRun) label(when, code string, write func(string) error, read func() (string, error)) {
+func (run *sgioRun) label(ctx context.Context, when, code string, write func(context.Context, string) error, read func(context.Context) (string, error)) {
 	if !run.o.labels {
 		return
 	}
 	test := labelTest{When: when, Wrote: code}
 	var err error
 	if write != nil {
-		err = write(code)
+		err = write(ctx, code)
 	} else {
 		for _, l := range run.results.Labels {
 			if l.Wrote != "" && l.OK {
@@ -776,7 +778,7 @@ func (run *sgioRun) label(when, code string, write func(string) error, read func
 		}
 	}
 	if err == nil {
-		test.Read, err = read()
+		test.Read, err = read(ctx)
 	}
 	switch {
 	case err != nil:

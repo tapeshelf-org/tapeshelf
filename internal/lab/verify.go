@@ -253,7 +253,7 @@ func (v *verification) run(ctx context.Context) error {
 
 	v.r.say("Trying to mount the tape as it is.")
 	start := time.Now()
-	vol, mountErr := v.t.mount(ctx, ltfs.MountOptions{ReadOnly: true})
+	vol, mountErr := v.t.mount(ctx, v.r, ltfs.MountOptions{ReadOnly: true})
 	mount := step{Name: "mount", Seconds: seconds(start)}
 	if mountErr != nil {
 		mount.Error = mountErr.Error()
@@ -276,7 +276,10 @@ func (v *verification) run(ctx context.Context) error {
 		}
 		v.r.say("Repairing the tape with ltfsck: %s.", name)
 		start := time.Now()
-		_, err := v.t.ltfs.Repair(ctx, mode)
+		err := whenFree(ctx, v.r.say, func() error {
+			_, err := v.t.ltfs.Repair(ctx, mode)
+			return err
+		})
 		repair := &repairStep{Mode: name, Seconds: seconds(start)}
 		if err != nil {
 			repair.Error = err.Error()
@@ -285,7 +288,7 @@ func (v *verification) run(ctx context.Context) error {
 		if err := errors.Join(err, v.r.save()); err != nil {
 			return err
 		}
-		if vol, err = v.t.mount(ctx, ltfs.MountOptions{ReadOnly: true}); err != nil {
+		if vol, err = v.t.mount(ctx, v.r, ltfs.MountOptions{ReadOnly: true}); err != nil {
 			return err
 		}
 	}
@@ -321,7 +324,7 @@ func (v *verification) sameTape() error {
 // with the tape is in found.
 func (v *verification) check(ctx context.Context) (s checkStep, found, err error) {
 	start := time.Now()
-	result, found := v.t.ltfs.Check(ctx)
+	result, found := v.t.check(ctx, v.r)
 	s = checkStep{Seconds: seconds(start), Outcome: "good", Indexes: len(result.Indexes)}
 	if len(result.Indexes) > 0 {
 		newest := result.Indexes[0]

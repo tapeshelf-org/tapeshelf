@@ -27,6 +27,7 @@ func TestExplain(t *testing.T) {
 		{errors.Join(&config.InvalidError{Field: "numbering.digits", Reason: "must be 3 or 4."}), fault.BadRequest,
 			"numbering.digits must be 3 or 4.", map[string]any{"field": "numbering.digits"}},
 		{tape.ErrBusy, fault.DriveBusy, "The tape drive is busy.", nil},
+		{tape.ErrInUse, fault.DriveBusy, "Another program uses the tape drive, for example tapeshelf lab or a second tapeshelf. Wait until it is done, or end it, and try again.", nil},
 		{tape.ErrDriveGone, fault.NoDrive, "The tape drive does not answer. Check that it is switched on and connected.", nil},
 		{tape.ErrWrongTape, fault.WrongTape, "Another tape than the expected one is in the drive.", nil},
 		{tape.ErrNotBlank, fault.TapeNotBlank, "The tape in the drive is not blank.", nil},

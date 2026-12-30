@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
 
@@ -166,4 +167,56 @@ func TestRedactor(t *testing.T) {
 	if got := string(r.cleanJSON([]byte("  \"target\": \"a target\",\n"))); got != "  \"target\": \"a XXXXXX\",\n" {
 		t.Errorf("cleanJSON changed a name: %q", got)
 	}
+}
+
+// A tape was inserted a moment ago, and the drive agent of this computer looks at it.
+func TestAnotherProgramUsesTheDrive(t *testing.T) {
+	const says = "Another program uses the drive"
+	for _, command := range writingCommands {
+		name := strings.Join(command, " ")
+		f := newFakeLab(t)
+		f.connect()
+		f.blocks = [][]byte{[]byte("old data")}
+		f.busy = 1000
+		if _, err := f.do(slices.Concat(command, erase)...); !scsi.InUse(err) || errors.Is(err, scsi.ErrNoDevice) {
+			t.Errorf("%s = %v, want that the drive is in use", name, err)
+		}
+		f.untouched(name)
+		if n := strings.Count(f.out.String(), says); n != 1 {
+			t.Errorf("%s says %d times that it waits:\n%s", name, n, f.out)
+		}
+	}
+
+	f := newFakeLab(t)
+	f.connect()
+	f.busy = 5
+	formats := 0
+	f.inFormat = func() error {
+		if formats++; formats < 3 {
+			return tape.ErrInUse
+		}
+		return nil
+	}
+	f.must(append(slices.Clone(smallThroughput), erase...)...)
+	if formats != 3 || !strings.Contains(f.out.String(), says) {
+		t.Errorf("%d attempts to format:\n%s", formats, f.out)
+	}
+}
+
+// While the command waits for the drive, somebody inserts another tape.
+func TestAnotherTapeWhileTheDriveIsInUse(t *testing.T) {
+	f := newFakeLab(t)
+	f.connect()
+	f.blocks = [][]byte{[]byte("old data")}
+	formats := 0
+	f.inFormat = func() error {
+		formats++
+		f.drive.remember(scsi.AttrMediumSerial, "HA9999TEST", 32)
+		return tape.ErrInUse
+	}
+	_, err := f.do(append(slices.Clone(smallThroughput), erase...)...)
+	if err == nil || !strings.Contains(err.Error(), "HA9999TEST") || formats != 1 {
+		t.Errorf("%d attempts to format, and the error %v", formats, err)
+	}
+	f.untouched("throughput")
 }

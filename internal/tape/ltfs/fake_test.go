@@ -26,10 +26,12 @@ import (
 // contains its command line in the message "Launched by". Standard output is in
 // *.stdout.
 //
-// Two recordings need an explanation:
+// Three recordings need an explanation:
 //   - mount-needsrepair, check-needsrepair and repair come from a tape whose LTFS
 //     was killed after a sync and more data. The volume change reference in the
 //     cartridge memory was then changed by hand, as a drive does it.
+//   - format-inuse is format-nodevice with the line 30210I that an HP LTO-5 drive gave while
+//     another program had it open.
 //   - format-notape has an invented end. Its last two lines are missing in the
 //     original, because mkltfs repeats the lines before them for ever with the
 //     directory backend.

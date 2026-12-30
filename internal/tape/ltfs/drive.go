@@ -307,14 +307,37 @@ func (d *Drive) tidy(ctx context.Context) error {
 	return nil
 }
 
-// with opens the device for f. The caller has the hands.
-func (d *Drive) with(writable bool, f func(*scsi.Device) error) error {
-	dev, err := d.open(writable)
-	if err != nil {
-		return cmp.Or(deviceError(err), err)
+// with opens the device for f. The caller has the hands. An operation waits a while for
+// another program that uses the drive. Status does not, because somebody asks again soon.
+func (d *Drive) with(ctx context.Context, writable bool, f func(*scsi.Device) error) error {
+	d.mu.Lock()
+	waits := d.user != ""
+	d.mu.Unlock()
+	var patience scsi.Patience
+	for {
+		dev, err := d.open(writable)
+		if waits && scsi.InUse(err) && patience.Again(ctx) {
+			continue
+		}
+		if err != nil {
+			return cmp.Or(deviceError(err), err)
+		}
+		defer dev.Close()
+		return f(dev)
 	}
-	defer dev.Close()
-	return f(dev)
+}
+
+// whenFree calls f again while another program keeps the programs of LTFS from the drive. f has
+// to look at the tape each time, because the other program can have changed it.
+func (d *Drive) whenFree(ctx context.Context, f func() error) error {
+	var patience scsi.Patience
+	for {
+		err := f()
+		if !errors.Is(err, tape.ErrInUse) || !patience.Again(ctx) {
+			return err
+		}
+		d.log.Info("another program uses the drive; trying again", "err", err)
+	}
 }
 
 // look asks the drive what is in it. The caller has the hands.
@@ -323,7 +346,7 @@ func (d *Drive) look(ctx context.Context) (tape.Status, error) {
 		return tape.Status{}, err
 	}
 	var st tape.Status
-	err := d.with(false, func(dev *scsi.Device) (err error) {
+	err := d.with(ctx, false, func(dev *scsi.Device) (err error) {
 		st, err = d.ask(ctx, dev)
 		return err
 	})
@@ -634,7 +657,7 @@ func (d *Drive) Load(ctx context.Context) error {
 				return tape.ErrNoTape
 			case asked.IsZero():
 				// The drive refuses if it has no cartridge.
-				if err := d.with(false, pullIn); err != nil {
+				if err := d.with(ctx, false, pullIn); err != nil {
 					return err
 				}
 				asked = time.Now()
@@ -702,7 +725,7 @@ func (d *Drive) Eject() error {
 		return fmt.Errorf("the drive is %s: %w", st.State, tape.ErrBusy)
 	}
 	d.known = nil
-	err = d.with(false, func(dev *scsi.Device) error {
+	err = d.with(ctx, false, func(dev *scsi.Device) error {
 		// The drive forgets its counter when the tape is out.
 		moving := d.status(tape.StateMoving)
 		var err error
@@ -777,25 +800,29 @@ func (d *Drive) Format(ctx context.Context, opts tape.FormatOptions) error {
 		return err
 	}
 	defer end()
-	id, err := d.loaded(ctx, true)
-	if err != nil {
+	var cartridge, uuid string
+	err = d.whenFree(ctx, func() error {
+		id, err := d.loaded(ctx, true)
+		if err != nil {
+			return err
+		}
+		if err := d.writable(id); err != nil {
+			return err
+		}
+		if id.Content != tape.ContentBlank {
+			return fmt.Errorf("the content of the tape is %s: %w", id.Content, tape.ErrNotBlank)
+		}
+		cartridge = id.Cartridge
+		d.known = nil
+		uuid, err = d.programs.Format(ctx, FormatOptions{Name: opts.Name, Serial: opts.Barcode[:6], Existing: Blank, BlockSize: tapeBlock})
 		return err
-	}
-	if err := d.writable(id); err != nil {
-		return err
-	}
-	if id.Content != tape.ContentBlank {
-		return fmt.Errorf("the content of the tape is %s: %w", id.Content, tape.ErrNotBlank)
-	}
-	cartridge := id.Cartridge
-	d.known = nil
-	uuid, err := d.programs.Format(ctx, FormatOptions{Name: opts.Name, Serial: opts.Barcode[:6], Existing: Blank, BlockSize: tapeBlock})
+	})
 	if err != nil {
 		return err
 	}
 	// The volume is complete, so the rest is not interrupted.
 	ctx = context.WithoutCancel(ctx)
-	id, err = d.loaded(ctx, true)
+	id, err := d.loaded(ctx, true)
 	if err != nil {
 		return fmt.Errorf("after the format: %w", err)
 	}
@@ -805,7 +832,7 @@ func (d *Drive) Format(ctx context.Context, opts tape.FormatOptions) error {
 	if id.Volume.UUID != uuid {
 		return fmt.Errorf("the tape does not have the volume that was just made: %w", tape.ErrMedia)
 	}
-	if err := d.label(cartridge, opts.Name, opts.Barcode); err != nil {
+	if err := d.label(ctx, cartridge, opts.Name, opts.Barcode); err != nil {
 		return err
 	}
 	_, err = d.loaded(ctx, true)
@@ -819,21 +846,24 @@ func (d *Drive) Erase(ctx context.Context, cartridge string) error {
 		return err
 	}
 	defer end()
-	id, err := d.loaded(ctx, true)
+	err = d.whenFree(ctx, func() error {
+		id, err := d.loaded(ctx, true)
+		if err != nil {
+			return err
+		}
+		if cartridge == "" || id.Cartridge != cartridge {
+			return fmt.Errorf("the cartridge in the drive is %q, not %q: %w", id.Cartridge, cartridge, tape.ErrWrongTape)
+		}
+		if err := d.writable(id); err != nil {
+			return err
+		}
+		d.known = nil
+		return d.programs.Wipe(ctx)
+	})
 	if err != nil {
 		return err
 	}
-	if cartridge == "" || id.Cartridge != cartridge {
-		return fmt.Errorf("the cartridge in the drive is %q, not %q: %w", id.Cartridge, cartridge, tape.ErrWrongTape)
-	}
-	if err := d.writable(id); err != nil {
-		return err
-	}
-	d.known = nil
-	if err := d.programs.Wipe(ctx); err != nil {
-		return err
-	}
-	id, err = d.loaded(context.WithoutCancel(ctx), true)
+	id, err := d.loaded(context.WithoutCancel(ctx), true)
 	if err != nil {
 		return fmt.Errorf("after the erasure: %w", err)
 	}
@@ -849,12 +879,12 @@ func (d *Drive) Erase(ctx context.Context, cartridge string) error {
 // label writes the names into the chip, empty ones not. A failure is only logged,
 // because the names are for people. The exception is the news that earlier data did not
 // reach the tape.
-func (d *Drive) label(cartridge, text, barcode string) error {
+func (d *Drive) label(ctx context.Context, cartridge, text, barcode string) error {
 	text = labelText(text)
 	if cartridge == "" || text == "" && barcode == "" {
 		return nil
 	}
-	err := d.with(true, func(dev *scsi.Device) error {
+	err := d.with(ctx, true, func(dev *scsi.Device) error {
 		return repeatUnlessLost(func() error {
 			return dev.WriteLabel(cartridge, scsi.Label{VolumeName: text, Barcode: barcode})
 		})
@@ -883,7 +913,7 @@ func (d *Drive) WriteChip(ctx context.Context, cartridge, text string) error {
 		return fmt.Errorf("the cartridge in the drive is %q, not %q: %w", id.Cartridge, cartridge, tape.ErrWrongTape)
 	}
 	d.refreshed = time.Time{} // so that the next look shows the new text
-	err = d.with(true, func(dev *scsi.Device) error {
+	err = d.with(ctx, true, func(dev *scsi.Device) error {
 		return repeatUnlessLost(func() error {
 			return dev.WriteLabel(cartridge, scsi.Label{VolumeName: labelText(text), Protected: true})
 		})
@@ -928,6 +958,25 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 		return nil, err
 	}
 	defer end()
+	var v *mountedVolume
+	err = d.whenFree(ctx, func() (err error) {
+		v, err = d.mount(ctx, mode)
+		if errors.Is(err, tape.ErrInUse) {
+			d.known = nil // the other program can have changed the tape
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	d.mu.Lock()
+	d.volume = v
+	d.mu.Unlock()
+	return v, nil
+}
+
+// mount is one attempt of Mount.
+func (d *Drive) mount(ctx context.Context, mode tape.MountMode) (*mountedVolume, error) {
 	id, err := d.loaded(ctx, false)
 	if err != nil {
 		return nil, err
@@ -965,9 +1014,6 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 		d.known = nil
 		return nil, err
 	}
-	d.mu.Lock()
-	d.volume = v
-	d.mu.Unlock()
 	return v, nil
 }
 
@@ -1025,13 +1071,14 @@ func (d *Drive) unmounted(v *mountedVolume, clean bool, label *string) (err erro
 	if v.mode == tape.ReadOnly {
 		return nil
 	}
-	err = d.with(false, func(dev *scsi.Device) error { return repeatUnlessLost(dev.TestUnitReady) })
+	ctx := context.Background()
+	err = d.with(ctx, false, func(dev *scsi.Device) error { return repeatUnlessLost(dev.TestUnitReady) })
 	if errors.Is(err, scsi.ErrDeferred) {
 		d.known = nil
 		return fmt.Errorf("%w: %w", tape.ErrMedia, err)
 	}
 	if label != nil {
-		return d.label(id.Cartridge, *label, "")
+		return d.label(ctx, id.Cartridge, *label, "")
 	}
 	return nil
 }

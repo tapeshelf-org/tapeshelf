@@ -53,10 +53,12 @@ type sgTransport struct{ fd int }
 
 // openFlags has O_RDWR because the kernel otherwise lets only a list of commands
 // through, and those for the cartridge memory are not on it (scsi_cmd_allowed in
-// drivers/scsi/scsi_ioctl.c). It has O_NONBLOCK because the call would otherwise
-// wait for as long as LTFS holds the device with O_EXCL; with it, the call fails
-// with EBUSY ([SG] sg.c, sg_open).
-const openFlags = unix.O_RDWR | unix.O_NONBLOCK | unix.O_CLOEXEC
+// drivers/scsi/scsi_ioctl.c). It has O_EXCL, as LTFS does, so that only one program at a
+// time has the device: two that move the tape would read each other's blocks, and one of
+// them could take a tape with data for a blank one. It has O_NONBLOCK because the call
+// would otherwise wait for as long as another program has the device; with it, the call
+// fails with EBUSY ([SG] sg.c, sg_open).
+const openFlags = unix.O_RDWR | unix.O_EXCL | unix.O_NONBLOCK | unix.O_CLOEXEC
 
 func openSG(path string) (Transport, error) {
 	op := "open " + path

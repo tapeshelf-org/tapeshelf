@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/ltfs"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
 
 // throughputResults is the matrix with what came out.
@@ -240,7 +241,7 @@ func (run *throughputRun) openVolume(ctx context.Context, t *target, o *targetOp
 	if err := t.prepare(ctx, o, run.r); err != nil {
 		return err
 	}
-	v, err := t.mount(ctx, ltfs.MountOptions{})
+	v, err := t.mount(ctx, run.r, ltfs.MountOptions{})
 	if err != nil {
 		return err
 	}
@@ -308,8 +309,16 @@ func (run *throughputRun) openRaw(ctx context.Context, t *target, o targetOption
 	if t.Drive.NST == "" {
 		return errors.New("the kernel has no /dev/nst* for the drive. Load the module st on the NAS")
 	}
+	// Until the end, so that no other program moves the tape meanwhile.
+	dev, noCounters := openFree(ctx, run.r.say, run.l.openSCSI, t.Drive.SG)
+	if scsi.InUse(noCounters) {
+		return noCounters
+	}
 	node, err := run.l.openTape(t.Drive.NST, true)
 	if err != nil {
+		if dev != nil {
+			err = errors.Join(err, dev.Close())
+		}
 		return err
 	}
 	run.useNode(node)
@@ -321,9 +330,8 @@ func (run *throughputRun) openRaw(ctx context.Context, t *target, o targetOption
 		run.free = 30 * gb
 	}
 	run.r.say("Writing without LTFS from the beginning of the tape. Everything on it is lost now.")
-	dev, err := run.l.openSCSI(t.Drive.SG)
-	if err != nil {
-		run.setDrive(nil, err, "")
+	if noCounters != nil {
+		run.setDrive(nil, noCounters, "")
 		return nil
 	}
 	closeNode := run.close

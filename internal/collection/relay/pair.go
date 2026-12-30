@@ -189,7 +189,7 @@ func (w *Work) original(ctx context.Context, second tape.Drive, read *checking.S
 
 // secondError marks an error of the drive that reads.
 func secondError(err error) error {
-	if errors.Is(err, tape.ErrDriveGone) {
+	if errors.Is(err, tape.ErrDriveGone) || errors.Is(err, tape.ErrInUse) {
 		return job.SecondGone{Err: err}
 	}
 	return err

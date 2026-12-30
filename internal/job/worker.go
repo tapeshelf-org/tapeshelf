@@ -398,6 +398,8 @@ func (w *worker) run(ctx context.Context, run *Run, resuming bool) State {
 	}
 }
 
+const inUse = "Another program uses the drive, for example tapeshelf lab or a second tapeshelf. The job goes on by itself when the drive is free."
+
 func (w *worker) call(ctx context.Context, kind Kind, run *Run, resuming bool) (Outcome, error) {
 	if kind == nil {
 		return Outcome{}, fault.New(fault.BadRequest, "This version of tapeshelf does not know jobs of the kind %s.", run.kind)
@@ -412,6 +414,19 @@ func (w *worker) call(ctx context.Context, kind Kind, run *Run, resuming bool) (
 		asked := run.asked
 		run.mu.Unlock()
 		err = out.check(resuming, asked)
+	}
+	if errors.Is(err, tape.ErrInUse) {
+		// It will be done with the drive at some time. The drive has already waited for a while, so
+		// this is no busy loop, and it does not count as an outage.
+		wait := Wait{Reason: ReasonDrive}
+		if _, second := errors.AsType[SecondGone](err); second && run.second != nil {
+			wait.Drive = run.second.drive.Info().Serial
+		}
+		w.log.WarnContext(ctx, "another program uses the drive that a job needs; the job waits for it", "job", run.ID, "drive", cmp.Or(wait.Drive, w.serial), "err", err)
+		run.Detail(inUse)
+		out = WaitFor(wait)
+		out.interrupted = true
+		return out, nil
 	}
 	if errors.Is(err, tape.ErrDriveGone) {
 		serial, wait := w.serial, Wait{Reason: ReasonDrive}

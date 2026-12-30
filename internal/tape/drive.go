@@ -38,7 +38,8 @@ import (
 // or a volume is mounted, another of these calls fails with ErrBusy; it does not
 // wait. Format, Erase and Mount also fail with ErrBusy while a tape is being
 // loaded or the drive is being cleaned, so call Load first. Status and Info
-// always work.
+// always work. If it is another program that has the drive, the error is ErrInUse, which is an
+// ErrBusy too. A real drive tries again for some seconds before that.
 //
 // Every method except Info fails with ErrDriveGone while the drive is switched
 // off or disconnected. The same Drive works again when the drive is back. The error is

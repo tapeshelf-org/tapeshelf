@@ -30,7 +30,7 @@ import (
 //   - Every method may be called for several jobs at once, one for each drive.
 //   - An error, also a panic, fails the job for good. For what the user can solve,
 //     return WaitFor or Stop. A *fault.Error is shown to the user as it is. Only
-//     tape.ErrDriveGone is different: the job waits for the drive, and then
+//     tape.ErrDriveGone and tape.ErrInUse are different: the job waits for the drive, and then
 //     Resume is called, as after a restart.
 //   - A goroutine that a kind starts must not panic: that ends the process.
 type Kind interface {

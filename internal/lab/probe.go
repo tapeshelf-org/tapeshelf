@@ -117,10 +117,10 @@ func (l *lab) probeDrive(ctx context.Context, r *report, table *table, p *probed
 	p.Access = map[string]string{}
 	for _, node := range []string{p.Drive.SG, p.Drive.NST, p.Drive.BSG} {
 		if node != "" {
-			p.Access[node] = access(node)
+			p.Access[node] = access(ctx, node, r.say)
 		}
 	}
-	dev, err := l.openSCSI(p.Drive.SG)
+	dev, err := openFree(ctx, r.say, l.openSCSI, p.Drive.SG)
 	if problem("open the drive", err) {
 		return
 	}
@@ -219,7 +219,7 @@ func describeCartridge(c scsi.Cartridge, second scsi.Attributes) *cartridgeInfo 
 
 // access tries to open a device file without doing anything with it. A tape that
 // is not rewound on close stays where it is.
-func access(path string) string {
+func access(ctx context.Context, path string, say func(string, ...any)) string {
 	info, err := os.Stat(path)
 	if err != nil {
 		return err.Error()
@@ -230,11 +230,16 @@ func access(path string) string {
 	if strings.HasPrefix(filepath.Base(path), "nst") {
 		return "exists" // opening it already sends commands
 	}
-	f, err := openCharDevice(path)
+	err = whenFree(ctx, say, func() error {
+		f, err := openCharDevice(path)
+		if err != nil {
+			return err
+		}
+		return f.Close()
+	})
 	if err != nil {
 		return err.Error()
 	}
-	f.Close()
 	return "ok"
 }
 

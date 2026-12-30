@@ -19,6 +19,7 @@ code drive_gone
 code program_ended
 code no_tape
 code busy
+code in_use
 code generation
 code write_protected
 code not_blank

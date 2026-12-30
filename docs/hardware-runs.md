@@ -40,6 +40,7 @@ Run 1 comes first: if it fails, the others cannot work. The power cut comes last
 - The commands write to tape drives only. The kernel says which devices these are, and a disk is refused.
 - The commands cannot fill the disks of the NAS. With a tape, only the reports go to a disk: a command writes at most 200 MB of them, and it stops when the disk has less than 1 GB free. It then unmounts the tape in order and says why. Generated data is never stored on a disk first.
 - The reports and the log of the power cut go to `/data/lab`, which is in the folder for `/data` on the NAS.
+- If tapeshelf or its drive agent runs at the same time, it looks at each tape that is inserted, and keeps the drive for some seconds. A command says "Another program uses the drive" then, and tries again for 20 seconds.
 - Ctrl-C stops a command in order: it writes the index and unmounts the tape, which can take some minutes. Wait for it.
 - If a command is cut off, its report has everything that was measured until then. Send it too.
 

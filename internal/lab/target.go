@@ -208,7 +208,23 @@ func (t *target) prepare(ctx context.Context, o *targetOptions, r *report) error
 	}
 	r.say("Formatting the tape. Everything on it is erased now. This takes a few minutes.")
 	start := time.Now()
-	uuid, err := t.ltfs.Format(ctx, ltfs.FormatOptions{Name: volumeName, Serial: volumeSerial, Existing: ltfs.EraseEverything})
+	uuid := ""
+	again := false
+	err := whenFree(ctx, r.say, func() (err error) {
+		if again && t.Drive != nil {
+			// Somebody could have changed the tape meanwhile.
+			id, err := t.l.identifyTape(ctx, *t.Drive, r.say)
+			if err != nil {
+				return err
+			}
+			if err := allowErase(id, o.erase); err != nil {
+				return err
+			}
+		}
+		again = true
+		uuid, err = t.ltfs.Format(ctx, ltfs.FormatOptions{Name: volumeName, Serial: volumeSerial, Existing: ltfs.EraseEverything})
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("format the tape: %w", err)
 	}
@@ -221,12 +237,16 @@ func (t *target) prepare(ctx context.Context, o *targetOptions, r *report) error
 }
 
 // mount returns the volume. The caller must stop it.
-func (t *target) mount(ctx context.Context, opts ltfs.MountOptions) (volume, error) {
+func (t *target) mount(ctx context.Context, r *report, opts ltfs.MountOptions) (volume, error) {
 	if t.ltfs == nil {
 		return &dirVolume{dir: t.content(), space: t.space}, nil
 	}
 	opts.Dir = t.mountpoint
-	v, err := t.ltfs.Mount(ctx, opts)
+	var v volume
+	err := whenFree(ctx, r.say, func() (err error) {
+		v, err = t.ltfs.Mount(ctx, opts)
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("mount the tape: %w", err)
 	}
@@ -239,6 +259,15 @@ func (t *target) mount(ctx context.Context, opts ltfs.MountOptions) (volume, err
 	}
 	t.UUID = about.UUID
 	return v, nil
+}
+
+// check runs ltfsck without a repair.
+func (t *target) check(ctx context.Context, r *report) (result ltfs.CheckResult, err error) {
+	err = whenFree(ctx, r.say, func() error {
+		result, err = t.ltfs.Check(ctx)
+		return err
+	})
+	return result, err
 }
 
 // stop unmounts a volume, also after the command was interrupted.

@@ -742,13 +742,20 @@ func (v *mountedVolume) syncByRemount() error {
 		return err
 	}
 	opts := MountOptions{Dir: v.d.mountpoint, Sync: syncMode}
-	s, err := v.d.programs.mount(limited, opts)
+	mount := func() (s session, err error) {
+		err = v.d.whenFree(limited, func() error {
+			s, err = v.d.programs.mount(limited, opts)
+			return err
+		})
+		return s, err
+	}
+	s, err := mount()
 	if errors.Is(err, tape.ErrNoSpace) {
 		v.mu.Lock()
 		v.frozen = errFrozen
 		v.mu.Unlock()
 		opts.ReadOnly = true
-		s, err = v.d.programs.mount(limited, opts)
+		s, err = mount()
 	}
 	if err != nil {
 		// The index is on the tape, but nobody can go on from here.

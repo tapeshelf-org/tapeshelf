@@ -46,6 +46,7 @@ var tapeErrors = []struct {
 	message string
 }{
 	{tape.ErrDriveGone, fault.NoDrive, "The tape drive does not answer. Check that it is switched on and connected."},
+	{tape.ErrInUse, fault.DriveBusy, "Another program uses the tape drive, for example tapeshelf lab or a second tapeshelf. Wait until it is done, or end it, and try again."},
 	{tape.ErrBusy, fault.DriveBusy, "The tape drive is busy."},
 	{tape.ErrWrongTape, fault.WrongTape, "Another tape than the expected one is in the drive."},
 	{tape.ErrNotBlank, fault.TapeNotBlank, "The tape in the drive is not blank."},

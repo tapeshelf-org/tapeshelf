@@ -268,8 +268,10 @@ func (l *fakeLTFS) occupy() (*cartridge, error) {
 	switch {
 	case e.gone:
 		return nil, tape.ErrDriveGone
-	case e.open > 0 || e.busy:
-		return nil, tape.ErrBusy
+	case e.open > 0:
+		return nil, errors.New("the Drive has left the device open for LTFS")
+	case e.busy:
+		return nil, tape.ErrInUse
 	case e.reel == nil || e.state != sense{}:
 		return nil, tape.ErrNoTape
 	}

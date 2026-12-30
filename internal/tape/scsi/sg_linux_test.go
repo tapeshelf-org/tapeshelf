@@ -72,11 +72,11 @@ func TestOpenRefusals(t *testing.T) {
 	}
 }
 
-// LTFS opens the device with O_EXCL. Without O_NONBLOCK our open would wait
-// until the tape is unmounted, and without O_RDWR the kernel refuses the
-// commands for the cartridge memory.
+// Without O_EXCL, two programs could move the tape at once, such as a drive agent and
+// tapeshelf lab. Without O_NONBLOCK our open would wait until the other one is done, and
+// without O_RDWR the kernel refuses the commands for the cartridge memory.
 func TestOpenFlags(t *testing.T) {
-	if want := unix.O_RDWR | unix.O_NONBLOCK | unix.O_CLOEXEC; openFlags != want {
+	if want := unix.O_RDWR | unix.O_EXCL | unix.O_NONBLOCK | unix.O_CLOEXEC; openFlags != want {
 		t.Errorf("open flags %#x, want %#x", openFlags, want)
 	}
 }
@@ -89,6 +89,9 @@ func TestErrnos(t *testing.T) {
 		for _, err := range []error{openError("open", errno), ioctlError("INQUIRY", errno)} {
 			if !errors.Is(err, want) || !errors.Is(err, errno) {
 				t.Errorf("%v: %v, want %q", errno, err, want)
+			}
+			if InUse(err) != (errno == unix.EBUSY) {
+				t.Errorf("%v: InUse = %v", errno, InUse(err))
 			}
 		}
 	}

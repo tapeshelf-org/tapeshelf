@@ -250,6 +250,35 @@ func TestTheDriveIsGoneAgainAndAgain(t *testing.T) {
 	})
 }
 
+// Somebody uses the drive with another program for an hour. That is no outage, so the job waits as
+// long as it takes and then goes on.
+func TestAnotherProgramUsesTheDrive(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		begun := time.Now()
+		resumed := false
+		var r *rig
+		var id int64
+		kind := &jobtest.Kind{OnStep: func(ctx context.Context, _ *job.Run) (job.Outcome, error) {
+			if time.Since(begun) < time.Hour {
+				return job.Outcome{}, fmt.Errorf("mkltfs failed: %w", tape.ErrInUse)
+			}
+			resumed = true
+			return job.End(), nil
+		}}
+		r = start(t, storetest.New(t), one(kind), drive)
+		id = r.queue("test")
+		time.Sleep(30 * time.Minute)
+		j := r.wantState(id, job.Waiting)
+		if says := j.Steps[0].Detail; j.Problem != nil || !strings.Contains(says, "Another program uses the drive") || strings.Contains(says, "gone") {
+			t.Errorf("the job is %+v", j)
+		}
+		time.Sleep(time.Hour)
+		if r.wantState(id, job.Done); !resumed {
+			t.Error("the job did not go on")
+		}
+	})
+}
+
 // The message says whether the drive was gone or only LTFS has ended, also if it was both.
 func TestLTFSEndsAgainAndAgain(t *testing.T) {
 	gone, ended := tape.ErrDriveGone, fmt.Errorf("mkltfs failed: %w", tape.ErrProgramEnded)

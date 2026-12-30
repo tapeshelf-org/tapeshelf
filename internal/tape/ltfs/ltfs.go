@@ -76,6 +76,10 @@ type Config struct {
 // Device runs the LTFS programs for one drive, one at a time. While one of them
 // runs, also from an earlier start of tapeshelf, another one fails with
 // tape.ErrBusy.
+//
+// If another program has the drive, they fail at once with tape.ErrInUse and have done nothing
+// with the tape. They do not try again, because the tape can be another one by then, or have
+// something else on it: the caller has to look at it before.
 type Device struct {
 	name, backend, stateDir string
 

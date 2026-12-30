@@ -14,7 +14,7 @@ var (
 	ErrNoDevice    = errors.New("the device does not exist or is gone")
 	ErrNotSG       = errors.New("not a SCSI generic device (/dev/sg*)")
 	ErrPermission  = errors.New("no permission for the device; in a container, check devices and device_cgroup_rules")
-	ErrBusy        = errors.New("the device is in use; LTFS holds it while a tape is mounted")
+	ErrBusy        = errors.New("the device is in use, by LTFS or by another program")
 	ErrReserved    = errors.New("the drive is reserved by another host")
 	ErrTimeout     = errors.New("the drive did not answer in time")
 	ErrTransport   = errors.New("the command did not get through to the drive or back")

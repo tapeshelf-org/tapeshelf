@@ -136,6 +136,8 @@ var codes = []struct {
 	{"program_ended", tape.ErrProgramEnded},
 	{"no_tape", tape.ErrNoTape},
 	{"busy", tape.ErrBusy},
+	// It never comes without busy, which is all that an older program knows.
+	{"in_use", tape.ErrInUse},
 	{"generation", tape.ErrGeneration},
 	{"write_protected", tape.ErrWriteProtected},
 	{"not_blank", tape.ErrNotBlank},

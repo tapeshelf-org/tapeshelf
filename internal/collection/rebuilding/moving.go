@@ -696,7 +696,7 @@ func (w *work) source() tape.Drive {
 
 // ofSource marks an error of the drive that reads, if that is not the one of the job.
 func (w *work) ofSource(err error) error {
-	if err != nil && w.source() != w.Drive && errors.Is(err, tape.ErrDriveGone) {
+	if err != nil && w.source() != w.Drive && (errors.Is(err, tape.ErrDriveGone) || errors.Is(err, tape.ErrInUse)) {
 		return job.SecondGone{Err: err}
 	}
 	return err

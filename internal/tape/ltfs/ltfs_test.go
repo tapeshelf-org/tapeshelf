@@ -126,6 +126,8 @@ func TestFailures(t *testing.T) {
 		{"format-damaged", 16, format, tape.ErrMedia, "12049E"},
 		{"format-notape", 8, format, tape.ErrNoTape, "12016E"},
 		{"format-nodevice", 8, format, tape.ErrDriveGone, "15009E"},
+		{"format-inuse", 8, format, tape.ErrInUse, "15009E"},
+		{"format-inuse", 8, wipe, tape.ErrInUse, "15009E"},
 		{"wipe-protected", 8, wipe, tape.ErrWriteProtected, "11095E"},
 		{"check-blank", 8, check, tape.ErrNoVolume, "17168E"},
 		{"check-nodevice", 8, check, tape.ErrDriveGone, "16011E"},
@@ -142,6 +144,9 @@ func TestFailures(t *testing.T) {
 			err := tt.run(d, k.dir)
 			if !errors.Is(err, tt.want) {
 				t.Errorf("error = %v, want %v", err, tt.want)
+			}
+			if tt.want == tape.ErrInUse && (errors.Is(err, tape.ErrDriveGone) || !strings.Contains(err.Error(), "another program uses the tape drive")) {
+				t.Errorf("error = %v, which does not say that the drive is there", err)
 			}
 			var e *Error
 			if !errors.As(err, &e) {
@@ -176,6 +181,25 @@ func TestClassify(t *testing.T) {
 	for _, tt := range tests {
 		if got := classify([]Message{parseMessage(tt.line)}); !errors.Is(got, tt.want) {
 			t.Errorf("classify(%q) = %v, want %v", tt.line, got, tt.want)
+		}
+	}
+}
+
+// Each program says in its own words that it could not open the device. Only the number of the
+// system tells why.
+func TestDeviceThatCannotBeOpened(t *testing.T) {
+	t.Parallel()
+	for number, want := range map[string]error{"16": tape.ErrInUse, "2": tape.ErrDriveGone, "6": tape.ErrDriveGone, "19": tape.ErrDriveGone, "116": tape.ErrDriveGone} {
+		for _, says := range []string{"LTFS15009E Cannot open device '/dev/sg1' (-21711).", "LTFS16011E Cannot open device '/dev/sg1' (-21711).", "LTFS10004E Cannot open device '/dev/sg1' (-21711)."} {
+			got := classify([]Message{
+				parseMessage("LTFS30209I Opening a device through sg-ibmtape driver (/dev/sg1)."),
+				parseMessage("LTFS30210I Cannot open device: failed to open /dev/sg1 (" + number + ")."),
+				parseMessage("LTFS12012E Cannot open device: failed backend open call."),
+				parseMessage(says),
+			})
+			if !errors.Is(got, want) || errors.Is(got, tape.ErrDriveGone) != (want == tape.ErrDriveGone) {
+				t.Errorf("%s with the number %s: %v, want %v", says, number, got, want)
+			}
 		}
 	}
 }

@@ -113,7 +113,7 @@ func (s *straight) result(ctx context.Context) (job.Outcome, bool, error) {
 		return s.BelongsIn(s.out, s.reads), s.done, nil
 	case ctx.Err() != nil:
 		return job.Outcome{}, false, ctx.Err()
-	case errors.Is(s.err, tape.ErrDriveGone):
+	case errors.Is(s.err, tape.ErrDriveGone), errors.Is(s.err, tape.ErrInUse):
 		return job.Outcome{}, false, job.SecondGone{Err: s.err}
 	}
 	return job.Outcome{}, false, oldTapeError{s.err}

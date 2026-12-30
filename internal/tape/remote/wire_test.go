@@ -128,6 +128,19 @@ func TestLTFSEndedForAnOlderProgram(t *testing.T) {
 	}
 }
 
+// A program that does not know in_use takes the drive for busy, and not for gone.
+func TestDriveInUseForAnOlderProgram(t *testing.T) {
+	t.Parallel()
+	e := encodeError(fmt.Errorf("mkltfs failed: %w", tape.ErrInUse))
+	if want := []string{"busy", "in_use"}; !slices.Equal(e.Codes, want) {
+		t.Errorf("the codes are %q, want %q", e.Codes, want)
+	}
+	older := (&wireError{Codes: []string{"busy"}, Message: "mkltfs failed"}).decode()
+	if !errors.Is(older, tape.ErrBusy) || errors.Is(older, tape.ErrInUse) || errors.Is(older, tape.ErrDriveGone) {
+		t.Errorf("the error of an older agent has become %v", older)
+	}
+}
+
 func TestFit(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"", "abc", strings.Repeat("a", 50), strings.Repeat("ż", 50), strings.Repeat("写", 50), strings.Repeat("📼", 50), "\xff\xfe" + strings.Repeat("a", 50)} {

@@ -135,6 +135,8 @@ func classify(messages []Message) error {
 	}
 
 	switch {
+	case openedByOthers(messages):
+		return tape.ErrInUse
 	case code(is(21710, 21719)): // busy, reservation conflict
 		return tape.ErrBusy
 	case has(messages, "10004E", "15009E", "16011E"), code(is(20403, 20603, 21711, 21720, 21723)):
@@ -166,6 +168,19 @@ func classify(messages []Message) error {
 		return tape.ErrNeedsRepair
 	}
 	return nil
+}
+
+// openedByOthers reports whether LTFS could not open the device because another program has it
+// open. It has done nothing then. Its error messages are the same as for a drive that is gone;
+// only this one, which is no error to LTFS, has the number of the system: EBUSY, which is 16 on
+// Linux, where LTFS runs. See _raw_open in tape_drivers/linux/sg/sg_tape.c.
+func openedByOthers(messages []Message) bool {
+	for _, m := range messages {
+		if m.ID == "30210I" && strings.HasSuffix(strings.TrimSpace(m.Text), "(16).") {
+			return true
+		}
+	}
+	return false
 }
 
 // join is errors.Join that returns a single error as it is.

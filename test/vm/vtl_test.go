@@ -41,6 +41,7 @@ func TestVirtualDrives(t *testing.T) {
 	m.install()
 
 	t.Run("recognised", func(t *testing.T) { m.with(t).recognised() })
+	t.Run("another program has the drive", func(t *testing.T) { m.with(t).inUse() })
 	t.Run("ltfs package", func(t *testing.T) {
 		// HP comes first, because it resembles the drive that tapeshelf is made for.
 		for _, drive := range []string{hp, ibm9, ibm10} {
@@ -208,6 +209,35 @@ func (m machine) recognised() {
 	}
 }
 
+// inUse keeps a drive from tapeshelf and from LTFS, as a second program does that looks at a
+// new tape. Linux and the real mkltfs have to say so in the words that tapeshelf expects.
+func (m machine) inUse() {
+	const name = "P00005L5"
+	m.blank(name)
+	m.insert(hp, name)
+	defer m.eject(hp, name)
+	lab := "tapeshelf lab throughput --drive " + devices[hp] + " --rates 20 --buffers 4MB --case-size 20MB --erase " + m.serial(hp)
+	occupy := func(seconds string) {
+		m.run("nohup sh -c 'exec 3<> " + devices[hp] + "; sleep " + seconds + "' > /dev/null 2>&1 &")
+	}
+
+	occupy("60")
+	out, err := m.contain("", "mkltfs -d "+devices[hp])
+	if want := "failed to open " + devices[hp] + " (16)"; err == nil || !strings.Contains(out, want) {
+		m.t.Errorf("mkltfs = %v, want %q:\n%s", err, want, out)
+	}
+	out, err = m.contain("", lab)
+	if err == nil || !strings.Contains(out, "Another program uses the drive") || !strings.Contains(out, "the device is in use") || strings.Contains(out, "gone") {
+		m.t.Errorf("lab throughput = %v, want that the drive is in use:\n%s", err, out)
+	}
+	time.Sleep(time.Minute)
+
+	occupy("10")
+	if out, err = m.contain("", lab); err != nil || !strings.Contains(out, "Another program uses the drive") {
+		m.t.Errorf("lab throughput after a wait = %v:\n%s", err, out)
+	}
+}
+
 // conformance runs the tests that a real drive has to pass, too. They fill the tape, and
 // they kill LTFS in the middle of a write.
 func (m machine) conformance(drive string) {
@@ -244,7 +274,7 @@ func (m machine) readWhileWriting() {
 	out, err = m.contain("", "tapeshelf lab sgio --drive /dev/sg0 --erase "+m.serial(hp)+" --phase 3s --interval 250ms --rate 10 --file-size 5MB --buffer 16MB")
 	for _, want := range []string{
 		`mounted, writing  attributes .* works`,
-		`mounted, writing  sg +cannot be opened: .* LTFS holds it`,
+		`mounted, writing  sg +cannot be opened: .* the device is in use`,
 		`mounted, writing  bsg .* 0 LTFS problems  works`,
 		`mounted, writing  nst .* 0 LTFS problems  works`,
 		`[1-9]\d* files that were written meanwhile were read back, 0 of them damaged`,

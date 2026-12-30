@@ -314,7 +314,9 @@ func deviceError(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, scsi.ErrBusy), errors.Is(err, scsi.ErrReserved):
+	case scsi.InUse(err), errors.Is(err, scsi.ErrReserved): // the second by another computer
+		return wrap(tape.ErrInUse)
+	case errors.Is(err, scsi.ErrBusy):
 		return wrap(tape.ErrBusy)
 	case errors.Is(err, scsi.ErrNoDevice), errors.Is(err, scsi.ErrTimeout), errors.Is(err, scsi.ErrTransport):
 		return wrap(tape.ErrDriveGone)

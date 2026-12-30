@@ -77,7 +77,7 @@ func (l *lab) roundtrip(ctx context.Context, args []string) (err error) {
 	var v volume
 	mount := func(readOnly bool) func() error {
 		return func() (err error) {
-			v, err = t.mount(ctx, ltfs.MountOptions{ReadOnly: readOnly})
+			v, err = t.mount(ctx, r, ltfs.MountOptions{ReadOnly: readOnly})
 			return err
 		}
 	}
@@ -131,7 +131,7 @@ func (l *lab) roundtrip(ctx context.Context, args []string) (err error) {
 	if t.ltfs == nil {
 		return nil
 	}
-	return do("ltfsck", 0, func() error { _, err := t.ltfs.Check(ctx); return err })
+	return do("ltfsck", 0, func() error { _, err := t.check(ctx, r); return err })
 }
 
 // ioSize is the block size of the commands that do not measure one.

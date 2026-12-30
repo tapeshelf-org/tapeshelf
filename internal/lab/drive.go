@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
 
@@ -124,10 +125,40 @@ func waitReady(ctx context.Context, d *scsi.Device, say func(string, ...any)) er
 	}
 }
 
+// whenFree calls f again for some seconds while it fails because another program uses the
+// drive. On a computer with a drive that is mostly the drive agent, or tapeshelf itself, which
+// looks at each tape that is inserted.
+func whenFree(ctx context.Context, say func(string, ...any), f func() error) error {
+	var patience scsi.Patience
+	said := false
+	for {
+		err := f()
+		if !scsi.InUse(err) && !errors.Is(err, tape.ErrInUse) {
+			return err
+		}
+		if !said {
+			say("Another program uses the drive, for example tapeshelf itself, which looks at a new tape. Trying again for some seconds.")
+			said = true
+		}
+		if !patience.Again(ctx) {
+			return err
+		}
+	}
+}
+
+// openFree opens a device file as soon as no other program uses the drive.
+func openFree(ctx context.Context, say func(string, ...any), open func(string) (*scsi.Device, error), path string) (dev *scsi.Device, err error) {
+	err = whenFree(ctx, say, func() (err error) {
+		dev, err = open(path)
+		return err
+	})
+	return dev, err
+}
+
 // identifyTape reads who the tape in the drive is and what is on it, without
 // changing it. It leaves the device closed, because LTFS needs it.
 func (l *lab) identifyTape(ctx context.Context, d drive, say func(string, ...any)) (id tapeIdentity, err error) {
-	dev, err := l.openSCSI(d.SG)
+	dev, err := openFree(ctx, say, l.openSCSI, d.SG)
 	if err != nil {
 		return id, err
 	}

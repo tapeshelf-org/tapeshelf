@@ -117,6 +117,9 @@ func (d *fakeDrive) Do(r scsi.Request) (scsi.Response, error) {
 
 func (d *fakeDrive) Close() error { return nil }
 
+// inUse is the error of a device that another program has open.
+var inUse = &scsi.Error{Op: "open", Kind: scsi.ErrBusy, Err: syscall.EBUSY}
+
 // onceOpen is a device that can be open only once at a time, as /dev/nst* is.
 type onceOpen struct{ *fakeDrive }
 
@@ -241,6 +244,14 @@ type fakeLab struct {
 	drive    *fakeDrive
 	blocks   [][]byte // of the tape, as /dev/nst* sees it
 	opened   []string // the device files that were opened
+	busy     int      // how often another program still has the drive when it is opened
+	inFormat func() error
+}
+
+// elsewhere says whether another program has the drive now.
+func (f *fakeLab) elsewhere() bool {
+	f.busy--
+	return f.busy >= 0
 }
 
 func newFakeLab(t *testing.T) *fakeLab {
@@ -270,13 +281,16 @@ func newFakeLab(t *testing.T) *fakeLab {
 		sys: filepath.Join(root, "sys"), dev: "/dev", proc: filepath.Join(root, "proc"),
 		openSCSI: func(path string) (*scsi.Device, error) {
 			f.opened = append(f.opened, path)
-			if f.drive.held {
-				return nil, &scsi.Error{Op: "open", Kind: scsi.ErrBusy}
+			if f.drive.held || f.elsewhere() {
+				return nil, inUse
 			}
 			return scsi.New(f.drive), nil
 		},
 		openWritable: func(path string) (*scsi.Device, error) {
 			f.opened = append(f.opened, path)
+			if f.drive.held || f.elsewhere() {
+				return nil, inUse
+			}
 			return scsi.NewWritable(f.drive), nil
 		},
 		openTape: func(path string, write bool) (tapeNode, error) {
@@ -402,6 +416,11 @@ type fakeLTFS struct {
 }
 
 func (d *fakeLTFS) Format(ctx context.Context, opts ltfs.FormatOptions) (string, error) {
+	if d.f.inFormat != nil {
+		if err := d.f.inFormat(); err != nil {
+			return "", err
+		}
+	}
 	uuid, err := d.Device.Format(ctx, opts)
 	if err == nil {
 		d.f.drive.remember(scsi.AttrUserLabel, opts.Name, 160)

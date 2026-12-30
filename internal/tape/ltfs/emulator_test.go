@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"syscall"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
@@ -93,8 +94,8 @@ func (e *emulator) device(writable bool) (*scsi.Device, error) {
 	if e.gone {
 		return nil, &scsi.Error{Op: "open", Kind: scsi.ErrNoDevice}
 	}
-	if e.busy {
-		return nil, &scsi.Error{Op: "open", Kind: scsi.ErrBusy}
+	if e.busy || e.open > 0 { // both open it for themselves alone
+		return nil, &scsi.Error{Op: "open", Kind: scsi.ErrBusy, Err: syscall.EBUSY}
 	}
 	e.opened++
 	e.open++
