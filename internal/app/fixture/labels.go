@@ -29,7 +29,7 @@ func (a *App) LabelLayout(_ context.Context, kind label.Kind) (label.Layout, err
 	}
 	l := label.Default(kind)
 	l.Version = 1
-	if a.scenario != FreshInstall {
+	if !a.fresh() {
 		l.ShiftX, l.ShiftY, l.Version = 0.3, -0.5, 4
 		l.NextFree = map[label.Kind]int{label.Cartridge: 5, label.Case: 3, label.Insert: 1, label.OldTape: 1}[kind]
 	}
@@ -38,7 +38,7 @@ func (a *App) LabelLayout(_ context.Context, kind label.Kind) (label.Layout, err
 
 // LabelCaseForm is the insert, except right after the setup, when nobody has chosen yet.
 func (a *App) LabelCaseForm(context.Context) (label.Kind, error) {
-	if a.scenario == FreshInstall {
+	if a.fresh() {
 		return label.Case, nil
 	}
 	return label.Insert, nil

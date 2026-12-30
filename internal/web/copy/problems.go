@@ -3,18 +3,26 @@ package copy
 // The page for a job that needs a tape. Somebody reads it next to the drive, often on a
 // phone, so each sentence says what is there or what to do.
 const (
-	InsertTape       = "Insert a tape"
-	InsertExample    = "An example from a few minutes later: the job before this one is done."
-	InsertWhich      = "This page says which tape the job needs, and what happens if you insert another one."
-	InsertNothing    = "There is nothing to insert now"
-	InsertNotYet     = "Not yet"
-	InsertOwn        = "Insert the tape of this job"
-	InsertAnyBlank   = "Insert a blank tape"
-	InsertCleaning   = "Insert a cleaning cartridge"
-	InsertDecision   = "This tape belongs to another program"
-	InsertGivenUp    = "This is a tape that you have given up"
-	InsertOtherShelf = "This tape belongs to another catalog"
-	InsertBackToJob  = "Go to this job on the page Jobs"
+	InsertTape      = "Insert a tape"
+	InsertExample   = "An example from a few minutes later: the job before this one is done."
+	InsertWhich     = "This page says which tape the job needs, and what to do about the one in the drive."
+	InsertNothing   = "There is nothing to insert now"
+	InsertNotYet    = "Not yet"
+	InsertOwn       = "Insert the tape of this job"
+	InsertAnyBlank  = "Insert a blank tape"
+	InsertCleaning  = "Insert a cleaning cartridge"
+	InsertCleans    = "The drive is cleaning itself"
+	InsertInside    = "There is a tape in the drive"
+	InsertMoving    = "The drive is moving a tape"
+	InsertBackToJob = "Go to this job on the page Jobs"
+)
+
+// The title of the page follows what somebody has to do: InsertTape is only right while the drive
+// is empty or has a wrong tape in it.
+const (
+	DecideTape    = "Decide about this tape" // also the button that leads to the page
+	CleanTheDrive = "Clean the drive"
+	TapeOfJob     = "The tape of this job"
 )
 
 // InsertNamed has the number of a tape, and InsertBlank a generation.
@@ -29,6 +37,9 @@ const (
 	InsertJobStopped   = "The job has stopped with a problem."
 	InsertJobOver      = "The job is over."
 	InsertCleaningNote = "The drive asks for a cleaning. The job goes on by itself after it."
+	InsertCleansNote   = "Leave the cartridge in the drive, which ejects it after some minutes. Then the job goes on by itself."
+	InsertInsideNote   = "If it is the one that the job needs, the job goes on by itself in a moment. If not, this page says so."
+	InsertMovingNote   = "In a moment, this page says whether the job needs another one."
 )
 
 func InsertFor(title string) string { return "For “" + title + "”." }
@@ -51,9 +62,14 @@ func belongsAt(place string) string {
 	return ", which belongs at " + place + "."
 }
 
-// InsertOrErase has what the job needs: "insert a blank LTO-5 tape".
-func InsertOrErase(instead string) string {
+// QuestionChoice has what the job needs: "insert a blank LTO-5 tape".
+func QuestionChoice(instead string) string {
 	return "The job needs a blank tape. Eject this one and " + instead + ", or erase this one."
+}
+
+// QuestionDrive is for a household with several drives.
+func QuestionDrive(model, serial string) string {
+	return "It is in this drive: " + model + ", serial number " + serial + "."
 }
 
 // InsertBecomes comes before the number that a blank tape gets.
@@ -179,15 +195,18 @@ func EraseButton(name string) string { return "Erase “" + name + "” and use 
 
 func WrongPutBack(tape string) string { return "It goes back into the case marked " + tape + "." }
 
-// The question about a tape that is not blank.
+// The question about a tape that is not blank. It is the same on the page of the job, on the page
+// Jobs and in the setup.
 const (
-	EraseFoundName   = "Name of the tape"
-	EraseFoundFiles  = "What LTFS finds on it"
-	EraseFoundTop    = "Folders"
-	EraseHint        = "Everything on the tape is gone then, and nobody can bring it back. If you are not sure, eject it and look at it first."
-	EraseWord        = "ERASE"
-	EraseUnreadable  = "nothing that LTFS can read"
-	EraseStaysAsItIs = "The tape stays as it is until you decide."
+	QuestionTitle   = "The tape in the drive has data on it"
+	QuestionWaits   = "Nothing is written until you decide."
+	QuestionStep    = "Waits for your decision. Nothing is written until then."
+	EraseFoundName  = "Name of the tape"
+	EraseFoundFiles = "What LTFS finds on it"
+	EraseFoundTop   = "Folders"
+	EraseHint       = "Everything on the tape is gone then, and nobody can bring it back. If you are not sure, eject it and look at it first."
+	EraseWord       = "ERASE"
+	EraseUnreadable = "nothing that LTFS can read"
 
 	EraseFoundArchive = "Written by tapeshelf as"
 	EraseFoundOnly    = "Files that exist nowhere else"
@@ -472,7 +491,6 @@ const (
 	ProblemClean         = "Clean the drive first"
 	ProblemRebuild       = "Rebuild the tape"
 	ProblemCheckAgain    = "Check again"
-	ProblemLookAtTape    = "Look at the tape"
 )
 
 func ProblemWithoutTape(tape string) string { return "Go on without " + tape }

@@ -14,7 +14,10 @@ import (
 
 // freshInstall is another household: the setup is done, the first tape is being
 // written, and the plan is in the queue. The pages of the setup show the same data.
-func freshInstall() *household {
+func freshInstall() *household { return firstEvening().finish() }
+
+// firstEvening has the facts of freshInstall, and nothing that follows from them.
+func firstEvening() *household {
 	h := &household{blank: 5, places: places(), undecided: undecided(), cloudUnseen: true, noStaging: true, tested: notify.Ntfy}
 
 	h.addCollections()
@@ -69,5 +72,5 @@ func freshInstall() *household {
 		State: scan.Idle, StartedAt: new(on(19, 40)), FinishedAt: new(on(19, 46)), NextAt: new(at(2026, time.December, 19, 3, 0)),
 		Report: scan.Report{Result: scan.Complete, Found: catalog.Amount{Files: 538_204, Bytes: 20_800 * gb}},
 	}
-	return h.finish()
+	return h
 }

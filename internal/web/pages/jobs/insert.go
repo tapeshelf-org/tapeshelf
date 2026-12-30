@@ -8,7 +8,6 @@ import (
 
 	"github.com/a-h/templ"
 
-	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 )
 
@@ -21,19 +20,23 @@ func (h *Handler) Insert(w http.ResponseWriter, r *http.Request) {
 		live.Fail(w, layout.Jobs, err)
 		return
 	}
-	sub := copy.InsertWhich
-	if request.Example {
-		sub = copy.InsertExample
-	}
 	h.render.OK(w, r, InsertPage(InsertPageVM{
-		Sub:     sub,
+		Head:    live.Fragment(headID(id)),
 		Request: live.Fragment(requestID(id)),
 		Side:    live.Fragment(sideID(id)),
-		Shell:   live.Shell(copy.InsertTape, layout.Jobs),
+		Shell:   live.Shell(newHead(request, h.now()).Title, layout.Jobs),
 	}))
 }
 
 // What the fragments load. The argument is the number of a job. It comes from the browser.
+
+func (h *Handler) head(ctx context.Context, arg string) (templ.Component, error) {
+	r, err := h.app.TapeRequest(ctx, number(arg))
+	if err != nil {
+		return nil, err
+	}
+	return InsertHead(newHead(r, h.now())), nil
+}
 
 func (h *Handler) request(ctx context.Context, arg string) (templ.Component, error) {
 	r, err := h.app.TapeRequest(ctx, number(arg))

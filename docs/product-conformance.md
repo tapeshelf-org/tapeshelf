@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1524 decisions; 1501 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1527 decisions; 1504 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -697,6 +697,9 @@ As of December 24, 2026: 1524 decisions; 1501 with a test, 23 not testable here;
 | The page says which tape, where it is, which drive, and what happens to every other tape. | `internal/web/pages/jobs` `TestInsertStates`, `TestInsertPage` |
 | A tape elsewhere or on the way is said, and skipping is proposed. | `internal/web/pages/jobs` `TestInsertStates` (cases "elsewhere", "on-the-way") |
 | A tape a job has used only goes back into its case; catalog tapes are never offered for erasing. | `internal/web/pages/jobs` `TestWrongTapes`, `TestKindsOfTapes` |
+| The question about a tape with data is the same on the page of the job and on Jobs; Overview has a box with one button that leads to it. | `internal/web/pages/jobs` `TestQuestionOnTheCard`; `internal/web/pages/overview` `TestTheFirstJobAsks`; `test/browser` `TestTheQuestionIsFoundFromOverview` |
+| The page of the job and the links to it say "Insert" only while the job needs a tape, and "Decide about this tape" with a question. | `internal/web/pages/jobs` `TestInsertHead`; `internal/web/pages/overview` `TestTheNextThingIsADecision`; `internal/web` `TestEveryPageHasTheSameWordsForAJob` |
+| A job that waits and has moved nothing has no bar and no percentage. | `internal/web/pages/jobs` `TestQuestionOnTheCard` |
 | A foreign tape needs ERASE typed; field and button name the tape; the page shows its file count and first folders. | `internal/web/pages/jobs` `TestErasingNeedsAWord` (golden `insert-foreign.html`); `test/browser` `TestEraseIsTyped` |
 | The second copy of a snapshot waits without the drive, and the user is still asked for its tape. | `internal/collection/archiving` `TestSecondWriteWaits`; `test/e2e` `TestSecondChainAndATapeThatNoJobNeeds` |
 | For copy 2 or 3 the page says which copy the tape is, and where it belongs. | `internal/web/pages/jobs` `TestInsertPage` (golden `insert-elsewhere.html`) |

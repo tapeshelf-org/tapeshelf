@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=overview-status,overview-new-drives,overview-buffer,overview-away,overview-tiles,overview-collections,overview-undecided,overview-drives,overview-next,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=overview-status,overview-decision,overview-new-drives,overview-buffer,overview-away,overview-tiles,overview-collections,overview-undecided,overview-drives,overview-next,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -48,6 +48,8 @@
           <button class="btn btn--44" type="submit">Find</button>
         </form>
       </header>
+      <section id="overview-decision" class="stack" aria-label="Waiting for your decision" hidden></section>
+      <div id="overview-decision-error" class="error action-error" role="alert"></div>
       <section id="overview-new-drives" class="stack" aria-label="New drive">
         <article id="overview-new-drives-CZ17HK2041" aria-label="New drive found: HP Ultrium 15000 · LTO-7">
           <div class="box box--info">

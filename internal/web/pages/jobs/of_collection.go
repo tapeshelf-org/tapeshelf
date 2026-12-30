@@ -94,9 +94,19 @@ func WorkDone(j job.Job) (state string, tone ui.Tone) {
 // one, or else to the page Jobs.
 func LinkOf(j job.Job) ui.Link {
 	if WaitsForTape(j) {
-		return ui.Link{Label: copy.OverviewInsertTape, Href: routes.JobInsertTape(j.ID)}
+		return TapeLink(j)
 	}
 	return ui.Link{Label: copy.OverviewOpenJob, Href: routes.Jobs()}
+}
+
+// TapeLink leads to the page about the tape of a job. Its name says whether the user has to insert one
+// or to decide about the one in the drive.
+func TapeLink(j job.Job) ui.Link {
+	l := ui.Link{Label: copy.JobOpenInsert, Href: routes.JobInsertTape(j.ID)}
+	if AsksAboutTape(j) {
+		l.Label = copy.DecideTape
+	}
+	return l
 }
 
 // DonePart is how much of the current step a job has done, such as "62%", or "" if nobody can
@@ -104,7 +114,7 @@ func LinkOf(j job.Job) ui.Link {
 // While a job asks the exporter, the bytes are those of the step after it.
 func DonePart(j job.Job) string {
 	p, step := j.Progress, CurrentStep(j).Name
-	if p == nil || p.Total.Bytes <= 0 || step == "" || working(j) && step == job.StepSummary {
+	if p == nil || p.Total.Bytes <= 0 || step == "" || notBegun(j) || working(j) && step == job.StepSummary {
 		return ""
 	}
 	return strconv.Itoa(format.Percent(p.Done.Bytes, p.Total.Bytes)) + "%"

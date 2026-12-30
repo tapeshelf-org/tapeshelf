@@ -70,7 +70,7 @@ func (a *App) Suggestions(context.Context) (*collection.Suggestions, error) {
 		}
 		all.Folders = append(all.Folders, guess)
 	}
-	if a.scenario != FreshInstall {
+	if !a.fresh() {
 		return all, nil
 	}
 	for _, one := range []struct {

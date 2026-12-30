@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -359,6 +360,66 @@ func TestErasingAfterAnExchange(t *testing.T) {
 		if tp.State().Content != tape.ContentVolume {
 			t.Errorf("the tape %s is %+v", tp.ID(), tp.State())
 		}
+	}
+}
+
+// follow clicks on the link or the button with these words, as somebody does who does not know the
+// address of a page.
+func (p *page) follow(words string) {
+	p.t.Helper()
+	p.waitUntil("there is "+words, `[...document.querySelectorAll("a, button")].some(e => e.checkVisibility() && e.textContent.trim() === "`+words+`")`)
+	p.run(`[...document.querySelectorAll("a, button")].find(e => e.checkVisibility() && e.textContent.trim() === "` + words + `").click()`)
+}
+
+// TestTheQuestionIsFoundFromOverview has somebody who opens tapeshelf while a job asks about the tape
+// in the drive. The box is on the first page, its one button leads to the field, and the same field is
+// on the page Jobs. Nothing on the way asks for a tape or looks like writing.
+func TestTheQuestionIsFoundFromOverview(t *testing.T) {
+	t.Parallel()
+	s := openWaitingSite(t)
+	_, err := s.jobs.Queue(t.Context(), selftest.Spec("HU1"))
+	s.must(err)
+	p := s.open(routes.Overview(), 1440, 900)
+	const box = "#overview-decision"
+	if value[bool](p, `document.querySelector("`+box+`").checkVisibility()`) {
+		t.Error("before there is a tape, the box is there")
+	}
+	foreign := s.insert()
+	p.waitUntil("the box is there", `document.querySelector("`+box+`").checkVisibility() && `+shows(box, "Waiting for your decision")+" && "+shows(box, "BACKUP"))
+	if n := value[int](p, `document.querySelectorAll("`+box+` a, `+box+` button").length`); n != 1 {
+		t.Errorf("the box has %d buttons, want one", n)
+	}
+	p.follow("Decide about this tape")
+	const field = `document.querySelector("[name=confirm]")`
+	p.waitUntil("the field is there", shows("h1", "Decide about this tape")+` && `+field+`?.checkVisibility()`)
+	if y := value[float64](p, field+`.getBoundingClientRect().bottom`); y > 900 {
+		t.Errorf("the field ends at %.0f px, below the window", y)
+	}
+	if text := value[string](p, `document.querySelector("main").innerText`); strings.Contains(text, "Insert a tape") || strings.Contains(text, "Writing") {
+		t.Errorf("the page says something else:\n%s", text)
+	}
+
+	jobs := s.open(routes.Jobs(), 1440, 900)
+	const card = "#jobs-running-card"
+	jobs.waitUntil("the job asks on its card", shows(card, "The tape in the drive has data on it")+` && `+field+`?.checkVisibility()`)
+	if value[bool](jobs, `!!document.querySelector("`+card+` [role=progressbar]")`) {
+		t.Error("a job that waits for an answer has a bar")
+	}
+
+	// Somebody takes the tape out: both pages ask for a blank one then.
+	s.must(s.drive.PullOut())
+	p.waitUntil("the title follows", shows("h1", "Insert a tape")+` && !`+field)
+	jobs.waitUntil("the card follows", shows(card, "Insert the tape")+` && !`+field)
+	s.must(s.drive.Insert(foreign))
+	p.waitUntil("the page asks again", shows("h1", "Decide about this tape")+` && `+field+`?.checkVisibility()`)
+	jobs.waitUntil("the card asks again", field+`?.checkVisibility()`)
+
+	jobs.click("[name=confirm]")
+	jobs.press("ERASE" + kb.Enter)
+	jobs.waitUntil("the job is over", shows("#jobs-done", "verified")+` || `+shows("#jobs-done", "done"))
+	p.waitUntil("the page says so too", shows("h1", "The tape of this job")+" && "+shows(".insert-tape", "The job is over."))
+	if state := foreign.State(); state.Content != tape.ContentBlank {
+		t.Errorf("after the test, the tape is %+v", state)
 	}
 }
 

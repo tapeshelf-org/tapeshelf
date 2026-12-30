@@ -64,6 +64,8 @@ func firstDayText(p app.FirstPlan, connected []drives.Drive, under []job.Job) st
 		return copy.FirstDayNoDrive
 	case slices.ContainsFunc(under, func(j job.Job) bool { return !jobs.WaitsForTape(j) }):
 		return copy.FirstDayStopped
+	case slices.ContainsFunc(under, jobs.AsksAboutTape):
+		return copy.FirstDayAsks
 	case len(under) > 0:
 		return copy.FirstDayWaiting
 	case p.InDrives > 0:
@@ -319,7 +321,7 @@ func placeOf(tape string) int {
 
 // insertTape is what the box of the drive says while the plan waits for its first tape.
 func insertTape(d *app.FirstDay, connected []drives.Drive, under []job.Job) string {
-	if d == nil || d.Plan.Needed() == 0 || !canWrite(connected) || d.Plan.InDrives > 0 || slices.ContainsFunc(under, func(j job.Job) bool { return !jobs.WaitsForTape(j) }) {
+	if d == nil || d.Plan.Needed() == 0 || !canWrite(connected) || d.Plan.InDrives > 0 || slices.ContainsFunc(under, func(j job.Job) bool { return !jobs.WaitsForTape(j) || jobs.AsksAboutTape(j) }) {
 		return ""
 	}
 	return copy.FirstDayInsert
@@ -364,8 +366,11 @@ func newFirstNext(o app.Overview, under []job.Job) NextVM {
 		if writing >= 0 {
 			title = copy.FirstDayInsertAnyTime
 		}
+		if c.Asks {
+			title = copy.FirstDayDecide
+		}
 		text := c.Name
-		if c.Tape != "" {
+		if c.Tape != "" && !c.Asks {
 			text = copy.OverviewBecomes(c.Tape, c.Name)
 		}
 		if len(o.TapeChanges) > 1 && o.TapeChanges[1].In > c.In {

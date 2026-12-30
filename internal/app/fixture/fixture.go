@@ -2,7 +2,7 @@
 // in demo mode, in golden tests and for `make screenshots`. "Sample data and demo
 // mode" in AGENTS.md explains how a page gets it.
 //
-// There are six scenarios. Each is a household, whose facts are written down once,
+// There are seven scenarios. Each is a household, whose facts are written down once,
 // in the file with the name of the scenario: tapes, jobs, collections, what waits,
 // places and drives. Everything else follows from them, in household.go: titles,
 // states, volumes with their copies, and all totals. So two screens cannot
@@ -34,6 +34,9 @@ const (
 	Everyday Scenario = "everyday"
 	// FreshInstall is right after the setup. Job 1 writes the first tape.
 	FreshInstall Scenario = "fresh-install"
+	// UsedTape is FreshInstall a few minutes earlier: job 1 asks whether it may erase the tape in the
+	// drive, which belongs to another program.
+	UsedTape Scenario = "used-tape"
 	// Migration is Everyday on the day when an LTO-7 drive is connected, with the
 	// plan to copy the collections to the LTO-7 tapes T012 to T015.
 	Migration Scenario = "migration"
@@ -50,10 +53,10 @@ const (
 
 // Scenarios has all of them, in the order of the switch. Another one needs a line
 // here, one in households and a name in web/copy.
-var Scenarios = []Scenario{Everyday, FreshInstall, Migration, AnotherComputer, ComputerOff, LongChain}
+var Scenarios = []Scenario{Everyday, FreshInstall, UsedTape, Migration, AnotherComputer, ComputerOff, LongChain}
 
 var households = map[Scenario]func() *household{
-	Everyday: everyday, FreshInstall: freshInstall, Migration: migration,
+	Everyday: everyday, FreshInstall: freshInstall, UsedTape: usedTape, Migration: migration,
 	AnotherComputer: anotherComputer, ComputerOff: computerOff, LongChain: longChain,
 }
 

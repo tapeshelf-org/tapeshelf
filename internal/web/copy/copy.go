@@ -83,6 +83,8 @@ func DemoScenario(scenario string) string {
 		return "Everyday"
 	case "fresh-install":
 		return "Fresh install"
+	case "used-tape":
+		return "Used tape"
 	case "migration":
 		return "Migration"
 	case "another-computer":

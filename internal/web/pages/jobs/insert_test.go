@@ -199,7 +199,7 @@ func TestInsertStates(t *testing.T) {
 		kinds   int
 	}{
 		"mockup":            {"Insert a blank LTO-5 tape", "3 blank tapes on the shelf.", "Skip, run the next job, Remind me in 1 h", 6},
-		"foreign":           {"This tape belongs to another program", "Use this drive: HP Ultrium 3000 · LTO-5, serial number HU10427XJK.", "Skip, run the next job, Remind me in 1 h", 6},
+		"foreign":           {"The tape in the drive has data on it", "Waiting since", "Skip, run the next job, Remind me in 1 h", 6},
 		"blank":             {"Insert a blank LTO-5 tape", "Waiting since Dec 18, 21:23.", "Skip, run the next job, Remind me in 1 h", 6},
 		"blank-copy-2":      {"Insert a blank LTO-5 tape", "Waiting since Dec 18, 21:23.", "Skip, run the next job, Remind me in 1 h", 6},
 		"blank-copy-3":      {"Insert a blank LTO-5 tape", "Waiting since Dec 18, 21:23.", "Skip, run the next job, Remind me in 1 h", 6},
@@ -213,8 +213,8 @@ func TestInsertStates(t *testing.T) {
 		"both":              {"Insert a blank LTO-5 tape", "This job needs both tapes at once, each in its drive.", "Remind me in 1 h", 6},
 		"both-wrong":        {"Insert a blank LTO-5 tape", "serial number HU10427XJK", "Remind me in 1 h", 6},
 		"skipped":           {"Insert a blank LTO-5 tape", "You will be reminded on Dec 18, 22:30. You have skipped this job", "Remind me in 1 h", 6},
-		"given-up":          {"This is a tape that you have given up", "Eject this one and insert a blank LTO-5 tape", "Skip, run the next job, Remind me in 1 h", 6},
-		"another-tapeshelf": {"This tape belongs to another catalog", "Eject this one and insert a blank LTO-5 tape", "Skip, run the next job, Remind me in 1 h", 6},
+		"given-up":          {"The tape in the drive has data on it", "", "Skip, run the next job, Remind me in 1 h", 6},
+		"another-tapeshelf": {"The tape in the drive has data on it", "", "Skip, run the next job, Remind me in 1 h", 6},
 		"answered":          {"There is nothing to insert now", "Your answer has arrived.", "", 0},
 		"cleaning":          {"Insert a cleaning cartridge", "The job goes on by itself after it.", "Skip, run the next job, Remind me in 1 h", 0},
 		"queued":            {"Not yet", "waits for its turn", "", 0},
@@ -334,7 +334,7 @@ func TestWrongTapes(t *testing.T) {
 		"given up":           {asks(ours("T004"), givenUp), "That's T004, which is marked as destroyed.", "You have given it up", true, "/problems/6/resolve"},
 		"another tapeshelf":  {asks(foreign, another), "tapeshelf has written that tape, but it is not in your catalog.", "can read it and add its files", true, "/problems/6/resolve"},
 		"another program":    {inDrive(foreign), "That tape is not in your catalog, and it is not blank.", "may hold data that exists nowhere else", true, ""},
-		"another, asked":     {asks(foreign, asIs), "That tape is not in your catalog, and it is not blank.", "stays as it is until you decide", true, "/problems/6/resolve"},
+		"another, asked":     {asks(foreign, asIs), "That tape is not in your catalog, and it is not blank.", "may hold data that exists nowhere else", true, "/problems/6/resolve"},
 		"put in again":       {instead(again), "That tape is not in your catalog, and it is not blank.", "Nothing was written.", true, ""},
 		"exchanged":          {instead(other), "That tape is not in your catalog, and it is not blank.", "Nothing was written.", true, ""},
 		"write-protected":    {inDrive(drives.Loaded{Blank: true, WriteProtected: true, Cartridge: tape.Tape{Generation: 5}}), "This tape is write-protected.", "red tab", true, ""},
@@ -380,19 +380,18 @@ func TestWrongTapes(t *testing.T) {
 		"a used one that is not of the library": {func(r *app.TapeRequest) { r.Job.Wait.OutTape = "TEST" }, "“TEST” is out of the drive.", "this job needs another one.", false, ""},
 	} {
 		vm := newRequest(waitsFor(t, tt.change), golden.Now)
-		if (vm.Wrong != nil) != (tt.title != "") {
-			t.Errorf("%s: %+v", name, vm.Wrong)
-			continue
+		if vm.Question != nil && vm.Wrong != nil {
+			t.Errorf("%s: a tape that the job asks about is not wrong: %+v", name, vm.Wrong)
 		}
-		if vm.Wrong == nil {
-			continue
+		title, text, eject, erase := "", "", "", ""
+		if w := vm.Wrong; w != nil {
+			title, text, eject = w.Title, w.Text, w.Eject.URL
 		}
-		erase := ""
-		if vm.Wrong.Erase != nil {
-			erase = vm.Wrong.Erase.Type.URL
+		if q := vm.Question; q != nil {
+			title, text, eject, erase = q.Lead, q.Text, q.Eject.URL, q.Type.URL
 		}
-		if w := vm.Wrong; w.Title != tt.title || !strings.Contains(w.Text, tt.text) || (w.Eject.URL == "/drives/HU10427XJK/eject") != tt.eject || erase != tt.erase {
-			t.Errorf("%s: %+v, erased at %q", name, *w, erase)
+		if title != tt.title || !strings.Contains(text, tt.text) || (eject == "/drives/HU10427XJK/eject") != tt.eject || erase != tt.erase {
+			t.Errorf("%s: %q, %q, ejected at %q, erased at %q", name, title, text, eject, erase)
 		}
 		// Only a tape of tapeshelf can be read instead.
 		if link := `href="` + routes.Recovery() + `"`; strings.Contains(html(t, Request(vm)), link) != (name == "another tapeshelf") {
@@ -447,6 +446,81 @@ func html(t *testing.T, c templ.Component) string {
 		t.Fatal(err)
 	}
 	return b.String()
+}
+
+// The title of the page says what somebody has to do, and asks for a tape only if the job needs one.
+func TestInsertHead(t *testing.T) {
+	t.Parallel()
+	all := requests(t)
+	all["cleaning itself"] = waitsFor(t, func(r *app.TapeRequest) {
+		r.Job.Wait = &job.Wait{Reason: job.ReasonCleaning}
+		r.Drive.State, r.Drive.Cleaning = drives.StateBusy, true
+	})
+	all["a cleaning cartridge in place of a tape"] = waitsFor(t, func(r *app.TapeRequest) { r.Drive.State, r.Drive.Cleaning = drives.StateBusy, true })
+	all["a blank one is inside"] = waitsFor(t, inDrive(drives.Loaded{Blank: true, Cartridge: tape.Tape{Generation: 5}}))
+	all["a tape is moving"] = waitsFor(t, func(r *app.TapeRequest) { r.Drive.State = drives.StateBusy })
+	all["asked, and the tape is out"] = waitsFor(t, func(r *app.TapeRequest) { asks(foreign, asIs)(r); r.Drive.Loaded = nil })
+	all["write-protected"] = waitsFor(t, inDrive(drives.Loaded{Blank: true, WriteProtected: true, Cartridge: tape.Tape{Generation: 5}}))
+	for name, want := range map[string]struct{ head, title string }{
+		"blank":                      {"Insert a tape", "Insert a blank LTO-5 tape"},
+		"own":                        {"Insert a tape", "Insert T006"},
+		"mockup":                     {"Insert a tape", "Insert a blank LTO-5 tape"},
+		"write-protected":            {"Insert a tape", "Insert a blank LTO-5 tape"},
+		"both":                       {"Insert a tape", "Insert a blank LTO-5 tape"},
+		"foreign":                    {"Decide about this tape", "The tape in the drive has data on it"},
+		"given-up":                   {"Decide about this tape", "The tape in the drive has data on it"},
+		"another-tapeshelf":          {"Decide about this tape", "The tape in the drive has data on it"},
+		"asked, and the tape is out": {"Insert a tape", "Insert a blank LTO-5 tape"},
+		"answered":                   {"The tape of this job", "There is nothing to insert now"},
+		"cleaning":                   {"Clean the drive", "Insert a cleaning cartridge"},
+		"cleaning itself":            {"The tape of this job", "The drive is cleaning itself"},
+		"a cleaning cartridge in place of a tape": {"The tape of this job", "The drive is cleaning itself"},
+		"a blank one is inside":                   {"The tape of this job", "There is a tape in the drive"},
+		"a tape is moving":                        {"The tape of this job", "The drive is moving a tape"},
+		"queued":                                  {"The tape of this job", "Not yet"},
+		"running":                                 {"The tape of this job", "There is nothing to insert now"},
+	} {
+		r := all[name]
+		if head, vm := newHead(r, golden.Now), newRequest(r, golden.Now); head.Title != want.head || vm.Title != want.title {
+			t.Errorf("%s: %q above %q, want %+v", name, head.Title, vm.Title, want)
+		}
+	}
+}
+
+// The question is the same on the card of the job, and the card has nothing that looks like writing.
+func TestQuestionOnTheCard(t *testing.T) {
+	t.Parallel()
+	a := fixture.Open(fixture.UsedTape)
+	h := &Handler{app: a, now: func() time.Time { return golden.Now }}
+	card, err := h.runningCard(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := html(t, card)
+	for _, want := range []string{"The tape in the drive has data on it", "Old backups", "18,204 files, 812 GB", "2016, 2017, laptop", `hx-post="/problems/6/resolve" hx-target="#jobs-running-card"`,
+		`name="confirm" required pattern="ERASE"`, "Eject now", "Waiting for your decision", "Nothing is written until then."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the card lacks %q:\n%s", want, body)
+		}
+	}
+	for _, wrong := range []string{"Insert the tape", "insert-tape", `role="progressbar"`, "0%"} {
+		if strings.Contains(body, wrong) {
+			t.Errorf("the card has %q:\n%s", wrong, body)
+		}
+	}
+	golden.Check(t, "running-card-question", card)
+
+	r := sampleRequest(t, fixture.UsedTape, 1)
+	if l := TapeLink(r.Job); l.Label != "Decide about this tape" || l.Href != routes.JobInsertTape(1) {
+		t.Errorf("the link is %+v", l)
+	}
+	if part := DonePart(r.Job); part != "" {
+		t.Errorf("a job that has written nothing has done %s", part)
+	}
+	r.Job.Wait.Answer = "erase"
+	if AsksAboutTape(r.Job) {
+		t.Error("the job asks for an answer that it has got")
+	}
 }
 
 // What the page promises about tapes of other programs is what the application does.

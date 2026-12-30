@@ -37,10 +37,10 @@ func (a *App) ownStaging() storage.OwnFolder {
 
 // unsteady is what job 1 of the fresh install has counted while it read many small files.
 func (a *App) unsteady() []buffer.Record {
-	if !a.home.noStaging {
-		return nil
-	}
 	j := a.home.jobs[0]
+	if !a.home.noStaging || j.Progress == nil || j.Progress.Rate == 0 {
+		return nil // or it has not read anything yet
+	}
 	written := j.Progress.Done.Bytes
 	took := time.Duration(written/j.Progress.Rate) * time.Second
 	return []buffer.Record{{

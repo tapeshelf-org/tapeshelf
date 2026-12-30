@@ -41,7 +41,7 @@ func (a *App) Settings(context.Context) (config.Settings, error) {
 		return config.Settings{}, fmt.Errorf("the sample settings: %w", err)
 	}
 	stored := changed
-	if a.scenario == FreshInstall {
+	if a.fresh() {
 		stored = nil
 	}
 	s, err := cfg.WithUI(stored)
@@ -61,7 +61,7 @@ func (a *App) TestNotification(context.Context, notify.Channel) (notify.Result, 
 
 // LastMessages has what the household was told on this evening and in the morning.
 func (a *App) LastMessages(context.Context) ([]notices.Last, error) {
-	if a.scenario == FreshInstall {
+	if a.fresh() {
 		return nil, nil
 	}
 	// The job has asked for its tape a minute after it began.

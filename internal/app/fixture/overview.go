@@ -65,7 +65,8 @@ func (h *household) tapeTimes() (all []app.TapeChange, ready map[string]time.Dur
 		}
 	}
 	for _, p := range h.promised {
-		c := app.TapeChange{Job: p.job, In: in, Tape: p.tape, Blank: true, Name: h.volumeName(p.collection, p.volume), Copy: p.copy, Trip: h.tripOf(p.tape)}
+		waits := slices.ContainsFunc(h.jobs, func(j job.Job) bool { return j.ID == p.job && j.State == job.Waiting })
+		c := app.TapeChange{Job: p.job, Due: waits, Asks: waits, In: in, Tape: p.tape, Blank: true, Name: h.volumeName(p.collection, p.volume), Copy: p.copy, Trip: h.tripOf(p.tape)}
 		if p.copy > 1 {
 			c.From = h.copyOf(p.collection, p.volume, 1).Tape
 			in += 3 * reading(sizes[p.job]) // it goes through the NAS, and is read back

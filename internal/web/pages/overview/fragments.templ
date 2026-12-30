@@ -17,6 +17,28 @@ templ Status(vm StatusVM) {
 	</p>
 }
 
+// Decisions is for a job that would not go on by itself, so it is above everything else. It is hidden
+// without one.
+templ Decisions(vm DecisionsVM) {
+	<section id="overview-decision" class="stack" aria-label={ copy.JobWaitsForAnswer } hidden?={ len(vm.Jobs) == 0 }>
+		for _, j := range vm.Jobs {
+			<article id={ j.ID } aria-label={ copy.QuestionTitle }>
+				@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+					<div class="row">
+						<div class="grow">
+							@ui.Pill(copy.JobWaitsForAnswer, ui.Warn)
+							@ui.H2(copy.QuestionTitle, "")
+							<p>{ j.Tape }</p>
+							<p>{ j.Job }</p>
+						</div>
+						@ui.Btn(ui.BtnProps{Label: j.Link.Label, Href: j.Link.Href, Kind: ui.BtnPrimary, Size: ui.Size40})
+					</div>
+				}
+			</article>
+		}
+	</section>
+}
+
 // NewDrives is the banner for a drive that was connected for the first time. It is
 // hidden without one, so that an update can bring it.
 templ NewDrives(vm NewDrivesVM) {

@@ -18,6 +18,7 @@ const (
 	FirstDaySkipped      = "Insert a blank tape and start tape 1: the first collection in the plan goes on it. Nothing is written before that. " + firstDayFromNow + firstDayNoHurry
 	FirstDayLoaded       = "A blank tape is in the drive. Start tape 1: the first collection in the plan goes on it. Nothing is written before that. " + firstDayFromNow + firstDayNoHurry
 	FirstDayWaiting      = "Insert a blank tape to start: it becomes tape 1, and the first collection in the plan goes on it. " + firstDayFromNow + firstDayNoHurry
+	FirstDayAsks         = "The first tape waits for your decision: the tape in the drive has data on it."
 	FirstDayStopped      = "Tape 1 has begun, but nothing is being written now. Jobs says why, and what you can do. " + firstDayNoHurry
 	FirstDayNoDrive      = "The plan is ready, but there is no tape drive. Connect one or switch it on, then start tape 1. " + firstDayFromNow
 	FirstDayAllLater     = "You have kept every collection for later, so no tape is planned. Start one below whenever you like."
@@ -98,6 +99,7 @@ const (
 	FirstDayInsert        = "Insert a blank tape to start"
 	FirstDayStartFirst    = "Insert a blank tape and start tape 1"
 	FirstDayStartLoaded   = "A blank tape is in the drive"
+	FirstDayDecide        = "Decide about the tape in the drive"
 	FirstDayInsertAnyTime = "Insert a blank tape whenever you like"
 )
 

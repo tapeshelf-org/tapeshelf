@@ -1,0 +1,86 @@
+<section id="jobs-running-card" class="stack" aria-label="Under way">
+  <p class="visually-hidden" role="status">Projects &amp; docs: the first full copy: Waiting for your decision.</p>
+  <article id="jobs-running-card-1" aria-label="Projects &amp; docs: the first full copy">
+    <div class="box box--warn">
+      <div class="row">
+        <span class="pill pill--warn">Waiting for your decision</span>
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Projects &amp; docs: the first full copy</h2>
+          </div>
+        </div>
+        <code class="caption">job #1 · T001</code>
+      </div>&#32;
+      <h2 class="insert-title">The tape in the drive has data on it</h2>
+      <div class="insert-wrong">
+        <p>
+          <b>That tape is not in your catalog, and it is not blank.</b>
+        </p>
+        <p>It may hold data that exists nowhere else.</p>
+      </div>
+      <dl class="kv">
+        <dt>Name of the tape</dt>
+        <dd>Old backups</dd>
+        <dt>What LTFS finds on it</dt>
+        <dd>18,204 files, 812 GB</dd>&#32;
+        <dt>Folders</dt>
+        <dd>2016, 2017, laptop</dd>
+      </dl>
+      <p>The job needs a blank tape. Eject this one and insert a blank LTO-5 tape, or erase this one. Nothing is written until you decide.</p>
+      <div class="insert-buttons">
+        <button type="button" id="jobs-running-card:post:/drives/HU10427XJK/eject:tape" class="btn" hx-action="/drives/HU10427XJK/eject" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;stay&#34;:&#34;example&#34;}" aria-label="Eject now, HU10427XJK">Eject now</button>
+      </div>
+      <div class="insert-erase">
+        <form id="jobs-insert-erase-6" class="typed-word" hx-post="/problems/6/resolve" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+          <input type="hidden" name="action" value="erase">
+          <label class="field">
+            To erase the tape “Old backups” with the cartridge number “HP-S2619057714”, type ERASE
+            <input id="jobs-insert-erase-6-word" class="mono" name="confirm" required pattern="ERASE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <span class="hint">Everything on the tape is gone then, and nobody can bring it back. If you are not sure, eject it and look at it first.</span>
+          </label>
+          <button class="btn" type="submit">Erase “Old backups” and use it</button>
+        </form>
+      </div>&#32;
+      <ol class="steps">
+        <li class="step step--done">
+          <span class="step-marker">✓</span>
+          <div class="step-text">
+            <b>Plan</b>
+            A full copy of 2 folders, 322 GB&#32;
+          </div>
+        </li>
+        <li class="step step--current" aria-current="step">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Format the tape</b>
+            Waits for your decision. Nothing is written until then.&#32;
+          </div>
+        </li>
+        <li class="step step--todo">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Write to T001</b>&#32;
+          </div>
+        </li>
+        <li class="step step--todo">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Read back and compare sha256</b>&#32;
+          </div>
+        </li>
+        <li class="step step--todo">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Finish</b>&#32;
+          </div>
+        </li>
+      </ol>&#32;
+      <div class="row">
+        <span class="grow caption">Waiting since Dec 18, 20:47. The drive is kept for this job, so no other job starts on it.</span>&#32;
+        <button type="button" id="jobs-running-card:post:/jobs/1/skip:wait" class="btn" hx-action="/jobs/1/skip" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;since&#34;:&#34;2026-12-18T19:47:00Z&#34;}" aria-label="Skip, run the next job, Projects &amp; docs: the first full copy">Skip, run the next job</button>
+        <button type="button" id="jobs-running-card:post:/jobs/1/snooze?seconds=3600:wait" class="btn" hx-action="/jobs/1/snooze?seconds=3600" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;since&#34;:&#34;2026-12-18T19:47:00Z&#34;}" aria-label="Remind me in 1 h, Projects &amp; docs: the first full copy">Remind me in 1 h</button>
+        <button type="button" id="jobs-running-card:post:/jobs/1/cancel" class="btn" hx-action="/jobs/1/cancel" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Cancel “Projects &amp; docs: the first full copy”? A cancelled job cannot go on later." aria-label="Cancel job, Projects &amp; docs: the first full copy">Cancel job</button>
+      </div>
+    </div>
+  </article>
+</section>

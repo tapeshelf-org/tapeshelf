@@ -709,6 +709,12 @@ A job that needs a blank tape, also a drive test, does this:
 - If the job was skipped, paused or cancelled meanwhile, the answer comes too late and is refused. If the job does not need a tape any more, nothing is erased.
 - If erasing is interrupted, the job does not go on by itself: it asks again. If the drive cannot erase the tape, or the tape is not blank after that, it is ejected, and the message says not to use it any more.
 
+**Where the question is.** It is one question with the same words everywhere: what kind of tape it is, its name, what LTFS finds on it, the field for ERASE, and "Eject now". For a tape that tapeshelf has written, it has the way to the recovery of the catalog too.
+
+- It is on the job on Jobs, and on the page of the job, `/jobs/{id}/insert-tape`. Overview has an amber box above everything else, "The tape in the drive has data on it", with the name of the tape and one button, "Decide about this tape". The notification says that a decision is needed.
+- **A job that waits does not look like one that writes.** Overview, Jobs and the box of the drive say "Waiting for your decision". A job that waits and has moved nothing yet has no bar and no percentage.
+- **Names follow what somebody has to do.** The page of the job and every link to it say "Insert a tape" or "Insert the tape" only while the job needs one: the drive is empty, or a wrong tape is in it. With a question, both say "Decide about this tape". While the drive asks for a cleaning, the title is "Clean the drive". If nobody has to do anything, it is "The tape of this job": the job works or is over, tapeshelf has yet to look at the tape that is inside, or the drive is cleaning itself, and then the page says to leave the cartridge in.
+
 **Whose tape is in the drive.** The tape of the job before is usually still there when the next job needs another one. That is no mistake, so the job ejects it and only asks for its own tape: no message, no page and no log says a word about a wrong tape. The page "Insert a tape" says that this one is out of the drive and into which case it goes.
 
 - A tape is "done with" as soon as a job has used it: written, formatted or erased it, or read it because it was the right one. It stays that until it leaves the drive. A job that has only looked at a tape to see whether it is blank has not used it.
@@ -1569,6 +1575,7 @@ With `TAPESHELF_DEMO=1`, tapeshelf shows every finished screen with sample data,
 | --- | --- | --- |
 | Everyday | `/demo/everyday/` | a library after one year; job #57 writes to T008 |
 | Fresh install | `/demo/fresh-install/` | the setup is done, and job #1 writes the first tape, which stops too often, because nothing is mounted at `/staging`; the pages of the setup show the same data |
+| Used tape | `/demo/used-tape/` | Fresh install a few minutes earlier, with a tape of another program in the drive: job #1 asks whether it may erase it, and has written nothing |
 | Migration | `/demo/migration/` | Everyday with a second drive, LTO-7, and the plan to move the collections to T012 to T015. Nothing has begun; only the pages about one collection are an example from some weeks later, and say so |
 | Another computer | `/demo/another-computer/` | Everyday with its drive in the computer workshop, which is connected; job #57 writes to T008 through the spool there |
 | Computer off | `/demo/computer-off/` | Another computer after workshop was switched off while job #57 wrote: that job and the three after it wait for the drive |

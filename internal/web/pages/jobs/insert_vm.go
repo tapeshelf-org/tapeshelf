@@ -25,10 +25,12 @@ import (
 
 // InsertPageVM is the page that somebody reads next to the drive.
 type InsertPageVM struct {
-	Shell         layout.ShellVM
-	Sub           string
-	Request, Side templ.Component
+	Shell               layout.ShellVM
+	Head, Request, Side templ.Component
 }
+
+// InsertHeadVM is the title of the page, which follows what the job needs.
+type InsertHeadVM struct{ ID, Title, Sub string }
 
 // RequestVM says which tape a job needs, and what to do if another one is in the drive.
 type RequestVM struct {
@@ -43,6 +45,7 @@ type RequestVM struct {
 	LabelsURL   string // if the label has to be printed
 	Where       []string
 	Links       []ui.Link
+	Question    *QuestionVM // about the tape in the drive, in place of what is wrong with it
 	Wrong       *WrongVM
 	Also        *AlsoVM // the tape for a second drive, or nil
 	Actions     []ui.Action
@@ -66,7 +69,6 @@ type WrongVM struct {
 	Title, Text string
 	Fine        bool      // nobody has made a mistake: a job has used the tape
 	Eject       ui.Action // its URL is empty if the tape is out already
-	Erase       *EraseVM  // only as the answer to a question
 }
 
 func boxOf(vm WrongVM) ui.BoxKind {
@@ -76,15 +78,18 @@ func boxOf(vm WrongVM) ui.BoxKind {
 	return ui.BoxBad
 }
 
-// EraseVM is the only way to erase a tape with data: somebody types a word.
-type EraseVM struct {
-	Type                 ui.TypedWordProps // its label and its button name the tape
+// QuestionVM is the question of a job about a tape with data. Typing its word is the only way to
+// erase such a tape.
+type QuestionVM struct {
+	Lead, Text           string            // what kind of tape it is
+	Choice               string            // what somebody can do
+	Drive                string            // which one it is, if there are several
 	Name, Files, Folders string            // what is on the tape
 	Archive              string            // what the tape says about itself, if tapeshelf has written it
 	Only                 string            // the files that exist nowhere else
-	// What is said above it. Heading is the title of the whole page.
-	Heading, Title, Text string
-	Read                 ui.Link // to where the tape can be added to the catalog instead, or empty
+	Read                 ui.Link           // to where the tape can be added to the catalog instead, or empty
+	Type                 ui.TypedWordProps // its label and its button name the tape
+	Eject                ui.Action
 }
 
 // TapeKindVM says what happens with one kind of tape.
@@ -101,18 +106,19 @@ type SideVM struct {
 
 type NotifiedVM struct{ At, Title, Text string }
 
+func headID(id int64) string    { return sse.ID(insertHeadID, strconv.FormatInt(id, 10)) }
 func requestID(id int64) string { return sse.ID(insertID, strconv.FormatInt(id, 10)) }
 func sideID(id int64) string    { return sse.ID(insertSideID, strconv.FormatInt(id, 10)) }
 
 // WaitsForTape says whether somebody has to insert a tape for a job, or to answer about the one in the drive.
 func WaitsForTape(j job.Job) bool {
-	return j.State == job.Waiting && !j.Cancelling && j.Wait != nil && (j.Wait.Reason == job.ReasonTape || j.Wait.Reason == job.ReasonBlankTape || asksAboutTape(j))
+	return j.State == job.Waiting && !j.Cancelling && j.Wait != nil && (j.Wait.Reason == job.ReasonTape || j.Wait.Reason == job.ReasonBlankTape || AsksAboutTape(j))
 }
 
-// asksAboutTape reports whether a job waits for an answer about the tape in the drive, or for
+// AsksAboutTape reports whether a job waits for an answer about the tape in the drive, or for
 // a blank tape in its place.
-func asksAboutTape(j job.Job) bool {
-	return j.Wait != nil && j.Wait.Reason == job.ReasonDecision && j.Wait.Otherwise == job.ReasonBlankTape && j.Wait.Answer == ""
+func AsksAboutTape(j job.Job) bool {
+	return j.State == job.Waiting && !j.Cancelling && j.Wait != nil && j.Wait.Reason == job.ReasonDecision && j.Wait.Otherwise == job.ReasonBlankTape && j.Wait.Answer == ""
 }
 
 func newRequest(r app.TapeRequest, now time.Time) RequestVM {
@@ -127,13 +133,36 @@ func newRequest(r app.TapeRequest, now time.Time) RequestVM {
 	if vm.Wrong != nil {
 		vm.Status = vm.Wrong.Title + " " + vm.Status
 	}
+	if vm.Question != nil {
+		vm.Status = vm.Question.Lead + " " + vm.Status
+	}
+	return vm
+}
+
+// newHead asks somebody to insert a tape only while that is what the job needs.
+func newHead(r app.TapeRequest, now time.Time) InsertHeadVM {
+	vm := InsertHeadVM{ID: headID(r.Job.ID), Title: copy.TapeOfJob, Sub: copy.InsertWhich}
+	if r.Example {
+		vm.Sub = copy.InsertExample
+	}
+	switch what := newRequest(r, now); {
+	case what.Question != nil:
+		vm.Title = copy.DecideTape
+	case what.Title == copy.InsertCleaning:
+		vm.Title = copy.CleanTheDrive
+	case len(what.Kinds) > 0:
+		vm.Title = copy.InsertTape
+	}
 	return vm
 }
 
 func describe(r app.TapeRequest, now time.Time) RequestVM {
 	j := r.Job
 	vm := RequestVM{ID: requestID(j.ID), Meta: copy.JobMeta(strconv.FormatInt(j.ID, 10)), For: copy.InsertFor(j.Title), JobURL: routes.Jobs()}
-	erase := newErase(r)
+	if cleans(r) {
+		vm.State, vm.Tone, vm.Box, vm.Title, vm.Note = copy.JobWaitsForClean, ui.Info, ui.BoxInfo, copy.InsertCleans, copy.InsertCleansNote
+		return vm
+	}
 	if !WaitsForTape(j) {
 		vm.State, vm.Tone, vm.Title, vm.Note = notNow(j)
 		if j.State == job.Waiting && j.Wait != nil && j.Wait.Reason == job.ReasonCleaning {
@@ -149,14 +178,7 @@ func describe(r app.TapeRequest, now time.Time) RequestVM {
 	}
 	blank := j.Wait.Reason != job.ReasonTape
 	if blank {
-		generation := j.Wait.Generation
-		if generation == 0 && r.Drive != nil {
-			generation = r.Drive.Generation
-		}
-		vm.Title = copy.InsertAnyBlank
-		if generation > 0 {
-			vm.Title = copy.InsertBlank(format.Generation(generation))
-		}
+		vm.Title = insertBlank(r)
 		if r.Want.Number != "" {
 			if name := r.Want.Tape.Name; name != "" {
 				vm.For = copy.InsertFor(name)
@@ -190,25 +212,25 @@ func describe(r app.TapeRequest, now time.Time) RequestVM {
 			vm.For += copy.InsertIsCopy(r.Want.Number, strconv.Itoa(n), place)
 		}
 	}
-	if erase != nil {
+	if vm.Question = NewQuestion(r, vm.ID); vm.Question != nil {
 		// It is about the tape in the drive now, and not about the one to insert.
-		vm.Where = []string{copy.InsertOrErase(strings.ToLower(vm.Title[:1]) + vm.Title[1:])}
-		vm.Becomes, vm.Label, vm.LabelsURL = "", "", ""
-		vm.State, vm.Title = copy.JobWaitsForAnswer, erase.Heading
-	}
-	if r.SeveralDrives && r.Drive != nil {
+		vm.Where, vm.Becomes, vm.Label, vm.LabelsURL = nil, "", "", ""
+		vm.State, vm.Title = copy.JobWaitsForAnswer, copy.QuestionTitle
+	} else if r.SeveralDrives && r.Drive != nil {
 		vm.Where = append(vm.Where, copy.InsertIntoDrive(format.DriveName(*r.Drive, nil), r.Drive.Serial))
 	}
 	if r.Drive != nil {
 		if note := Calibrates(*r.Drive, now); note != "" {
 			// The right tape may be in already, so nothing asks for another one.
 			vm.State, vm.Tone, vm.Box, vm.Title = copy.DriveCalibrating, ui.Info, ui.BoxInfo, copy.DriveCalibrating
-			vm.Where, vm.Links, vm.Kinds = []string{note}, nil, nil
+			vm.Where, vm.Links, vm.Question = []string{note}, nil, nil
 			vm.Actions, vm.ActionNotes = waitingActions(r, vm.ID)
 			return vm
 		}
 	}
-	vm.Wrong = newWrong(r, erase)
+	if vm.Question == nil {
+		vm.Wrong = newWrong(r)
+	}
 	vm.Actions, vm.ActionNotes = waitingActions(r, vm.ID)
 	vm.Note = strings.TrimSuffix(waitNote(j, now), driveNote(j))
 	if vm.Also = newAlso(r); vm.Also != nil {
@@ -218,11 +240,52 @@ func describe(r app.TapeRequest, now time.Time) RequestVM {
 	} else if !j.HoldsDrive {
 		vm.Note += copy.InsertSkipped
 	}
-	vm.Kinds = tapeKinds(r, blank)
+	if title, note := inside(r); title != "" && vm.Question == nil && vm.Wrong == nil {
+		vm.Title, vm.Where, vm.Links = title, []string{note}, nil
+	} else {
+		vm.Kinds = tapeKinds(r, blank)
+	}
 	for _, other := range r.Others {
 		vm.Others = append(vm.Others, ui.Link{Label: copy.JobMeta(strconv.FormatInt(other.ID, 10), other.Title), Href: routes.JobInsertTape(other.ID)})
 	}
 	return vm
+}
+
+// insertBlank says which kind of blank tape a job needs.
+func insertBlank(r app.TapeRequest) string {
+	generation := tape.Generation(0)
+	if w := r.Job.Wait; w != nil {
+		generation = w.Generation
+	}
+	if generation == 0 && r.Drive != nil {
+		generation = r.Drive.Generation
+	}
+	if generation == 0 {
+		return copy.InsertAnyBlank
+	}
+	return copy.InsertBlank(format.Generation(generation))
+}
+
+// cleans reports whether a cleaning cartridge is at work in the drive that a job waits for.
+func cleans(r app.TapeRequest) bool {
+	j := r.Job
+	return j.State == job.Waiting && !j.Cancelling && j.HoldsDrive && j.Wait != nil && j.Wait.Reason != job.ReasonDrive &&
+		r.Drive != nil && r.Drive.Cleaning
+}
+
+// inside is about a tape in the drive that is not a wrong one, as far as anybody knows: the job looks
+// at it in a moment, so nobody has to insert one.
+func inside(r app.TapeRequest) (title, note string) {
+	d := r.Drive
+	switch {
+	case d == nil || !r.Job.HoldsDrive || d.State == drives.StateGone:
+		return "", ""
+	case d.Loaded != nil:
+		return copy.InsertInside, copy.InsertInsideNote
+	case d.State == drives.StateBusy && d.Job == 0:
+		return copy.InsertMoving, copy.InsertMovingNote
+	}
+	return "", ""
 }
 
 // newAlso is the second part of the page for a job that needs tapes in two drives, or nil.
@@ -232,7 +295,7 @@ func newAlso(r app.TapeRequest) *AlsoVM {
 	}
 	one := app.TapeRequest{Job: r.Job, Drive: r.Also.Drive, SeveralDrives: true, Want: r.Also.Want}
 	one.Job.Wait = &job.Wait{Reason: r.Also.Reason, Tape: r.Also.Tape}
-	vm := &AlsoVM{Title: copy.InsertNamedToo(r.Also.Tape), Wrong: newWrong(one, nil)}
+	vm := &AlsoVM{Title: copy.InsertNamedToo(r.Also.Tape), Wrong: newWrong(one)}
 	vm.Where, vm.Links = whereIs(one)
 	if d := one.Drive; d != nil {
 		vm.Where = append(vm.Where, copy.InsertIntoDrive(format.DriveName(*d, nil), d.Serial))
@@ -344,10 +407,10 @@ func waitButtons(j job.Job, target string) []ui.Action {
 	return append(actions, snooze)
 }
 
-// newErase returns the question of the job about the tape in the drive. It is nil if the job
-// asks nothing, and if the tape in the drive is not the one any more about which it asks.
-// The server checks the same again when the answer arrives.
-func newErase(r app.TapeRequest) *EraseVM {
+// NewQuestion returns the question of a job about the tape in the drive, for a page with the fragment
+// that shows it. It is nil if the job asks nothing, and if the tape in the drive is not the one any
+// more about which it asks. The server checks the same again when the answer arrives.
+func NewQuestion(r app.TapeRequest, fragment string) *QuestionVM {
 	q, w := r.Erase, r.Job.Wait
 	if q == nil || w == nil || w.Problem == 0 || r.Drive == nil || r.Drive.Loaded == nil {
 		return nil
@@ -359,15 +422,20 @@ func newErase(r app.TapeRequest) *EraseVM {
 	if l.Tape != "" && (q.Known == nil || q.Known.Tape != l.Tape) {
 		return nil // one of the library, which the question does not know
 	}
-	vm := &EraseVM{
+	instead := insertBlank(r)
+	vm := &QuestionVM{
 		// The ID has the number of the problem: what somebody has typed about one tape is never there
 		// for another one.
 		Type: ui.TypedWordProps{
-			ID: insertID + "-erase-" + strconv.FormatInt(w.Problem, 10), URL: routes.ProblemResolve(w.Problem), Target: "#" + requestID(r.Job.ID), Action: "erase",
+			ID: insertID + "-erase-" + strconv.FormatInt(w.Problem, 10), URL: routes.ProblemResolve(w.Problem), Target: "#" + fragment, Action: "erase",
 			Word: copy.EraseWord, Label: copy.EraseLabel(q.Name, q.Cartridge), Hint: copy.EraseHint, Button: copy.EraseButton(q.Name),
 		},
-		Name: q.Name, Files: copy.EraseUnreadable,
-		Heading: copy.InsertDecision, Title: copy.WrongForeign, Text: copy.EraseForeignNote,
+		Name: q.Name, Files: copy.EraseUnreadable, Eject: ejectTape(*r.Drive, fragment),
+		Lead: copy.WrongForeign, Text: copy.EraseForeignNote,
+		Choice: copy.QuestionChoice(strings.ToLower(instead[:1]) + instead[1:]),
+	}
+	if r.SeveralDrives {
+		vm.Drive = copy.QuestionDrive(format.DriveName(*r.Drive, nil), r.Drive.Serial)
 	}
 	if f := q.Found; f != nil {
 		vm.Files = amount(f.Files, f.Bytes)
@@ -382,13 +450,12 @@ func newErase(r app.TapeRequest) *EraseVM {
 	}
 	switch {
 	case q.Known != nil:
-		vm.Heading = copy.InsertGivenUp
-		vm.Title, vm.Text = copy.EraseGivenUp(q.Known.Tape, string(q.Known.Condition)), copy.EraseGivenUpNote
+		vm.Lead, vm.Text = copy.EraseGivenUp(q.Known.Tape, string(q.Known.Condition)), copy.EraseGivenUpNote
 		if q.Known.OnlyFiles > 0 {
 			vm.Only = amount(q.Known.OnlyFiles, q.Known.OnlyBytes)
 		}
 	case q.Archive != nil:
-		vm.Heading, vm.Title, vm.Text = copy.InsertOtherShelf, copy.EraseOther, copy.EraseOtherNote
+		vm.Lead, vm.Text = copy.EraseOther, copy.EraseOtherNote
 		vm.Read = ui.Link{Label: copy.RecoveryReadButton, Href: routes.Recovery()}
 	}
 	return vm
@@ -398,8 +465,9 @@ func amount(files, bytes int64) string {
 	return copy.ProblemAmount(format.CountOf(files, "file", "files"), format.Bytes(bytes))
 }
 
-// newWrong returns nil unless there is another tape in the drive, or one was ejected.
-func newWrong(r app.TapeRequest, erase *EraseVM) *WrongVM {
+// newWrong returns nil unless there is another tape in the drive, or one was ejected. A tape about
+// which the job asks is not wrong: NewQuestion has it.
+func newWrong(r app.TapeRequest) *WrongVM {
 	j := r.Job
 	var loaded *drives.Loaded
 	if r.Drive != nil && (j.HoldsDrive || r.Drive.Job == 0) { // or it is the tape of another job
@@ -419,13 +487,13 @@ func newWrong(r app.TapeRequest, erase *EraseVM) *WrongVM {
 		// The step knows best what was wrong with it.
 		return &WrongVM{Title: title, Text: cmp.Or(currentDetail(j), copy.WrongEjected)}
 	}
-	vm := &WrongVM{Erase: erase, Eject: ejectTape(*r.Drive, requestID(j.ID))}
+	vm := &WrongVM{Eject: ejectTape(*r.Drive, requestID(j.ID))}
 	wantsBlank := j.Wait.Reason != job.ReasonTape
 	generation, refusal := loaded.Cartridge.Generation, r.Drive.Refusal()
 	if generation == 0 && loaded.Cartridge.Variant == tape.Ordinary {
 		refusal = "" // nobody knows what it is, which the job finds out
 	}
-	if loaded.Used && erase == nil {
+	if loaded.Used {
 		switch {
 		case loaded.Tape != "" && loaded.Tape != r.Want.Number, loaded.Tape == "" && !wantsBlank && r.Want.Number != "":
 			other := newOther(copy.OtherInside, loaded.Tape, loaded.Cartridge.KnownAs())
@@ -440,8 +508,6 @@ func newWrong(r app.TapeRequest, erase *EraseVM) *WrongVM {
 		untouched = " " + copy.WrongUntouched
 	}
 	switch {
-	case erase != nil:
-		vm.Title, vm.Text = erase.Title, erase.Text+" "+copy.EraseStaysAsItIs
 	case loaded.Tape != "" && loaded.Tape != r.Want.Number:
 		vm.Title = copy.WrongNamed(loaded.Tape, loaded.Cartridge.Volume.Name)
 		if wantsBlank {

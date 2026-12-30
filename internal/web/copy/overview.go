@@ -184,7 +184,6 @@ const OverviewThenReadBack = ", then read-back"
 // The buttons of a collection.
 const (
 	OverviewOpenJob    = "Open job"
-	OverviewInsertTape = "Insert the tape"
 	OverviewAddToQueue = "Add to queue"
 )
 
@@ -246,6 +245,20 @@ func OverviewNextTapes(tapes, when string, first, due bool) string {
 		return "Then, " + when + " later: " + tapes
 	}
 	return "Then: " + tapes
+}
+
+const OverviewNextDecide = "Now: decide about the tape in the drive"
+
+// The box for a job that asks about the tape in the drive.
+
+// OverviewAsks has the title of the job and its number.
+func OverviewAsks(title, number string) string {
+	return "Job #" + number + ", “" + title + "”, waits for you. " + QuestionWaits
+}
+
+// OverviewAsksAbout has the name of the tape and how much is on it.
+func OverviewAsksAbout(name, files string) string {
+	return "The tape is called “" + name + "”. On it: " + files + "."
 }
 
 func OverviewTapeAnd(tape, other string) string { return tape + " and " + other }

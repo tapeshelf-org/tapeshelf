@@ -20,8 +20,11 @@ var others = []Screen{
 	{URL: in(fixture.Everyday, routes.JobHistory(""))},
 	{URL: in(fixture.Everyday, routes.JobLog(56))},
 	{URL: in(fixture.Everyday, routes.TapeUnreadable("T001", false, ""))},
-	{URL: in(fixture.FreshInstall, routes.Photos("photos"))},               // nothing is on tape
-	{URL: in(fixture.Migration, routes.JobInsertTape(58))},                 // the tape of another program
+	{URL: in(fixture.FreshInstall, routes.Photos("photos"))}, // nothing is on tape
+	{URL: in(fixture.Migration, routes.JobInsertTape(58))},   // the tape of another program
+	{URL: in(fixture.UsedTape, routes.Overview())},           // the first job asks about the tape in the drive
+	{URL: in(fixture.UsedTape, routes.Jobs())},
+	{URL: in(fixture.UsedTape, routes.JobInsertTape(1))},
 	{URL: in(fixture.FreshInstall, routes.JobInsertTape(2))},               // nothing is in the drive
 	{URL: in(fixture.FreshInstall, routes.Problems())},                     // no problem
 	{URL: in(fixture.Everyday, routes.CollectionSummary("projects-docs"))}, // a collection that cannot have an exporter

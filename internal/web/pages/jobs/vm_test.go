@@ -135,8 +135,8 @@ func TestCardStates(t *testing.T) {
 		if c.State != want.state || c.Tone != want.tone || c.Instruction != want.instruction || c.Amounts != want.amounts || c.Note != want.note || strings.Join(buttons, ", ") != want.buttons {
 			t.Errorf("%s:\n%+v\nbuttons %q, want\n%+v", name, c, buttons, want)
 		}
-		if forTape := name == "blank-tape" || name == "snoozed" || name == "own-tape"; (c.InsertURL == "/jobs/57/insert-tape") != forTape {
-			t.Errorf("%s: the link to the page about the tape is %q", name, c.InsertURL)
+		if forTape := name == "blank-tape" || name == "snoozed" || name == "own-tape"; (c.Tape.Href == "/jobs/57/insert-tape") != forTape {
+			t.Errorf("%s: the link to the page about the tape is %q", name, c.Tape.Href)
 		}
 		if c.Percent != "62%" || c.Pct != 62 || c.Meta != "job #57 · T008" {
 			t.Errorf("%s: %s, %d, %s", name, c.Percent, c.Pct, c.Meta)

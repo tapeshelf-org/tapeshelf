@@ -18,7 +18,7 @@ func (a *App) Me(context.Context) (access.Caller, error) {
 // Tokens returns the tokens of the scripts, and that of the computer workshop if it has the
 // drive. Right after the setup, there is none.
 func (a *App) Tokens(context.Context) ([]token.Token, error) {
-	if a.scenario == FreshInstall {
+	if a.fresh() {
 		return nil, nil
 	}
 	tokens := []token.Token{

@@ -94,7 +94,7 @@ If the next job can use the tape that is in the drive, it begins by itself. If i
 
 ## Insert a tape
 
-When a job needs a tape, it says **Waiting for a tape** on **Jobs** and on **Overview**. You also get a message on your phone, if you have [set that up](../install.md#8-notifications-if-you-want-them). Press **Insert the tape**. The page is made for a phone, so you can take it with you to the drive.
+When a job needs a tape, it says **Waiting for a tape** on **Jobs** and on **Overview**. You also get a message on your phone, if you have [set that up](../install.md#8-notifications-if-you-want-them). Press **Insert the tape**. The page is made for a phone, so you can take it with you to the drive. Its title follows the job: **Insert a tape** while the job needs one, and **Decide about this tape** when the tape in the drive has data on it.
 
 ![The page Insert a tape, on which a job waits for a blank tape while T004 is in the drive](screenshots/23-InsertTape.png)
 
@@ -119,7 +119,14 @@ If you do not have the tape now:
 
 ## Use a tape again
 
-A tape with data is never overwritten unless you say so. If a job needs a blank tape, and the one in the drive has data that is not from your catalog, the job says **Waiting for your decision**. The page **Insert a tape** shows the name of the tape, how many files are on it and its first folders, as far as LTFS can read them.
+A tape with data is never overwritten unless you say so. If a job needs a blank tape, and the one in the drive has data that is not from your catalog, the job says **Waiting for your decision**. It is not writing: nothing is written until you decide. You also get a message, if you have set that up.
+
+You find the question in two places, and it is the same in both:
+
+- **Overview** has a box at the top, **The tape in the drive has data on it**. Press **Decide about this tape**.
+- **Jobs** has the question on the job itself.
+
+The question shows the name of the tape, how many files are on it and its first folders, as far as LTFS can read them.
 
 1. Look whether it is a tape that you still need. If you are not sure, press **Eject now**. Nothing has changed on it.
 2. To use it, type ERASE into the field, in capital letters, and press the button below. The button has the name of the tape, such as "Erase “BACKUP” and use it".

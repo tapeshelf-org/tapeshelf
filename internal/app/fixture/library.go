@@ -124,7 +124,7 @@ const previewBytes = 4_800
 // PreviewProgress returns the previews of the fresh install while they are being made, right
 // after the setup. photoRuns says which ones are made. The other scenarios have all of them.
 func (a *App) PreviewProgress(context.Context) (*preview.Status, error) {
-	if a.scenario != FreshInstall {
+	if !a.fresh() {
 		return nil, nil
 	}
 	s := preview.Status{State: preview.Making}

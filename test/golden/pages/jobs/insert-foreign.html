@@ -1,45 +1,41 @@
-<section id="jobs-insert-58" class="insert-tape stack" aria-label="Insert a tape">
-  <p class="visually-hidden" role="status">That tape is not in your catalog, and it is not blank. This tape belongs to another program.</p>
+<section id="jobs-insert-58" class="insert-tape stack" aria-label="The tape of this job">
+  <p class="visually-hidden" role="status">That tape is not in your catalog, and it is not blank. The tape in the drive has data on it.</p>
   <div class="box box--warn">
     <div class="row">
       <span class="pill pill--warn">Waiting for your decision</span>
       <code class="caption">job #58</code>
     </div>
-    <h2 class="insert-title">This tape belongs to another program</h2>
-    <p>For “Family archive Vol. 1”.&#32;</p>
-    <p>The job needs a blank tape. Eject this one and insert a blank LTO-5 tape, or erase this one.</p>
-    <p>Use this drive: HP Ultrium 3000 · LTO-5, serial number HU10427XJK.</p>&#32;
-    <div class="box box--bad">
-      <div class="row">
-        <div class="grow insert-wrong">
-          <p>
-            <b>That tape is not in your catalog, and it is not blank.</b>
-          </p>
-          <p>It may hold data that exists nowhere else. The tape stays as it is until you decide.</p>
-        </div>
-        <div class="insert-buttons">
-          <button type="button" id="jobs-insert-58:post:/drives/HU10427XJK/eject:tape" class="btn" hx-action="/drives/HU10427XJK/eject" hx-method="post" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;stay&#34;:&#34;example&#34;}" aria-label="Eject now, HU10427XJK">Eject now</button>
-        </div>
-      </div>
-      <dl class="kv">
-        <dt>Name of the tape</dt>
-        <dd>Old backups</dd>
-        <dt>What LTFS finds on it</dt>
-        <dd>18,204 files, 812 GB</dd>&#32;
-        <dt>Folders</dt>
-        <dd>2016, 2017, laptop</dd>
-      </dl>&#32;
-      <div class="insert-erase">
-        <form id="jobs-insert-erase-6" class="typed-word" hx-post="/problems/6/resolve" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
-          <input type="hidden" name="action" value="erase">
-          <label class="field">
-            To erase the tape “Old backups” with the cartridge number “HP-S2619057714”, type ERASE
-            <input id="jobs-insert-erase-6-word" class="mono" name="confirm" required pattern="ERASE" autocomplete="off" autocapitalize="characters" spellcheck="false">
-            <span class="hint">Everything on the tape is gone then, and nobody can bring it back. If you are not sure, eject it and look at it first.</span>
-          </label>
-          <button class="btn" type="submit">Erase “Old backups” and use it</button>
-        </form>
-      </div>
+    <p>For “Family archive Vol. 1”.</p>
+    <h2 class="insert-title">The tape in the drive has data on it</h2>
+    <div class="insert-wrong">
+      <p>
+        <b>That tape is not in your catalog, and it is not blank.</b>
+      </p>
+      <p>It may hold data that exists nowhere else.</p>
+      <p>It is in this drive: HP Ultrium 3000 · LTO-5, serial number HU10427XJK.</p>
+    </div>
+    <dl class="kv">
+      <dt>Name of the tape</dt>
+      <dd>Old backups</dd>
+      <dt>What LTFS finds on it</dt>
+      <dd>18,204 files, 812 GB</dd>&#32;
+      <dt>Folders</dt>
+      <dd>2016, 2017, laptop</dd>
+    </dl>
+    <p>The job needs a blank tape. Eject this one and insert a blank LTO-5 tape, or erase this one. Nothing is written until you decide.</p>
+    <div class="insert-buttons">
+      <button type="button" id="jobs-insert-58:post:/drives/HU10427XJK/eject:tape" class="btn" hx-action="/drives/HU10427XJK/eject" hx-method="post" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;stay&#34;:&#34;example&#34;}" aria-label="Eject now, HU10427XJK">Eject now</button>
+    </div>
+    <div class="insert-erase">
+      <form id="jobs-insert-erase-6" class="typed-word" hx-post="/problems/6/resolve" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+        <input type="hidden" name="action" value="erase">
+        <label class="field">
+          To erase the tape “Old backups” with the cartridge number “HP-S2619057714”, type ERASE
+          <input id="jobs-insert-erase-6-word" class="mono" name="confirm" required pattern="ERASE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <span class="hint">Everything on the tape is gone then, and nobody can bring it back. If you are not sure, eject it and look at it first.</span>
+        </label>
+        <button class="btn" type="submit">Erase “Old backups” and use it</button>
+      </form>
     </div>&#32;
     <div class="row insert-buttons">
       <button type="button" id="jobs-insert-58:post:/jobs/58/skip:wait" class="btn" hx-action="/jobs/58/skip" hx-method="post" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;since&#34;:&#34;2026-12-18T20:23:00Z&#34;}" aria-label="Skip, run the next job, Family archive · Vol. 1 → new tape T010">Skip, run the next job</button>

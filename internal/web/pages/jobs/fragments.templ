@@ -34,6 +34,9 @@ templ card(c CardVM) {
 			if c.Instruction != "" {
 				<p><b>{ c.Instruction }</b></p>
 			}
+			if c.Question != nil {
+				@Question(*c.Question)
+			}
 			if c.HasProgress {
 				<div class="job-progress">
 					<b>{ c.Percent }</b>
@@ -59,8 +62,8 @@ templ card(c CardVM) {
 			}
 			<div class="row">
 				<span class="grow caption">{ c.Note }</span>
-				if c.InsertURL != "" {
-					@ui.Btn(ui.BtnProps{Label: copy.JobOpenInsert, Href: c.InsertURL, Kind: ui.BtnPrimary})
+				if c.Tape.Href != "" {
+					@ui.Btn(ui.BtnProps{Label: c.Tape.Label, Href: c.Tape.Href, Kind: ui.BtnPrimary})
 				}
 				for _, a := range c.Actions {
 					@ui.ActionBtn(a)

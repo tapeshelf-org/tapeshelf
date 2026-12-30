@@ -597,7 +597,7 @@ func underWay(t *TestVM, j job.Job) {
 			t.Problem = copy.SetupTestSeeJob(number)
 		}
 		if j.Problem != nil {
-			t.More = ui.Link{Label: copy.ProblemLookAtTape, Href: routes.JobInsertTape(j.ID)}
+			t.More = jobs.TapeLink(j)
 		}
 	}
 	t.Text = append(t.Text, copy.SetupTestOnly)

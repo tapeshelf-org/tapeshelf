@@ -79,7 +79,7 @@ func TestPage(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", s, rec.Code)
 		}
-		for _, id := range []string{statusID, newDrivesID, tilesID, collectionsID, undecidedID, drivesID, nextID} {
+		for _, id := range []string{statusID, decisionID, newDrivesID, tilesID, collectionsID, undecidedID, drivesID, nextID} {
 			if n := strings.Count(rec.Body.String(), ` id="`+id+`"`); n != 1 {
 				t.Errorf("%s: the page has the fragment %s %d times", s, id, n)
 			}
@@ -88,7 +88,7 @@ func TestPage(t *testing.T) {
 			t.Errorf("%s: the page has asked %d times for the same numbers", s, a.asked)
 		}
 		want := 0
-		if s == fixture.FreshInstall {
+		if s == fixture.FreshInstall || s == fixture.UsedTape {
 			want = 1
 		}
 		if n := strings.Count(rec.Body.String(), firstDayID+`"`); min(n, 1) != want {
@@ -98,6 +98,48 @@ func TestPage(t *testing.T) {
 			t.Errorf("%s: the page needs one status line", s)
 		}
 		golden.Check(t, "page-"+string(s), templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+	}
+}
+
+// A job that asks about the tape in the drive is above everything else, and nothing on the page
+// looks as if it wrote or as if a tape had to be inserted.
+func TestTheFirstJobAsks(t *testing.T) {
+	t.Parallel()
+	page := func(s fixture.Scenario) string {
+		return get((&sample{App: fixture.Open(s)}).handler(t).Page).Body.String()
+	}
+	body := page(fixture.UsedTape)
+	for _, want := range []string{
+		"Waiting for your decision", "The tape in the drive has data on it", "The tape is called “Old backups”. On it: 18,204 files, 812 GB.",
+		"Job #1, “Projects &amp; docs: the first full copy”, waits for you. Nothing is written until you decide.",
+		"The first tape waits for your decision", "Decide about the tape in the drive", "Decide about this tape", `href="/jobs/1/insert-tape"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	for _, wrong := range []string{"Insert the tape", "Insert a blank tape to start", "Writing now", "is being written"} {
+		if strings.Contains(body, wrong) {
+			t.Errorf("the page says %q", wrong)
+		}
+	}
+	if at := strings.Index(body, "The tape in the drive has data on it"); at > strings.Index(body, ` id="`+tilesID+`"`) {
+		t.Error("the question is below the numbers")
+	}
+	if other := page(fixture.Everyday); strings.Contains(other, "The tape in the drive has data on it") || !strings.Contains(other, `id="overview-decision" class="stack" aria-label="Waiting for your decision" hidden`) {
+		t.Error("without a question, the box is there")
+	}
+}
+
+// After the first day, the list of what comes next says the same.
+func TestTheNextThingIsADecision(t *testing.T) {
+	t.Parallel()
+	e := newTapeChange(app.TapeChange{Job: 5, Due: true, Asks: true, Blank: true, Tape: "T010", Name: "Films Vol. 2"}, true, 0, golden.Now)
+	if e.Title != "Now: decide about the tape in the drive" || e.Text != "Films Vol. 2" || e.Link.Label != "Decide about this tape" || e.Link.Href != "/jobs/5/insert-tape" {
+		t.Errorf("%+v", e)
+	}
+	if e := newTapeChange(app.TapeChange{Job: 5, Due: true, Blank: true, Tape: "T010"}, true, 0, golden.Now); e.Title != "Now: insert a blank tape" || e.Link.Label != "Insert the tape" {
+		t.Errorf("without a question: %+v", e)
 	}
 }
 
@@ -129,9 +171,9 @@ func TestEventsUpdateThePage(t *testing.T) {
 		want  []string
 	}{
 		{events.JobProgress{Job: 57}, []string{collectionsID, drivesID, nextID}},
-		{events.JobUpdated{Job: 57}, []string{collectionsID, drivesID, firstDayID, nextID, tilesID}},
+		{events.JobUpdated{Job: 57}, []string{collectionsID, decisionID, drivesID, firstDayID, nextID, tilesID}},
 		{events.QueueChanged{}, []string{collectionsID, firstDayID, nextID, tilesID}},
-		{events.DriveUpdated{Drive: "HU1"}, []string{collectionsID, drivesID, firstDayID, newDrivesID, nextID, tilesID}},
+		{events.DriveUpdated{Drive: "HU1"}, []string{collectionsID, decisionID, drivesID, firstDayID, newDrivesID, nextID, tilesID}},
 		{events.TapeUpdated{Tape: "T001"}, []string{collectionsID, drivesID, firstDayID, newDrivesID, nextID, statusID, tilesID}},
 		{events.TripUpdated{}, []string{nextID, tilesID}},
 		{events.BlankTapesChanged{}, []string{collectionsID, firstDayID, nextID, tilesID}},
@@ -139,12 +181,14 @@ func TestEventsUpdateThePage(t *testing.T) {
 		{events.ScanDone{}, []string{collectionsID, firstDayID, nextID, statusID, tilesID, undecidedID}},
 		{events.CollectionUpdated{}, []string{collectionsID, firstDayID, nextID, statusID, tilesID, undecidedID}},
 		{events.PreviewsProgress{}, []string{collectionsID}},
+		{events.ProblemOpened{}, []string{decisionID}},
+		{events.ProblemResolved{}, []string{decisionID}},
 	} {
 		a := &sample{App: fixture.Open(fixture.Everyday)}
 		h := a.handler(t)
 		server := httptest.NewServer(accesstest.As(accesstest.Owner, http.HandlerFunc(h.live.Events)))
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-		r, err := http.NewRequestWithContext(ctx, "GET", server.URL+routes.Events(statusID, newDrivesID, firstDayID, tilesID, collectionsID, undecidedID, drivesID, nextID), nil)
+		r, err := http.NewRequestWithContext(ctx, "GET", server.URL+routes.Events(statusID, decisionID, newDrivesID, firstDayID, tilesID, collectionsID, undecidedID, drivesID, nextID), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

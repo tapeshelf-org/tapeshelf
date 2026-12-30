@@ -41,6 +41,7 @@ type App interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	NotQueued(ctx context.Context) ([]collection.NotQueued, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
+	TapeRequest(ctx context.Context, id int64) (app.TapeRequest, error)
 	Drives() []drives.Drive
 	DriveAgents() remote.HubState
 	Scan(ctx context.Context) (scan.Status, error)
@@ -56,6 +57,7 @@ type App interface {
 // The fragments. They are the ids of their elements.
 const (
 	statusID      = "overview-status"
+	decisionID    = "overview-decision"
 	newDrivesID   = "overview-new-drives"
 	firstDayID    = "overview-first-day"
 	tilesID       = "overview-tiles"
@@ -78,6 +80,7 @@ type Handler struct {
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	live.Add(statusID, access.Read, h.status, events.TapeUpdated{}, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{})
+	live.Add(decisionID, access.Read, h.decisions, events.JobUpdated{}, events.DriveUpdated{}, events.ProblemOpened{}, events.ProblemResolved{})
 	live.Add(newDrivesID, access.Read, h.newDrives, events.DriveUpdated{}, events.TapeUpdated{})
 	live.Add(tilesID, access.Read, h.tiles, events.TapeUpdated{}, events.TripUpdated{}, events.CollectionUpdated{}, events.ScanDone{}, events.QueueChanged{}, events.JobUpdated{},
 		events.SetupUpdated{}, events.BlankTapesChanged{}, events.DriveUpdated{})
@@ -103,6 +106,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
 	vm := PageVM{
 		Status:      live.Fragment(statusID),
+		Decisions:   live.Fragment(decisionID),
 		NewDrives:   live.Fragment(newDrivesID),
 		Buffer:      live.Fragment(bufferID),
 		Away:        live.Fragment(awayID),
@@ -190,6 +194,26 @@ func (h *Handler) fromOverview(ctx context.Context, show func(app.Overview) temp
 		return nil, err
 	}
 	return show(o), nil
+}
+
+// decisions has the jobs that wait until somebody has said what becomes of the tape in the drive.
+func (h *Handler) decisions(ctx context.Context) (templ.Component, error) {
+	waiting, err := h.jobs(ctx, []job.State{job.Waiting})
+	if err != nil {
+		return nil, err
+	}
+	var asked []app.TapeRequest
+	for _, j := range waiting {
+		if !jobs.AsksAboutTape(j) {
+			continue
+		}
+		r, err := h.app.TapeRequest(ctx, j.ID)
+		if err != nil {
+			return nil, err
+		}
+		asked = append(asked, r)
+	}
+	return Decisions(newDecisions(asked)), nil
 }
 
 func (h *Handler) newDrives(ctx context.Context) (templ.Component, error) {

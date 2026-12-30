@@ -41,7 +41,7 @@ func (a *App) UnreadableFiles(ctx context.Context, id string, lost bool, page pa
 		return none, err
 	}
 	var from struct{ N int64 }
-	if err := page.After(&from); err != nil || a.scenario == FreshInstall || t.ID != "T001" || lost {
+	if err := page.After(&from); err != nil || a.fresh() || t.ID != "T001" || lost {
 		return none, err
 	}
 	h := a.home

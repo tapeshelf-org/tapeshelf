@@ -101,7 +101,7 @@ func problems(ctx context.Context, a *App) (found []string) {
 		if d.Job != 0 && !jobs[d.Job] {
 			report("the drive %s works for job %d, which does not exist", d.Serial, d.Job)
 		}
-		if d.Loaded != nil && !tapes[d.Loaded.Tape] {
+		if d.Loaded != nil && !d.Loaded.Foreign && !tapes[d.Loaded.Tape] {
 			report("the drive %s has the tape %s, which does not exist", d.Serial, d.Loaded.Tape)
 		}
 	}
@@ -194,6 +194,9 @@ func TestTotals(t *testing.T) {
 			Begun: 1, Waiting: 12_896 * gb, WaitingIn: 6, NewVolumes: 10, BlankTapes: app.BlankTapes{Blank: 5, Planned: 10, ToBuy: 5},
 		},
 	}
+	first := tests[FreshInstall]
+	first.Begun, first.NewVolumes, first.Blank, first.Planned = 0, 11, 6, 11
+	tests[UsedTape] = first
 	// A drive on another computer changes no number.
 	tests[Migration], tests[AnotherComputer], tests[ComputerOff] = tests[Everyday], tests[Everyday], tests[Everyday]
 	for s, want := range tests {
@@ -226,7 +229,7 @@ func TestCollections(t *testing.T) {
 			t.Fatal(err)
 		}
 		items, later := int64(341), int64(1)
-		if s == FreshInstall {
+		if Open(s).fresh() {
 			items, later = 340, 0
 		}
 		if got := c.Statistics.ItemCounts; got.Items != items || got.LaterItems != later || (c.Settings.Archive.NewItems == collection.ItemsLater) != (later > 0) {

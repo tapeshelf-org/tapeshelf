@@ -56,7 +56,8 @@ type CardVM struct {
 	Fill            ui.Fill
 	Steps           []StepVM
 	Note            string
-	InsertURL       string // the page about the tape that the job waits for, or ""
+	Tape            ui.Link     // to the page about the tape that the job waits for, or empty
+	Question        *QuestionVM // about the tape in the drive, or nil
 	Actions         []ui.Action
 	// Spool says what waits on another computer with the drive, see docs/drive-agent.md, after
 	// SpoolLead, and Way what was measured on the way of the files there. They are only for
@@ -233,7 +234,7 @@ func newCard(j job.Job, left app.JobTime, told bool, now time.Time) CardVM {
 		c.Box, c.Fill = ui.BoxWarn, ui.FillGrey
 		c.Note = waitNote(j, now)
 		if WaitsForTape(j) {
-			c.InsertURL = routes.JobInsertTape(j.ID)
+			c.Tape = TapeLink(j)
 		}
 		c.Actions = append(waitButtons(j, runningCardID), cancel)
 	case job.Paused:
@@ -251,14 +252,14 @@ func newCard(j job.Job, left app.JobTime, told bool, now time.Time) CardVM {
 		c.Actions = []ui.Action{resume, cancel}
 	}
 	if j.Cancelling {
-		c.Note, c.InsertURL = copy.JobEndsSoon, ""
+		c.Note, c.Tape = copy.JobEndsSoon, ui.Link{}
 		cancel.Label, cancel.Busy = copy.JobCancelBusy, true
 		c.Actions = []ui.Action{cancel}
 	}
 
 	asks := CurrentStep(j).Name == job.StepSummary
 	// Between two steps, the progress is still that of the step before.
-	if p := j.Progress; p != nil && p.Total.Bytes > 0 && CurrentStep(j).Name != "" {
+	if p := j.Progress; p != nil && p.Total.Bytes > 0 && CurrentStep(j).Name != "" && !notBegun(j) {
 		c.HasProgress = true
 		c.Pct = format.Percent(p.Done.Bytes, p.Total.Bytes)
 		c.Percent = strconv.Itoa(c.Pct) + "%"
@@ -299,6 +300,26 @@ func newCard(j job.Job, left app.JobTime, told bool, now time.Time) CardVM {
 		c.Steps = append(c.Steps, step)
 	}
 	return c
+}
+
+// notBegun reports whether a job waits before it has moved anything. A bar with 0% looks like a job
+// that is about to write.
+func notBegun(j job.Job) bool {
+	return j.State == job.Waiting && (j.Progress == nil || j.Progress.Done.Bytes == 0)
+}
+
+// ask puts the question about the tape in the drive on the card, in place of the link to the page with
+// the same question.
+func (c *CardVM) ask(q *QuestionVM) {
+	if q == nil {
+		return
+	}
+	c.Question, c.Instruction, c.Tape = q, "", ui.Link{}
+	for i := range c.Steps {
+		if c.Steps[i].State == ui.StepCurrent {
+			c.Steps[i].Detail = copy.QuestionStep
+		}
+	}
 }
 
 // doneIn says when a job that runs is done, or "" if nobody knows. While it moves the data of

@@ -25,7 +25,7 @@ func (a *App) Versions() app.Versions { return app.Versions{Tapeshelf: version, 
 // duringSetup returns the drives as the setup sees them.
 func (a *App) duringSetup() []drives.Drive {
 	all := slices.Clone(a.home.drives)
-	if a.scenario == FreshInstall {
+	if a.fresh() {
 		for i := range all {
 			all[i].State, all[i].Job, all[i].Loaded = drives.StateIdle, 0, nil
 		}
@@ -46,7 +46,7 @@ func (a *App) TestDrive(context.Context, string) (*job.Job, error) { return nil,
 
 // SetupState has no checklist, because Overview gets its own sample.
 func (a *App) SetupState(context.Context) (app.SetupState, error) {
-	return app.SetupState{Done: a.scenario != FreshInstall}, nil
+	return app.SetupState{Done: !a.fresh()}, nil
 }
 
 // CompleteSetup is refused, as every other action. Overview has its sample all the same.

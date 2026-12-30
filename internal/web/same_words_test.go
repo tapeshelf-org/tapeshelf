@@ -259,41 +259,45 @@ func TestEveryPageHasTheSameWordsForAJob(t *testing.T) {
 
 	type row struct {
 		name, want, now string // now is what the line of a collection says
-		insert          bool
+		link            string // where the line of a collection leads
 		change          func(j *job.Job)
 	}
 	var rows []row
-	add := func(name, want string, insert bool, change func(j *job.Job)) {
+	add := func(name, want, link string, change func(j *job.Job)) {
 		if want == "" {
 			t.Errorf("there are no words for %s", name)
 			return
 		}
-		rows = append(rows, row{name, want, want, insert, change})
+		rows = append(rows, row{name, want, want, link, change})
 	}
 	for _, step := range named(`(?m)^\tStep\w+\s+= "(\w+)"`) {
-		add("the step "+step, steps[step], false, func(j *job.Job) { j.Steps = []job.Step{{Name: step, State: job.StepRunning}} })
+		add("the step "+step, steps[step], "Open job", func(j *job.Job) { j.Steps = []job.Step{{Name: step, State: job.StepRunning}} })
 		rows[len(rows)-1].now += " now"
 	}
-	add("no step", "Running", false, func(j *job.Job) { j.Steps = nil })
+	add("no step", "Running", "Open job", func(j *job.Job) { j.Steps = nil })
 	rows[len(rows)-1].now += " now"
 	for _, name := range named(`(?m)^\tReason\w+\s+Reason = "(\w+)"`) {
 		reason := job.Reason(name)
-		add("the reason "+name, reasons[reason], reason == job.ReasonTape || reason == job.ReasonBlankTape, func(j *job.Job) { j.State, j.Wait = job.Waiting, &job.Wait{Reason: reason} })
+		link := "Open job"
+		if reason == job.ReasonTape || reason == job.ReasonBlankTape {
+			link = "Insert the tape"
+		}
+		add("the reason "+name, reasons[reason], link, func(j *job.Job) { j.State, j.Wait = job.Waiting, &job.Wait{Reason: reason} })
 	}
 	question := func(answer string) func(j *job.Job) {
 		return func(j *job.Job) {
 			j.State, j.Wait = job.Waiting, &job.Wait{Reason: job.ReasonDecision, Otherwise: job.ReasonBlankTape, Answer: answer}
 		}
 	}
-	add("a question about the tape inside", "Waiting for your decision", true, question(""))
-	add("an answered question", "Waiting for your decision", false, question("erase"))
+	add("a question about the tape inside", "Waiting for your decision", "Decide about this tape", question(""))
+	add("an answered question", "Waiting for your decision", "Open job", question("erase"))
 	for _, state := range job.States() {
 		if state.Finished() || slices.Contains([]job.State{job.Scheduled, job.Queued, job.Running, job.Waiting}, state) {
 			continue // it has not begun, or it is over, or it is above
 		}
-		add("the state "+string(state), states[state], false, func(j *job.Job) { j.State = state })
+		add("the state "+string(state), states[state], "Open job", func(j *job.Job) { j.State = state })
 	}
-	add("cancelling", "Cancelling", false, func(j *job.Job) { j.Cancelling = true })
+	add("cancelling", "Cancelling", "Open job", func(j *job.Job) { j.Cancelling = true })
 
 	for _, tt := range rows {
 		pages := pagesOf(changedApp{App: fixture.Open(fixture.Everyday), job: func(j *job.Job) {
@@ -317,8 +321,11 @@ func TestEveryPageHasTheSameWordsForAJob(t *testing.T) {
 			{routes.Overview(), `id="overview-collections"`, `</section>`},
 			{routes.Collections(), `id="collections-list-ps5"`, `id="collections-list-`},
 		} {
-			if got := textOf(t, pages, page.url, page.from, page.until); strings.Contains(got, "Insert the tape") != tt.insert || strings.Contains(got, "Open job") == tt.insert {
-				t.Errorf("%s: %s leads to the tape: %t, want %t", tt.name, page.url, !tt.insert, tt.insert)
+			got := textOf(t, pages, page.url, page.from, page.until)
+			for _, link := range []string{"Insert the tape", "Decide about this tape", "Open job"} {
+				if strings.Contains(got, link) != (link == tt.link) {
+					t.Errorf("%s: %s has the link %q: %t, want only %q", tt.name, page.url, link, link != tt.link, tt.link)
+				}
 			}
 		}
 	}

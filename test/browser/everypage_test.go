@@ -28,17 +28,22 @@ func TestNoPageHasAProblemOnLoad(t *testing.T) {
 	t.Parallel()
 	// As the public demo, for one address: its limit must leave room for a whole visit.
 	const address = "Fly-Client-IP"
-	public := demo.Limited(behindGate(t, demo.New(slog.New(slog.DiscardHandler), true)), nil, address)
+	pages := behindGate(t, demo.New(slog.New(slog.DiscardHandler), true))
+	public := demo.Limited(pages, nil, address)
 	server := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/events") {
+			pages.ServeHTTP(w, r) // the pages of the public demo have no stream, so nobody asks it for one
+			return
+		}
 		r.Header.Set(address, "192.0.2.1")
 		public.ServeHTTP(w, r)
 	}))
-	var pages []string
+	var visit []string
 	for _, s := range fixture.Scenarios {
-		pages = append(pages, onePerRoute(t, s)...)
+		visit = append(visit, onePerRoute(t, s)...)
 	}
 	const tabs = 4
-	for part := range slices.Chunk(pages, (len(pages)+tabs-1)/tabs) {
+	for part := range slices.Chunk(visit, (len(visit)+tabs-1)/tabs) {
 		t.Run("", func(t *testing.T) {
 			t.Parallel()
 			tab, err := browser().OpenTab(1440, 800)

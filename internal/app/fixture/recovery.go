@@ -64,7 +64,7 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, er
 	}
 	var gone catalog.Amount
 	for _, r := range h.gone[first] {
-		if a.scenario != FreshInstall {
+		if !a.fresh() {
 			n := catalog.Amount{Files: r.files, Bytes: r.files * r.size}
 			gone.Add(n)
 			p.Folders = append(p.Folders, catalog.ElsewhereFolder{Path: r.folder, Amount: n})
@@ -205,7 +205,7 @@ func (a *App) CatalogRecovery(context.Context) (app.CatalogRecovery, error) {
 	d := &h.drives[0]
 	d.State, d.Job, d.Loaded = drives.StateIdle, 0, nil
 	r := app.CatalogRecovery{Needed: true, Possible: true, Example: true, Drives: h.drives[:1], Match: app.MatchWaits}
-	if a.scenario == FreshInstall {
+	if a.fresh() {
 		return r, nil
 	}
 	older, newer := h.catalogOn("T007"), h.catalogOn("T008")

@@ -10,8 +10,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/notify"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
-	"github.com/tapeshelf-org/tapeshelf/internal/tape"
-	"github.com/tapeshelf-org/tapeshelf/internal/tape/blanktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 )
 
@@ -25,6 +23,8 @@ import (
 //   - Everyday: somebody has inserted T004 by mistake.
 //   - Migration: the tape in the drive belongs to another program, so the page asks.
 //   - FreshInstall: nothing is in the drive.
+//
+// In UsedTape, job 1 asks about the tape in the drive now.
 func (a *App) TapeRequest(ctx context.Context, id int64) (app.TapeRequest, error) {
 	// A household of its own, because the time goes on in it.
 	h := households[a.scenario]()
@@ -45,6 +45,9 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (app.TapeRequest, error
 	if r.Job.Drive != "" {
 		r.Drive = &h.drives[0]
 	}
+	if q := h.question(); q != nil && q.Job.ID == id {
+		r.Erase = q.Erase
+	}
 	for _, j := range h.jobs {
 		if j.State == job.Queued && j.ID != id && r.Next == nil {
 			r.Next = &j
@@ -53,7 +56,7 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (app.TapeRequest, error
 	var err error
 	r.Want, err = later.TapeCase(ctx, want)
 	// The labels of the next blank numbers were printed in advance.
-	r.Want.Tape.LabelPrinted = r.Want.Tape.LabelPrinted || a.scenario != FreshInstall
+	r.Want.Tape.LabelPrinted = r.Want.Tape.LabelPrinted || !a.fresh()
 	return r, err
 }
 
@@ -71,25 +74,16 @@ func (h *household) passOn(r *app.TapeRequest, in Scenario) {
 
 	d := &h.drives[0]
 	d.State, d.Job, d.Loaded = drives.StateIdle, 0, nil
-	name := h.volumeName(h.promised[0].collection, h.promised[0].volume)
+	p := h.promised[slices.IndexFunc(h.promised, func(p promise) bool { return p.job == j.ID })]
+	name := h.volumeName(p.collection, p.volume)
 	r.Before, r.Example = &before, true
 	r.Notified = &app.Notified{At: on(21, 24), Message: notify.Message{
 		Title: "Insert a blank tape", Text: name + " is next. The drive at Home is free.",
 	}}
 	switch in {
 	case Migration:
-		j.Wait.Reason, j.Wait.Otherwise, j.Wait.Problem = job.ReasonDecision, job.ReasonBlankTape, 6
-		j.Problem = new(j.Wait.Problem)
-		d.Loaded = &drives.Loaded{LTFS: true, Foreign: true, Stay: "example", Cartridge: tape.Tape{
-			Cartridge: "HP-S2619057714", Generation: 5, Content: tape.ContentVolume,
-			Volume: tape.VolumeInfo{UUID: "0d1c0000-0000-4000-8000-000000000001", Name: "Old backups"},
-		}}
-		in := d.Loaded.Cartridge
-		r.Erase = &blanktape.Question{
-			Cartridge: in.Cartridge, Content: in.Content.String(), UUID: in.Volume.UUID, Stay: d.Loaded.Stay,
-			Name: in.Volume.Name, Generation: in.Generation,
-			Found: &blanktape.Found{Files: 18_204, Bytes: 812 * gb, Folders: []string{"2016", "2017", "laptop"}},
-		}
+		h.asks(j)
+		r.Erase = foreignQuestion()
 	case Everyday:
 		h.load("T004", 0)
 		// The job has left it in the drive, as job.Another does with a tape of the catalog.
@@ -98,10 +92,14 @@ func (h *household) passOn(r *app.TapeRequest, in Scenario) {
 	}
 }
 
-// Problems returns the examples of the mockup. Right after the setup there is none.
+// Problems returns the examples of the mockup. Right after the setup there is
+// none, or only what job 1 asks.
 func (a *App) Problems(context.Context) (app.Problems, error) {
 	h := a.home
-	if a.scenario == FreshInstall {
+	if a.fresh() {
+		if q := h.question(); q != nil {
+			return app.Problems{All: []app.Problem{*q}}, nil
+		}
 		return app.Problems{}, nil
 	}
 	stopped := func(id int64) *job.Job {

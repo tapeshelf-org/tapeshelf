@@ -222,7 +222,7 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 		vm.addActions(ui.Action{Label: copy.ProblemClean, Of: p.Dirty.Serial, URL: routes.DriveClean(p.Dirty.Serial), Target: "#" + problemsID})
 	case app.ProblemErase:
 		// The page about the tape says what is on it, and has the only form that erases it.
-		vm.addLink(ui.BtnProps{Label: copy.ProblemLookAtTape, Href: routes.JobInsertTape(p.Job.ID), Kind: ui.BtnPrimary})
+		vm.addLink(ui.BtnProps{Label: copy.DecideTape, Href: routes.JobInsertTape(p.Job.ID), Kind: ui.BtnPrimary})
 		newJobProblem(&vm, *p.Job)
 	default: // app.ProblemJob
 		newJobProblem(&vm, *p.Job)

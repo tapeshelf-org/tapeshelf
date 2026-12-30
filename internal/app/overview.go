@@ -114,6 +114,9 @@ func (b *BlankTapes) advise() {
 type TapeChange struct {
 	Job int64
 	Due bool // the job waits for the tape now
+	// Asks means that the job waits for an answer about the tape in the drive, and for a blank one
+	// only if the user does not want to erase that.
+	Asks bool
 	// In is an estimate of the time from now on, and 0 if nothing can be said.
 	In time.Duration
 	// Tape is written. It is a blank one that gets this number if Blank is true.
@@ -472,7 +475,7 @@ func (q tapeQueue) times(jobs []job.Job) (all []TapeChange, done map[int64]time.
 		case j.State == job.Scheduled:
 			continue
 		case waitsForTape(j) || asksToErase(j):
-			c.Due, begun = true, true
+			c.Due, c.Asks, begun = true, asksToErase(j), true
 		case j.State == job.Running:
 			left := q.speeds.left(j).Sum()
 			known = known && left > 0 && (j.TapeCount < 2 || j.TapeIndex == j.TapeCount) // nobody knows about the next tapes

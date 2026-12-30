@@ -194,7 +194,7 @@ func TestDriveTests(t *testing.T) {
 	}{
 		"queued":    {queued, []string{"Waits for its turn", "Cancel test"}, []string{"Run test", "hx-confirm"}},
 		"waiting":   {waiting, []string{"PS4 Vol. 2", "Insert a blank LTO-5 tape.", "Cancel test"}, []string{"hx-confirm", "Run test"}},
-		"asking":    {asking, []string{"is not blank", "Look at the tape", `href="/jobs/`, "/insert-tape"}, []string{"hx-confirm", "/resolve"}},
+		"asking":    {asking, []string{"is not blank", "Decide about this tape", `href="/jobs/`, "/insert-tape"}, []string{"hx-confirm", "/resolve"}},
 		"running":   {moving, []string{"600 MB of 2 GB · ", "138 MB/s", `value="30"`, "not blank any more"}, []string{"Run test", "Run again"}},
 		"passed":    {testJob(job.Done, 4, "", ""), []string{"Passed", "Wrote at 138 MB/s, read at 141 MB/s.", "blank again", "Run again"}, []string{"Cancel test"}},
 		"failed":    {testJob(job.Failed, 2, job.StepFailed, "The drive test failed: what was read back from the tape is not what was written."), []string{"Failed", "is not what was written", "Run again"}, []string{"blank again"}},

@@ -199,7 +199,7 @@ func (a *App) tree(id string) (root node, before int64, err error) {
 		return node{}, 0, noCollection(id)
 	}
 	folders := foldersToday
-	if a.scenario == FreshInstall {
+	if a.fresh() {
 		folders = foldersFirstDay
 	}
 	if a.scenario == LongChain {
@@ -406,7 +406,7 @@ func (a *App) file(f found) collection.File {
 	modified := l.modified
 	if modified.IsZero() {
 		modified = at(2018, time.August, 14, 21, 40).AddDate(0, 0, int(f.before%700))
-		if l.waiting.files > 0 && a.scenario != FreshInstall {
+		if l.waiting.files > 0 && !a.fresh() {
 			modified = at(2026, time.December, 11, 18, 20).AddDate(0, 0, -int(f.before%40))
 		}
 	}

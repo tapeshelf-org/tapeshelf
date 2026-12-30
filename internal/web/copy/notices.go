@@ -58,7 +58,7 @@ func NoticeDueTapes(n string) string { return n + " due for a check or a copy" }
 
 // Problems. The titles of most of them are those of the page Problems.
 const (
-	NoticeNotBlank    = "The tape in the drive is not blank"
+	NoticeNotBlank    = "Your decision is needed: the tape in the drive has data on it"
 	NoticeClean       = "Insert a cleaning cartridge"
 	NoticeDriveAway   = "A job waits for the drive"
 	NoticeUndecided   = "A job waits for your decision"

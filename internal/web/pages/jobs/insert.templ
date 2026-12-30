@@ -10,7 +10,7 @@ import (
 // InsertPage is for somebody with a tape in one hand and a phone in the other.
 templ InsertPage(vm InsertPageVM) {
 	@layout.Shell(vm.Shell) {
-		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Jobs, Href: routes.Jobs()}, Title: copy.InsertTape, Sub: vm.Sub})
+		@vm.Head
 		@ui.Two(ui.Ratio31) {
 			<div>
 				@vm.Request
@@ -22,26 +22,38 @@ templ InsertPage(vm InsertPageVM) {
 	}
 }
 
+// InsertHead is the title, which says something else once the job needs something else.
+templ InsertHead(vm InsertHeadVM) {
+	<div id={ vm.ID }>
+		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Jobs, Href: routes.Jobs()}, Title: vm.Title, Sub: vm.Sub})
+	</div>
+}
+
 // Request says which tape to insert. Its status line is read out when another tape is
 // wanted, or when the one in the drive is the wrong one.
 templ Request(vm RequestVM) {
-	<section id={ vm.ID } class="insert-tape stack" aria-label={ copy.InsertTape }>
+	<section id={ vm.ID } class="insert-tape stack" aria-label={ copy.TapeOfJob }>
 		<p class="visually-hidden" role="status">{ vm.Status }</p>
 		@ui.Box(ui.BoxProps{Kind: vm.Box}) {
 			<div class="row">
 				@ui.Pill(vm.State, vm.Tone)
 				<code class="caption">{ vm.Meta }</code>
 			</div>
-			<h2 class="insert-title">{ vm.Title }</h2>
-			<p>
-				{ vm.For }
-				if vm.Becomes != "" {
-					{ copy.InsertBecomes } <code class="insert-number">{ vm.Becomes }</code>. { vm.Label }
-					if vm.LabelsURL != "" {
-						<a href={ vm.LabelsURL }>{ copy.InsertPrintLabel }</a>
+			if vm.Question != nil {
+				<p>{ vm.For }</p>
+				@Question(*vm.Question)
+			} else {
+				<h2 class="insert-title">{ vm.Title }</h2>
+				<p>
+					{ vm.For }
+					if vm.Becomes != "" {
+						{ copy.InsertBecomes } <code class="insert-number">{ vm.Becomes }</code>. { vm.Label }
+						if vm.LabelsURL != "" {
+							<a href={ vm.LabelsURL }>{ copy.InsertPrintLabel }</a>
+						}
 					}
-				}
-			</p>
+				</p>
+			}
 			for _, line := range vm.Where {
 				<p>{ line }</p>
 			}
@@ -127,39 +139,55 @@ templ wrongTape(vm WrongVM) {
 				</div>
 			}
 		</div>
-		if vm.Erase != nil {
-			@ui.KV() {
-				@ui.KVRow(copy.EraseFoundName) {
-					{ vm.Erase.Name }
-				}
-				@ui.KVRow(copy.EraseFoundFiles) {
-					{ vm.Erase.Files }
-				}
-				if vm.Erase.Archive != "" {
-					@ui.KVRow(copy.EraseFoundArchive) {
-						{ vm.Erase.Archive }
-					}
-				}
-				if vm.Erase.Only != "" {
-					@ui.KVRow(copy.EraseFoundOnly) {
-						<b>{ vm.Erase.Only }</b>
-					}
-				}
-				if vm.Erase.Folders != "" {
-					@ui.KVRow(copy.EraseFoundTop) {
-						{ vm.Erase.Folders }
-					}
-				}
+	}
+}
+
+// Question is what a job asks about a tape with data in the drive, and the only form that erases
+// one. It is the same on the page of the job, on the page Jobs and in the setup, which put it into a
+// box of their own.
+templ Question(vm QuestionVM) {
+	<h2 class="insert-title">{ copy.QuestionTitle }</h2>
+	<div class="insert-wrong">
+		<p><b>{ vm.Lead }</b></p>
+		<p>{ vm.Text }</p>
+		if vm.Drive != "" {
+			<p>{ vm.Drive }</p>
+		}
+	</div>
+	@ui.KV() {
+		@ui.KVRow(copy.EraseFoundName) {
+			{ vm.Name }
+		}
+		@ui.KVRow(copy.EraseFoundFiles) {
+			{ vm.Files }
+		}
+		if vm.Archive != "" {
+			@ui.KVRow(copy.EraseFoundArchive) {
+				{ vm.Archive }
 			}
 		}
-		if vm.Erase != nil && vm.Erase.Read.Href != "" {
-			<p><a class="insert-link" href={ vm.Erase.Read.Href }>{ vm.Erase.Read.Label }</a></p>
+		if vm.Only != "" {
+			@ui.KVRow(copy.EraseFoundOnly) {
+				<b>{ vm.Only }</b>
+			}
 		}
-		if vm.Erase != nil && ui.May(ctx, "POST", vm.Erase.Type.URL) {
-			<div class="insert-erase">
-				@ui.TypedWord(vm.Erase.Type)
-			</div>
+		if vm.Folders != "" {
+			@ui.KVRow(copy.EraseFoundTop) {
+				{ vm.Folders }
+			}
 		}
+	}
+	if vm.Read.Href != "" {
+		<p><a class="insert-link" href={ vm.Read.Href }>{ vm.Read.Label }</a></p>
+	}
+	<p>{ vm.Choice } { copy.QuestionWaits }</p>
+	<div class="insert-buttons">
+		@ui.ActionBtn(vm.Eject)
+	</div>
+	if ui.May(ctx, "POST", vm.Type.URL) {
+		<div class="insert-erase">
+			@ui.TypedWord(vm.Type)
+		</div>
 	}
 }
 

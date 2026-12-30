@@ -1,5 +1,5 @@
-// Package jobs is the page Jobs: what runs, the queue and what is done. The pages "Insert
-// a tape" and "Problems" are two more states of it, in insert.go and problems.go.
+// Package jobs is the page Jobs: what runs, the queue and what is done. The page about the tape
+// of a job and the page "Problems" are two more states of it, in insert.go and problems.go.
 //
 // It is the example for every other screen; "Add a screen" in AGENTS.md goes through
 // its files.
@@ -86,8 +86,9 @@ const (
 	bufferID      = "jobs-buffer"
 	awayID        = "jobs-away"
 
-	// The page "Insert a tape". These two exist once for each job.
+	// The page about the tape of a job. These exist once for each job.
 	insertID     = "jobs-insert"
+	insertHeadID = "jobs-insert-head"
 	insertSideID = "jobs-insert-side"
 
 	problemsID = "jobs-problems" // the page Problems
@@ -105,7 +106,8 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	// The progress of a job comes every second, so this card loads nothing about other jobs. The
 	// queue says when the next tape is needed, which changes with it.
-	live.Add(runningCardID, access.Read, h.runningCard, events.JobUpdated{}, events.JobProgress{}, events.DriveUpdated{}, events.SettingsUpdated{})
+	live.Add(runningCardID, access.Read, h.runningCard, events.JobUpdated{}, events.JobProgress{}, events.DriveUpdated{}, events.SettingsUpdated{},
+		events.ProblemOpened{}, events.ProblemResolved{})
 	live.Add(queueID, access.Read, h.queue, events.QueueChanged{}, events.JobUpdated{}, events.JobProgress{}, events.DriveUpdated{}, events.TapeUpdated{}, events.TripUpdated{})
 	live.Add(notQueuedID, access.Read, h.notQueued, events.JobUpdated{}, events.QueueChanged{}, events.CollectionUpdated{}, events.ScanDone{},
 		events.TapeUpdated{}, events.DriveUpdated{}, events.BlankTapesChanged{}, events.SnapshotTaken{}, events.TripUpdated{})
@@ -120,6 +122,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.Add(notifyID, access.Read, h.notify) // the settings are on another page
 
 	// A tape can arrive from a trip while somebody looks at the page.
+	live.AddFor(insertHeadID, access.Read, h.head, events.JobUpdated{}, events.DriveUpdated{}, events.ProblemOpened{}, events.ProblemResolved{})
 	live.AddFor(insertID, access.Read, h.request,
 		events.JobUpdated{}, events.QueueChanged{}, events.DriveUpdated{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{},
 		events.BlankTapesChanged{}, events.ProblemOpened{}, events.ProblemResolved{})
@@ -192,7 +195,18 @@ func (h *Handler) runningCard(ctx context.Context) (templ.Component, error) {
 		return nil, err
 	}
 	list, now := h.app.Drives(), h.now()
-	return RunningCard(withSpools(newRunningCard(page.Items, list, times, toldAfter(told), now), page.Items, list, h.app.DriveAgents(), now)), nil
+	vm := withSpools(newRunningCard(page.Items, list, times, toldAfter(told), now), page.Items, list, h.app.DriveAgents(), now)
+	for i, j := range page.Items {
+		if !AsksAboutTape(j) {
+			continue
+		}
+		r, err := h.app.TapeRequest(ctx, j.ID)
+		if err != nil {
+			return nil, err
+		}
+		vm.Cards[i].ask(NewQuestion(r, runningCardID))
+	}
+	return RunningCard(vm), nil
 }
 
 func (h *Handler) queue(ctx context.Context) (templ.Component, error) {

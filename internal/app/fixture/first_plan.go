@@ -64,7 +64,7 @@ func (h *household) firstDay() *app.FirstDay {
 	}
 	d := &app.FirstDay{
 		Plan: h.firstPlan(), Tested: h.tested,
-		LabelsPrinted: !slices.ContainsFunc(h.tapes, func(t library.Tape) bool { return !t.LabelPrinted }),
+		LabelsPrinted: len(h.tapes) > 0 && !slices.ContainsFunc(h.tapes, func(t library.Tape) bool { return !t.LabelPrinted }),
 	}
 	d.Left = d.Plan.Time()
 	for _, j := range h.jobs {

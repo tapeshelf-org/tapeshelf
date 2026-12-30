@@ -52,7 +52,7 @@ func (a *App) TapeContents(context.Context) (map[string]app.TapeContents, error)
 	for _, t := range h.tapes {
 		first := h.original(t)
 		c := app.TapeContents{Items: h.contents[first].items, Files: h.contents[first].files}
-		if a.scenario != FreshInstall {
+		if !a.fresh() {
 			d := h.details[first]
 			c.Oldest, c.Newest, c.Packs, c.Packed, c.Snapshots = &d.oldest, &d.newest, d.packs, d.packed, d.snapshots
 			c.Loads = h.details[t.ID].loads

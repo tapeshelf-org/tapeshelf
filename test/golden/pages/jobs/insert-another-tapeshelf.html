@@ -1,47 +1,43 @@
-<section id="jobs-insert-2" class="insert-tape stack" aria-label="Insert a tape">
-  <p class="visually-hidden" role="status">tapeshelf has written that tape, but it is not in your catalog. This tape belongs to another catalog.</p>
+<section id="jobs-insert-2" class="insert-tape stack" aria-label="The tape of this job">
+  <p class="visually-hidden" role="status">tapeshelf has written that tape, but it is not in your catalog. The tape in the drive has data on it.</p>
   <div class="box box--warn">
     <div class="row">
       <span class="pill pill--warn">Waiting for your decision</span>
       <code class="caption">job #2</code>
     </div>
-    <h2 class="insert-title">This tape belongs to another catalog</h2>
-    <p>For “Family archive Vol. 1”.&#32;</p>
-    <p>The job needs a blank tape. Eject this one and insert a blank LTO-5 tape, or erase this one.</p>&#32;
-    <div class="box box--bad">
-      <div class="row">
-        <div class="grow insert-wrong">
-          <p>
-            <b>tapeshelf has written that tape, but it is not in your catalog.</b>
-          </p>
-          <p>It belongs to another tapeshelf, or to a catalog that was lost, or it was written after a backup that you have restored. If it is yours, do not erase it: tapeshelf can read it and add its files to the catalog. The tape stays as it is until you decide.</p>
-        </div>
-        <div class="insert-buttons">
-          <button type="button" id="jobs-insert-2:post:/drives/HU10427XJK/eject:tape" class="btn" hx-action="/drives/HU10427XJK/eject" hx-method="post" hx-target="#jobs-insert-2" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;stay&#34;:&#34;one&#34;}" aria-label="Eject now, HU10427XJK">Eject now</button>
-        </div>
-      </div>
-      <dl class="kv">
-        <dt>Name of the tape</dt>
-        <dd>Old backups</dd>
-        <dt>What LTFS finds on it</dt>
-        <dd>nothing that LTFS can read</dd>
-        <dt>Written by tapeshelf as</dt>
-        <dd>X012, Films Vol. 1</dd>&#32;
-      </dl>&#32;
+    <p>For “Family archive Vol. 1”.</p>
+    <h2 class="insert-title">The tape in the drive has data on it</h2>
+    <div class="insert-wrong">
       <p>
-        <a class="insert-link" href="/recovery">Read this tape</a>
-      </p>&#32;
-      <div class="insert-erase">
-        <form id="jobs-insert-erase-6" class="typed-word" hx-post="/problems/6/resolve" hx-target="#jobs-insert-2" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
-          <input type="hidden" name="action" value="erase">
-          <label class="field">
-            To erase the tape “Old backups” with the cartridge number “C1”, type ERASE
-            <input id="jobs-insert-erase-6-word" class="mono" name="confirm" required pattern="ERASE" autocomplete="off" autocapitalize="characters" spellcheck="false">
-            <span class="hint">Everything on the tape is gone then, and nobody can bring it back. If you are not sure, eject it and look at it first.</span>
-          </label>
-          <button class="btn" type="submit">Erase “Old backups” and use it</button>
-        </form>
-      </div>
+        <b>tapeshelf has written that tape, but it is not in your catalog.</b>
+      </p>
+      <p>It belongs to another tapeshelf, or to a catalog that was lost, or it was written after a backup that you have restored. If it is yours, do not erase it: tapeshelf can read it and add its files to the catalog.</p>
+    </div>
+    <dl class="kv">
+      <dt>Name of the tape</dt>
+      <dd>Old backups</dd>
+      <dt>What LTFS finds on it</dt>
+      <dd>nothing that LTFS can read</dd>
+      <dt>Written by tapeshelf as</dt>
+      <dd>X012, Films Vol. 1</dd>&#32;
+    </dl>
+    <p>
+      <a class="insert-link" href="/recovery">Read this tape</a>
+    </p>
+    <p>The job needs a blank tape. Eject this one and insert a blank LTO-5 tape, or erase this one. Nothing is written until you decide.</p>
+    <div class="insert-buttons">
+      <button type="button" id="jobs-insert-2:post:/drives/HU10427XJK/eject:tape" class="btn" hx-action="/drives/HU10427XJK/eject" hx-method="post" hx-target="#jobs-insert-2" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;stay&#34;:&#34;one&#34;}" aria-label="Eject now, HU10427XJK">Eject now</button>
+    </div>
+    <div class="insert-erase">
+      <form id="jobs-insert-erase-6" class="typed-word" hx-post="/problems/6/resolve" hx-target="#jobs-insert-2" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+        <input type="hidden" name="action" value="erase">
+        <label class="field">
+          To erase the tape “Old backups” with the cartridge number “C1”, type ERASE
+          <input id="jobs-insert-erase-6-word" class="mono" name="confirm" required pattern="ERASE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <span class="hint">Everything on the tape is gone then, and nobody can bring it back. If you are not sure, eject it and look at it first.</span>
+        </label>
+        <button class="btn" type="submit">Erase “Old backups” and use it</button>
+      </form>
     </div>&#32;
     <div class="row insert-buttons">
       <button type="button" id="jobs-insert-2:post:/jobs/2/skip" class="btn" hx-action="/jobs/2/skip" hx-method="post" hx-target="#jobs-insert-2" hx-swap="outerMorph" hx-sync="drop" aria-label="Skip, run the next job, Family archive · Vol. 1 → new tape T002">Skip, run the next job</button>

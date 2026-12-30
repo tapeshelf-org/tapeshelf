@@ -27,9 +27,9 @@ import (
 
 // PageVM has the fragments, which load themselves.
 type PageVM struct {
-	Shell                                                          layout.ShellVM
-	Status, NewDrives, Tiles, Collections, Undecided, Drives, Next templ.Component
-	Buffer, Away                                                   templ.Component
+	Shell                                                                     layout.ShellVM
+	Status, Decisions, NewDrives, Tiles, Collections, Undecided, Drives, Next templ.Component
+	Buffer, Away                                                              templ.Component
 	// FirstDay is nil, except on the first day.
 	FirstDay templ.Component
 }
@@ -39,6 +39,31 @@ type StatusVM struct {
 	Text string
 	// NoChanges leaves out the link to what has changed since the last tape.
 	NoChanges bool
+}
+
+// DecisionsVM has a box for each job that asks about the tape in its drive. There is usually none.
+type DecisionsVM struct{ Jobs []DecisionVM }
+
+type DecisionVM struct {
+	ID, Job, Tape string
+	Link          ui.Link
+}
+
+// newDecisions gets the requests of the jobs that ask.
+func newDecisions(all []app.TapeRequest) DecisionsVM {
+	var vm DecisionsVM
+	for _, r := range all {
+		q := jobs.NewQuestion(r, decisionID)
+		if q == nil {
+			continue // somebody has taken out the tape, and the job asks for another one in a moment
+		}
+		number := strconv.FormatInt(r.Job.ID, 10)
+		vm.Jobs = append(vm.Jobs, DecisionVM{
+			ID: decisionID + "-" + number, Job: copy.OverviewAsks(r.Job.Title, number), Tape: copy.OverviewAsksAbout(q.Name, q.Files),
+			Link: jobs.TapeLink(r.Job),
+		})
+	}
+	return vm
 }
 
 // NewDrivesVM has a banner for each drive that waits for a decision. There is usually
@@ -624,7 +649,7 @@ func newTapeChange(c app.TapeChange, first bool, before time.Duration, now time.
 	if c.Copy > 1 {
 		what = copy.OverviewCopyOf(format.Count(c.Copy), c.Name)
 	}
-	if c.Blank && c.Tape != "" {
+	if c.Blank && c.Tape != "" && !c.Asks {
 		what = copy.OverviewBecomes(c.Tape, what)
 	}
 	if c.Trip != nil {
@@ -632,7 +657,10 @@ func newTapeChange(c app.TapeChange, first bool, before time.Duration, now time.
 	}
 	e := EntryVM{Title: copy.OverviewNextTapes(tapes, when, first, c.Due), Text: what}
 	if c.Due {
-		e.Link = ui.Link{Label: copy.OverviewInsertTape, Href: routes.JobInsertTape(c.Job)}
+		e.Link = ui.Link{Label: copy.JobOpenInsert, Href: routes.JobInsertTape(c.Job)}
+	}
+	if c.Asks {
+		e.Title, e.Link.Label = copy.OverviewNextDecide, copy.DecideTape
 	}
 	return e
 }

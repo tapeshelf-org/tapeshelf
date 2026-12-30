@@ -157,7 +157,7 @@ func TestPhotosAreFiles(t *testing.T) {
 		if states[catalog.Moved] != c.moved.files || states[catalog.Deleted] != c.gone-c.moved.files || int64(len(there)) != c.Statistics.Files+c.gone {
 			t.Errorf("%s: the photos are %v, the collection says %+v", s, states, c.Statistics)
 		}
-		if want := map[bool]string{true: "2026-09", false: "2026-11"}[s == FreshInstall]; newest.Format("2006-01") != want {
+		if want := map[bool]string{true: "2026-09", false: "2026-11"}[a.fresh()]; newest.Format("2006-01") != want {
 			t.Errorf("%s: the newest photo is from %s", s, newest)
 		}
 		same := func(where string, f collection.File) {
@@ -168,7 +168,7 @@ func TestPhotosAreFiles(t *testing.T) {
 		}
 
 		folders := []string{"2018/12", "2019/07", "2019/08", "2019/08-trip", "2023/04"}
-		if s != FreshInstall {
+		if !a.fresh() {
 			folders = append(folders, "2026/10", "2026/11", "2026/11-trip")
 		}
 		for _, folder := range folders {
@@ -230,11 +230,11 @@ func TestPhotosAreFiles(t *testing.T) {
 			if next = page.Next; next == "" {
 				break
 			}
-			if s == FreshInstall && changed > 1000 {
+			if a.fresh() && changed > 1000 {
 				break // the first day has tens of thousands of them, and each page looks for its place again
 			}
 		}
-		if want := c.waiting.files + c.moved.files; s != FreshInstall && changed != want {
+		if want := c.waiting.files + c.moved.files; !a.fresh() && changed != want {
 			t.Errorf("%s: %d photos have changed, want %d", s, changed, want)
 		}
 	}
