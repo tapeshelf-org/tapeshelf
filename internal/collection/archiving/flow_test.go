@@ -222,6 +222,28 @@ func TestTheBufferIsFilledWhileItIsEmptied(t *testing.T) {
 				id := r.queue(g)
 				r.until(id, job.StepWrite)
 				begin := time.Now()
+				if tt.name == "undisturbed" {
+					// The job is larger than the buffer, so the tape starts and goes on with a full one.
+					r.wait(2 * time.Minute)
+					first := r.get(id)
+					if b := first.Buffer; b == nil || b.Runs || b.Starts != b.Room || b.Room != 10e9/small || b.Arrived != b.Waiting || b.Rate < 30e6/small || b.Rate > 40e6/small || first.Progress.Done.Bytes != 0 {
+						t.Errorf("while the first files are collected: %+v, %+v", b, first.Progress)
+					}
+					runs, stops := false, 0
+					for range 40 {
+						r.wait(20 * time.Second)
+						j := r.get(id)
+						if b := j.Buffer; b != nil {
+							runs, stops = runs || b.Runs, max(stops, b.Stops)
+							if b.Runs && b.Starts != 0 || b.Waiting > b.Room || !j.Quiet.IsZero() {
+								t.Errorf("%+v, quiet since %v", b, j.Quiet)
+							}
+						}
+					}
+					if !runs || stops == 0 {
+						t.Errorf("in a quarter of an hour, the tape ran: %v, and has stopped %d times", runs, stops)
+					}
+				}
 				r.wait(tt.after)
 				switch tt.name {
 				case "undisturbed":

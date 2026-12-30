@@ -220,7 +220,7 @@ func (w *Work) Write(ctx context.Context) (out job.Outcome, err error) {
 	t.meter.spool = v.Spool
 	t.meter.Start(job.Amount{Bytes: w.Files.Bytes - left, Files: int64(len(w.Files.Files) - len(todo))})
 	var moved atomic.Int64
-	o.Progress = func(p pipeline.Progress) { moved.Store(p.Bytes); t.meter.Show(p.Bytes); t.alive(ctx) }
+	o.Progress = func(p pipeline.Progress) { moved.Store(p.Bytes); t.meter.Moved(p); t.alive(ctx) }
 	o.Slowest, o.DriveMemory, o.Meter = v.Known.Generation.Slowest(), v.Known.Generation.Memory(), &t.flow
 	defer t.tell(ctx) // also after an error
 

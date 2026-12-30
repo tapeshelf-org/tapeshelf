@@ -233,6 +233,13 @@ func (w *writer) waiting() {
 
 func (w *writer) progress(phase Phase, name string) {
 	if w.f.o.Progress != nil {
-		w.f.o.Progress(Progress{Phase: phase, File: name, Files: w.files, Bytes: w.bytes + w.written})
+		p := Progress{Phase: phase, File: name, Files: w.files, Bytes: w.bytes + w.written, Quiet: w.f.quiet(), Buffer: w.f.buffered()}
+		if w.file != nil {
+			p.Left = max(0, w.file.info.Size-w.written)
+		}
+		if p.Buffer != nil {
+			p.Buffer.Refills = w.refills
+		}
+		w.f.o.Progress(p)
 	}
 }

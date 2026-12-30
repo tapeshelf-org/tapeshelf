@@ -390,8 +390,31 @@ func TestWhenTheTapeBegins(t *testing.T) {
 				r.insert(r.blank())
 				id := r.queue(g)
 				r.until(id, job.StepWrite)
-				r.wait(115 * time.Second)
+				var last *job.Buffer // of the time before the tape has started
+				for range 115 {
+					r.wait(time.Second)
+					j := r.get(id)
+					if j.Buffer == nil || j.Buffer.Runs || !j.Quiet.IsZero() {
+						continue
+					}
+					last = j.Buffer
+					if last.Starts == 0 {
+						continue
+					}
+					if start == "complete" && last.Starts != j.Progress.Total.Bytes {
+						t.Fatalf("the tape waits for everything, and the job says %+v", last)
+					}
+				}
+				if last == nil || last.Starts == 0 || last.Arrived != last.Waiting || last.Rate < 3000 || last.Rate > 6000 {
+					t.Errorf("before the tape has started, the job says %+v", last) // a file of 60,000 bytes takes about 13 seconds
+				}
 				j := r.get(id)
+				if start == "in_time" {
+					// It has started where the job has said that it would, give or take two files.
+					if b := j.Buffer; b == nil || !b.Runs || last.Starts-last.Waiting > 2*60_000 {
+						t.Errorf("the tape runs, and the job says %+v after %+v", b, last)
+					}
+				}
 				if begun := j.Spool != nil && (j.Spool.Safe > 0 || j.Spool.Writing); j.Spool == nil || begun != (start == "in_time") {
 					t.Errorf("after all files but one, the spool is %+v", j.Spool)
 				}

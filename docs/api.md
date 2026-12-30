@@ -348,6 +348,12 @@ type Job struct {
     // stops, idle_seconds, disk_alone_bytes_per_second, disk_both_bytes_per_second, disk_takes_turns,
     // source_bytes_per_second}; a speed is 0 while it is not measured
     Spool *JobSpool
+    // what is collected for the tape before it starts, in that spool or in /staging; null if the files go to
+    // the tape directly: {arrived_bytes, waiting_bytes, room_bytes, starts_at_bytes, starts_in_seconds,
+    // tape_runs, stops, rate_bytes_per_second}; the two about the start are null while the tape runs and while
+    // nobody can say; progress has only what is on the tape
+    Buffer *JobBuffer
+    QuietSince *time.Time // since when the NAS has not answered a read of the job, for more than a minute; or null
 }
 type Drive struct {
     ID, Vendor, Model, Generation, Device, Firmware string

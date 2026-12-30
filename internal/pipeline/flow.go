@@ -52,6 +52,7 @@ type flow struct {
 	// got is how much was read of all files. collected went into the spool since it was empty for
 	// the last time, at since. early means that the guess of enough was used.
 	got, collected int64
+	most           int64 // how large the spool may get, as the reader has seen it last
 	since          time.Time
 	early          bool
 

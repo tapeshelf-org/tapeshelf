@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 
@@ -118,26 +120,57 @@ func TestJobsProgress(t *testing.T) {
 	p.waitUntil("nothing runs", shows(runningCard, "Nothing is running"))
 	p.run(`window.same = true`)
 	s.queue("PS5 Vol. 3")
-	p.waitUntil("the job runs", shows(runningCard+" [role=status]", "PS5 Vol. 3: Running."))
+	p.waitUntil("the job runs", shows(runningCard+" [role=status]", "PS5 Vol. 3: Writing."))
 
-	// The numbers change, but nothing that stands next to them moves.
-	const place = `document.querySelector(".job-progress span").getBoundingClientRect().x`
+	// The numbers change, but nothing that stands below them moves.
+	const place = `document.querySelector("#jobs-running-card [aria-current=step]").getBoundingClientRect().y`
 	var places []float64
 	for _, done := range []int64{3, 60, 96} {
 		give(t, "the job", s.do, func(run *job.Run) {
 			run.Progress(job.Amount{Bytes: done * 1e9}, job.Amount{Bytes: 96e9})
 			run.Detail(fmt.Sprintf("%d GB are on the tape", done))
 		})
-		p.waitUntil("the progress is there", shows(runningCard+" .job-progress b", fmt.Sprintf("%d%%", done*100/96)))
+		p.waitUntil("the progress is there", shows(runningCard+" .job-next b", fmt.Sprintf("%d%% on tape", done*100/96)))
 		p.waitUntil("the step says more", shows(runningCard+" [aria-current=step]", fmt.Sprintf("%d GB are on the tape", done)))
 		places = append(places, value[float64](p, place))
 	}
 	if places[0] != places[1] || places[1] != places[2] {
-		t.Errorf("the text after the percentage moves: %v", places)
+		t.Errorf("the steps move: %v", places)
 	}
-	if got := value[float64](p, `document.querySelector("#jobs-running-card progress").value`); got != 100 {
+	if got := value[float64](p, `Number(document.querySelector("#jobs-running-card [role=progressbar]").ariaValueNow)`); got != 100 {
 		t.Errorf("the bar is at %v, want 100", got)
 	}
+
+	// While files are collected, the job says so, and the mark is where the tape starts. All
+	// of it moves without a new page.
+	const first = runningCard + " .meter-head span"
+	collect := func(gb int64, starts int64) {
+		give(t, "the job", s.do, func(run *job.Run) {
+			run.Progress(job.Amount{}, job.Amount{Bytes: 96e9})
+			run.Buffered(&job.Buffer{Arrived: gb * 1e9, Waiting: gb * 1e9, Room: 200e9, Starts: starts * 1e9})
+		})
+	}
+	collect(1, 0)
+	p.waitUntil("the job collects", shows(runningCard+" .job-next", "Files are collected before the tape starts"))
+	if value[bool](p, `document.querySelector(".meter-mark") !== null`) {
+		t.Error("there is a mark, although nobody knows when the tape starts")
+	}
+	collect(28, 62)
+	p.waitUntil("the numbers move", shows(first, "28 of 96 GB"))
+	p.waitUntil("the mark is there", shows(".meter-mark text", "tape starts"))
+	const off = `(() => {
+		const bar = document.querySelector(".meter-track").getBoundingClientRect(), line = document.querySelector(".meter-mark line").getBoundingClientRect();
+		return Math.abs((line.x + line.width / 2 - bar.x) / bar.width - .64);
+	})()`
+	if by := value[float64](p, off); by > .01 {
+		t.Errorf("the mark is off by %.3f of the bar", by)
+	}
+	give(t, "the job", s.do, func(run *job.Run) {
+		run.Buffered(&job.Buffer{Arrived: 80e9, Waiting: 80e9, Room: 200e9, Runs: true})
+	})
+	p.waitUntil("the tape runs", shows(first, "80 of 96 GB"))
+	p.waitUntil("the mark is gone", `document.querySelector(".meter-mark") === null`)
+
 	give(t, "the job", s.end, struct{}{})
 	p.waitUntil("nothing runs", shows(runningCard, "Nothing is running"))
 	p.waitUntil("the job is in the history", shows(jobsDone, "PS5 Vol. 3"))
@@ -233,5 +266,40 @@ func TestLongPathOfAFinishedJob(t *testing.T) {
 	p.run(`document.querySelector("` + jobsDone + ` td.jobs-what").textContent = "2 files were restored to /storage/restore/` + strings.Repeat("a", 120) + `."`)
 	if !value[bool](p, `[...document.querySelectorAll("`+jobsDone+` table")].every(t => t.scrollWidth <= t.parentElement.clientWidth)`) {
 		t.Error("a long path makes the table of finished jobs wider than its box")
+	}
+}
+
+// The card of a job that collects files, as somebody sees it: also on a phone, and with a text at the end of
+// a bar. Only a bar without a sum moves, and not for people who ask for less motion.
+func TestBarsOfAJob(t *testing.T) {
+	t.Parallel()
+	p := openSized(t, serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), true)))+demo.URL(fixture.LongChain, routes.Jobs()), 390, 844)
+	for _, text := range []string{"The tape starts in about 9 min", "The drive stands still on purpose.", "Collected in /staging", "28 of 96 GB · 62 MB/s from the NAS", "▲ tape starts, about 21:33", "0 of 96 GB · done about 21:45"} {
+		p.waitUntil("the card says "+text, shows(runningCard, text))
+	}
+	if wide := value[string](p, tooWide); wide != "" {
+		t.Error(wide)
+	}
+	const inside = `(() => {
+		const bar = document.querySelector(".meter-track").getBoundingClientRect(), text = document.querySelector(".meter-mark text").getBoundingClientRect();
+		return text.x >= bar.x - 1 && text.right <= bar.right + 1;
+	})()`
+	if !value[bool](p, inside) {
+		t.Error("the text of the mark is not below the bar")
+	}
+	if says := value[string](p, `document.querySelector("[role=progressbar]").getAttribute("aria-valuetext")`); !strings.Contains(says, "28 of 96 GB") || !strings.Contains(says, "tape starts, about 21:33") {
+		t.Errorf("a screen reader says %q", says)
+	}
+
+	p = open(t, serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), true)))+demo.URL(fixture.Everyday, routes.DevUI()))
+	const moves = `getComputedStyle(document.querySelector(".meter-moves")).animationName`
+	for _, tt := range []struct{ motion, want string }{{"no-preference", "meter-moves"}, {"reduce", "none"}} {
+		p.do("ask for "+tt.motion, chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
+			_, err := cdp.Call(ctx, target, emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{Features: []*emulation.MediaFeature{{Name: "prefers-reduced-motion", Value: tt.motion}}})
+			return err
+		}))
+		if got := value[string](p, moves); got != tt.want {
+			t.Errorf("with %s: the animation is %q, want %q", tt.motion, got, tt.want)
+		}
 	}
 }

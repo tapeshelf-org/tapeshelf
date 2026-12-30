@@ -67,6 +67,12 @@ type Job struct {
 	// can, also when that one has other work.
 	Blocked string
 
+	// Buffer is where files wait for the tape while the job writes, or nil if they go to it directly.
+	Buffer *Buffer
+	// Quiet is since when nothing has arrived from the NAS although the job reads there, or zero if
+	// that is not so. A read that takes less than pipeline.QuietAfter is no news.
+	Quiet time.Time
+
 	// These six are not in the API.
 
 	// Spool is what waits for the tape on the disk of the drive, or nil. It is only there while the
@@ -118,6 +124,52 @@ type Progress struct {
 	Rate int64
 	// Remaining is an estimate, and 0 when nothing can be said.
 	Remaining time.Duration
+}
+
+// Buffer is the spool of a drive on another computer or the folder /staging: files are collected there
+// before the tape starts, so the drive stands still on purpose meanwhile. Progress has only what is on
+// the tape.
+type Buffer struct {
+	// Arrived is how much of Progress.Total has come: what is on the tape, and what Waits for it.
+	Arrived, Waiting int64
+	Room             int64 // how much can wait
+	// Starts is how much waits when the tape starts, by the rules by which it does. It is 0 while the
+	// tape runs, and while nobody can say.
+	Starts int64
+	Runs   bool  // the tape gets files
+	Stops  int   // how often the tape has waited for files since it has begun
+	Rate   int64 // how fast files arrive, in bytes per second, or 0
+}
+
+// StartsIn is how long it takes until the tape starts, if files arrive as fast as now. ok is false while
+// the tape runs, or nobody can say.
+func (b *Buffer) StartsIn() (in time.Duration, ok bool) {
+	if b == nil || b.Runs || b.Starts == 0 {
+		return 0, false
+	}
+	missing := b.Starts - b.Waiting
+	if missing <= 0 {
+		return 0, true
+	}
+	return atRate(missing, b.Rate)
+}
+
+// ArrivedIn is how long it takes until all of total has arrived.
+func (b *Buffer) ArrivedIn(total int64) (in time.Duration, ok bool) {
+	if b == nil {
+		return 0, false
+	}
+	return atRate(total-b.Arrived, b.Rate)
+}
+
+func atRate(bytes, rate int64) (time.Duration, bool) {
+	if bytes <= 0 {
+		return 0, true
+	}
+	if rate <= 0 {
+		return 0, false
+	}
+	return time.Duration(float64(bytes) / float64(rate) * float64(time.Second)), true
 }
 
 // LogLine is one line of the log that the user sees.

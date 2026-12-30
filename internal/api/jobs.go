@@ -41,6 +41,22 @@ type Job struct {
 	ScheduledAt *time.Time `json:"scheduled_at"`
 	// Spool is what waits on the disk of a drive on another computer, while the job writes there.
 	Spool *JobSpool `json:"spool"`
+	// Buffer is what is collected for the tape, there or in /staging, while the job writes through it.
+	Buffer *JobBuffer `json:"buffer"`
+	// QuietSince is since when the NAS has not answered a read of the job.
+	QuietSince *time.Time `json:"quiet_since"`
+}
+
+// JobBuffer is a job.Buffer in JSON.
+type JobBuffer struct {
+	ArrivedBytes  int64  `json:"arrived_bytes"`
+	WaitingBytes  int64  `json:"waiting_bytes"`
+	RoomBytes     int64  `json:"room_bytes"`
+	StartsAtBytes *int64 `json:"starts_at_bytes"`
+	StartsIn      *int64 `json:"starts_in_seconds"`
+	TapeRuns      bool   `json:"tape_runs"`
+	Stops         int    `json:"stops"`
+	Rate          int64  `json:"rate_bytes_per_second"`
 }
 
 // JobSpool is a tape.SpoolState in JSON. A speed is 0 while it is not measured.
@@ -124,6 +140,18 @@ func toJob(j job.Job) Job {
 			WaitingBytes: s.Waiting, RoomBytes: s.Room, Writing: s.Writing, Stops: s.Stops, IdleSeconds: int64(s.Idle.Seconds()),
 			DiskAlone: s.Speed.Alone, DiskBoth: s.Speed.Both, DiskTurns: s.Speed.Turns, Source: s.Speed.Source,
 		}
+	}
+	if b := j.Buffer; b != nil {
+		result.Buffer = &JobBuffer{ArrivedBytes: b.Arrived, WaitingBytes: b.Waiting, RoomBytes: b.Room, TapeRuns: b.Runs, Stops: b.Stops, Rate: b.Rate}
+		if b.Starts > 0 {
+			result.Buffer.StartsAtBytes = &b.Starts
+		}
+		if in, ok := b.StartsIn(); ok {
+			result.Buffer.StartsIn = new(int64(math.Ceil(in.Seconds())))
+		}
+	}
+	if !j.Quiet.IsZero() {
+		result.QuietSince = new(j.Quiet.UTC())
 	}
 	if p := j.Progress; p != nil {
 		result.Progress = &Progress{DoneBytes: p.Done.Bytes, TotalBytes: p.Total.Bytes, Rate: p.Rate, FilesDone: p.Done.Files, FilesTotal: p.Total.Files}

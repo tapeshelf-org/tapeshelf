@@ -139,6 +139,8 @@ var Screens = []Section{
 		served(54, "SnapshotsChain", "Projects & docs · a chain on three tapes", fixture.LongChain,
 			routes.SnapshotsFolder("projects-docs", "2026-11-30T01:00:00Z", "/storage/projects/holiday-film")),
 		served(55, "TapeLostChain", "Mark a tape lost · in the middle of a chain", fixture.LongChain, routes.TapeLost("T010")),
+		notServed(56, "JobsBars", "Jobs · the buffer and the tape",
+			"A sheet with five states of the card of a job side by side, not a page. Jobs has the first one in the scenario \"Chain on 3 tapes\" and the second one in \"Another computer\", and the golden tests of the package jobs render each."),
 	}},
 }
 

@@ -39,10 +39,12 @@ func anotherComputer() *household {
 		Waiting: 34 * gb, Room: workshopSpool, Writing: true, Stops: 2,
 		Speed: tape.SpoolSpeed{Alone: workshopDisk.Alone, Both: workshopDisk.Both, Source: workshopNetwork},
 	}
-	// The tape cannot get the files faster than the network brings them. Its bar moves in jumps,
-	// so the speed is that of the whole way.
-	j.Progress.Rate = workshopNetwork
-	j.Progress.Remaining = time.Duration((j.Progress.Total.Bytes-j.Progress.Done.Bytes)/workshopNetwork) * time.Second
+	// The tape gets what waits as fast as the drive writes, while the network brings more.
+	j.Progress.Rate = 140e6
+	j.Progress.Remaining = time.Duration((j.Progress.Total.Bytes-j.Progress.Done.Bytes)/j.Progress.Rate) * time.Second
+	j.Buffer = &job.Buffer{
+		Arrived: j.Progress.Done.Bytes + j.Spool.Waiting, Waiting: j.Spool.Waiting, Room: workshopSpool, Runs: true, Stops: j.Spool.Stops, Rate: workshopNetwork,
+	}
 	// Everything that the job has sent: what the tape has, and what waits in the spool.
 	sent := j.Progress.Done.Bytes + j.Spool.Waiting
 	h.agents.Agents = []remote.AgentState{{

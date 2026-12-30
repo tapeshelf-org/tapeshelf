@@ -35,6 +35,50 @@ templ Bar(pct int, label string, fill Fill) {
 	<progress class={ classes("bar", modifier("fill", fill, FillAccent)) } max="100" value={ strconv.Itoa(pct) } aria-label={ label }></progress>
 }
 
+// Meter is a Bar with a name, its numbers, several parts and a mark. It draws them with attributes, because the
+// Content-Security-Policy of the pages allows no inline styles.
+templ Meter(p MeterProps) {
+	<div class={ classes("meter", when(p.Mark != nil, "meter--marked")) }>
+		<div class="meter-head">
+			<b>{ p.Name }</b>
+			<span>{ p.Amount }</span>
+		</div>
+		<div
+			class="meter-bar"
+			role="progressbar"
+			aria-label={ p.Name }
+			aria-valuetext={ p.value() }
+			if !p.Unknown {
+				aria-valuemin="0"
+				aria-valuemax="100"
+				aria-valuenow={ strconv.Itoa(min(p.partsBefore(len(p.Parts)), 100)) }
+			}
+		>
+			<svg class="meter-track" aria-hidden="true">
+				for i, part := range p.Parts {
+					<rect
+						if part.Fill != "" && part.Fill != FillAccent {
+							class={ modifier("fill", part.Fill, FillAccent) }
+						}
+						x={ meterX(p.partsBefore(i)) }
+						width={ meterX(part.Pct) }
+						height="100%"
+					></rect>
+				}
+				if p.Unknown {
+					<rect class="meter-moves fill--blue" width="25%" height="100%"></rect>
+				}
+			</svg>
+			if m := p.Mark; m != nil {
+				<svg class="meter-mark" aria-hidden="true">
+					<line x1={ meterX(m.Pct) } x2={ meterX(m.Pct) } y1="0" y2="22"></line>
+					<text x={ meterX(m.Pct) } y="38" text-anchor={ m.anchor() }>{ m.label() }</text>
+				</svg>
+			}
+		</div>
+	</div>
+}
+
 // Chip is a path or a pattern in a list of them. Its children are a Bare button
 // that removes it, or nothing.
 templ Chip(icon Icon, text, note string) {

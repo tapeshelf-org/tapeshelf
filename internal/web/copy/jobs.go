@@ -44,6 +44,12 @@ const (
 	JobCleaning    = "Cleaning"
 )
 
+// While files are collected before the tape starts, see JobStartsIn.
+const (
+	JobCollecting = "Collecting files"
+	JobDriveWaits = "Waits on purpose" // the drive
+)
+
 // JobNow is "Writing now".
 func JobNow(work string) string { return work + " now" }
 

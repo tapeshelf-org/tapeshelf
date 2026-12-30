@@ -4,14 +4,14 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (55 mockups), the stack and API are decided, and the application is built; `README.md`, "What tapeshelf does", describes it. The remaining work is planned as beads issues (`bd ready`).
+**Status:** UI design is finished (56 mockups), the stack and API are decided, and the application is built; `README.md`, "What tapeshelf does", describes it. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
 ## Read first
 
 1. `docs/product.md` — what the product does and every decision made so far. Wins over the mockups when they disagree.
-2. `design/README.md` — index of the 55 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
+2. `design/README.md` — index of the 56 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
 3. `docs/implementation-plan.md` — stack, architecture, repo layout, template conventions, guardrails, risks.
 4. `docs/api.md` — `/api/v1`: conventions, resource structs, every endpoint. Written for people who write scripts.
 
@@ -1521,6 +1521,7 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 | `Table` | the frame of a table that is written out; `Compact`. Set `aria-current="true"` on the selected `<tr>`, and the class `num` on cells with numbers |
 | `Pill`, `PillSmall` | a state; a kind or an origin next to a name. Tones: `Muted`, `Ok`, `Warn`, `Bad`, `Info`, `Violet` |
 | `Bar` | a `<progress>` with a label. Fills: `FillAccent`, `FillGrey`, `FillGreen`, `FillBlue`, `FillViolet`, `FillRed` |
+| `Meter` | a `Bar` with its name and its numbers above it, with several parts (`FillDim` for what has gone on) and with a mark at which something happens. `Unknown` is for work of which nobody knows the sum: something moves, and stands still for people who ask for less motion |
 | `Dot`, `Stripe` | an entry of a legend; a coloured line at the start of a row. The same fills |
 | `Chip` | a path or a pattern. With `IconFolder`, the path is a `Path`. Children: the button that removes it |
 | `Path` | a path on one line. Where there is no room, first the folders above are shortened, then the name. Give it what `format.Path` makes of the path |

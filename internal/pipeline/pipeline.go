@@ -207,6 +207,28 @@ type Progress struct {
 	// Bytes becomes smaller when that one is dropped.
 	Files int
 	Bytes int64
+	// Left is how much of the file that the volume gets now it has not got.
+	Left int64
+	// Quiet is since when a source has not answered, or zero if one has within QuietAfter. It says nothing
+	// about a reader that waits for room, or that has nothing to read.
+	Quiet time.Time
+	// Buffer is how full the staging folder is, or nil while the files do not go through it.
+	Buffer *Buffered
+}
+
+// QuietAfter is how long a source may take for one read before Progress says that nothing arrives. A
+// disk that has slept needs up to half a minute to spin up. After Options.StallAfter it counts as gone.
+const QuietAfter = time.Minute
+
+// Buffered is what waits for the tape in the staging folder, and behind it in the memory.
+type Buffered struct {
+	Waiting int64
+	Room    int64 // how much the folder takes
+	// Starts is how much waits when the tape starts, or 0 while it runs and while nobody can say; see
+	// Filling.
+	Starts  int64
+	Pouring bool // the tape gets files
+	Refills int  // how often the tape has waited for a full buffer again
 }
 
 // Phase is what Write or Verify does.

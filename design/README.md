@@ -1,6 +1,6 @@
 # Design mockups
 
-55 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
+56 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
 
 The screens are plain HTML with inline styles, exported from the design canvas. Each file repeats the sidebar and the shared `<style>` block, so a change to the sidebar has to be made in every file. When the app is built, these files are the reference for the templ components, not code to reuse.
 
@@ -92,6 +92,7 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | 53 | `CollectionEditSnapshot.html` | Collection settings · tapes for a chain | how many tapes a chain of snapshots may take: for 1, 2 and 3 tapes, how often a full copy comes and how many snapshots one lost tape damages; what the next snapshot writes; below the line, a lower number than the chain has, and how the numbers are counted |
 | 54 | `SnapshotsChain.html` | Projects & docs · a chain on three tapes | one chain on T009, T010 and T011: a bar for each tape, which other tapes a snapshot needs, a restore from two tapes, and what each lost tape would damage |
 | 55 | `TapeLostChain.html` | Mark a tape lost · in the middle of a chain | T010 of that chain: which snapshots stay whole, which lack files and which are gone; what tapeshelf does next |
+| 56 | `JobsBars.html` | Jobs · the buffer and the tape | five states of the card of a job: files are collected while the drive waits on purpose, with a mark where the tape starts; writing, with what waits; reading back; a job that is larger than the buffer; nothing arrives. And the card of the drive |
 
 47 and 49 are sheets with several states and windows, and 41 is the page on the tape itself, so no address of tapeshelf shows them. The upper parts of 51 and 52 are in the demo scenarios Another computer and Computer off. `internal/web/demo/screens.go` has the reason for each, and the page of every other mockup. With `TAPESHELF_DEMO=1 make run`, http://localhost:8420/dev/screens lists them with links.
 

@@ -98,6 +98,9 @@ func (h *household) writing(bytes int64) time.Duration {
 func (h *household) fromNAS() int64 {
 	for _, j := range h.jobs {
 		if j.State == job.Running {
+			if j.Buffer != nil {
+				return j.Buffer.Rate
+			}
 			return j.Progress.Rate
 		}
 	}
@@ -107,7 +110,15 @@ func (h *household) fromNAS() int64 {
 
 // left is how long a job that writes still needs the drive, with reading back.
 func (h *household) left(j job.Job) time.Duration {
-	return j.Progress.Remaining + reading(j.Progress.Total.Bytes)
+	return onlyWriting(j) + reading(j.Progress.Total.Bytes)
+}
+
+// onlyWriting is left without reading back.
+func onlyWriting(j job.Job) time.Duration {
+	if j.Buffer != nil && !j.Buffer.Runs {
+		return app.WithBuffer(j, reading(j.Progress.Total.Bytes-j.Progress.Done.Bytes))
+	}
+	return app.WithBuffer(j, j.Progress.Remaining)
 }
 
 // tripOf returns the day on which a tape is going to leave.

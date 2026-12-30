@@ -84,6 +84,7 @@ func (v *volume) fits(n int64) error {
 		}
 		if v.free-v.given-v.unwritten >= max(n, 1) {
 			v.unwritten += n
+			v.inHand += n
 			v.mu.Unlock()
 			return nil
 		}
@@ -248,6 +249,7 @@ func (w *writer) drop() {
 	v, e := w.v, w.e
 	v.mu.Lock()
 	v.unwritten -= w.held
+	v.inHand -= w.held
 	e.dead = true
 	var unused rest
 	if e.passes && !e.gone {
@@ -375,6 +377,7 @@ func (w *writer) store() error {
 func (v *volume) arrived(e *entry, k int, size int64) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	v.inHand -= size - head
 	if e.gone { // pour has failed meanwhile, and has removed what it knew
 		v.unwritten -= size - head
 		return

@@ -73,7 +73,7 @@ func TestVerify(t *testing.T) {
 		if !slices.Equal(lines, want) {
 			t.Errorf("got  %q\nwant %q", lines, want)
 		}
-		if last != (Progress{Reading, "7", 6, 1 + block + 100*block + 20}) {
+		if last != (Progress{Phase: Reading, File: "7", Files: 6, Bytes: 1 + block + 100*block + 20}) {
 			t.Errorf("last progress = %+v", last)
 		}
 		r.ok(r.volume.Unmount()) // no file is open

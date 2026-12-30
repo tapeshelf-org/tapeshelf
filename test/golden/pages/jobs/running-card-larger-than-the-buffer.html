@@ -1,0 +1,83 @@
+<section id="jobs-running-card" class="stack" aria-label="Under way">
+  <p class="visually-hidden" role="status"></p>
+  <article id="jobs-running-card-57" aria-label="PS5: 2 new items → Vol. 3">
+    <div class="box">
+      <div class="row">
+        <span class="pill pill--info">Collecting files</span>
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>PS5: 2 new items → Vol. 3</h2>
+          </div>
+        </div>
+        <code class="caption">job #57 · T008</code>
+      </div>
+      <p class="job-next">
+        <b>The tape goes on in about 45 min</b>&#32;
+        <span>The buffer was empty, so the drive waits until it is full again. That is on purpose: one long stop is better for the tape than many short ones.</span>
+      </p>&#32;
+      <div class="box box--inset">
+        <div class="meter meter--marked">
+          <div class="meter-head">
+            <b>Buffer on workshop</b>&#32;
+            <span>34 of 200 GB full · 62 MB/s from the NAS</span>
+          </div>
+          <div class="meter-bar" role="progressbar" aria-label="Buffer on workshop" aria-valuetext="34 of 200 GB full · 62 MB/s from the NAS, tape goes on, about 22:09" aria-valuemin="0" aria-valuemax="100" aria-valuenow="17">
+            <svg class="meter-track" aria-hidden="true">
+              <rect class="fill--blue" x="0%" width="17%" height="100%"></rect>&#32;
+            </svg>&#32;
+            <svg class="meter-mark" aria-hidden="true">
+              <line x1="100%" x2="100%" y1="0" y2="22"></line>&#32;
+              <text x="100%" y="38" text-anchor="end">tape goes on, about 22:09 ▲</text>
+            </svg>
+          </div>
+        </div>
+        <div class="meter">
+          <div class="meter-head">
+            <b>On tape T008</b>&#32;
+            <span>412 of 630 GB · done about Dec 19, 01:25</span>
+          </div>
+          <div class="meter-bar" role="progressbar" aria-label="On tape T008" aria-valuetext="412 of 630 GB · done about Dec 19, 01:25" aria-valuemin="0" aria-valuemax="100" aria-valuenow="65">
+            <svg class="meter-track" aria-hidden="true">
+              <rect x="0%" width="65%" height="100%"></rect>&#32;
+            </svg>&#32;
+          </div>
+        </div>
+      </div>&#32;
+      <ol class="steps">
+        <li class="step step--done">
+          <span class="step-marker">✓</span>
+          <div class="step-text">
+            <b>Plan</b>
+            2 new items, 96 GB&#32;
+          </div>
+        </li>
+        <li class="step step--current" aria-current="step">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Collect files, then write to T008</b>
+            Item 1 of 2 is here, collecting the second&#32;
+          </div>
+        </li>
+        <li class="step step--todo">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Read back and compare sha256</b>
+            Every new file is read again from the tape&#32;
+          </div>
+        </li>
+        <li class="step step--todo">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Update catalog and /_tapeshelf/</b>
+            Manifest and catalog copy on the tape, catalog backup on the NAS&#32;
+          </div>
+        </li>
+      </ol>&#32;
+      <div class="row">
+        <span class="grow caption">The tape has stopped 2 times. No tape change needed. Done in about 5 h with read-back.</span>&#32;
+        <button type="button" id="jobs-running-card:post:/jobs/57/pause" class="btn" hx-action="/jobs/57/pause" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" aria-label="Pause after this file, PS5: 2 new items → Vol. 3">Pause after this file</button>
+        <button type="button" id="jobs-running-card:post:/jobs/57/cancel" class="btn" hx-action="/jobs/57/cancel" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Cancel “PS5: 2 new items → Vol. 3”? A cancelled job cannot go on later." aria-label="Cancel job, PS5: 2 new items → Vol. 3">Cancel job</button>
+      </div>
+    </div>
+  </article>
+</section>

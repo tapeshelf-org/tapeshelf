@@ -59,6 +59,12 @@ Only what is on the tape counts, never what waits in the spool. The job on **Job
 
 `/staging` and the page about [slow folders](tapes.md#slow-folders) are for drives in the NAS. A copy of a tape still needs `/staging` if you have one drive only.
 
+## While files are collected
+
+Files go to a folder on the disk of that computer first, the spool. The tape starts when enough of them are there to run without stopping. Until then, **Jobs** says **Collecting files** and about when the tape starts, and the drive **Waits on purpose**. That can take an hour or more, and nothing is wrong. [What a job does](tapes.md#what-a-job-does) explains the two bars.
+
+If the page says that the start is not known yet for more than a minute, the program on that computer may be older than tapeshelf. The job works all the same.
+
 ## The slowest part
 
 While a job writes to the drive, its card and the page **Jobs** say which part of the way is the slowest: **The NAS**, **The network**, **The disk of the spool** or **The drive**.

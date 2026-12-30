@@ -929,7 +929,7 @@ func TestProgress(t *testing.T) {
 		if all[0] != (Progress{Phase: Buffering}) {
 			t.Errorf("first = %+v", all[0])
 		}
-		if last := all[len(all)-1]; last != (Progress{Writing, "c", 1, 200 * kB}) {
+		if last := all[len(all)-1]; last != (Progress{Phase: Writing, File: "c", Files: 1, Bytes: 200 * kB}) {
 			t.Errorf("last = %+v", last)
 		}
 		drops := 0

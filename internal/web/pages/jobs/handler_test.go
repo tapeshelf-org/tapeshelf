@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +152,43 @@ func TestPage(t *testing.T) {
 		}
 	}
 	golden.Check(t, "page", templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+}
+
+// The card of the drive says when the tape starts, so it follows the progress of a job as the card of the
+// job does.
+func TestTheDriveFollowsTheJob(t *testing.T) {
+	bus, a := events.New(), newRecorder()
+	rd := render.New(slog.New(slog.DiscardHandler))
+	live := sse.New(rd, a, eventstream.New(bus, a.StillAllowed))
+	New(rd, live, a, func() time.Time { return golden.Now })
+	server := httptest.NewServer(accesstest.As(accesstest.Owner, http.HandlerFunc(live.Events)))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	r, err := http.NewRequestWithContext(ctx, "GET", server.URL+routes.Events(drivesID, runningCardID, doneID), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Last-Event-ID", strconv.FormatUint(bus.LastID(), 10))
+	response, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	lines, sent, text := bufio.NewScanner(response.Body), false, ""
+	lines.Buffer(nil, 1<<20)
+	for lines.Scan() {
+		if lines.Text() == "event: heartbeat" && !sent {
+			bus.Publish(events.JobProgress{Job: 57})
+			sent = true
+		}
+		if text += lines.Text(); lines.Text() == "" && strings.Contains(text, drivesID) {
+			break
+		}
+	}
+	if !strings.Contains(text, runningCardID) || !strings.Contains(text, drivesID) || strings.Contains(text, doneID) {
+		t.Errorf("the progress of a job brings %q, %v", text, lines.Err())
+	}
 }
 
 // dropStream removes the id of the last event, which is different every time.

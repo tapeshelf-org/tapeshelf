@@ -6034,7 +6034,7 @@ components:
       type: object
       required:
         [id, kind, title, collection, tapes, tape_index, tape_count, drive, second_drive, drives, blocked, state, wait, position, added_by,
-         automatic, steps, progress, problem, created_at, started_at, finished_at, scheduled_at, spool]
+         automatic, steps, progress, problem, created_at, started_at, finished_at, scheduled_at, spool, buffer, quiet_since]
       properties:
         id: { type: integer }
         kind: { $ref: "#/components/schemas/JobKind" }
@@ -6084,6 +6084,33 @@ components:
           description: |
             What waits on the disk of a drive in another computer, see docs/drive-agent.md. Only while the job
             writes on such a drive with a spool; null otherwise. `progress` does not count what waits.
+        buffer:
+          anyOf: [{ $ref: "#/components/schemas/JobBuffer" }, { type: "null" }]
+          description: |
+            What is collected for the tape, so that it runs without stopping: in the spool of a drive in another
+            computer, or in `/staging`. Only while the job writes through one of them; null otherwise.
+        quiet_since:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            Since when the NAS has not answered a read of the job, if that is longer than a minute. null while
+            files arrive, while the job has nothing to read, and while it waits for room in a full buffer.
+    JobBuffer:
+      type: object
+      required: [arrived_bytes, waiting_bytes, room_bytes, starts_at_bytes, starts_in_seconds, tape_runs, stops, rate_bytes_per_second]
+      properties:
+        arrived_bytes: { type: integer, description: "How much of `progress.total_bytes` has come, on the tape or not." }
+        waiting_bytes: { type: integer, description: "What of that the tape has not got yet, with what is there of a file that still arrives." }
+        room_bytes: { type: integer, description: How much can wait. }
+        starts_at_bytes:
+          type: [integer, "null"]
+          description: |
+            How much waits when the tape starts, if files go on to arrive as fast as they do. null while the tape
+            runs, and while nobody can say: in the first minute, and with an older program on the computer with the drive.
+        starts_in_seconds: { type: [integer, "null"], description: "About how long that takes, or null." }
+        tape_runs: { type: boolean, description: "The tape gets files. Otherwise it stands still on purpose." }
+        stops: { type: integer, description: How often the tape has waited for files since it has begun. }
+        rate_bytes_per_second: { type: integer, description: "How fast files arrive now, or 0." }
     JobSpool:
       type: object
       description: A speed is 0 while it is not measured.

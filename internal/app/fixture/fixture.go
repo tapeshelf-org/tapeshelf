@@ -47,7 +47,7 @@ const (
 	// jobs after it wait for the drive.
 	ComputerOff Scenario = "computer-off"
 	// LongChain is Everyday with the snapshots of Projects & docs on the tapes T009 to T011, which
-	// are one chain.
+	// are one chain. Job 57 collects files in the staging folder, and the tape has not started.
 	LongChain Scenario = "long-chain"
 )
 

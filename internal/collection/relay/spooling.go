@@ -108,6 +108,7 @@ func (t *writing) leave(ctx context.Context) error {
 // pipeline has done.
 func (t *writing) fill(ctx context.Context, moved *atomic.Int64, write func(context.Context) error) error {
 	if t.v.Spool == nil {
+		defer worktape.Written(t.Run)
 		return write(ctx)
 	}
 	return t.v.Spool.Fill(ctx, moved, write)

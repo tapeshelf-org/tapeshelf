@@ -42,3 +42,34 @@ func TestGotten(t *testing.T) {
 	want("everything", 0, 0, 800, 8, 0)
 	want("a file that is larger than the spool", 0, 3000, 800, 8, 2000)
 }
+
+// What the user sees of the spool comes from its own numbers. A program on the other computer that does
+// not know yet when the tape starts, says nothing, and then nobody else makes that up.
+func TestBuffer(t *testing.T) {
+	const gb = int64(1e9)
+	sent := func(bytes, more, rest int64) *Spool {
+		return &Spool{sent: job.Amount{Bytes: bytes * gb}, more: more * gb, rest: rest * gb}
+	}
+	for _, tt := range []struct {
+		name   string
+		s      *Spool
+		state  tape.SpoolState
+		onTape int64
+		want   job.Buffer
+	}{
+		{"collecting", sent(20, 8, 2), tape.SpoolState{Waiting: 20 * gb, Room: 200 * gb, Starts: 53 * gb}, 0,
+			job.Buffer{Arrived: 28 * gb, Waiting: 28 * gb, Room: 200 * gb, Starts: 53 * gb}},
+		{"a large file has to be complete", sent(20, 8, 60), tape.SpoolState{Waiting: 20 * gb, Room: 200 * gb, Starts: 53 * gb}, 0,
+			job.Buffer{Arrived: 28 * gb, Waiting: 28 * gb, Room: 200 * gb, Starts: 88 * gb}},
+		{"or the spool is full", sent(20, 8, 600), tape.SpoolState{Waiting: 20 * gb, Room: 200 * gb, Starts: 200 * gb}, 0,
+			job.Buffer{Arrived: 28 * gb, Waiting: 28 * gb, Room: 200 * gb, Starts: 200 * gb}},
+		{"an older program there", sent(20, 8, 2), tape.SpoolState{Waiting: 20 * gb, Room: 200 * gb}, 0,
+			job.Buffer{Arrived: 28 * gb, Waiting: 28 * gb, Room: 200 * gb}},
+		{"the tape runs", sent(72, 0, 0), tape.SpoolState{Waiting: 30 * gb, Room: 200 * gb, Writing: true, Stops: 2}, 42 * gb,
+			job.Buffer{Arrived: 72 * gb, Waiting: 30 * gb, Room: 200 * gb, Runs: true, Stops: 2}},
+	} {
+		if got := tt.s.buffer(tt.state, tt.onTape); *got != tt.want {
+			t.Errorf("%s: %+v, want %+v", tt.name, *got, tt.want)
+		}
+	}
+}

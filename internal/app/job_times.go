@@ -97,6 +97,18 @@ func passes(j job.Job) (left []string) {
 	return left
 }
 
+// WithBuffer adds what a buffer changes about the time that a job still writes: the tape starts later, and
+// it cannot end before everything has arrived.
+func WithBuffer(j job.Job, takes time.Duration) time.Duration {
+	if in, ok := j.Buffer.StartsIn(); ok {
+		takes += in
+	}
+	if in, ok := j.Buffer.ArrivedIn(j.Progress.Total.Bytes); ok {
+		takes = max(takes, in)
+	}
+	return takes
+}
+
 // left is how long a job still takes, or only with the tape that it is at if it writes several.
 // It is zero if nobody can say.
 func (s speeds) left(j job.Job) (t JobTime) {
@@ -107,8 +119,11 @@ func (s speeds) left(j job.Job) (t JobTime) {
 		total, speed := j.Progress.Total.Bytes, s.of(job.Pass{Kind: j.Kind, Step: step})
 		takes := atSpeed(total, speed)
 		if slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == step && s.State == job.StepRunning }) {
-			if takes = j.Progress.Remaining; takes == 0 {
-				takes = atSpeed(total-j.Progress.Done.Bytes, speed)
+			if takes = j.Progress.Remaining; takes == 0 || step == job.StepWrite && j.Buffer != nil && !j.Buffer.Runs {
+				takes = atSpeed(total-j.Progress.Done.Bytes, speed) // the tape stands still, so its rate says nothing
+			}
+			if step == job.StepWrite && takes > 0 {
+				takes = WithBuffer(j, takes)
 			}
 		}
 		switch step {

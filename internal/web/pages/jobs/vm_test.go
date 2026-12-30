@@ -263,7 +263,7 @@ func TestSeveralDrives(t *testing.T) {
 	if len(vm.Cards) != 2 || vm.Cards[0].Meta != "job #57 · T008 · drive HU10427XJK" || vm.Cards[1].Meta != "job #58 · drive HU2" {
 		t.Errorf("%+v", vm.Cards)
 	}
-	if want := "PS5: 2 new items → Vol. 3: Running. Photos: Paused."; vm.Status != want {
+	if want := "PS5: 2 new items → Vol. 3: Writing. Photos: Paused."; vm.Status != want {
 		t.Errorf("screen readers hear %q, want %q", vm.Status, want)
 	}
 	golden.Check(t, "running-card-two", RunningCard(vm))

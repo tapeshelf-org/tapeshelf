@@ -94,8 +94,11 @@ type Run struct {
 	detail      string
 	rate        int64
 	done, total Amount
-	samples     []sample
+	samples     samples
 	spool       *tape.SpoolState
+	buffer      *Buffer
+	arrivals    samples
+	quiet       time.Time
 	// pausing follows the state in the database. asked remembers for one call that
 	// the kind has seen it.
 	pausing, asked bool
@@ -116,6 +119,30 @@ type sample struct {
 
 // The rate is the average of the last rateSamples seconds.
 const rateSamples = 30
+
+// samples are taken once a second.
+type samples []sample
+
+func (s *samples) add(now time.Time, bytes int64) {
+	if n := len(*s); n == 0 || now.Sub((*s)[n-1].at) >= time.Second {
+		*s = append(*s, sample{now, bytes})
+		if len(*s) > rateSamples {
+			*s = (*s)[1:]
+		}
+	}
+}
+
+// rate is in bytes per second, and 0 if nothing has moved.
+func (s samples) rate(bytes int64) float64 {
+	if len(s) == 0 {
+		return 0
+	}
+	seconds := time.Since(s[0].at).Seconds()
+	if moved := bytes - s[0].bytes; seconds >= 1 && moved > 0 {
+		return float64(moved) / seconds
+	}
+	return 0
+}
 
 func (e *Engine) newRun(ctx context.Context, j *gen.Job, step *gen.JobStep, drive tape.Drive) *Run {
 	present := ""
@@ -422,19 +449,18 @@ func (r *Run) Log(format string, args ...any) error {
 // has begun and the rate is measured again.
 func (r *Run) Progress(done, total Amount) {
 	r.mu.Lock()
-	now := time.Now()
+	r.moved(done, total)
+	r.mu.Unlock()
+	r.progress.Report()
+}
+
+// moved needs mu.
+func (r *Run) moved(done, total Amount) {
 	if done.Bytes < r.done.Bytes || total != r.total {
 		r.samples = nil
 	}
 	r.done, r.total = done, total
-	if n := len(r.samples); n == 0 || now.Sub(r.samples[n-1].at) >= time.Second {
-		r.samples = append(r.samples, sample{now, done.Bytes})
-		if len(r.samples) > rateSamples {
-			r.samples = r.samples[1:]
-		}
-	}
-	r.mu.Unlock()
-	r.progress.Report()
+	r.samples.add(time.Now(), done.Bytes)
 }
 
 // Spool tells how full the spool of the drive is, for a step that writes on one that has a spool. nil
@@ -442,6 +468,39 @@ func (r *Run) Progress(done, total Amount) {
 func (r *Run) Spool(s *tape.SpoolState) {
 	r.mu.Lock()
 	r.spool = s
+	r.mu.Unlock()
+	r.progress.Report()
+}
+
+// Buffered tells what waits for the tape, for a step that writes through a buffer. nil means that the
+// files go to the tape directly, or that the step is over. Buffer.Rate is measured here.
+func (r *Run) Buffered(b *Buffer) {
+	r.mu.Lock()
+	if b == nil || r.buffer != nil && b.Arrived < r.buffer.Arrived {
+		r.arrivals = nil
+	}
+	if r.buffer = b; b != nil {
+		r.arrivals.add(time.Now(), b.Arrived)
+	}
+	r.mu.Unlock()
+	r.progress.Report()
+}
+
+// Quiet tells since when the NAS has not answered a read of the job, or a zero time if it does.
+func (r *Run) Quiet(since time.Time) {
+	r.mu.Lock()
+	r.quiet = since
+	r.mu.Unlock()
+}
+
+// Advance is Progress for a step that waits for the tape, with the total of before. What is done never
+// becomes less with it.
+func (r *Run) Advance(done Amount) {
+	r.mu.Lock()
+	done.Bytes, done.Files = min(done.Bytes, r.total.Bytes), min(done.Files, r.total.Files)
+	if done.Bytes >= r.done.Bytes {
+		r.moved(done, r.total)
+	}
 	r.mu.Unlock()
 	r.progress.Report()
 }
@@ -486,19 +545,19 @@ func (r *Run) describe(j *Job) {
 	if i := int(r.step.N) - 1; i < len(j.Steps) && j.Steps[i].State == StepRunning {
 		j.Steps[i].Detail, j.Steps[i].Rate = r.detail, r.rate
 	}
-	j.Spool = r.spool
+	j.Spool, j.Quiet = r.spool, r.quiet
+	if r.buffer != nil {
+		b := *r.buffer
+		b.Arrived = min(b.Arrived, r.total.Bytes)
+		b.Rate = int64(r.arrivals.rate(r.buffer.Arrived))
+		j.Buffer = &b
+	}
 	if r.done == (Amount{}) && r.total == (Amount{}) {
 		j.Progress = nil
 		return
 	}
 	j.Progress = &Progress{Done: r.done, Total: r.total}
-	if len(r.samples) == 0 {
-		return
-	}
-	first := r.samples[0]
-	seconds := time.Since(first.at).Seconds()
-	if moved := r.done.Bytes - first.bytes; seconds >= 1 && moved > 0 {
-		rate := float64(moved) / seconds
+	if rate := r.samples.rate(r.done.Bytes); rate > 0 {
 		j.Progress.Rate = int64(rate)
 		left := max(0, float64(r.total.Bytes-r.done.Bytes))
 		j.Progress.Remaining = time.Duration(left / rate * float64(time.Second))

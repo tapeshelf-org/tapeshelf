@@ -798,6 +798,22 @@ A drive cannot write as slowly as it likes. If a source gives less, the tape sto
 - **Nobody is asked again and again:** "Not now" lasts 30 days, and "never" is for the source. Settings › Drives leads to the page about the buffer, which has the answers and "Ask again". After a change, nothing is asked until the next job shows whether it has helped.
 - None of this ever stops a job or makes it fail.
 
+### What a job says while files wait for the tape
+
+Files wait in `/staging`, or in the spool of a drive on another computer (see `docs/drive-agent.md`). The tape has nothing for hours then, and nothing is wrong. So the card of a job that writes a tape says what happens next and when, on the page Jobs, and in a few words on Overview and at the drive.
+
+- **The largest text is about what comes next:** "The tape starts in about 9 min", "The tape goes on in about 45 min", "43% on tape, about 6 min left", "39% compared, about 7 min left". Below it is why, and below that are the bars.
+- **While files are collected, the state is "Collecting files"**, and the drive "Waits on purpose". Both say from when on the tape writes.
+- **One bar has what is collected, with a mark where the tape starts, and one has what is on the tape.** Everything about how far a job is counts only what is on the tape, as before.
+- **The mark comes from the rules by which the tape starts**, and not from a second guess: the buffer is full, everything is there, or the rest comes in time. It moves with the speed of the files. With "Collect everything first" it is at the end. A tape can only start with a complete file, so the mark is never before the end of the file that arrives now.
+- **What nobody knows is not said.** In the first minute, or with an older program on the computer with the drive, there is no mark and no time, and the text says that it is not known yet.
+- **If the job is larger than the buffer, the bar is the buffer:** how full it is, and at which level the tape starts.
+- **While the tape runs, the bar shows what still waits**, and the text says whether that is enough to the end. How often the tape has stopped is below the steps.
+- **"Nothing has arrived" is said after a minute** in which the NAS has not answered one read. It is not said while files are hashed, while the tape is wound, or while the job waits for room in a full buffer. After two minutes the job waits for the folder, and Problems has it, as before.
+- **When the job is done** counts the wait for the start and the time until everything has come.
+- The numbers move about once a second. Each bar has its numbers as text, also for screen readers, and nothing is said only by a colour.
+- A job without a buffer has the same card with the bar of the tape alone.
+
 ### The settings of writing
 
 Settings › Drives has the five values that say how files get to a tape: the memory for each drive, how much a power cut may cost, which folders go through the buffer, which ones always do, and how large the buffer is. Each has a sentence that says what it changes and when to touch it, for somebody who does not know tapes, and the value that it has at first. The page about the buffer proposes values for this household and has buttons for them; both change the same settings.
@@ -1580,7 +1596,7 @@ With `TAPESHELF_DEMO=1`, tapeshelf shows every finished screen with sample data,
 | Migration | `/demo/migration/` | Everyday with a second drive, LTO-7, and the plan to move the collections to T012 to T015. Nothing has begun; only the pages about one collection are an example from some weeks later, and say so |
 | Another computer | `/demo/another-computer/` | Everyday with its drive in the computer workshop, which is connected; job #57 writes to T008 through the spool there |
 | Computer off | `/demo/computer-off/` | Another computer after workshop was switched off while job #57 wrote: that job and the three after it wait for the drive |
-| Chain on 3 tapes | `/demo/long-chain/` | Everyday with a snapshot of Projects & docs every month, whose chain may take 3 tapes and is on T009, T010 and T011 |
+| Chain on 3 tapes | `/demo/long-chain/` | Everyday with a snapshot of Projects & docs every month, whose chain may take 3 tapes and is on T009, T010 and T011; job #57 collects files from a slow folder in `/staging`, and the tape has not started |
 
 Another computer and Computer off have the household of Everyday, with the same tapes, jobs and numbers; only the place of the drive and what follows from it differ. Each is a scenario of its own, because the computer is either connected or not, and the pages show that on Overview, Jobs and Settings alike.
 

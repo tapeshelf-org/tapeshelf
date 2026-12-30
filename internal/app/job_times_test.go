@@ -59,6 +59,32 @@ func TestJobTime(t *testing.T) {
 	}
 }
 
+// A tape that starts later is done later, and never before everything has come. The rate of a tape that
+// stands still says nothing.
+func TestJobTimeWithABuffer(t *testing.T) {
+	s := speeds{best: 140}
+	at := func(done int64, remaining time.Duration, b job.Buffer) time.Duration {
+		return s.left(job.Job{Kind: "write", Buffer: &b, Steps: []job.Step{{Name: job.StepWrite, State: job.StepRunning}},
+			Progress: &job.Progress{Total: job.Amount{Bytes: 2800}, Done: job.Amount{Bytes: done}, Remaining: remaining}}).Write
+	}
+	for _, tt := range []struct {
+		name string
+		got  time.Duration
+		want time.Duration
+	}{
+		{"before the start", at(0, 0, job.Buffer{Arrived: 600, Waiting: 600, Starts: 1800, Rate: 60}), 40 * time.Second},
+		{"a slow source", at(0, 0, job.Buffer{Arrived: 600, Waiting: 600, Starts: 700, Rate: 20}), 110 * time.Second},
+		{"nobody knows when it starts", at(0, 0, job.Buffer{Arrived: 600, Waiting: 600}), 20 * time.Second},
+		{"it stands still again", at(1400, time.Hour, job.Buffer{Arrived: 1400, Starts: 600, Rate: 60}), 23333333333},
+		{"it runs", at(1400, 12*time.Second, job.Buffer{Arrived: 2800, Waiting: 1400, Runs: true}), 12 * time.Second},
+		{"it runs until the buffer is empty", at(1400, 10*time.Second, job.Buffer{Arrived: 1600, Waiting: 200, Runs: true, Rate: 60}), 20 * time.Second},
+	} {
+		if (tt.got - tt.want).Abs() > time.Millisecond {
+			t.Errorf("%s: %s, want %s", tt.name, tt.got, tt.want)
+		}
+	}
+}
+
 func TestJobSetbacks(t *testing.T) {
 	a := &App{store: storetest.New(t)}
 	var jobs []job.Job

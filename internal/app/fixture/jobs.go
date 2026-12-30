@@ -60,7 +60,7 @@ func (a *App) JobTimes(_ context.Context, jobs []job.Job) (map[int64]app.JobTime
 		total := j.Progress.Total.Bytes
 		switch {
 		case j.State == job.Running:
-			times[j.ID] = app.JobTime{Write: j.Progress.Remaining, Verify: reading(total)}
+			times[j.ID] = app.JobTime{Write: onlyWriting(j), Verify: reading(total)}
 		case j.Kind == "copy":
 			times[j.ID] = app.JobTime{Read: reading(total), Write: reading(total), Verify: reading(total)}
 		default:

@@ -20,6 +20,7 @@ templ Page(vm PageVM) {
 		@columns()
 		@tiles()
 		@bars()
+		@meters()
 		@chips()
 		@volumes()
 		@facts()
@@ -321,6 +322,27 @@ templ bars() {
 			</div>
 		}
 	}
+}
+
+templ meters() {
+	@entry("Meter", "a bar with its name, its numbers, several parts and a mark; without a sum, something moves") {
+		for _, m := range sampleMeters {
+			@ui.Meter(m)
+		}
+	}
+}
+
+var sampleMeters = []ui.MeterProps{
+	{
+		Name: "Collected on workshop", Amount: "28 of 96 GB · 62 MB/s from the NAS", Parts: []ui.MeterPart{{Pct: 29, Fill: ui.FillBlue}},
+		Mark: &ui.MeterMark{Pct: 55, Text: "tape starts, about 21:31"},
+	},
+	{Name: "Collected on workshop", Amount: "72 of 96 GB · 30 GB wait for the tape", Parts: []ui.MeterPart{{Pct: 44, Fill: ui.FillDim}, {Pct: 31, Fill: ui.FillBlue}}},
+	{
+		Name: "Buffer on workshop", Amount: "34 of 200 GB full", Parts: []ui.MeterPart{{Pct: 17, Fill: ui.FillBlue}},
+		Mark: &ui.MeterMark{Pct: 100, Text: "tape goes on, about 22:09"},
+	},
+	{Name: "Found so far", Amount: "214,388 files · 8.40 TB", Unknown: true},
 }
 
 var sampleBars = []struct {

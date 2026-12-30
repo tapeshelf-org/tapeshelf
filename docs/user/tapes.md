@@ -60,6 +60,14 @@ Open **Jobs**. The job at the top is the one that has the drive.
 
 ![The page Jobs, with a job that writes to T008, the queue, what is not queued yet, and the jobs that are done](screenshots/13-JobsSimple.png)
 
+The largest text says how far the tape is and about how long it still takes. If your files come more slowly than the drive writes, tapeshelf collects some of them first. The drive then **Waits on purpose**, and the job says **Collecting files** and about when the tape starts.
+
+![The page Jobs, with a job that collects files: the tape starts in about 9 minutes, and a mark on the bar shows where](screenshots/demo-long-chain-jobs.png)
+
+The upper bar is what has been collected, and the mark on it is where the tape starts. The lower bar is what is on the tape. It can stay at 0 for a long time, and nothing is wrong. In the first minute there is no mark yet, because nobody knows how fast the files come.
+
+If the job says that nothing has arrived for some time, the NAS does not answer. The job goes on by itself when it is back. After two minutes, **Problems** says which folder it is.
+
 A job that writes goes through these steps:
 
 | Step | What happens |

@@ -424,7 +424,7 @@ func (s *straight) landed() int {
 func (s *straight) progress(ctx context.Context, p pipeline.Progress) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.meter.Show(p.Bytes)
+	s.meter.Moved(p)
 	s.alive(ctx)
 }
 

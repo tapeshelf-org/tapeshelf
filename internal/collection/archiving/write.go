@@ -592,6 +592,7 @@ func (t *writing) pipe(ctx context.Context, files iter.Seq[pipeline.File]) error
 	if t.v.Spool != nil {
 		return t.v.Spool.Fill(ctx, &t.moved, write)
 	}
+	defer worktape.Written(t.run)
 	return write(ctx)
 }
 
@@ -1070,7 +1071,13 @@ func (t *writing) remains(ctx context.Context, items []itemOnList) (ids []int64,
 func (t *writing) progress(p pipeline.Progress) {
 	t.moved.Store(p.Bytes)
 	t.alive(t.ctx)
-	t.show(max(0, p.Bytes-t.completed))
+	more := max(0, p.Bytes-t.completed)
+	if t.v.Spool != nil {
+		t.v.Spool.Seen(p)
+	} else {
+		worktape.Buffered(t.run, p, t.reached().Bytes+more)
+	}
+	t.show(more)
 	if p.Phase == pipeline.Staging {
 		t.run.Detail("Copying slow files to the staging folder first, " + t.item())
 	}
@@ -1078,10 +1085,7 @@ func (t *writing) progress(p pipeline.Progress) {
 
 // show tells the user how far the job is. more is what is there of the next unit.
 func (t *writing) show(more int64) {
-	done := t.c.Done
-	if t.at != nil {
-		done = t.at.upto
-	}
+	done := t.reached()
 	if s := t.v.Spool; s != nil {
 		done, more = s.Gotten(done, more)
 		if t.written = done.Bytes + more - t.from; t.written == 0 {
@@ -1095,6 +1099,14 @@ func (t *writing) show(more int64) {
 	if spent := time.Since(t.began) - t.syncing; spent >= time.Second && t.written > 0 {
 		t.run.Measured(int64(float64(t.written) / spent.Seconds()))
 	}
+}
+
+// reached is how far the job is with complete units.
+func (t *writing) reached() job.Amount {
+	if t.at != nil {
+		return t.at.upto
+	}
+	return t.c.Done
 }
 
 // item is such as "item 2 of 5".

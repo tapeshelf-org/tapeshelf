@@ -1464,6 +1464,60 @@ func TestSaveWithOtherChanges(t *testing.T) {
 	})
 }
 
+// What waits for the tape has a speed of its own. It is there only while the kind says it, and is gone with the
+// step, as the news that the NAS is quiet.
+func TestBuffered(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		var quiet time.Time
+		r := start(t, storetest.New(t), one(&jobtest.Kind{Steps: []string{job.StepWrite, job.StepVerify}, OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+			if run.Step() == job.StepWrite {
+				run.Progress(job.Amount{}, job.Amount{Bytes: 10_000})
+				for i := range int64(60) {
+					run.Buffered(&job.Buffer{Arrived: i * 100, Waiting: i * 100, Room: 20_000, Starts: 7000})
+					if err := sleep(ctx, time.Second); err != nil {
+						return job.Outcome{}, err
+					}
+				}
+				quiet = time.Now()
+				run.Quiet(quiet)
+				run.Advance(job.Amount{Bytes: 3000})
+				run.Advance(job.Amount{Bytes: 2000}) // never less
+				run.Buffered(&job.Buffer{Arrived: 12_000, Waiting: 9000, Room: 20_000, Runs: true})
+				err := sleep(ctx, time.Minute)
+				run.Buffered(nil)
+				run.Quiet(time.Time{})
+				return job.End(), err
+			}
+			return job.End(), sleep(ctx, time.Minute)
+		}}), drive)
+		id := r.queue("test")
+		time.Sleep(50*time.Second + time.Millisecond)
+		jobtest.Settle()
+		j := r.get(id)
+		if b := j.Buffer; b == nil || b.Rate < 95 || b.Rate > 105 || j.Progress.Rate != 0 || !j.Quiet.IsZero() {
+			t.Fatalf("while files arrive: %+v, %+v", b, j.Progress)
+		}
+		if in, ok := j.Buffer.StartsIn(); !ok || in < 19*time.Second || in > 23*time.Second {
+			t.Errorf("the tape starts in %s, %v", in, ok)
+		}
+		time.Sleep(20 * time.Second)
+		jobtest.Settle()
+		j = r.get(id)
+		if b := j.Buffer; b == nil || b.Arrived != 10_000 || !j.Quiet.Equal(quiet) || j.Progress.Done.Bytes != 3000 {
+			t.Errorf("with more than was planned: %+v, %+v, quiet since %v", b, j.Progress, j.Quiet)
+		}
+		if _, ok := j.Buffer.StartsIn(); ok {
+			t.Error("the tape runs, and still starts")
+		}
+		time.Sleep(time.Minute)
+		jobtest.Settle()
+		if j = r.get(id); j.Buffer != nil || !j.Quiet.IsZero() {
+			t.Errorf("after the step: %+v, %v", j.Buffer, j.Quiet)
+		}
+		time.Sleep(2 * time.Minute)
+	})
+}
+
 func TestProgressIsStoredFromTimeToTime(t *testing.T) {
 	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
 		r := start(t, storetest.New(t), one(&jobtest.Kind{OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {

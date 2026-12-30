@@ -115,7 +115,11 @@ type SpoolState struct {
 	Waiting int64 // bytes of complete files that the tape has not got yet
 	// Room is how large the spool can become now. It is less than its configured size while other
 	// programs use the disk.
-	Room    int64
+	Room int64
+	// Starts is how much waits in the spool when the tape starts, with what has come of the file that
+	// still arrives, if files go on to come as fast as they do. It is 0 while the tape runs and while
+	// nobody can say, and always with a program on the computer of the drive that does not know it yet.
+	Starts  int64
 	Writing bool // the tape runs, or syncs
 	// Stops is how often the tape has waited for files since the mount, and Idle for how long in
 	// all. The time before its first start does not count, and neither do a sync and what a caller

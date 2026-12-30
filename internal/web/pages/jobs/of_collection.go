@@ -46,6 +46,12 @@ func Work(j job.Job, serial string) (state string, tone ui.Tone) {
 	if OnlyReads(j, serial) {
 		return copy.JobReading, tone
 	}
+	if collects(j) {
+		if serial != "" {
+			return copy.JobDriveWaits, tone
+		}
+		return copy.JobCollecting, tone
+	}
 	return cmp.Or(stepWork(CurrentStep(j).Name), state), tone
 }
 
@@ -84,7 +90,7 @@ func WorkNow(j job.Job) (state string, tone ui.Tone) {
 // WorkDone is WorkNow with how much is done, if anybody can say: "Writing now · 62%".
 func WorkDone(j job.Job) (state string, tone ui.Tone) {
 	state, tone = WorkNow(j)
-	if percent := DonePart(j); percent != "" {
+	if percent := DonePart(j); percent != "" && !collects(j) {
 		state = copy.JobAt(state, percent)
 	}
 	return state, tone
@@ -114,7 +120,7 @@ func TapeLink(j job.Job) ui.Link {
 // While a job asks the exporter, the bytes are those of the step after it.
 func DonePart(j job.Job) string {
 	p, step := j.Progress, CurrentStep(j).Name
-	if p == nil || p.Total.Bytes <= 0 || step == "" || notBegun(j) || working(j) && step == job.StepSummary {
+	if p == nil || p.Total.Bytes <= 0 || step == "" || notBegun(j) || collects(j) && p.Done.Bytes == 0 || working(j) && step == job.StepSummary {
 		return ""
 	}
 	return strconv.Itoa(format.Percent(p.Done.Bytes, p.Total.Bytes)) + "%"
@@ -124,6 +130,10 @@ func DonePart(j job.Job) string {
 // or "" if nobody can say.
 func Left(j job.Job) string {
 	p := j.Progress
+	if working(j) && collects(j) {
+		starts := tapeStarts(j)
+		return strings.ToLower(starts[:1]) + starts[1:]
+	}
 	if !working(j) || DonePart(j) == "" || p.Remaining <= 0 {
 		return ""
 	}

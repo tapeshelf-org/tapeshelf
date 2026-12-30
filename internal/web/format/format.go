@@ -233,6 +233,21 @@ func At(t, now time.Time) string {
 	return "on " + DateTime(t, now)
 }
 
+// AboutAt writes when something is going to happen, no more exact than an estimate can be: "about 21:54",
+// "about Dec 19, 02:10". What is more than an hour away is told in steps of five minutes, so that the
+// text does not change all the time.
+func AboutAt(t, now time.Time) string {
+	if t = t.In(now.Location()); t.Sub(now) > time.Hour {
+		t = t.Round(5 * time.Minute)
+	} else {
+		t = t.Round(time.Minute)
+	}
+	if calendarDays(now, t) == 0 {
+		return t.Format("about 15:04")
+	}
+	return "about " + DateTime(t, now)
+}
+
 // relDays is how far RelDate counts days before it falls back to the date.
 const relDays = 90
 

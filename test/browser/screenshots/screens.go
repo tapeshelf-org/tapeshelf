@@ -32,6 +32,7 @@ var others = []Screen{
 	{URL: in(fixture.Everyday, routes.CollectionSummaryEntryOpen("retro-games", "", "games/retro/psx/Tomba! (USA)")+
 		"&folder=retro-games:/storage/games/retro/psx/Tomba!+(USA)")}, // with a selection
 	{URL: in(fixture.AnotherComputer, routes.Jobs())},                              // the job of 52 that writes through the spool
+	{URL: in(fixture.LongChain, routes.Jobs())},                                    // files are collected first: the first state of 56
 	{URL: in(fixture.ComputerOff, routes.SettingsDrives())},                        // the computer of 51 is off
 	{URL: in(fixture.ComputerOff, routes.Overview())},                              // the card of 52 is on Overview too
 	{URL: in(fixture.LongChain, routes.TapesWith(routes.TapesView{Tape: "T010"}))}, // a tape of the chain of 54

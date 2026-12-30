@@ -12,6 +12,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
 )
 
 // The scenario of design/screens/SnapshotsChain.html and TapeLostChain.html: everyday, but the
@@ -55,7 +56,25 @@ func longChain() *household {
 	j.Kind, j.Title, j.Collection, j.Tapes = collection.SnapshotJob, "Projects & docs · snapshot", docs, []string{"T011"}
 	j.CreatedAt, j.StartedAt, j.FinishedAt = at(2026, time.November, 30, 2, 0), new(at(2026, time.November, 30, 2, 0)), &end
 	j.Steps[1] = job.Step{Name: job.StepWrite, State: job.StepDone, Detail: "1,426 files, 244 GB, the first snapshot on T011"}
+	h.collectFiles()
 	return h.finish()
+}
+
+// collectFiles is job 57 a few minutes after its start, from a slow folder: its files wait in the staging
+// folder, and the tape has not begun. When it does comes from the rule of the real buffer. See the first
+// state of design/screens/JobsBars.html.
+func (h *household) collectFiles() {
+	const fromNAS = 62e6
+	j := h.findJob(57)
+	arrived, room := 28*gb, 100*gb
+	took := time.Duration(arrived/fromNAS) * time.Second
+	total := j.Progress.Total
+	j.CreatedAt, j.StartedAt = Now.Add(-took-2*time.Minute), new(Now.Add(-took-time.Minute))
+	j.Progress = &job.Progress{Total: total}
+	j.Steps[1].Detail = "Copying slow files to the staging folder first, item 1 of 2"
+	j.Buffer = &job.Buffer{Arrived: arrived, Waiting: arrived, Room: room, Rate: fromNAS, Starts: pipeline.Filling{
+		Waiting: arrived, Room: room, Left: total.Bytes - arrived, Guess: true, Collected: arrived, Took: took, Fastest: 140e6,
+	}.StartsAt()}
 }
 
 func snapshotsOfLongChain() []app.Snapshot {

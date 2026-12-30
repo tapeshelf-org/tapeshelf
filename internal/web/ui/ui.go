@@ -40,7 +40,68 @@ const (
 	FillBlue   Fill = "blue"
 	FillViolet Fill = "violet"
 	FillRed    Fill = "red"
+	FillDim    Fill = "dim" // in a Meter: the part that has gone on
 )
+
+// MeterProps describes a bar with its name and its numbers, and with several parts or a mark if it has
+// them. Nothing in it is said only by a colour or a place: Amount and the text of the mark have it all.
+type MeterProps struct {
+	Name, Amount string
+	Parts        []MeterPart // from the left
+	Mark         *MeterMark  // nil for none
+	// Unknown means that nobody can say how much there is in all. Something moves instead of Parts, but
+	// not for those who ask for less motion.
+	Unknown bool
+}
+
+// MeterPart is in percent of the whole bar.
+type MeterPart struct {
+	Pct  int
+	Fill Fill
+}
+
+// MeterMark is a place on the bar at which something happens, in percent, and what that is.
+type MeterMark struct {
+	Pct  int
+	Text string
+}
+
+// meterX is a place on the bar.
+func meterX(pct int) string { return strconv.Itoa(min(max(pct, 0), 100)) + "%" }
+
+// partsBefore is where the part i begins.
+func (p MeterProps) partsBefore(i int) (pct int) {
+	for _, part := range p.Parts[:i] {
+		pct += part.Pct
+	}
+	return pct
+}
+
+// value is what screen readers say.
+func (p MeterProps) value() string {
+	if p.Mark == nil {
+		return p.Amount
+	}
+	return p.Amount + ", " + p.Mark.Text
+}
+
+// anchor keeps the text of the mark on the bar, also on a phone.
+func (m MeterMark) anchor() string {
+	switch {
+	case m.Pct < 35:
+		return "start"
+	case m.Pct > 65:
+		return "end"
+	}
+	return "middle"
+}
+
+func (m MeterMark) label() string {
+	if m.anchor() == "end" {
+		return m.Text + " ▲"
+	}
+	return "▲ " + m.Text
+}
 
 // Link is a text and where it leads.
 type Link struct{ Label, Href string }

@@ -75,8 +75,10 @@ func TestWhenTheTapeStarts(t *testing.T) {
 				r := newRig(t, Options{Size: 50_000 * MB})
 				r.ok(r.volume.Begin(t.Context(), "key", tt.o))
 				began := time.Now()
+				said := r.whenItStarts(func() { time.Sleep(time.Second) })
 				r.many(20, 500*MB, tt.rate)
 				r.ok(r.volume.Sync())
+				said(tt.o)
 				if first := r.watch.begins.Sub(began); (first - tt.after).Abs() > 12*time.Second {
 					t.Errorf("the tape has started after %v, want %v", first, tt.after)
 				}
@@ -86,6 +88,53 @@ func TestWhenTheTapeStarts(t *testing.T) {
 				r.ok(r.volume.Unmount())
 			})
 		})
+	}
+}
+
+// whenItStarts asks the spool again and again when the tape is going to start, until it does. pause is
+// the time between two questions. The result compares the answers with what has come of it.
+func (r *rig) whenItStarts(pause func()) func(tape.SpoolOptions) {
+	began := time.Now()
+	type answer struct {
+		after  time.Duration
+		starts int64
+	}
+	var said []answer
+	started := make(chan int64)
+	go func() {
+		held := int64(0)
+		for {
+			v := r.volume.(*volume)
+			s := v.Spool()
+			if s.Writing {
+				started <- held
+				return
+			}
+			v.mu.Lock()
+			held = v.unwritten
+			v.mu.Unlock()
+			said = append(said, answer{time.Since(began), s.Starts})
+			pause()
+		}
+	}()
+	return func(o tape.SpoolOptions) {
+		r.T.Helper()
+		held := <-started
+		for _, a := range said {
+			switch {
+			case o.Total == 0 || !o.Everything && a.after < 59*time.Second:
+				if a.starts != 0 {
+					r.T.Fatalf("after %v it says that the tape starts with %d, which nobody can know", a.after, a.starts)
+				}
+			case o.Everything && a.starts != o.Total:
+				r.T.Fatalf("after %v it says %d, and the tape waits for everything", a.after, a.starts)
+			case a.after > 62*time.Second && (a.starts-held > 700*MB || held-a.starts > 700*MB):
+				r.T.Fatalf("after %v it says %d, and the tape started with %d", a.after, a.starts, held)
+			}
+		}
+		if s := r.volume.Spool(); s.Starts != 0 {
+			r.T.Errorf("the tape has started, and it still says %d", s.Starts)
+		}
 	}
 }
 

@@ -19,8 +19,49 @@ func InTime(waiting, left, collected int64, took time.Duration, fastest int64) b
 	if fastest == 0 || took < time.Minute {
 		return false
 	}
-	source := float64(collected) / took.Seconds()
-	return float64(waiting+left)*source >= safety*float64(left)*float64(fastest)
+	return float64(left) <= mayBeLeft(waiting+left, collected, took, fastest)
+}
+
+// mayBeLeft is how much of all that the tape still has to get may be missing when it starts. That
+// does not change while files arrive at the same speed.
+func mayBeLeft(all, collected int64, took time.Duration, fastest int64) float64 {
+	return float64(all) * float64(collected) / took.Seconds() / (safety * float64(fastest))
+}
+
+// Filling is such a buffer while files are collected in it and the tape waits.
+type Filling struct {
+	// Waiting is what the tape gets from it, Room how much of that it takes in all, and Left what is
+	// still to come, or below 0 if nobody knows that.
+	Waiting, Room, Left int64
+	// Files wait, and with MostFiles the buffer is full too.
+	Files, MostFiles int
+	// Guess means that InTime can still let the tape start, with the numbers that it gets. Late is how
+	// much of Waiting does not count for it.
+	Guess              bool
+	Late               int64
+	Collected, Fastest int64
+	Took               time.Duration
+}
+
+// StartsAt says how much waits in the buffer when the tape starts, if files go on to arrive as fast as
+// they do. It has the rules by which it does start: the buffer is full, everything is there, or the rest
+// comes in time. It is 0 as long as nobody can say, which is so in the first minute, because InTime
+// has nothing to judge the source by.
+func (f Filling) StartsAt() int64 {
+	guess := f.Guess && f.Fastest > 0 && f.Left > 0
+	if f.Left < 0 || guess && f.Took < time.Minute {
+		return 0
+	}
+	more := min(f.Left, max(0, f.Room-f.Waiting))
+	if f.Files > 0 && f.MostFiles > 0 {
+		// The files to come may be larger or smaller, so this is only as good as the average.
+		more = min(more, int64(float64(f.Waiting)/float64(f.Files)*float64(max(0, f.MostFiles-f.Files))))
+	}
+	if guess {
+		enough := mayBeLeft(max(0, f.Waiting-f.Late)+f.Left, f.Collected, f.Took, f.Fastest)
+		more = min(more, max(0, f.Left-int64(enough)))
+	}
+	return f.Waiting + more
 }
 
 // SpoolDisks remembers how fast the disks of such buffers are read for the tape: alone, and while

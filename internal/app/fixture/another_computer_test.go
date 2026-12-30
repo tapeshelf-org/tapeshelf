@@ -38,11 +38,17 @@ func TestDriveOnAnotherComputer(t *testing.T) {
 	if j, err := on.Job(t.Context(), 57); err != nil || j.State != job.Running || j.Spool == nil || j.TapeIndex != 1 {
 		t.Errorf("job 57: %+v, %v", j, err)
 	}
-	if j, _ := on.Job(t.Context(), 57); j.Progress.Rate != j.Spool.Speed.Source || j.Progress.Remaining.Round(time.Minute) != 10*time.Minute {
-		t.Errorf("job 57 writes %d bytes per second and takes another %s, and the network brings %d", j.Progress.Rate, j.Progress.Remaining, j.Spool.Speed.Source)
+	if j, _ := on.Job(t.Context(), 57); j.Buffer.Rate != j.Spool.Speed.Source || j.Buffer.Arrived != hub.Agents[0].Sent || j.Progress.Remaining.Round(time.Minute) != 4*time.Minute {
+		t.Errorf("job 57 takes another %s, with %+v, and the network brings %d", j.Progress.Remaining, j.Buffer, j.Spool.Speed.Source)
 	}
 	if away, err := on.Away(t.Context()); err != nil || len(away.Jobs) != 0 {
 		t.Errorf("connected: %+v, %v", away, err)
+	}
+
+	// While files are collected, the tape has nothing, and everybody knows about when it starts.
+	j, _ := Open(LongChain).Job(t.Context(), 57)
+	if in, ok := j.Buffer.StartsIn(); j.Progress.Done.Bytes != 0 || j.Buffer.Runs || !ok || in.Round(time.Minute) != 9*time.Minute {
+		t.Errorf("job 57 of the long chain starts in %s with %+v", in, j.Buffer)
 	}
 
 	off := Open(ComputerOff)

@@ -114,6 +114,9 @@ func newDrive(d drives.Drive, holder *job.Job, now time.Time, fragment string) D
 	}
 	if holder != nil && d.State != drives.StateGone && (!d.Cleaning || d.Job != 0) {
 		vm.State, vm.Tone = Work(*holder, d.Serial)
+		if working(*holder) && collects(*holder) && !OnlyReads(*holder, d.Serial) {
+			vm.Note = waitsOnPurpose(*holder, now)
+		}
 	}
 	if d.Job != 0 {
 		vm.Job = copy.JobDriveJob(strconv.FormatInt(d.Job, 10))

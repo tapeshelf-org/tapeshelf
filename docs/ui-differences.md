@@ -2,7 +2,7 @@
 
 `make screenshots` puts every page of demo mode next to its mockup in `test/screenshots/index.html`. The pages differ from the mockups in the ways below, on purpose. `docs/product.md` wins over a mockup, so a page that follows it is right; the mockups are not redrawn for each such change. A difference that is not listed here is a mistake.
 
-`internal/web/demo/screens.go` maps each mockup to its page and scenario, and says why 41, 47 and 49 have no page.
+`internal/web/demo/screens.go` maps each mockup to its page and scenario, and says why 41, 47, 49 and 56 have no page.
 
 ## On every page
 
@@ -62,6 +62,7 @@ Behaviour that `docs/product.md` added after the mockup was drawn. The page show
 | 52 Jobs · the computer with the drive is off | the scenario Computer off. Job #57 waited for its drive when workshop was switched off, so its card, which the mockup has below the dashed line, is on the page, and 4 jobs wait for about 14 h where the mockup has 3 and about 12 h. The job that writes through the spool, the other state below the line, is the page Jobs of the scenario Another computer. A computer that tapeshelf has switched off says that and the time in place of "not connected"; no scenario has one |
 | 54 Projects & docs · a chain on three tapes | the scenario Chain on 3 tapes. The words below the bars as on 19, with sizes and dates; "A chain may take" among the settings ("Taking a snapshot"); the tapes in "If one tape is lost" lead to the page that marks them as lost; if the chain may still take tapes, how many snapshots there is room for until the next full copy |
 | 55 Mark a tape lost · in the middle of a chain | how many files the whole chain lacks, beside the heading of its snapshots; "Whole on another chain" if copy 2 has the files; for "Damaged" and "Destroyed", the steps that 25 has for a tape of snapshots |
+| 56 Jobs · the buffer and the tape | the first state is Jobs in the scenario Chain on 3 tapes, with `/staging` in place of the computer, and the second one is in Another computer, with the numbers of 52 and the table of the slowest part. Every job that writes a tape has this card, with one bar if it has no buffer, also in Everyday, where 13 has the percentage beside the amounts. When the job is done is a duration, as on 13 ("Done in about 30 min with read-back"), and how often the tape has stopped is said without advice, which the table of the slowest part has. After two minutes in which nothing arrives, the job waits for the folder: the card then says since when, names the folder and has the bar of the tape, but not what was collected, because the job looks again at everything when it goes on; the line about problems leads to Problems ("What a job says while files wait for the tape") |
 
 ## Less than the mockup shows, or other words
 

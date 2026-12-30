@@ -66,7 +66,7 @@ func (h *household) migrate(r app.MigrationRequest) app.MigrationPlan {
 	for _, j := range h.jobs {
 		switch j.State {
 		case job.Running:
-			s.Source, s.Writing[j.Collection] = j.Progress.Rate, j.Progress.Total.Bytes
+			s.Source, s.Writing[j.Collection] = h.fromNAS(), j.Progress.Total.Bytes
 		case job.Scheduled:
 			s.Snapshots[j.Collection] = *j.ScheduledAt
 		}

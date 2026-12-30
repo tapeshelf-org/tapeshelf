@@ -263,6 +263,18 @@ func TestGeneration(t *testing.T) {
 	}
 }
 
+func TestAboutAt(t *testing.T) {
+	now := time.Date(2026, 12, 18, 21, 24, 40, 0, time.FixedZone("CET", 60*60))
+	for in, want := range map[time.Duration]string{
+		0: "about 21:25", 7*time.Minute + 10*time.Second: "about 21:32", 59 * time.Minute: "about 22:24",
+		61 * time.Minute: "about 22:25", 64 * time.Minute: "about 22:30", 5 * time.Hour: "about Dec 19, 02:25",
+	} {
+		if got := AboutAt(now.Add(in), now); got != want {
+			t.Errorf("in %v: %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestDateTime(t *testing.T) {
 	zone := time.FixedZone("CET", 60*60)
 	now := time.Date(2026, 12, 18, 21, 24, 0, 0, zone)

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
@@ -61,6 +62,7 @@ type volume struct {
 	kept      int   // files on the disk
 	unwritten int64 // bytes that the caller has written and the tape has not got
 	ready     int64 // those of them that are in complete files
+	inHand    int64 // and those that are not on the disk yet
 
 	run       *run // the goroutine of pour, or nil
 	pouring   bool // it may take files from the spool
@@ -657,8 +659,26 @@ func (v *volume) Spool() tape.SpoolState {
 		Stops: v.stops, Idle: v.idle,
 		Speed: tape.SpoolSpeed{Turns: v.inTurns, Source: v.source, Slowest: v.speeds.slowest, Fastest: v.speeds.fastest},
 	}
+	if v.run == nil && v.prepared && !v.ended && !v.stopping && v.failed == nil {
+		s.Starts = v.startsAt()
+	}
 	s.Speed.Alone, s.Speed.Both = v.d.disks.Speeds(theDisk)
 	return s
+}
+
+// startsAt says when the tape starts, by the rules of makeRoom and enough. It needs mu.
+func (v *volume) startsAt() int64 {
+	f := pipeline.Filling{
+		Waiting: v.unwritten, Room: v.room - max(0, v.used-v.unwritten), Left: -1, Files: v.kept, MostFiles: v.d.most,
+		Guess: !v.early && !v.inTurns && !v.o.Everything, Late: v.largest, Collected: v.collected, Took: time.Since(v.since), Fastest: v.speeds.fastest,
+	}
+	if v.o.Total > 0 && v.got <= v.o.Total {
+		f.Left = max(0, v.o.Total-v.got-v.inHand)
+	}
+	if v.since.IsZero() {
+		f.Took = 0
+	}
+	return f.StartsAt()
 }
 
 // Stop implements tape.Spooled.

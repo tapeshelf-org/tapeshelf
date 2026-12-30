@@ -48,17 +48,22 @@ type CardVM struct {
 	Tone            ui.Tone
 	Box             ui.BoxKind
 	Instruction     string // what the user has to do; empty for nothing
-	HasProgress     bool
-	Pct             int
-	Percent         string
-	Amounts         string // "60 of 96 GB · 108 MB/s from the NAS · about 6 min left"
-	BarLabel        string
-	Fill            ui.Fill
-	Steps           []StepVM
-	Note            string
-	Tape            ui.Link     // to the page about the tape that the job waits for, or empty
-	Question        *QuestionVM // about the tape in the drive, or nil
-	Actions         []ui.Action
+	// Next is what a job that writes a tape does next and when, in the largest text, with an explanation
+	// and with bars. The other jobs have HasProgress in their place.
+	Next, Why   string
+	Meters      []ui.MeterProps
+	HasProgress bool
+	Pct         int
+	Percent     string
+	Amounts     string // "60 of 96 GB · 108 MB/s from the NAS · about 6 min left"
+	BarLabel    string
+	Fill        ui.Fill
+	Steps       []StepVM
+	Note        string
+	Stops       string      // how often the tape has waited for files, before Note
+	Tape        ui.Link     // to the page about the tape that the job waits for, or empty
+	Question    *QuestionVM // about the tape in the drive, or nil
+	Actions     []ui.Action
 	// Spool says what waits on another computer with the drive, see docs/drive-agent.md, after
 	// SpoolLead, and Way what was measured on the way of the files there. They are only for
 	// such a drive.
@@ -112,6 +117,7 @@ func newRunningCard(jobs []job.Job, list []drives.Drive, times map[int64]app.Job
 	var states []string
 	for _, j := range jobs {
 		c := newCard(j, times[j.ID], tells(j, times[j.ID], told, now), now)
+		c.onItsWay(j, times[j.ID], computerOf(j, list), now)
 		switch {
 		case j.SecondDrive != "":
 			c.Meta += " · " + copy.JobOnDrives(j.Drive, j.SecondDrive)
@@ -162,10 +168,12 @@ func withSpools(vm RunningCardVM, jobs []job.Job, list []drives.Drive, hub remot
 		d, c := list[k], &vm.Cards[i]
 		switch {
 		case j.Spool != nil:
-			c.SpoolLead, c.Spool = copy.ElsewhereWaitsOn(format.Bytes(j.Spool.Waiting), d.Computer), copy.ElsewhereWaitsThere
+			if j.Buffer == nil { // otherwise the bars say it
+				c.SpoolLead, c.Spool = copy.ElsewhereWaitsOn(format.Bytes(j.Spool.Waiting), d.Computer), copy.ElsewhereWaitsThere
+			}
 			if m, ok := elsewhere.MeasuredOf(hub, d, j.ID, j.Spool); ok {
 				if way := elsewhere.NewWay(m); way.Full != "" {
-					c.Way = &way
+					c.Way, c.Stops = &way, "" // it says so too
 				}
 			}
 		case d.State == drives.StateGone && j.State == job.Waiting && !d.OffSince.IsZero():

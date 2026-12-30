@@ -423,6 +423,18 @@ func (m *Meter) Got(some job.Amount) {
 	m.Show(m.done.Bytes - m.before)
 }
 
+// Moved is Show for a pipeline that writes. The files come from the staging folder or from a tape, for
+// which a long wait is no news.
+func (m *Meter) Moved(p pipeline.Progress) {
+	p.Quiet = time.Time{}
+	if m.spool != nil {
+		m.spool.Seen(p)
+	} else {
+		worktape.Buffered(m.run, p, max(m.done.Bytes, m.before+p.Bytes))
+	}
+	m.Show(p.Bytes)
+}
+
 // Show gets how much the present call of the pipeline has done.
 func (m *Meter) Show(bytes int64) {
 	done, more := m.done, max(0, m.before+bytes-m.done.Bytes)

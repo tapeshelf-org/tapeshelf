@@ -184,7 +184,14 @@ func TestCopyWithTwoDrives(t *testing.T) {
 			id, err := r.queue(Request{Tape: number, Copy: 2})
 			r.must(err)
 			asked, released := false, false
+			var waits *job.Buffer
 			r.until(id, func(j *job.Job) bool {
+				if j.Buffer != nil {
+					waits = j.Buffer
+				}
+				if !j.Quiet.IsZero() {
+					t.Errorf("the copy says that the NAS does not answer, and reads a tape")
+				}
 				asked = asked || j.State == job.Waiting
 				if !j.State.Finished() && slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepRunning }) && j.SecondDrive == "" {
 					released = true
@@ -196,6 +203,9 @@ func TestCopyWithTwoDrives(t *testing.T) {
 			}
 			if !released {
 				t.Error("the second drive was not free before the end")
+			}
+			if (waits != nil) != (spool > 0) || waits != nil && (waits.Arrived == 0 || waits.Room == 0) {
+				t.Errorf("with a spool of %d, the job says that %+v waits", spool, waits)
 			}
 			r.wantCopyOf(tp, number, blank, "T101")
 			r.wantStraight(id)

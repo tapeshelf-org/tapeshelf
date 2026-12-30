@@ -1,0 +1,80 @@
+<section id="jobs-running-card" class="stack" aria-label="Under way">
+  <p class="visually-hidden" role="status"></p>
+  <article id="jobs-running-card-57" aria-label="PS5: 2 new items → Vol. 3">
+    <div class="box">
+      <div class="row">
+        <span class="pill pill--info">Writing</span>
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>PS5: 2 new items → Vol. 3</h2>
+          </div>
+        </div>
+        <code class="caption">job #57 · T008</code>
+      </div>
+      <p class="job-next">
+        <b>43% on tape, about 6 min left</b>&#32;
+        <span>140 MB/s to the tape. What waits on workshop is enough to the end, so the tape does not have to stop.</span>
+      </p>&#32;
+      <div class="box box--inset">
+        <div class="meter">
+          <div class="meter-head">
+            <b>Collected on workshop</b>&#32;
+            <span>74 of 96 GB · 32 GB wait for the tape · 62 MB/s from the NAS</span>
+          </div>
+          <div class="meter-bar" role="progressbar" aria-label="Collected on workshop" aria-valuetext="74 of 96 GB · 32 GB wait for the tape · 62 MB/s from the NAS" aria-valuemin="0" aria-valuemax="100" aria-valuenow="77">
+            <svg class="meter-track" aria-hidden="true">
+              <rect class="fill--dim" x="0%" width="43%" height="100%"></rect>&#32;
+              <rect class="fill--blue" x="43%" width="34%" height="100%"></rect>&#32;
+            </svg>&#32;
+          </div>
+        </div>
+        <div class="meter">
+          <div class="meter-head">
+            <b>On tape T008</b>&#32;
+            <span>42 of 96 GB · done about 21:30</span>
+          </div>
+          <div class="meter-bar" role="progressbar" aria-label="On tape T008" aria-valuetext="42 of 96 GB · done about 21:30" aria-valuemin="0" aria-valuemax="100" aria-valuenow="43">
+            <svg class="meter-track" aria-hidden="true">
+              <rect x="0%" width="43%" height="100%"></rect>&#32;
+            </svg>&#32;
+          </div>
+        </div>
+      </div>&#32;
+      <ol class="steps">
+        <li class="step step--done">
+          <span class="step-marker">✓</span>
+          <div class="step-text">
+            <b>Plan</b>
+            2 new items, 96 GB&#32;
+          </div>
+        </li>
+        <li class="step step--current" aria-current="step">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Write to T008</b>
+            Item 1 of 2 is here, collecting the second&#32;
+          </div>
+        </li>
+        <li class="step step--todo">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Read back and compare sha256</b>
+            Every new file is read again from the tape&#32;
+          </div>
+        </li>
+        <li class="step step--todo">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Update catalog and /_tapeshelf/</b>
+            Manifest and catalog copy on the tape, catalog backup on the NAS&#32;
+          </div>
+        </li>
+      </ol>&#32;
+      <div class="row">
+        <span class="grow caption">No tape change needed. Done in about 15 min with read-back.</span>&#32;
+        <button type="button" id="jobs-running-card:post:/jobs/57/pause" class="btn" hx-action="/jobs/57/pause" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" aria-label="Pause after this file, PS5: 2 new items → Vol. 3">Pause after this file</button>
+        <button type="button" id="jobs-running-card:post:/jobs/57/cancel" class="btn" hx-action="/jobs/57/cancel" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Cancel “PS5: 2 new items → Vol. 3”? A cancelled job cannot go on later." aria-label="Cancel job, PS5: 2 new items → Vol. 3">Cancel job</button>
+      </div>
+    </div>
+  </article>
+</section>

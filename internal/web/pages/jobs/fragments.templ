@@ -1,6 +1,8 @@
 package jobs
 
 import (
+	"strings"
+
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
@@ -31,13 +33,22 @@ templ card(c CardVM) {
 				@ui.H2Large(c.Title, "")
 				<code class="caption">{ c.Meta }</code>
 			</div>
+			if c.Next != "" {
+				<p class="job-next"><b>{ c.Next }</b> <span>{ c.Why }</span></p>
+			}
 			if c.Instruction != "" {
 				<p><b>{ c.Instruction }</b></p>
 			}
 			if c.Question != nil {
 				@Question(*c.Question)
 			}
-			if c.HasProgress {
+			if len(c.Meters) > 0 {
+				@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+					for _, m := range c.Meters {
+						@ui.Meter(m)
+					}
+				}
+			} else if c.HasProgress {
 				<div class="job-progress">
 					<b>{ c.Percent }</b>
 					<span class="soft">{ c.Amounts }</span>
@@ -61,7 +72,7 @@ templ card(c CardVM) {
 				@elsewhere.Way(*c.Way)
 			}
 			<div class="row">
-				<span class="grow caption">{ c.Note }</span>
+				<span class="grow caption">{ strings.TrimSpace(c.Stops + " " + c.Note) }</span>
 				if c.Tape.Href != "" {
 					@ui.Btn(ui.BtnProps{Label: c.Tape.Label, Href: c.Tape.Href, Kind: ui.BtnPrimary})
 				}

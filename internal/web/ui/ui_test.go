@@ -29,6 +29,19 @@ func TestMarks(t *testing.T) {
 	golden.Check(t, "chip-full", with(Chip(IconFolder, "/storage/games/ps5", "4.1 TB"), text("[remove]")))
 }
 
+func TestMeters(t *testing.T) {
+	for name, p := range map[string]MeterProps{
+		"mark": {Name: "Collected", Amount: "28 of 96 GB", Parts: []MeterPart{{29, FillBlue}}, Mark: &MeterMark{55, "tape starts, about 21:17"}},
+		// The text of a mark near an end stays on the bar.
+		"mark-at-the-end": {Name: "Buffer", Amount: "34 of 200 GB full", Parts: []MeterPart{{17, FillGrey}}, Mark: &MeterMark{100, "tape goes on"}},
+		"mark-at-first":   {Name: "Buffer", Amount: "1 of 200 GB full", Mark: &MeterMark{2, "tape goes on"}},
+		"parts":           {Name: "Collected", Amount: "72 of 96 GB · 30 GB wait", Parts: []MeterPart{{44, FillDim}, {31, FillBlue}}},
+		"unknown":         {Name: "Found so far", Amount: "12 files", Unknown: true},
+	} {
+		golden.Check(t, "meter-"+name, Meter(p))
+	}
+}
+
 func TestVolumes(t *testing.T) {
 	written := VolumeProps{Title: "Vol. 1", Code: "T001", Pct: 97, BarLabel: "97% full", Fill: FillGrey, Note: "1.46 TB · full", Badge: "2/2", BadgeMeaning: "2 of 2 copies", BadgeTone: Ok}
 	large := written

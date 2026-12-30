@@ -3,6 +3,7 @@ package worktape
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -22,10 +23,19 @@ type Spool struct {
 	tape.Spooled
 	run  *job.Run
 	left bool
+
+	// The fields below are guarded by mu, because Fill tells how far the tape is while the pipeline waits
+	// for a full spool.
+	mu sync.Mutex
 	// handed is how far the job was after each file that the tape has not got, and there is how far
 	// the tape is.
 	handed []job.Amount
 	there  job.Amount
+	// sent is how far the job is, more what it has sent of the next file, and rest what is still missing of
+	// that. told is when the user was told of it.
+	sent       job.Amount
+	more, rest int64
+	told       time.Time
 }
 
 // SpoolOptions returns what Job.Fills needs. total is how much the job is going to write in this
@@ -94,17 +104,98 @@ func (s *Spool) Options(o pipeline.Options) pipeline.Options {
 }
 
 // From says how far the job is before its first file.
-func (s *Spool) From(done job.Amount) { s.handed, s.there = nil, done }
+func (s *Spool) From(done job.Amount) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.handed, s.there, s.sent = nil, done, done
+}
 
 // Handed says how far the job is after a file that went into the spool.
-func (s *Spool) Handed(done job.Amount) { s.handed = append(s.handed, done) }
+func (s *Spool) Handed(done job.Amount) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.handed = append(s.handed, done)
+}
+
+// Seen is told what the pipeline does, before Gotten.
+func (s *Spool) Seen(p pipeline.Progress) {
+	s.run.Quiet(p.Quiet)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rest = p.Left
+}
 
 // Gotten tells the user how full the spool is, and returns what the tape has of what is done, and of
 // what there is more of the next file. Only what the tape has counts for the user.
 func (s *Spool) Gotten(done job.Amount, more int64) (job.Amount, int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sent, s.more = done, more
+	return s.tell()
+}
+
+// tell needs mu.
+func (s *Spool) tell() (job.Amount, int64) {
+	s.told = time.Now()
 	state := s.Spool()
 	s.run.Spool(&state)
-	return s.gotten(state, done, more)
+	there, part := s.gotten(state, s.sent, s.more)
+	s.run.Buffered(s.buffer(state, there.Bytes+part))
+	return there, part
+}
+
+// buffer is what the user sees of the spool. onTape is how far the tape is.
+func (s *Spool) buffer(state tape.SpoolState, onTape int64) *job.Buffer {
+	b := &job.Buffer{Arrived: s.sent.Bytes + s.more, Room: state.Room, Runs: state.Writing, Stops: state.Stops}
+	b.Waiting = max(0, b.Arrived-onTape)
+	if state.Starts > 0 && !b.Runs {
+		// The spool does not know how large the file is that still arrives. Only a complete one lets the
+		// tape start, or a full spool.
+		b.Starts = max(b.Waiting, state.Starts, min(state.Room, b.Waiting+s.rest))
+	}
+	return full(b)
+}
+
+// full takes off what is on its way between the buffer and the tape or the NAS, in memory: nobody
+// understands a buffer that is more than full.
+func full(b *job.Buffer) *job.Buffer {
+	if b.Room > 0 {
+		b.Waiting, b.Starts = min(b.Waiting, b.Room), min(b.Starts, b.Room)
+	}
+	return b
+}
+
+// again tells the user how far the tape is if nobody has for a while, because the pipeline waits until
+// the spool has room.
+func (s *Spool) again() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if time.Since(s.told) < look {
+		return
+	}
+	there, part := s.tell()
+	there.Bytes += part
+	s.run.Advance(there)
+}
+
+// Buffered tells the user what waits for the tape in the staging folder, and since when the NAS has not
+// answered, for a drive without a spool. onTape is how far the tape is.
+func Buffered(run *job.Run, p pipeline.Progress, onTape int64) {
+	run.Quiet(p.Quiet)
+	if p.Buffer == nil {
+		run.Buffered(nil)
+		return
+	}
+	run.Buffered(full(&job.Buffer{
+		Arrived: onTape + p.Buffer.Waiting, Waiting: p.Buffer.Waiting, Room: p.Buffer.Room, Starts: p.Buffer.Starts,
+		Runs: p.Buffer.Pouring, Stops: p.Buffer.Refills,
+	}))
+}
+
+// Written tells the user that nothing more comes.
+func Written(run *job.Run) {
+	run.Quiet(time.Time{})
+	run.Buffered(nil)
 }
 
 func (s *Spool) gotten(state tape.SpoolState, done job.Amount, more int64) (job.Amount, int64) {
@@ -162,6 +253,7 @@ func (s *Spool) Fill(ctx context.Context, moved *atomic.Int64, write func(contex
 				return
 			case <-tick.C:
 			}
+			s.again()
 			if now := moved.Load(); now != last || !s.run.PauseRequested() {
 				last, since = now, time.Now()
 			} else if time.Since(since) >= patience {
@@ -212,6 +304,7 @@ func (m *Mounted) End(ctx context.Context, err error) error {
 	}
 	if m.Spool != nil {
 		m.Spool.run.Spool(nil)
+		Written(m.Spool.run)
 	}
 	return errors.Join(err, m.Volume.Unmount())
 }

@@ -217,6 +217,7 @@ The spool takes the rules of the ring, in `internal/pipeline/rules.go`: collect 
 | Number | Meaning | What to say |
 | --- | --- | --- |
 | `Stops`, `Idle` | how often and how long the tape has waited for files since the mount | nothing, if there are few |
+| `Starts` | how much waits when the tape starts, by the reasons above. It moves with the speed of the files. It is 0 while the tape runs, and while nobody can say: when nobody has said how much comes, and in the first minute if the guess is allowed | the mark on the bar of the job, and about when the tape starts. An older agent does not send it; then the page shows what waits, and says that the start is not known. The spool does not know how large the file is that arrives, so the main program moves the mark to its end |
 | `Speed.Source` | how fast files came while the tape rested | if it is below `Fastest`, the tape has to stop now and then. A larger spool means fewer stops |
 | `Speed.Both`, `Turns` | how fast the disk was read while files arrived, and whether that was less than `Slowest` | the spool works in turns then, and a tape takes longer. A faster disk, or one that nothing else uses, would help |
 | `Speed.Alone` | how fast the disk was read with nothing else to do | if it is below `Slowest`, the tape stops all the time, and this disk is not good for a spool |

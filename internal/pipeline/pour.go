@@ -72,6 +72,7 @@ func (f *flow) room(i *item, size, limit int64, files int) (at int64, err error)
 	if !f.spooling {
 		f.spooling, f.since = true, time.Now()
 	}
+	f.most = limit
 	for {
 		at, fits := s.place(size, limit)
 		full := !fits || s.files > 0 && s.files+files > mostFiles
@@ -437,6 +438,44 @@ func (f *flow) toStaging() (name string, collecting bool) {
 		name = f.current.Name
 	}
 	return name, f.collecting()
+}
+
+// quiet returns since when a source has not answered, if that is long ago.
+func (f *flow) quiet() time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fill.op != onSource || f.fill.left || time.Since(f.fill.since) < QuietAfter {
+		return time.Time{}
+	}
+	return f.fill.since
+}
+
+// buffered says how full the spool is and when the tape starts, by the rules of room and enough. It
+// returns nil if the files take no way through it.
+func (f *flow) buffered() *Buffered {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.spooling && f.spoolEmpty() {
+		return nil
+	}
+	ready := int64(0) // not whole blocks, as in enough: a small file takes only a part of one
+	for _, q := range f.queues() {
+		for _, p := range q.items[q.head:] {
+			ready += int64(len(p.data))
+		}
+	}
+	b := &Buffered{Waiting: f.spool.bytes + ready, Room: f.most, Pouring: f.pouring}
+	if !f.pouring {
+		left := int64(-1)
+		if f.o.Total > 0 && f.got <= f.o.Total {
+			left = f.o.Total - f.got
+		}
+		b.Starts = Filling{
+			Waiting: b.Waiting, Room: f.most + ready, Left: left, Files: f.spool.files, MostFiles: mostFiles,
+			Guess: !f.early, Collected: f.collected, Took: time.Since(f.since), Fastest: f.o.Fastest,
+		}.StartsAt()
+	}
+	return b
 }
 
 // way returns which way a file has taken.

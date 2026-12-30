@@ -112,7 +112,8 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.Add(notQueuedID, access.Read, h.notQueued, events.JobUpdated{}, events.QueueChanged{}, events.CollectionUpdated{}, events.ScanDone{},
 		events.TapeUpdated{}, events.DriveUpdated{}, events.BlankTapesChanged{}, events.SnapshotTaken{}, events.TripUpdated{})
 	live.Add(doneID, access.Read, h.done, events.JobUpdated{})
-	live.Add(drivesID, access.Read, h.drives, events.DriveUpdated{}, events.JobUpdated{}, events.TapeUpdated{})
+	// While files are collected, the card of the drive says when the tape starts.
+	live.Add(drivesID, access.Read, h.drives, events.DriveUpdated{}, events.JobUpdated{}, events.JobProgress{}, events.TapeUpdated{})
 	live.Add(problemNoteID, access.Read, h.problemNote, events.JobUpdated{}, events.DriveUpdated{}, events.ScanDone{}, events.ProblemOpened{}, events.ProblemResolved{})
 
 	live.Add(blankID, access.Read, h.blank, events.BlankTapesChanged{}, events.QueueChanged{}, events.JobUpdated{}, events.TapeUpdated{}, events.CollectionUpdated{},

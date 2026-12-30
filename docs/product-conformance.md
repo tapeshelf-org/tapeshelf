@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1545 decisions; 1522 with a test, 23 not testable here; none waits for an issue.
+As of December 30, 2026: 1558 decisions; 1535 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -766,6 +766,24 @@ As of December 24, 2026: 1545 decisions; 1522 with a test, 23 not testable here;
 | A copy with two drives counts nothing for the advice. | `internal/collection/copying` `TestTwoDriveCopyKeepsNoBufferRecords` |
 | "Not now" lasts 30 days, "never" is per source, and the answers can be taken back. | `internal/buffer` `TestAnswers`; `internal/web/pages/settings` `TestBufferAnswers` |
 | None of this ever stops or fails a job. | `internal/buffer` `TestKeepCannotStore` |
+
+### What a job says while files wait for the tape
+
+| Decision | Proved by |
+| --- | --- |
+| The card of a job that writes a tape says first what happens next and when, then why, then the bars. | `internal/web/pages/jobs` `TestTheWayOfTheFiles`; `test/browser` `TestJobsProgress`, `TestBarsOfAJob` |
+| While files are collected, the job says "Collecting files" and the drive "Waits on purpose", with the time from when it writes; Overview and Collections say it in a few words. | `internal/web/pages/jobs` `TestTheWayOfTheFiles`, `TestCollectingInAFewWords`, `TestTheDriveFollowsTheJob`; `internal/web/pages/overview` `TestPage` |
+| What is collected and what is on the tape have a bar each; progress counts only the tape. | `internal/web/pages/jobs` `TestTheWayOfTheFiles`; `internal/library/worktape` `TestGotten`, `TestBuffer` |
+| The mark comes from the rules by which the tape starts, and moves with the speed of the files. | `internal/pipeline` `TestStartsAt`, `TestProgressSaysWhenTheTapeStarts`; `internal/tape/spool` `TestWhenTheTapeStarts`; `internal/collection/archiving` `TestWhenTheTapeBegins` |
+| With "Collect everything first" the mark is at the end. | `internal/tape/spool` `TestWhenTheTapeStarts`; `internal/collection/archiving` `TestWhenTheTapeBegins`; `internal/web/pages/jobs` `TestWhatIsNotKnownYet` |
+| The mark is never before the end of the file that arrives now. | `internal/library/worktape` `TestBuffer` |
+| In the first minute, or with an older program on the other computer, there is no mark and no time, and the text says so. | `internal/library/worktape` `TestBuffer`; `internal/web/pages/jobs` `TestWhatIsNotKnownYet` |
+| If the job is larger than the buffer, the bar is the buffer. | `internal/web/pages/jobs` `TestTheWayOfTheFiles`; `internal/collection/archiving` `TestTheBufferIsFilledWhileItIsEmptied` |
+| While the tape runs, the bar shows what waits, the text whether it is enough to the end, and below the steps is how often the tape has stopped. | `internal/web/pages/jobs` `TestTheWayOfTheFiles`, `TestWhatIsNotKnownYet` |
+| "Nothing has arrived" comes after a minute without an answer of the NAS, never while hashing, winding or waiting for room; after two minutes the job waits for the folder. | `internal/pipeline` `TestQuietSource`, `TestProgressSaysWhenTheTapeStarts`; `internal/collection/copying` `TestCopyWithTwoDrives`; `internal/web/pages/jobs` `TestCardsWithoutABuffer` |
+| When the job is done counts the wait for the start and the time until everything has come. | `internal/app` `TestJobTimeWithABuffer` |
+| The numbers move without a new page; each bar has them as text and for screen readers. | `internal/job` `TestBuffered`; `test/browser` `TestJobsProgress`, `TestBarsOfAJob` |
+| A job without a buffer has the same card with the bar of the tape alone. | `internal/web/pages/jobs` `TestCardsWithoutABuffer` |
 
 ### The settings of writing
 

@@ -3606,6 +3606,9 @@ answer Job.automatic: always there
 answer Job.automatic: boolean
 answer Job.blocked: always there
 answer Job.blocked: string
+answer Job.buffer: JobBuffer
+answer Job.buffer: always there
+answer Job.buffer: can be null !
 answer Job.collection: always there
 answer Job.collection: string
 answer Job.created_at: always there
@@ -3633,6 +3636,10 @@ answer Job.problem: integer
 answer Job.progress: Progress
 answer Job.progress: always there
 answer Job.progress: can be null !
+answer Job.quiet_since: always there
+answer Job.quiet_since: can be null !
+answer Job.quiet_since: format date-time
+answer Job.quiet_since: string
 answer Job.scheduled_at: always there
 answer Job.scheduled_at: can be null !
 answer Job.scheduled_at: format date-time
@@ -3664,6 +3671,25 @@ answer Job.wait: JobWait
 answer Job.wait: always there
 answer Job.wait: can be null !
 answer Job: object
+answer JobBuffer.arrived_bytes: always there
+answer JobBuffer.arrived_bytes: integer
+answer JobBuffer.rate_bytes_per_second: always there
+answer JobBuffer.rate_bytes_per_second: integer
+answer JobBuffer.room_bytes: always there
+answer JobBuffer.room_bytes: integer
+answer JobBuffer.starts_at_bytes: always there
+answer JobBuffer.starts_at_bytes: can be null !
+answer JobBuffer.starts_at_bytes: integer
+answer JobBuffer.starts_in_seconds: always there
+answer JobBuffer.starts_in_seconds: can be null !
+answer JobBuffer.starts_in_seconds: integer
+answer JobBuffer.stops: always there
+answer JobBuffer.stops: integer
+answer JobBuffer.tape_runs: always there
+answer JobBuffer.tape_runs: boolean
+answer JobBuffer.waiting_bytes: always there
+answer JobBuffer.waiting_bytes: integer
+answer JobBuffer: object
 answer JobFlow.at: always there
 answer JobFlow.at: format date-time
 answer JobFlow.at: string
