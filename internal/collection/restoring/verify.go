@@ -94,7 +94,7 @@ func (w *work) whole(ctx context.Context, row gen.RestoreFile) (bool, error) {
 	if [32]byte(hash.Sum(nil)) != [32]byte(*f.version.SHA256) {
 		return true, w.lost(ctx, f, "its parts are right one by one, but together they are not the file that was archived")
 	}
-	without, err := f.file.Finish(ctx, storage.Details{ModTime: f.version.ModTime, Owner: f.version.Owner, Attributes: f.version.Attributes})
+	without, err := f.file.Finish(ctx, storage.Details{ModTime: f.version.ModTime, Owner: f.version.Owner, Attributes: f.version.Attributes, Follow: w.follow()})
 	if err != nil {
 		return false, w.diskError(ctx, row.Path, f.at, err)
 	}
@@ -107,7 +107,7 @@ func (w *work) whole(ctx context.Context, row gen.RestoreFile) (bool, error) {
 	for _, what := range without {
 		count[what]++
 	}
-	w.without(count)
+	add(&w.c.Result.Without, count)
 	// What its parts were is in Done already.
 	w.c.Done.Bytes -= f.version.Size
 	w.c.Ready = []ready{{row.N, f.version.Size}}
@@ -180,7 +180,16 @@ func (w *work) result() (job.Outcome, error) {
 		}
 	}
 	for _, what := range slices.Sorted(maps.Keys(r.Without)) {
-		if err := w.log("The system did not allow to set this for %s: %s.", count(r.Without[what], "file", "files"), what); err != nil {
+		text := fmt.Sprintf("The system did not allow to set this for %s: %s.", count(r.Without[what], "file", "files"), what)
+		if what == "owner" && w.follow() {
+			text += " Their permissions follow the folder in which they are."
+		}
+		if err := w.log("%s", text); err != nil {
+			return job.Outcome{}, err
+		}
+	}
+	for _, what := range slices.Sorted(maps.Keys(r.WithoutFolders)) {
+		if err := w.log("The system did not allow to set this for %s: %s. It may be that only tapeshelf can open or delete them.", count(r.WithoutFolders[what], "new folder", "new folders"), what); err != nil {
 			return job.Outcome{}, err
 		}
 	}

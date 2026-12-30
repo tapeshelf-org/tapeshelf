@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -134,30 +135,48 @@ type NewFile struct {
 	buffer  []byte
 	// stuck means that a call may still use file and buffer.
 	stuck bool
+	// Refused counts what the system did not allow for the folders that Create has made: the
+	// "owner", the "group" or the "permissions". It is set also if Create fails.
+	Refused map[string]int64
+}
+
+// Creation says how Create makes a file.
+type Creation struct {
+	// Private means that only the owner can read the file, until Finish gives it its
+	// permissions.
+	Private bool
+	// Follow is for files that come to another folder than the one where they were. The folders
+	// that are made then get their permissions from the folder above them, and not only its
+	// owner and group; see rightsBelow. Details has the same for the file.
+	Follow bool
 }
 
 // Create makes an empty file, and the folders above it that are missing. They get the owner
-// of the folder in which they are made. If private is true, only the owner can read the
-// file, until Finish gives it its permissions. It is an error if the file exists.
-func (f *Folders) Create(ctx context.Context, at Place, temporary string, private bool) (*NewFile, error) {
+// and the group of the folder in which they are made. A folder that exists stays as it is. It
+// is an error if the file exists.
+func (f *Folders) Create(ctx context.Context, at Place, temporary string, how Creation) (*NewFile, error) {
 	mode := uint32(0o666)
-	if private {
+	if how.Private {
 		mode = 0o600
 	}
-	return f.newFile(ctx, at, temporary, true, unix.O_RDWR|unix.O_CREAT|unix.O_EXCL, mode)
+	return f.newFile(ctx, at, temporary, &maker{follow: how.Follow}, unix.O_RDWR|unix.O_CREAT|unix.O_EXCL, mode)
 }
 
 // Reopen opens a file that Create has made, to go on with it.
 func (f *Folders) Reopen(ctx context.Context, at Place, temporary string) (*NewFile, error) {
-	return f.newFile(ctx, at, temporary, false, unix.O_RDWR, 0)
+	return f.newFile(ctx, at, temporary, nil, unix.O_RDWR, 0)
 }
 
-func (f *Folders) newFile(ctx context.Context, at Place, file string, folders bool, flags int, mode uint32) (*NewFile, error) {
+func (f *Folders) newFile(ctx context.Context, at Place, file string, folders *maker, flags int, mode uint32) (*NewFile, error) {
 	if err := CheckName(file); err != nil {
 		return nil, err
 	}
 	n := &NewFile{folders: f, at: at, path: file}
+	refused := make(chan map[string]int64, 1) // the call can go on after nobody waits for it any more
 	opened, err := writing(ctx, f, at, scanLimit, func(ctx context.Context) (*os.File, error) {
+		if folders != nil {
+			defer func() { refused <- folders.refused }()
+		}
 		dir, err := folderOf(at.root, file, folders)
 		if err != nil {
 			return nil, err
@@ -178,6 +197,10 @@ func (f *Folders) newFile(ctx context.Context, at Place, file string, folders bo
 		}
 	})
 	n.file = opened
+	select {
+	case n.Refused = <-refused:
+	default:
+	}
 	return n, err
 }
 
@@ -228,33 +251,101 @@ func (p *Power) Hold() (release func(), err error) {
 
 func writingKey(at Place) string { return fmt.Sprint("new ", at.ID) }
 
-// folderOf opens the folder of a file, and makes it first if create is true.
-func folderOf(root, file string, create bool) (*os.File, error) {
+// maker makes folders for files that come back.
+type maker struct {
+	follow  bool             // see Creation
+	refused map[string]int64 // see NewFile
+}
+
+// folderOf opens the folder of a file, and lets create make it first if that is not nil.
+func folderOf(root, file string, create *maker) (*os.File, error) {
 	rel := path.Dir(file)
 	if rel == "." {
 		rel = ""
 	}
 	dir, err := openFolder(root, rel)
-	if !create || !errors.Is(err, fs.ErrNotExist) || rel == "" {
+	if create == nil || !errors.Is(err, fs.ErrNotExist) || rel == "" {
 		return dir, err
 	}
-	above, err := folderOf(root, rel, true)
+	above, err := folderOf(root, rel, create)
 	if err != nil {
 		return nil, err
 	}
 	defer above.Close()
-	name := path.Base(rel)
-	if err := unix.Mkdirat(int(above.Fd()), name, 0o777); err != nil && err != unix.EEXIST {
+	var info unix.Stat_t
+	if err := unix.Fstat(int(above.Fd()), &info); err != nil {
+		return nil, &fs.PathError{Op: "stat", Path: path.Dir(rel), Err: err}
+	}
+	name, mode, made := path.Base(rel), uint32(0o777), false
+	if create.follow {
+		mode = rightsBelow(uint32(info.Mode))
+		made = info.Mode&unix.S_ISGID != 0 && !inGroup(int(info.Gid)) && makeExactly(above, name, mode)
+	}
+	err = nil
+	if !made {
+		err = unix.Mkdirat(int(above.Fd()), name, mode)
+	}
+	if err != nil && err != unix.EEXIST {
 		return nil, &fs.PathError{Op: "mkdir", Path: rel, Err: err}
-	} else if err == nil {
-		// In a container, tapeshelf is root. Without this, the user could not delete what has
-		// come back. Where the system does not allow it, the folder is the user's already.
-		var info unix.Stat_t
-		if unix.Fstat(int(above.Fd()), &info) == nil {
-			_ = unix.Fchownat(int(above.Fd()), name, int(info.Uid), int(info.Gid), unix.AT_SYMLINK_NOFOLLOW)
+	}
+	dir, failed := openFolder(root, rel)
+	if err == nil && failed == nil {
+		create.arrange(int(dir.Fd()), &info, mode)
+	}
+	return dir, failed
+}
+
+// rightsBelow returns the mode of a folder for files that come back, from that of the folder
+// above it. Its group can write if that of the folder above can, so that whoever may use that
+// one can also tidy up. Others can never write, and see only what they see above. With setgid,
+// what is made in the folder later gets its group too.
+func rightsBelow(above uint32) uint32 { return unix.S_ISGID | 0o700 | above&0o075 }
+
+// inGroup says whether this process is in a group.
+func inGroup(gid int) bool {
+	groups, _ := os.Getgroups()
+	return gid == os.Getegid() || slices.Contains(groups, gid)
+}
+
+// arrange gives a new folder the owner and the group of the one above it, and with follow the
+// mode. In a container, tapeshelf is root. Without this, the user could not delete what has come
+// back. What the system does not allow is only counted.
+//
+// chmod takes setgid away without an error if the process is not in the group, unless it has the
+// capability FSETID, which the container does not have. So the mode comes before the group. If
+// the folder has the group from the one above it already, makeExactly has made it, and only
+// an access control list can have changed its permissions.
+func (m *maker) arrange(fd int, above *unix.Stat_t, mode uint32) {
+	var info unix.Stat_t
+	if unix.Fstat(fd, &info) != nil {
+		return
+	}
+	if m.follow && uint32(info.Mode)&0o7777 != mode && (info.Mode&unix.S_ISGID == 0 || inGroup(int(info.Gid))) {
+		if unix.Fchmod(fd, mode) != nil {
+			_ = unix.Fchmod(fd, mode&0o777) // a Mac refuses setgid for the group of somebody else
 		}
 	}
-	return openFolder(root, rel)
+	if info.Uid != above.Uid || info.Gid != above.Gid {
+		// Only root can give a folder away, but others can give it one of their groups.
+		if filemeta.Chown(fd, int(above.Uid), int(above.Gid)) != nil && info.Gid != above.Gid {
+			_ = filemeta.Chown(fd, -1, int(above.Gid))
+		}
+	}
+	if unix.Fstat(fd, &info) != nil {
+		return
+	}
+	for what, refused := range map[string]bool{
+		"owner":       info.Uid != above.Uid,
+		"group":       info.Gid != above.Gid,
+		"permissions": m.follow && mode&0o777&^uint32(info.Mode) != 0,
+	} {
+		if refused {
+			if m.refused == nil {
+				m.refused = map[string]int64{}
+			}
+			m.refused[what]++
+		}
+	}
 }
 
 // WriteAt writes a part of the content.
@@ -321,6 +412,9 @@ type Details struct {
 	ModTime    time.Time
 	Owner      *filemeta.Owner // nil if it is not known
 	Attributes filemeta.Attributes
+	// Follow is for a file that comes to another folder than the one where it was; see
+	// filemeta.Follow.
+	Follow bool
 }
 
 // Finish gives a file that has all of its content the rest. refused is what the system does
@@ -333,11 +427,26 @@ func (n *NewFile) Finish(ctx context.Context, d Details) (refused []string, err 
 		if found, err = filemeta.Apply(file, d.Owner, d.Attributes); err != nil {
 			return err
 		}
-		dir, err := folderOf(at.root, name, false)
+		dir, err := folderOf(at.root, name, nil)
 		if err != nil {
 			return err
 		}
 		defer dir.Close()
+		if d.Follow {
+			var folder unix.Stat_t
+			if err := unix.Fstat(int(dir.Fd()), &folder); err != nil {
+				return &fs.PathError{Op: "stat", Path: path.Dir(name), Err: err}
+			}
+			more, err := filemeta.Follow(file, d.Owner, filemeta.OwnerOf(&folder))
+			if err != nil {
+				return err
+			}
+			for _, what := range more {
+				if !slices.Contains(found, what) {
+					found = append(found, what)
+				}
+			}
+		}
 		stamp := unix.NsecToTimespec(d.ModTime.UnixNano())
 		err = unix.UtimesNanoAt(int(dir.Fd()), path.Base(name), []unix.Timespec{stamp, stamp}, unix.AT_SYMLINK_NOFOLLOW)
 		if errors.Is(err, unix.EPERM) || errors.Is(err, unix.EINVAL) {
@@ -426,7 +535,7 @@ func (f *Folders) Remove(ctx context.Context, at Place, file string) error {
 		return fmt.Errorf("%s is not a temporary file", file)
 	}
 	_, err := writing(ctx, f, at, scanLimit, func(context.Context) (struct{}, error) {
-		dir, err := folderOf(at.root, file, false)
+		dir, err := folderOf(at.root, file, nil)
 		if err == nil {
 			defer dir.Close()
 			err = unix.Unlinkat(int(dir.Fd()), path.Base(file), 0)
@@ -442,7 +551,7 @@ func (f *Folders) Remove(ctx context.Context, at Place, file string) error {
 // Exists says whether a name is in use, by whatever it is.
 func (f *Folders) Exists(ctx context.Context, at Place, file string) (bool, error) {
 	return writing(ctx, f, at, scanLimit, func(context.Context) (bool, error) {
-		dir, err := folderOf(at.root, file, false)
+		dir, err := folderOf(at.root, file, nil)
 		if err == nil {
 			defer dir.Close()
 			var info unix.Stat_t
@@ -480,7 +589,7 @@ func (f *Folders) Settle(ctx context.Context, at Place, temporary, name string, 
 		return "", err
 	}
 	return writing(ctx, f, at, scanLimit, func(context.Context) (string, error) {
-		folder, err := folderOf(at.root, name, false)
+		folder, err := folderOf(at.root, name, nil)
 		if err != nil {
 			return "", err
 		}
@@ -602,7 +711,7 @@ func cannot(err error) bool {
 // SyncFolder makes the names in the folder of a file survive a power cut.
 func (f *Folders) SyncFolder(ctx context.Context, at Place, file string) error {
 	_, err := writing(ctx, f, at, syncLimit, func(context.Context) (struct{}, error) {
-		dir, err := folderOf(at.root, file, false)
+		dir, err := folderOf(at.root, file, nil)
 		if err != nil {
 			return struct{}{}, err
 		}

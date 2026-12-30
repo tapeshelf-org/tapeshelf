@@ -173,7 +173,7 @@ type Folders interface {
 	Places(context.Context) ([]storage.Place, error)
 	Destination(ctx context.Context, folder string) (string, storage.Place, error)
 	FreeBytes(context.Context, storage.Place) (int64, error)
-	Create(ctx context.Context, at storage.Place, temporary string, private bool) (*storage.NewFile, error)
+	Create(ctx context.Context, at storage.Place, temporary string, how storage.Creation) (*storage.NewFile, error)
 	Reopen(ctx context.Context, at storage.Place, temporary string) (*storage.NewFile, error)
 	Store(context.Context, []*storage.NewFile) error
 	Remove(ctx context.Context, at storage.Place, temporary string) error
@@ -769,6 +769,8 @@ type result struct {
 	Unverified int64
 	// Without counts what the system did not allow to set, such as "owner".
 	Without map[string]int64 `json:",omitempty"`
+	// WithoutFolders is the same for the folders that the job has made.
+	WithoutFolders map[string]int64 `json:",omitempty"`
 }
 
 // need is a tape that the job reads.
@@ -827,6 +829,10 @@ func (e storeError) Unwrap() error { return e.error }
 type stopError struct{ message string }
 
 func (e stopError) Error() string { return e.message }
+
+// follow says whether the files go to another folder than the one where they were. Then they and
+// the new folders get their rights from there.
+func (w *work) follow() bool { return w.c.To != "" }
 
 // save stores the checkpoint, and what also does in the same transaction. also may be nil.
 func (w *work) save(also func(context.Context, *gen.Queries) error) error {

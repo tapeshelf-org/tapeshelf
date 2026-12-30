@@ -292,7 +292,7 @@ func TestCloseOfANewFileWaitsForACallThatHangs(t *testing.T) {
 		root := t.TempDir()
 		f := New(Config{Root: root})
 		at := Place{ID: 7, root: root}
-		n, err := f.Create(t.Context(), at, Temporary("a", 1, 1), true)
+		n, err := f.Create(t.Context(), at, Temporary("a", 1, 1), Creation{Private: true})
 		must(t, err)
 		fd := int(n.file.Fd())
 		hangs := make(chan struct{})

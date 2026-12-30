@@ -158,6 +158,10 @@ type rig struct {
 	// mounts changes what is mounted on the NAS, and free what is free there, if they are set.
 	mounts func([]storage.Place) []storage.Place
 	free   func() int64
+	// owner is the user to whom all files belong on the NAS, if it is not 0, and denied is what
+	// the system refuses for new folders.
+	owner  uint32
+	denied map[string]int64
 	// reached is called in the job; see Kind. It can change at any time.
 	mu      sync.Mutex
 	reached func(context.Context, string) error
@@ -216,6 +220,24 @@ func (f nasFolders) Places(ctx context.Context) ([]storage.Place, error) {
 		places = f.r.mounts(slices.Clone(places))
 	}
 	return places, err
+}
+
+func (f nasFolders) ReadFolder(ctx context.Context, at storage.Place, folder string) ([]storage.Entry, error) {
+	entries, err := f.Folders.ReadFolder(ctx, at, folder)
+	for i := range entries {
+		if f.r.owner != 0 {
+			entries[i].Owner.UID = f.r.owner
+		}
+	}
+	return entries, err
+}
+
+func (f nasFolders) Create(ctx context.Context, at storage.Place, temporary string, how storage.Creation) (*storage.NewFile, error) {
+	n, err := f.Folders.Create(ctx, at, temporary, how)
+	if n != nil && f.r.denied != nil {
+		n.Refused, f.r.denied = f.r.denied, nil
+	}
+	return n, err
 }
 
 func (f nasFolders) Destination(ctx context.Context, folder string) (string, storage.Place, error) {

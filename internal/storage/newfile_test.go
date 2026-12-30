@@ -24,7 +24,7 @@ import (
 func bring(t *testing.T, f *Folders, at Place, name, content string, how Conflict) (string, error) {
 	t.Helper()
 	temp := Temporary(name, 7, 1)
-	n, err := f.Create(t.Context(), at, temp, true)
+	n, err := f.Create(t.Context(), at, temp, Creation{Private: true})
 	if err != nil {
 		return "", err
 	}
@@ -161,7 +161,7 @@ func TestNewFileStaysInside(t *testing.T) {
 		"out/x": InTheWay, "in/x": InTheWay, "file/x": InTheWay, "out/../../secret/x": BadName, "../x": BadName,
 		"a\x00/x": BadName, strings.Repeat("x", 256) + "/a": BadName,
 	} {
-		if _, err := f.Create(t.Context(), at, Temporary(name, 1, 1), false); WhyNot(err) != want {
+		if _, err := f.Create(t.Context(), at, Temporary(name, 1, 1), Creation{}); WhyNot(err) != want {
 			t.Errorf("%q: %v, want %s", name, err, want)
 		}
 		if as, err := f.Settle(t.Context(), at, Temporary(name, 1, 1), name, Overwrite); WhyNot(err) != want || as != "" {
@@ -184,7 +184,7 @@ func TestNewFileStaysInside(t *testing.T) {
 func TestTemporaryFilesAreNotListed(t *testing.T) {
 	root := tree(t, "a")
 	f, at := realFolders(t, root)
-	n, err := f.Create(t.Context(), at, Temporary("b", 1, 2), false)
+	n, err := f.Create(t.Context(), at, Temporary("b", 1, 2), Creation{})
 	must(t, err)
 	must(t, n.Close())
 	entries, err := f.ReadFolder(t.Context(), at, "")
@@ -270,7 +270,7 @@ func TestWhatCanBeWritten(t *testing.T) {
 func TestAShareThatHangsWhileAFileComesBack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f, at := realFolders(t, t.TempDir())
-		n, err := f.Create(t.Context(), at, Temporary("a", 1, 1), false)
+		n, err := f.Create(t.Context(), at, Temporary("a", 1, 1), Creation{})
 		must(t, err)
 		back := make(chan struct{})
 		go writing(context.Background(), f, at, time.Second, func(context.Context) (struct{}, error) { <-back; return struct{}{}, nil })
@@ -313,16 +313,16 @@ func TestNothingChangesAfterAPowerCut(t *testing.T) {
 	if _, err := bring(t, f, at, "before.txt", "before", Rename); err != nil {
 		t.Fatal(err)
 	}
-	open, err := f.Create(t.Context(), at, Temporary("open.txt", 7, 2), true)
+	open, err := f.Create(t.Context(), at, Temporary("open.txt", 7, 2), Creation{Private: true})
 	must(t, err)
 	must(t, open.WriteAt(t.Context(), []byte("half"), 0))
-	ready, err := f.Create(t.Context(), at, Temporary("ready.txt", 7, 3), true)
+	ready, err := f.Create(t.Context(), at, Temporary("ready.txt", 7, 3), Creation{Private: true})
 	must(t, err)
 	must(t, f.Store(t.Context(), []*NewFile{ready}))
 	was := below(t, root)
 
 	power.Cut()
-	_, err = f.Create(t.Context(), at, Temporary("after.txt", 7, 4), true)
+	_, err = f.Create(t.Context(), at, Temporary("after.txt", 7, 4), Creation{Private: true})
 	refused := map[string]error{
 		"create": err,
 		"write":  open.WriteAt(t.Context(), []byte("more"), 4),

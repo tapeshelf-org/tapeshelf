@@ -48,7 +48,7 @@ func Apply(f *os.File, o *Owner, a Attributes) (refused []string, err error) {
 	if o != nil {
 		// The permissions last. Otherwise, the old owner would have those of the new one for
 		// a moment.
-		try("owner", func() error { return unix.Fchown(fd, int(o.UID), int(o.GID)) })
+		try("owner", func() error { return Chown(fd, int(o.UID), int(o.GID)) })
 		try("permissions", func() error { return unix.Fchmod(fd, o.Permissions()) })
 	}
 	return refused, err

@@ -209,7 +209,13 @@ sudo ls -l /mnt/nas/backup/tapeshelf
 
 ```bash
 sudo mkdir -p /mnt/nas/restore
+sudo chown 1000:100 /mnt/nas/restore
+sudo chmod 2770 /mnt/nas/restore
 ```
+
+Write the numbers of your user and your group instead of `1000:100`; `id` shows them. What comes back is as open as this folder. If it belonged to root, you could not delete what was restored. With `2770`, only you and your group get in; `2775` lets all others read.
+
+If Docker itself runs in an unprivileged container, such as one of Proxmox, root in it is another user on the computer, often `100000`. Then the folder has to belong to that user, or tapeshelf cannot write there, and to your group: `sudo chown 100000:100 /mnt/nas/restore`, on the computer and not in the container.
 
 ```yaml
       - /mnt/nas/restore:/storage/restore

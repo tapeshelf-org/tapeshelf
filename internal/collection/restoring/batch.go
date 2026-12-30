@@ -261,7 +261,10 @@ func (w *work) create(ctx context.Context, files []*incoming) (err error) {
 			}
 		} else {
 			// Nobody else may read it as long as it is not known who may.
-			f.file, err = w.Folders.Create(ctx, f.at, f.temporary(w.run.ID), f.version.Owner != nil)
+			f.file, err = w.Folders.Create(ctx, f.at, f.temporary(w.run.ID), storage.Creation{Private: f.version.Owner != nil, Follow: w.follow()})
+			if f.file != nil {
+				add(&w.c.Result.WithoutFolders, f.file.Refused)
+			}
 		}
 		if f.refused = refusedBecause(err); err != nil && f.refused == "" {
 			return w.diskError(ctx, f.row.Path, f.at, err)
@@ -487,7 +490,7 @@ func (w *work) complete(ctx context.Context, files []*incoming) error {
 	var named []ready
 	for _, f := range good {
 		if !f.part() {
-			missing, err := f.file.Finish(ctx, storage.Details{ModTime: f.version.ModTime, Owner: f.version.Owner, Attributes: f.version.Attributes})
+			missing, err := f.file.Finish(ctx, storage.Details{ModTime: f.version.ModTime, Owner: f.version.Owner, Attributes: f.version.Attributes, Follow: w.follow()})
 			if err != nil {
 				return w.diskError(ctx, f.row.Path, f.at, err)
 			}
@@ -521,7 +524,7 @@ func (w *work) complete(ctx context.Context, files []*incoming) error {
 				return err
 			}
 		}
-		w.without(without)
+		add(&w.c.Result.Without, without)
 		w.c.Hand, w.c.Ready = nil, named
 		if err := w.save(nil); err != nil {
 			return err
@@ -565,18 +568,20 @@ func reason(f *incoming) string {
 	return f.from.Tape.ID + " cannot be read there"
 }
 
-func (w *work) without(more map[string]int64) {
+// add adds counts to those in all, which is a new map afterwards: a copy of the checkpoint can
+// still have the old one.
+func add(all *map[string]int64, more map[string]int64) {
 	if len(more) == 0 {
 		return
 	}
-	all := maps.Clone(w.c.Result.Without)
-	if all == nil {
-		all = map[string]int64{}
+	sum := maps.Clone(*all)
+	if sum == nil {
+		sum = map[string]int64{}
 	}
 	for what, n := range more {
-		all[what] += n
+		sum[what] += n
 	}
-	w.c.Result.Without = all
+	*all = sum
 }
 
 func (w *work) remove(ctx context.Context, f *incoming) error {

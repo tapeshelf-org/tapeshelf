@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 30, 2026: 1568 decisions; 1545 with a test, 23 not testable here; none waits for an issue.
+As of December 30, 2026: 1575 decisions; 1551 with a test, 24 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -892,6 +892,13 @@ As of December 30, 2026: 1568 decisions; 1545 with a test, 23 not testable here;
 | A copy never read back is the last resort: the page does not offer it, the job uses it. | `internal/catalog` `TestWhatIsNotReadBackDoesNotCount`; `internal/collection/restoring` `TestUnverifiedCopy` |
 | By default files go to `/storage/restore/<date>`; or back where they were; or another folder. | `internal/collection/restoring` `TestWhichCopy`, `TestConflicts` |
 | Never overwritten: a file in the way makes `x.restored`, also if equal; the API can skip or overwrite. | `internal/collection/restoring` `TestConflicts` |
+| In another folder, a new folder gets the owner and group of the one above, can be written by the group if that one can, never by others, and has setgid; one that exists stays as it is. | `internal/storage` `TestFoldersFollowTheOneAbove`, `TestAFolderThatExistsKeepsItsRights`, `TestRightsAsRoot` (as root); `internal/collection/restoring` `TestRightsInAnotherFolder` |
+| A file that gets its owner back has its old permissions, also if these close it to who restores it. | `internal/filemeta` `TestFollowAnotherGroup`; `internal/storage` `TestRightsAsRoot` (as root) |
+| A file without its owner gets the group of its folder, which may do what its owner could, never more than the folder lets it. | `internal/filemeta` `TestFollow`, `TestFollowAnotherGroup`; `internal/storage` `TestRightsWithoutPower` (as root) |
+| Nothing that is restored is made writable for everybody to let somebody in. | `internal/filemeta` `TestFollow` (case "nobody else ever writes"); `internal/storage` `TestFoldersFollowTheOneAbove` |
+| If the system refuses an owner, a group or permissions, the restore succeeds and its log counts the files and folders; the number for unknown users is never set. | `internal/collection/restoring` `TestRightsThatTheSystemRefuses`; `internal/filemeta` `TestStranger`; `internal/storage` `TestRightsWithoutPower` (as root) |
+| Where the files were, a missing folder has the usual permissions, and a file its old ones. | `internal/storage` `TestFoldersAtTheOriginalPlace`; `internal/collection/restoring` `TestRightsThatTheSystemRefuses` |
+| Folders have the time of the restore, because nothing knows their old one. | Not testable here: neither the catalog nor a tape has a field for it |
 | Never into or around a collection folder, outside storage, through a link, or to an unmounted or read-only share. | `internal/collection/restoring` `TestRefused`, `TestShareIsGone`, `TestLinkOnTheWay` |
 | Never into the folder of the catalog backups. | `internal/collection/restoring` `TestRefused` (cases "the folder of the backups", "in the folder of backups") |
 | A file gets its name only when complete; temporary names are invisible to scans; a cancel deletes partial files. | `internal/collection/restoring` `TestInterrupted`, `TestCancelAndPause`, `TestCancelAfterACrash`; `internal/storage` `TestTemporaryFilesAreNotListed`; `test/e2e` `TestRestoreFromTwoTapes` (a power cut, after which each file comes once) |

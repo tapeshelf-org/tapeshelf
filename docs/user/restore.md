@@ -75,7 +75,22 @@ Nothing is ever overwritten on this page. If a file is there already, it stays, 
 
 ### Who owns the files
 
-A restored file gets back the time of its last change, and its owner, group and permissions as they were on the NAS, if **Owner and permissions** in **Settings › Catalog** was on, which it is at first. tapeshelf knows owners as numbers, such as `1000:100`, and a share on another computer may refuse to set them. Then the files belong to the user with whom tapeshelf writes there. New folders belong to the owner of the folder in which they are made.
+A restored file gets back the time of its last change, and its owner, group and permissions as they were on the NAS, if **Owner and permissions** in **Settings › Catalog** was on, which it is at first. tapeshelf knows owners as numbers, such as `1000:100`, and a share on another computer may refuse to set them. Then the files belong to the user with whom tapeshelf writes there.
+
+In a restore to where the files were, a folder that is missing is made again, and belongs to the owner of the folder above it. In a restore to another place, this holds:
+
+- New folders are as open as the folder above them. They get its owner and its group, and if the group can write there, it can write in the new folders too. Others can never write. A folder that exists already stays as it is.
+- A file that cannot get its owner back can be used by the group of the folder in which it is, in the same way as its owner could use it.
+- A file that has its owner back is as private as it was. If only another person of your household could open it, that is still so.
+
+New folders have the time of the restore. tapeshelf does not keep the times of folders, only those of files.
+
+### If you cannot open or delete what came back
+
+Open the log of the job on **Jobs**. "The system did not allow to set this for 3 new folders: group" says that tapeshelf wanted to let you in and was refused. If the log says nothing like this, the folder above does not let you in either. With the numbers of your user and your group, which `id` shows on the NAS, do this there:
+
+1. For what has come back already: `sudo chown -R 1000:100` and the path of the folder. Then it is yours, and you can open, change and delete it.
+2. For the next restore: change the folder into which tapeshelf restores, as in step 6 of [Install](../install.md#6-let-it-back-up-the-catalog). New folders follow it.
 
 ## Insert the tape
 
