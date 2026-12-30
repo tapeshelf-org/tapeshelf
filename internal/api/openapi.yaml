@@ -4703,7 +4703,7 @@ components:
         left_out:
           type: object
           description: What the patterns left out at the last scan that ended complete or incomplete. A pattern that was added since is not in `patterns` here.
-          required: [counted_at, patterns, skipped]
+          required: [counted_at, patterns, skipped, unread]
           properties:
             counted_at: { type: [string, "null"], format: date-time, description: When that scan began; null before the first one. }
             patterns:
@@ -4722,6 +4722,13 @@ components:
                 into such a folder, so nobody knows the amount, and they are not in `patterns` here.
               items: { type: string }
               examples: [["@Recently-Snapshot/"]]
+            unread:
+              type: array
+              description: |
+                Patterns whose amount in `patterns` here is too low, because the scan could not
+                read a folder that they leave out.
+              items: { type: string }
+              examples: [[node_modules/]]
     ExclusionsChange:
       type: object
       minProperties: 1
@@ -5306,7 +5313,7 @@ components:
 
     ScanStatus:
       type: object
-      required: [state, result, started_at, finished_at, found, expected_files, to_read, read, waits_for_job, changes, emptied, problems, more_problems, unread, next_at]
+      required: [state, result, started_at, finished_at, found, expected_files, to_read, read, waits_for_job, changes, emptied, problems, more_problems, not_read, more_not_read, unread, next_at]
       properties:
         state:
           type: string
@@ -5384,6 +5391,21 @@ components:
                     $ref: "#/components/schemas/Amount"
                   version: { type: string, description: Stands for exactly these files and what is on tape of them. }
         more_problems: { type: integer, description: How many problems are not in the list. }
+        not_read:
+          type: array
+          description: |
+            Folders in no collection that could not be read, so nobody knows how much is in
+            them. They are no problems, because nobody wants a file of them on tape. At most
+            100 about which nobody has decided, then at most 100 that are left out.
+          items:
+            type: object
+            required: [path, reason, at, pattern]
+            properties:
+              path: { type: string, examples: [/storage/backups/host] }
+              reason: { type: string, enum: [unreachable, forbidden] }
+              at: { type: string, format: date-time, description: When the scan tried to read it. }
+              pattern: { type: [string, "null"], description: "The pattern of names that leaves it out, such as `node_modules/`, or null." }
+        more_not_read: { type: integer, description: "How many more there are about which nobody has decided." }
         unread:
           description: |
             Files in collections that nobody has read yet, so that a rename of them is not

@@ -169,8 +169,7 @@ type Result string
 const (
 	Complete Result = "complete"
 	// Incomplete means that a folder of a collection could not be judged; Problems
-	// say why. They also have the folders in no collection that could not be read, and
-	// those leave a scan Complete.
+	// say why. What is in no collection leaves a scan Complete; see NotRead.
 	Incomplete Result = "incomplete"
 	Cancelled  Result = "cancelled"
 	// Interrupted means that the server stopped, or that another scan has taken the
@@ -213,9 +212,15 @@ type Report struct {
 	// Emptied are the folders of which no file is left, and nothing is wrong with that.
 	// Their files are in Changes.Gone, in so far as this scan has found it out.
 	Emptied []Emptied `json:"emptied"`
-	// Problems are the first hundred, those of collections first.
+	// Problems are the first hundred.
 	Problems     []Problem `json:"problems"`
 	MoreProblems int       `json:"more_problems"`
+	// NotRead are the folders in no collection that could not be read, the first hundred of
+	// those about which nobody has decided and of those that are left out. They are no
+	// problems: nobody wants a file of them on tape, so nobody has to do anything.
+	// MoreNotRead counts the others about which nobody has decided.
+	NotRead     []NotRead `json:"not_read"`
+	MoreNotRead int       `json:"more_not_read"`
 	// LeftOut is what each pattern of names has left out. It is nil in a report from
 	// before the patterns.
 	LeftOut []LeftOut `json:"left_out"`
@@ -230,6 +235,16 @@ type Problem struct {
 	// Deletion is there if the user can say that the files were deleted on purpose. See
 	// ConfirmDeleted.
 	Deletion *Deletion `json:"deletion"`
+}
+
+// NotRead is a folder in no collection that a scan could not read. So nobody knows how much is
+// in it.
+type NotRead struct {
+	Path   string    `json:"path"`   // absolute
+	Reason Reason    `json:"reason"` // Unreachable or Forbidden
+	At     time.Time `json:"at"`     // when the scan tried it
+	// Pattern is the pattern of names that leaves it out, or "".
+	Pattern string `json:"pattern"`
 }
 
 // Reason says what is wrong.
@@ -307,7 +322,7 @@ func (s *Scanner) Cancel(ctx context.Context) (Status, error) {
 func (s *Scanner) Status(ctx context.Context) (Status, error) {
 	s.mu.Lock()
 	status, last := s.status, s.last
-	status.Problems = slices.Clone(status.Problems)
+	status.Problems, status.NotRead = slices.Clone(status.Problems), slices.Clone(status.NotRead)
 	status.Counted = s.counted
 	s.mu.Unlock()
 	nightly, err := s.Nightly(ctx)
@@ -526,6 +541,7 @@ func (s *Scanner) scan(ctx context.Context) (again bool) {
 	report.Result = result
 	if r != nil {
 		report.Problems, report.MoreProblems = r.problems.list()
+		report.NotRead, report.MoreNotRead = r.problems.notRead()
 		report.Emptied = r.emptied
 		report.LeftOut = r.leftOutReport()
 		if err := r.finish(ctx, finished, report); err != nil && ctx.Err() == nil {
@@ -546,6 +562,9 @@ func (s *Scanner) scan(ctx context.Context) (again bool) {
 	}
 	for _, p := range report.Problems {
 		s.Log.WarnContext(ctx, "the scan has a problem", "path", p.Path, "reason", p.Reason)
+	}
+	for _, n := range report.NotRead {
+		s.Log.InfoContext(ctx, "a folder in no collection cannot be read", "path", n.Path, "reason", n.Reason)
 	}
 	for _, e := range report.Emptied {
 		s.Log.InfoContext(ctx, "no file is left in a folder, and they count as deleted", "path", e.Path, "files", e.Files)

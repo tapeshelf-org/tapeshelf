@@ -411,6 +411,7 @@ type leftOut struct {
 	CountedAt *time.Time       `json:"counted_at"`
 	Patterns  []leftOutPattern `json:"patterns"`
 	Skipped   []string         `json:"skipped"` // see app.Exclusions
+	Unread    []string         `json:"unread"`  // the same
 }
 
 type leftOutPattern struct {
@@ -420,7 +421,7 @@ type leftOutPattern struct {
 }
 
 func toExclusions(e *app.Exclusions) exclusions {
-	out := exclusions{Paths: append([]string{}, e.Paths...), Patterns: append([]string{}, e.Patterns...), LeftOut: leftOut{Patterns: []leftOutPattern{}, Skipped: append([]string{}, e.Skipped...)}}
+	out := exclusions{Paths: append([]string{}, e.Paths...), Patterns: append([]string{}, e.Patterns...), LeftOut: leftOut{Patterns: []leftOutPattern{}, Skipped: append([]string{}, e.Skipped...), Unread: append([]string{}, e.Unread...)}}
 	if e.CountedAt != nil {
 		at := e.CountedAt.UTC()
 		out.LeftOut.CountedAt = &at

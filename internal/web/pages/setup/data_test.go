@@ -429,3 +429,21 @@ func TestDialogOverTheStep(t *testing.T) {
 		}
 	}
 }
+
+// The step has what the last scan could not read as well, as Collections has it.
+func TestNotReadInTheSetup(t *testing.T) {
+	a := &dataApp{App: fixture.Open(fixture.FreshInstall), status: &scan.Status{State: scan.Idle, Report: scan.Report{
+		Result: scan.Complete, NotRead: []scan.NotRead{{Path: "/storage/closed", Reason: scan.Forbidden, At: evening()}},
+	}}}
+	c, err := newDataHandler(a).undecided(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var html strings.Builder
+	if err := c.Render(t.Context(), &html); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(html.String(), "1 folder could not be read") || !strings.Contains(html.String(), "/storage/closed") {
+		t.Errorf("the box is %s", &html)
+	}
+}

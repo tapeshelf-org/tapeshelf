@@ -23,6 +23,8 @@ type ScanStatus struct {
 	Emptied       []scan.Emptied `json:"emptied"`
 	Problems      []scan.Problem `json:"problems"`
 	MoreProblems  int            `json:"more_problems"`
+	NotRead       []ScanNotRead  `json:"not_read"`
+	MoreNotRead   int            `json:"more_not_read"`
 	Unread        catalog.Amount `json:"unread"`
 	NextAt        *time.Time     `json:"next_at"`
 }
@@ -36,11 +38,27 @@ type ScanChanges struct {
 	Deleted  int `json:"deleted"`
 }
 
+// ScanNotRead is a folder in no collection that the scan could not read, in JSON.
+type ScanNotRead struct {
+	Path    string      `json:"path"`
+	Reason  scan.Reason `json:"reason"`
+	At      time.Time   `json:"at"`
+	Pattern *string     `json:"pattern"`
+}
+
+func toScanNotRead(n scan.NotRead) ScanNotRead {
+	result := ScanNotRead{Path: n.Path, Reason: n.Reason, At: n.At.UTC()}
+	if n.Pattern != "" {
+		result.Pattern = &n.Pattern
+	}
+	return result
+}
+
 func toScanStatus(s scan.Status) ScanStatus {
 	result := ScanStatus{
 		State: s.State, StartedAt: utc(s.StartedAt), FinishedAt: utc(s.FinishedAt), Found: s.Found, ToRead: s.ToRead, Read: s.Read,
 		Emptied:  each(s.Emptied, same[scan.Emptied]),
-		Problems: each(s.Problems, same[scan.Problem]), MoreProblems: s.MoreProblems, Unread: s.Unread, NextAt: utc(s.NextAt),
+		Problems: each(s.Problems, same[scan.Problem]), MoreProblems: s.MoreProblems, NotRead: each(s.NotRead, toScanNotRead), MoreNotRead: s.MoreNotRead, Unread: s.Unread, NextAt: utc(s.NextAt),
 		Changes: ScanChanges{
 			New: s.Changes.New, Changed: s.Changes.Changed, Returned: s.Changes.Returned, Moved: s.Changes.Moved, Deleted: s.Changes.Gone,
 		},

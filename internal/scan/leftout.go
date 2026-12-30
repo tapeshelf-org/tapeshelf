@@ -28,6 +28,9 @@ type LeftOut struct {
 	// Skipped says that the scan has not looked into a folder that the pattern leaves out.
 	// Then nobody knows the amount, and it is 0.
 	Skipped bool `json:"skipped,omitempty"`
+	// Unread says that a folder that the pattern leaves out could not be read, or a part of
+	// it. Then the amount lacks what is in there.
+	Unread bool `json:"unread,omitempty"`
 }
 
 // Counted is what the patterns left out at the last scan that ended complete or
@@ -168,7 +171,7 @@ func (r *run) leftOutReport() []LeftOut {
 	defer r.mu.Unlock()
 	report := []LeftOut{}
 	for _, pattern := range r.layout.Patterns() {
-		one := LeftOut{Pattern: pattern, Skipped: r.skipped[pattern]}
+		one := LeftOut{Pattern: pattern, Skipped: r.skipped[pattern], Unread: r.unreadBy[pattern]}
 		if a := r.leftOut[pattern]; a != nil && !one.Skipped {
 			one.Amount = *a
 		}

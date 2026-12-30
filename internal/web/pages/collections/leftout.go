@@ -31,6 +31,7 @@ type PatternsVM struct {
 	None     string // when there is no pattern
 	Amount   string // "" before a scan has counted
 	Skipped  string // the patterns of which nobody knows how much they left out, or ""
+	Unread   string // the patterns of which the amount lacks something, or ""
 	Later    string // the patterns that no scan has counted yet, or ""
 }
 
@@ -63,6 +64,9 @@ func NewPatterns(e *app.Exclusions, now time.Time) PatternsVM {
 	vm.Amount = copy.LeftOutAmount(format.Bytes(sum.Bytes), format.At(*e.CountedAt, now))
 	if len(e.Skipped) > 0 {
 		vm.Skipped = copy.LeftOutSkipped(strings.Join(e.Skipped, ", "), len(e.Skipped) == 1)
+	}
+	if len(e.Unread) > 0 {
+		vm.Unread = copy.LeftOutUnread(strings.Join(e.Unread, ", "))
 	}
 	var later []string
 	for _, p := range e.Patterns {

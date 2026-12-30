@@ -61,6 +61,9 @@ func (h *Chooser) tree(ctx context.Context, to string) (*tree, error) {
 			t.broken[p.Path] = true
 		}
 	}
+	for _, n := range status.NotRead {
+		t.broken[n.Path] = true
+	}
 	top, err := t.list(ctx, "")
 	if len(top) > 0 {
 		t.root = path.Dir(top[0].Path)

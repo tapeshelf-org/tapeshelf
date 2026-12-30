@@ -407,6 +407,9 @@ type ScanStatus struct {
     // reason: unreachable|forbidden|missing|not_mounted|other_mount|empty|mostly_gone|changed
     // deletion: {files, bytes, not_on_tape: {files, bytes}, version} or null
     Problems []ScanProblem; MoreProblems int
+    // folders in no collection that could not be read; no problems. Reason: unreachable|forbidden
+    // Pattern is the pattern of names that leaves the folder out, or null
+    NotRead []struct{ Path, Reason string; At time.Time; Pattern *string }; MoreNotRead int
     Unread Amount     // files in collections that nobody has read yet
     NextAt *time.Time // the next scan by itself; null if it is switched off
 }
@@ -418,6 +421,7 @@ type Exclusions struct {   // what no collection gets; see "Names that are alway
         CountedAt *time.Time // when it began; null before the first one
         Patterns  []struct{ Pattern string; Files, Bytes int64 } // without a pattern that was added since
         Skipped   []string // patterns that left out a folder with snapshots: no scan looks into it, so they are not in Patterns
+        Unread    []string // patterns whose numbers are too low: a folder that they leave out could not be read
     }
 }
 type Changes struct {
@@ -796,6 +800,7 @@ type ArchiveVolume struct {
 - **`POST /scan`** during a scan starts nothing twice and returns the one that runs. If that one waits for a job (`waits_for_job`), the new one takes its place. With `include_cloud`, another scan follows one that runs without it. The answer to a wrong path, a share that is gone or a folder without permission is not an error of the request: `problems` has it.
 - **Progress.** `found` grows while the state is `walking`, and `expected_files` is what the scan before has found, so "about 80%" is possible from the second scan on. `to_read` is exact as soon as the state is `reading`.
 - **`emptied`** has the folders whose last files count as deleted since this scan, because tapes have all of them or because the user has confirmed it. The files are in `changes.deleted` too. The next scan does not repeat it.
+- **`not_read`** has the folders in no collection that could not be read, with the time `at` when the scan tried. They need no answer and do not make a scan `incomplete`. First come at most 100 about which nobody has decided, and `more_not_read` counts the others of these; then at most 100 that are left out, on purpose or by a `pattern`. A folder of a collection is in `problems`.
 - **`deletion`** of a problem is there if no file is left in a folder and tapes do not have all of them, with the reason `empty`, or `missing` if the folder itself is gone. It is also there with `mostly_gone`: the catalog came back from the tapes, and no scan has found at least half of its files in that folder since, whether tapes have them or not. Nothing counts as deleted then. `POST /scan` looks again. `POST /scan/confirm-deleted` with the `path` of the problem and the `version` of its `deletion` says that the files were deleted on purpose. It begins a scan, which marks them if everything is still the same. Afterwards `GET /changes/files` has them with the `tape_state` `never` or `older_version`, or `lost`.
 - **A confirmation that comes too late** is refused with `409 conflict`, and no scan begins: there is a file again, something else is mounted, another tape has a file or one was lost, or the last scan has no such problem. While a scan runs, it is `409 conflict` as well, and `503 source_unreachable` if the share does not answer. If something changes after the answer, the scan marks nothing and has the problem again, with a new `version`. An answer is not kept: after a scan that was cancelled or interrupted, send it again.
 - **`changes.moved`** counts files with a new path. They are also in `new` or `returned`, because the new path is.

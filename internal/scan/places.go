@@ -45,6 +45,8 @@ type run struct {
 	leaving map[int64]*leaving
 	// skipped are the patterns that leave out a folder into which the scan has not looked.
 	skipped map[string]bool
+	// unreadBy are the patterns that leave out a folder that could not be read.
+	unreadBy map[string]bool
 	// notRead are the folders that could not be read when their turn came, with the reason. If the
 	// place stopped answering, its own folder is one of them.
 	notRead map[string]storage.Trouble
@@ -110,7 +112,7 @@ func newRun(s *Scanner, id int64, started time.Time, o Options) *run {
 	return &run{
 		Scanner: s, id: id, started: started, options: o, leads: map[string]bool{}, regions: map[regionKey]*region{},
 		visited: map[string]bool{}, replaced: map[string]bool{}, stats: newStats(started),
-		leftOut: map[string]*catalog.Amount{}, leaving: map[int64]*leaving{}, skipped: map[string]bool{},
+		leftOut: map[string]*catalog.Amount{}, leaving: map[int64]*leaving{}, skipped: map[string]bool{}, unreadBy: map[string]bool{},
 		notRead: map[string]storage.Trouble{},
 	}
 }
@@ -386,7 +388,7 @@ func (r *run) findPlaces(ctx context.Context) error {
 				reason, message = NotMounted, "The share that was mounted at "+shown+" is not there. Its files stay in the catalog as they were. "+
 					"If it is gone for good, leave the folder out, or remove it from its collection."
 			}
-			r.problems.add(true, shown, reason, message)
+			r.problems.add(shown, reason, message)
 			r.breakAll(p.Path)
 		}
 	}
@@ -571,7 +573,7 @@ func (r *run) judgeSources(ctx context.Context) error {
 		// Every folder above it that exists was read to the end, on the right mount.
 		if link := r.replacedAt(path); link != "" {
 			region.broken = true
-			r.problems.add(true, r.absolute(path), Missing, "There is no folder "+r.absolute(path)+" any more, because "+r.absolute(link)+" is a link or a file now, and links are not followed. "+
+			r.problems.add(r.absolute(path), Missing, "There is no folder "+r.absolute(path)+" any more, because "+r.absolute(link)+" is a link or a file now, and links are not followed. "+
 				"Its files stay in the catalog as they were. Mount the folder to which the link points, or remove "+r.absolute(path)+" from its collection.")
 			continue
 		}
@@ -581,7 +583,7 @@ func (r *run) judgeSources(ctx context.Context) error {
 		}
 		if folder.Files == 0 && source.Scan == 0 {
 			region.broken = true
-			r.problems.add(true, r.absolute(path), Missing, "There is no folder "+r.absolute(path)+", and no scan has ever seen it. If it was moved or deleted, remove it from its collection.")
+			r.problems.add(r.absolute(path), Missing, "There is no folder "+r.absolute(path)+", and no scan has ever seen it. If it was moved or deleted, remove it from its collection.")
 			continue
 		}
 		if err := r.missingIn(ctx, region.place, path, folder.ID, source.Collection); err != nil {
@@ -633,39 +635,54 @@ func explain(shown string, why storage.Trouble) (Reason, string) {
 
 // problems collects what goes wrong. It is safe for concurrent use.
 type problems struct {
-	mu     sync.Mutex
-	owned  []Problem // of collections
-	others []Problem
-	more   int
+	mu   sync.Mutex
+	all  []Problem
+	more int
+	// open are folders about which nobody has decided, and leftOut those that are left out.
+	open, leftOut []NotRead
+	moreOpen      int
 }
 
-func (p *problems) add(owned bool, shown string, reason Reason, message string) {
-	p.addProblem(owned, Problem{Path: shown, Reason: reason, Message: message})
+func (p *problems) add(shown string, reason Reason, message string) {
+	p.addProblem(Problem{Path: shown, Reason: reason, Message: message})
 }
 
-func (p *problems) addProblem(owned bool, one Problem) {
+func (p *problems) addProblem(one Problem) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	list := &p.others
-	if owned {
-		list = &p.owned
-	}
-	if len(*list) == maxProblems {
+	if len(p.all) == maxProblems {
 		p.more++
 		return
 	}
-	*list = append(*list, one)
+	p.all = append(p.all, one)
+}
+
+func (p *problems) addNotRead(one NotRead, leftOut bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case leftOut && len(p.leftOut) < maxProblems:
+		p.leftOut = append(p.leftOut, one)
+	case leftOut:
+	case len(p.open) < maxProblems:
+		p.open = append(p.open, one)
+	default:
+		p.moreOpen++
+	}
 }
 
 func (p *problems) list() ([]Problem, int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	byPath := func(a, b Problem) int { return strings.Compare(a.Path, b.Path) }
-	slices.SortStableFunc(p.owned, byPath)
-	slices.SortStableFunc(p.others, byPath)
-	all := slices.Concat([]Problem{}, p.owned, p.others)
-	if len(all) > maxProblems {
-		return all[:maxProblems], p.more + len(all) - maxProblems
-	}
+	all := slices.Concat([]Problem{}, p.all)
+	slices.SortStableFunc(all, func(a, b Problem) int { return strings.Compare(a.Path, b.Path) })
 	return all, p.more
+}
+
+// notRead returns the folders in no collection, those about which nobody has decided first.
+func (p *problems) notRead() ([]NotRead, int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	byPath := func(a, b NotRead) int { return strings.Compare(a.Path, b.Path) }
+	return slices.Concat([]NotRead{}, slices.SortedFunc(slices.Values(p.open), byPath), slices.SortedFunc(slices.Values(p.leftOut), byPath)), p.moreOpen
 }

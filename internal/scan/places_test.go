@@ -189,30 +189,21 @@ func TestManyProblems(t *testing.T) {
 	t.Parallel()
 	test(t, func(r *rig) {
 		for i := range maxProblems + 5 {
-			path := fmt.Sprintf("rest/%03d", i)
-			r.mkdir(path)
-			r.fault(path, fs.ErrPermission)
+			for _, in := range []string{"a", "rest", "out"} {
+				path := fmt.Sprintf("%s/%03d", in, i)
+				r.mkdir(path)
+				r.fault(path, fs.ErrPermission)
+			}
 		}
-		r.write("a/closed/x=one")
-		r.fault("a/closed", fs.ErrPermission)
+		_, err := r.collections.SetExclusions(r.t.Context(), []string{r.root + "/out"})
+		r.must(err)
 		s := r.scan()
-		// Those of collections come first.
-		if len(s.Problems) != maxProblems || s.Problems[0].Path != "/storage/a/closed" || s.MoreProblems != 6 {
+		if len(s.Problems) != maxProblems || s.Problems[0].Path != "/storage/a/000" || s.MoreProblems != 5 {
 			t.Errorf("%d problems and %d more, the first is %+v", len(s.Problems), s.MoreProblems, s.Problems[0])
 		}
-	})
-}
-
-// A folder outside of the collections that cannot be read does not make the scan
-// incomplete.
-func TestProblemsOutsideOfCollections(t *testing.T) {
-	t.Parallel()
-	test(t, func(r *rig) {
-		r.write("a/x=one", "rest/y=two")
-		r.fault("rest", fs.ErrPermission)
-		s := r.scan()
-		if s.Result != Complete || len(s.Problems) != 1 {
-			t.Errorf("the status is %+v", s)
+		// Those that are left out take no room from the others, and nobody has to know how many they are.
+		if n := s.NotRead; len(n) != 2*maxProblems || n[0].Path != "/storage/rest/000" || n[maxProblems].Path != "/storage/out/000" || s.MoreNotRead != 5 {
+			t.Errorf("%d folders in no collection and %d more, the first is %+v", len(n), s.MoreNotRead, n[0])
 		}
 	})
 }

@@ -500,3 +500,35 @@ func TestArchive(t *testing.T) {
 		t.Errorf("an error is %d %s", rec.Code, body)
 	}
 }
+
+// lastScan is the sample data after another scan.
+type lastScan struct {
+	*recorder
+	status scan.Status
+}
+
+func (a lastScan) Scan(context.Context) (scan.Status, error) { return a.status, nil }
+
+// renderPart returns a fragment as a browser gets it.
+func renderPart(t *testing.T, c templ.Component, err error) string {
+	t.Helper()
+	var html strings.Builder
+	if err == nil {
+		err = c.Render(t.Context(), &html)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return html.String()
+}
+
+// What the last scan could not read is on the page, also if every other folder has a place.
+func TestNotReadOnThePage(t *testing.T) {
+	a := lastScan{newRecorder(), scan.Status{State: scan.Idle, Report: scan.Report{
+		Result: scan.Complete, NotRead: []scan.NotRead{{Path: "/storage/closed", Reason: scan.Forbidden, At: now()}},
+	}}}
+	c, err := handler(a).undecided(t.Context())
+	if html := renderPart(t, c, err); !strings.Contains(html, "1 folder could not be read") || !strings.Contains(html, "/storage/closed") {
+		t.Errorf("the box is %s", html)
+	}
+}

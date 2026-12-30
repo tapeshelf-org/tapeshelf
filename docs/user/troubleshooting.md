@@ -61,7 +61,7 @@ If the drive is gone only once, or for a short time, there is no question: the j
 | --- | --- |
 | **A folder can't be reached** | Usually a network share that is not mounted. Bring it back, and press **Try now**. tapeshelf also tries by itself, every 15 minutes for 6 hours. **Finish without them, add them later** ends the job with what it has |
 | **A folder is empty, and not everything from it is on tape** or **A folder is gone, and not everything from it is on tape** | tapeshelf cannot know whether you have deleted the files or a disk is missing. Look at the folder on the NAS. If the files should be there, bring the disk or the share back and press **Look again**. If you have deleted them on purpose, press **I deleted them** |
-| **A folder could not be scanned** or **A folder has changed during the scan** | The card says why. Its files stay in the catalog as they are. Press **Look again** when the reason is gone |
+| **A folder could not be scanned** or **A folder has changed during the scan** | The card says why. Its files stay in the catalog as they are. Press **Look again** when the reason is gone. Only a folder of a collection, or one above it, gets this card. One in no collection is listed on **Collections**, under [Not in a collection](collections.md#what-is-left-out) |
 | **Files of the recovered catalog are not on the NAS** | This comes after [the catalog came back from the tapes](#without-a-backup). If the files are lost, [restore them](restore.md). If the folder is not mounted yet, mount it and press **Look again** |
 | "The command before the snapshot of Projects & docs has failed" | No snapshot was taken. **Show its output** has the last lines of the command. Correct it, and press **Run it again** |
 

@@ -140,6 +140,7 @@ templ Undecided(vm UndecidedVM) {
 						<p class="small">{ vm.More }</p>
 					}
 				}
+				@notRead(vm)
 				@loose(vm)
 				@leftOut(vm)
 			}
@@ -149,6 +150,7 @@ templ Undecided(vm UndecidedVM) {
 					@ui.H2(copy.CollectionUndecidedTitle, "")
 					<p>{ vm.None }</p>
 				}
+				@notRead(vm)
 				@loose(vm)
 				@leftOut(vm)
 			}
@@ -163,6 +165,9 @@ templ undecidedRow(row UndecidedRowVM) {
 				@ui.Path(row.Path)
 			</b>
 			<span class="caption">{ row.Amounts }</span>
+			if row.Unread != "" {
+				<div class="caption">{ row.Unread }</div>
+			}
 			if row.Note != "" {
 				<div class="caption">{ row.Note }</div>
 			}
@@ -188,6 +193,37 @@ templ loose(vm UndecidedVM) {
 	}
 }
 
+// notRead is closed, because nobody has to do anything about it.
+templ notRead(vm UndecidedVM) {
+	if vm.NotReadLabel != "" {
+		@ui.BoxPart() {
+			<details id={ vm.ID + "-unread" }>
+				<summary class="small">{ vm.NotReadLabel }</summary>
+				@ui.Rows() {
+					for _, f := range vm.NotRead {
+						<li id={ f.ID }>
+							<div class="grow">
+								<code>{ f.Path }</code>
+								<div class="caption">{ f.Note }</div>
+							</div>
+							@ui.ActionBtn(f.LeaveOut)
+						</li>
+					}
+					if vm.NotReadMore != "" {
+						<li class="small">{ vm.NotReadMore }</li>
+					}
+				}
+				<div class="row">
+					<p class="small grow">{ copy.CollectionNotReadHow }</p>
+					if vm.Scan != nil {
+						@ui.ActionBtn(*vm.Scan)
+					}
+				</div>
+			</details>
+		}
+	}
+}
+
 templ leftOut(vm UndecidedVM) {
 	if len(vm.LeftOut) > 0 {
 		@ui.BoxPart() {
@@ -196,7 +232,12 @@ templ leftOut(vm UndecidedVM) {
 				@ui.Rows() {
 					for _, f := range vm.LeftOut {
 						<li id={ f.ID }>
-							<code class="grow">{ f.Path }</code>
+							<div class="grow">
+								<code>{ f.Path }</code>
+								if f.Note != "" {
+									<div class="caption">{ f.Note }</div>
+								}
+							</div>
 							@ui.ActionBtn(f.PutBack)
 						</li>
 					}

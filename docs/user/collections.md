@@ -63,6 +63,8 @@ tapeshelf never changes, moves or deletes a file in these folders.
 
 For a folder: **Leave out** next to a folder under **Not in a collection** says that you do not want it on tape. It is then in the line below, such as "2 folders left out on purpose". Open the line and press **Put back** if you change your mind.
 
+If tapeshelf could not read a folder that is in no collection, there is a line such as "2 folders could not be read" in the same place. Nothing is wrong with your archive then. If you want the folder on tape, let tapeshelf read it and press **Scan now**. If not, press **Leave out** next to it, and it is off the list. A folder that you have left out and that cannot be read only says that its size is not known.
+
 For names: some files are never worth a tape, wherever they are. **Settings › Catalog & previews** has the box **Always left out**, with names such as `.DS_Store`, `*.tmp` and `node_modules/`. It counts for all collections, and you can change it.
 
 - Type a name and press **Add**. A name that ends with `/` leaves out folders with everything in them, any other one leaves out files. `*` stands for any characters, and `?` for one.

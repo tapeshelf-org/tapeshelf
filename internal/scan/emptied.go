@@ -57,7 +57,7 @@ func (r *run) decide(ctx context.Context, region *region, w *writer) error {
 	shown := r.absolute(region.at())
 	if (d.NotOnTape.Files > 0 || region.source.Unseen) && !slices.Contains(r.options.confirmed, d.Version) {
 		region.broken = true
-		r.problems.addProblem(true, region.problem(shown, d))
+		r.problems.addProblem(region.problem(shown, d))
 		return nil
 	}
 	for _, id := range region.held {

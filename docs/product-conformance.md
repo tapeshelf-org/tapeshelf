@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1531 decisions; 1508 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1538 decisions; 1515 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -104,6 +104,7 @@ As of December 24, 2026: 1531 decisions; 1508 with a test, 23 not testable here;
 | Nothing on the NAS or on a tape changes because of a pattern. | `test/e2e` `TestPatternsChangeNothingOnTheNASOrOnATape`; `internal/scan` `TestPatternsInAScan` |
 | A restore does not ask the patterns. | `test/e2e` `TestPatternsChangeNothingOnTheNASOrOnATape` |
 | Every complete or incomplete scan counts, in the whole storage folder but not in folders left out on purpose; a file counts once, for the nearest matched folder or the first pattern. | `internal/scan` `TestPatternsInAScan` |
+| If a folder that a pattern leaves out could not be read, the scan notes the pattern, and that is no problem. | `internal/scan` `TestAFolderInNoCollectionIsNoProblem`; `internal/api` `TestFoldersThatCannotBeReadInNoCollection` |
 | The box has the bytes of all patterns and when that scan began; a new pattern is "counted at the next scan", a removed one does not count; the API has each pattern. | `internal/web/pages/collections` `TestPatternsBox`; `internal/api` `TestLeftOutCount` |
 | A cancelled or interrupted scan keeps the numbers of the one before, also after a restart. | `internal/scan` `TestTheCountStays` |
 
@@ -1679,7 +1680,7 @@ As of December 24, 2026: 1531 decisions; 1508 with a test, 23 not testable here;
 | A new folder starts no scan; pages name the collections that no scan has seen, with "Scan now", but not cloud folders. | `internal/web/pages/collections` `TestUnscanned`; `internal/web/pages/setup` `TestDataScanWithoutAFolder` |
 | A file with known size and time is not opened; a touched file is read and needs no tape again. | `internal/scan` `TestAnUnchangedTreeIsNeitherReadNorWritten`; `internal/scan` `TestWhatChanged` (case "touched") |
 | A new file as large as a missing one is read; same content means moved; equal files follow name and renamed folder. | `internal/scan` `TestMoves`, `TestEqualFilesFollowTheirFolder`, `TestARenamedFolder` |
-| Deleted files stay marked in the catalog, and never on a share that is unmounted, silent or changed during the scan; then the scan is incomplete. One with nothing of a collection leaves it complete, with a problem that Overview and the log count. | `internal/scan` `TestAVanishedMount`, `TestAMountThatVanishesDuringTheScan`, `TestChangesSayWhatIsOutOfDate`, `TestProblemsOutsideOfCollections`, `TestTheLogCountsProblems`; `internal/web/pages/overview` `TestStatus` |
+| Deleted files stay marked in the catalog, and never on a share that is unmounted, silent or changed during the scan; then the scan is incomplete. Overview and the log count the problems. | `internal/scan` `TestAVanishedMount`, `TestAMountThatVanishesDuringTheScan`, `TestChangesSayWhatIsOutOfDate`, `TestTheLogCountsProblems`; `internal/web/pages/overview` `TestStatus` |
 | An emptied folder whose files are all on a counting, verified tape counts them as deleted; otherwise it is a problem and nothing is deleted. | `internal/scan` `TestAnEmptiedFolder`, `TestAnEmptiedFolderThatIsNotOnTape`, `TestAnEmptiedFolderThatNobodyHasRead` |
 | A vanished collection folder is judged the same; a link in its place or a folder never seen stays a problem. | `internal/scan` `TestAShareThatIsNotThereIsNeverEmptied` (case "a link is in its place"), `TestAFolderThatWasNeverSeen` |
 | The emptied folder stays in its collection; removing a folder marks nothing deleted, files become "left". | `internal/scan` `TestAnEmptiedFolder`; `internal/catalog` `TestLeave` |
@@ -1695,6 +1696,12 @@ As of December 24, 2026: 1531 decisions; 1508 with a test, 23 not testable here;
 | Cloud mounts outside collections are not listed unless asked; inside a collection they are listed but not read. | `internal/scan` `TestACloudMount`; `internal/scan` `TestChangesSayWhatIsOutOfDate` |
 | Folders in no collection keep only totals by age, size and kind, down to three levels. | `internal/scan` `TestFolderStatistics`; `internal/collection` `TestUnassignedFarDown` |
 | A disk missing from a pool looks like deleted files, and they count as back when it returns. | `internal/scan` `TestAPoolThatHasLostADisk` |
+| A folder in no collection that cannot be read is no problem and leaves the scan complete, however often a scan finds it; the log names it without a warning. | `internal/scan` `TestAFolderInNoCollectionIsNoProblem`, `TestTheLogCountsProblems` |
+| "Not in a collection" lists these folders with reason and time, "Leave out" takes one off at once, and one with a line of its own has the note there. | `internal/web/pages/collections` `TestNotRead`, `TestNotReadOnThePage`; `internal/web/pages/setup` `TestNotReadInTheSetup`; `test/browser` `TestLeaveOutAFolderThatCannotBeRead` |
+| A folder that is left out and could not be read, or a part of it, says that its size is not known; for a pattern the box says it. | `internal/web/pages/collections` `TestNotRead`, `TestPatternsBox` (case "a part could not be read") |
+| A folder of a collection inside a folder that is left out stays a problem, and so do the folders above it. | `internal/scan` `TestAFolderInNoCollectionIsNoProblem` |
+| A share that stops in a folder of nobody is a problem if a collection has files elsewhere on it, and the storage folder itself always is. | `internal/scan` `TestAShareThatStopsInAFolderOfNobody`, `TestTheStorageFolderCannotBeRead` |
+| The API has at most 100 folders about which nobody has decided and at most 100 that are left out. | `internal/scan` `TestManyProblems`; `internal/api` `TestFoldersThatCannotBeReadInNoCollection`, `TestScanInJSON` |
 | Names that are always left out are not recorded; the scan counts them, and a new pattern takes its files out at the next scan. | `internal/scan` `TestPatternsInAScan` |
 
 ### What changed

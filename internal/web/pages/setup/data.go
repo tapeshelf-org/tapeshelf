@@ -211,7 +211,13 @@ func (h *DataHandler) undecided(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return collections.Undecided(newDataUndecided(changes, all, excluded.Paths, s, known.Mounts)), nil
+	last, err := h.app.Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	vm := newDataUndecided(changes, all, excluded.Paths, s, known.Mounts)
+	vm.AddNotRead(last, all, excluded.Paths, h.now())
+	return collections.Undecided(vm), nil
 }
 
 func (h *DataHandler) left(ctx context.Context) (templ.Component, error) {

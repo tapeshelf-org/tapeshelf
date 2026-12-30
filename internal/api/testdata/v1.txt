@@ -3289,6 +3289,9 @@ answer Exclusions.left_out.patterns[]: object
 answer Exclusions.left_out.skipped: always there
 answer Exclusions.left_out.skipped: array
 answer Exclusions.left_out.skipped[]: string
+answer Exclusions.left_out.unread: always there
+answer Exclusions.left_out.unread: array
+answer Exclusions.left_out.unread[]: string
 answer Exclusions.left_out: always there
 answer Exclusions.left_out: object
 answer Exclusions.paths: always there
@@ -4893,12 +4896,29 @@ answer ScanStatus.finished_at: format date-time
 answer ScanStatus.finished_at: string
 answer ScanStatus.found: Amount
 answer ScanStatus.found: always there
+answer ScanStatus.more_not_read: always there
+answer ScanStatus.more_not_read: integer
 answer ScanStatus.more_problems: always there
 answer ScanStatus.more_problems: integer
 answer ScanStatus.next_at: always there
 answer ScanStatus.next_at: can be null !
 answer ScanStatus.next_at: format date-time
 answer ScanStatus.next_at: string
+answer ScanStatus.not_read: always there
+answer ScanStatus.not_read: array
+answer ScanStatus.not_read[].at: always there
+answer ScanStatus.not_read[].at: format date-time
+answer ScanStatus.not_read[].at: string
+answer ScanStatus.not_read[].path: always there
+answer ScanStatus.not_read[].path: string
+answer ScanStatus.not_read[].pattern: always there
+answer ScanStatus.not_read[].pattern: can be null !
+answer ScanStatus.not_read[].pattern: string
+answer ScanStatus.not_read[].reason: always there
+answer ScanStatus.not_read[].reason: string
+answer ScanStatus.not_read[].reason: value forbidden
+answer ScanStatus.not_read[].reason: value unreachable
+answer ScanStatus.not_read[]: object
 answer ScanStatus.problems: always there
 answer ScanStatus.problems: array
 answer ScanStatus.problems[].deletion.bytes: always there

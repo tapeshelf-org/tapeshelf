@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -300,12 +301,18 @@ type UndecidedVM struct {
 	LeftOut      []LeftOutVM
 	LeftOutLabel string
 	More         string // how many folders are not in Rows
+	// NotRead are folders that the last scan could not read and that have no entry in Rows.
+	NotRead      []NotReadVM
+	NotReadLabel string
+	NotReadMore  string
+	Scan         *ui.Action // looks at them again
 	// Loose is about the files directly in the storage folder, for which there is no button.
 	Loose string
 }
 
 type UndecidedRowVM struct {
 	ID, Path, Amounts, Note string
+	Unread                  string // that the last scan could not read it, or ""
 	Choose                  ui.DialogBtnProps
 	LeaveOut                ui.Action
 	Guess                   string
@@ -313,8 +320,13 @@ type UndecidedRowVM struct {
 }
 
 type LeftOutVM struct {
-	ID, Path string
-	PutBack  ui.Action
+	ID, Path, Note string
+	PutBack        ui.Action
+}
+
+type NotReadVM struct {
+	ID, Path, Note string
+	LeaveOut       ui.Action
 }
 
 // The fields of the list of folders that are left out, and of the patterns of names.
@@ -359,6 +371,68 @@ func UndecidedOn(page, id string, u collection.Unassigned, excluded []string) Un
 	}
 	vm.LeftOutLabel = copy.CollectionUndecidedLeftOut(format.Count(len(excluded)), len(excluded) == 1)
 	return vm
+}
+
+// AddNotRead says what the last scan could not read in the folders of the list, and in those
+// that are left out. Both are no problems. all and excluded are those of now: a folder that has got
+// a place since then needs no decision any more.
+func (vm *UndecidedVM) AddNotRead(last scan.Status, all []collection.Collection, excluded []string, now time.Time) {
+	for i, path := range excluded {
+		vm.LeftOut[i].Note = leftOutNote(path, last, now)
+	}
+	hasPlace := func(path string) bool {
+		return slices.ContainsFunc(excluded, func(e string) bool { return within(e, path) }) ||
+			slices.ContainsFunc(all, func(c collection.Collection) bool {
+				return slices.ContainsFunc(c.Folders, func(f collection.Folder) bool {
+					return f.Path == path || f.IncludeSubfolders && within(f.Path, path)
+				})
+			})
+	}
+	for _, n := range last.NotRead {
+		if n.Pattern != "" || hasPlace(n.Path) {
+			continue
+		}
+		note, id := unreadNote(n.Reason, n.At, now), vm.ID+"-"+url.PathEscape(n.Path)
+		if i := slices.IndexFunc(vm.Rows, func(row UndecidedRowVM) bool { return row.ID == id }); i >= 0 {
+			vm.Rows[i].Unread = note
+			continue
+		}
+		vm.NotRead = append(vm.NotRead, NotReadVM{ID: vm.ID + "-unread-" + url.PathEscape(n.Path), Path: format.Path(n.Path), Note: note, LeaveOut: *LeaveOutBtn(n.Path, vm.ID)})
+	}
+	if count := len(vm.NotRead) + last.MoreNotRead; count > 0 {
+		vm.NotReadLabel, vm.None = copy.CollectionNotRead(format.Count(count), count == 1), copy.CollectionNotReadNone
+		vm.Scan = &ui.Action{Label: copy.DataScanNow, URL: routes.Scan(), Target: "#" + vm.ID, Size: ui.Size32}
+	}
+	if last.MoreNotRead > 0 {
+		vm.NotReadMore = copy.CollectionNotReadMore(format.Count(last.MoreNotRead))
+	}
+}
+
+// leftOutNote says why nobody knows the size of a folder that is left out, or "".
+func leftOutNote(path string, last scan.Status, now time.Time) string {
+	part := ""
+	for _, n := range last.NotRead {
+		switch why := unreadNote(n.Reason, n.At, now); {
+		case within(n.Path, path):
+			return copy.FolderSizeUnknown(why)
+		case within(path, n.Path):
+			part = cmp.Or(part, copy.FolderPartUnknown(why))
+		}
+	}
+	return part
+}
+
+// unreadNote says what a scan has found, and when, because it can be otherwise since then.
+func unreadNote(reason scan.Reason, at, now time.Time) string {
+	if reason == scan.Forbidden {
+		return copy.FolderForbidden(format.At(at, now))
+	}
+	return copy.FolderUnreachable(format.At(at, now))
+}
+
+// within says whether a path is a folder or inside it.
+func within(folder, path string) bool {
+	return path == folder || strings.HasPrefix(path, strings.TrimSuffix(folder, "/")+"/")
 }
 
 func folderAmounts(files, bytes int64) string {

@@ -27,6 +27,11 @@ func LeftOutSkipped(patterns string, one bool) string {
 	return patterns + " have the snapshots of a NAS. No scan looks into them, so their size is not known."
 }
 
+// LeftOutUnread names the patterns that leave out something that the last scan could not read.
+func LeftOutUnread(patterns string) string {
+	return "Not everything that is left out by " + patterns + " could be read, so its size is not known. That is no problem, because it goes on no tape."
+}
+
 // LeftOutLater names the patterns that the last scan has not counted yet.
 func LeftOutLater(patterns string, one bool) string {
 	if one {

@@ -1,0 +1,88 @@
+<section id="collections-undecided" aria-label="Not in a collection">
+  <div class="box box--warn box--flush">
+    <div class="box-part">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>Not in a collection</h2>
+          <span class="caption">nothing in these folders is archived until you decide</span>
+        </div>
+      </div>
+    </div>
+    <ul class="rows">
+      <li id="collections-undecided-%2Fstorage%2Ffilms">
+        <div class="grow">
+          <b>
+            <code class="path" title="/storage/films">
+              <span class="path-above">/storage/</span>
+              <span class="path-name">films</span>
+            </code>
+          </b>&#32;
+          <span class="caption">not scanned yet</span>&#32;
+          <div class="caption">could not be reached at 03:13</div>
+        </div>
+        <a id="dialog:/collections?choose=&amp;folder=%2Fstorage%2Ffilms" class="btn" href="/collections?choose=&amp;folder=%2Fstorage%2Ffilms" hx-get="/collections?choose=&amp;folder=%2Fstorage%2Ffilms" hx-target="#collections-chooser-place" hx-swap="innerHTML" hx-sync="#collections-chooser-place:replace" aria-haspopup="dialog" aria-label="Add to collection…, /storage/films">Add to collection…</a>
+        <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/films" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/films&#34;}" aria-label="Leave out, /storage/films">Leave out</button>
+      </li>
+    </ul>&#32;
+    <div class="box-part">
+      <details id="collections-undecided-unread">
+        <summary class="small">7 folders could not be read</summary>
+        <ul class="rows">
+          <li id="collections-undecided-unread-%2Fstorage%2Fclosed">
+            <div class="grow">
+              <code>/storage/closed</code>
+              <div class="caption">could not be read at 03:13, because tapeshelf has no right to it</div>
+            </div>
+            <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/closed" class="btn btn--32" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/closed&#34;}" aria-label="Leave out, /storage/closed">Leave out</button>
+          </li>
+          <li id="collections-undecided-unread-%2Fstorage%2Ffilms%2F2020">
+            <div class="grow">
+              <code>/storage/films/2020</code>
+              <div class="caption">could not be read on Dec 17, 03:13, because tapeshelf has no right to it</div>
+            </div>
+            <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/films/2020" class="btn btn--32" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/films/2020&#34;}" aria-label="Leave out, /storage/films/2020">Leave out</button>
+          </li>
+          <li id="collections-undecided-unread-%2Fstorage%2Ftop%2Fbelow">
+            <div class="grow">
+              <code>/storage/top/below</code>
+              <div class="caption">could not be read at 03:13, because tapeshelf has no right to it</div>
+            </div>
+            <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/top/below" class="btn btn--32" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/top/below&#34;}" aria-label="Leave out, /storage/top/below">Leave out</button>
+          </li>&#32;
+          <li class="small">and 4 more</li>
+        </ul>
+        <div class="row">
+          <p class="small grow">Nobody knows what is in these folders. If you want them on tape, make them readable and scan again. If not, leave them out.</p>
+          <button type="button" id="collections-undecided:post:/scan" class="btn btn--32" hx-action="/scan" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop">Scan now</button>
+        </div>
+      </details>
+    </div>
+    <div class="box-part">
+      <details>
+        <summary class="small">3 folders left out on purpose</summary>
+        <ul class="rows">
+          <li id="collections-undecided-out-%2Fstorage%2Fbackups">
+            <div class="grow">
+              <code>/storage/backups</code>&#32;
+              <div class="caption">a part of it could not be read at 03:13, because tapeshelf has no right to it. So its size is not known.</div>
+            </div>
+            <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/backups" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/backups&#34;}" aria-label="Put back, /storage/backups">Put back</button>
+          </li>
+          <li id="collections-undecided-out-%2Fstorage%2Fmovies">
+            <div class="grow">
+              <code>/storage/movies</code>&#32;
+            </div>
+            <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/movies" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/movies&#34;}" aria-label="Put back, /storage/movies">Put back</button>
+          </li>
+          <li id="collections-undecided-out-%2Fstorage%2Fold">
+            <div class="grow">
+              <code>/storage/old</code>&#32;
+              <div class="caption">could not be reached at 03:13. So its size is not known.</div>
+            </div>
+            <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/old" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/old&#34;}" aria-label="Put back, /storage/old">Put back</button>
+          </li>
+        </ul>
+      </details>
+    </div>
+  </div>
+</section>

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
@@ -18,6 +19,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
@@ -337,6 +339,62 @@ func TestUndecided(t *testing.T) {
 	loose := UndecidedOn(routes.Collections(), undecidedID, collection.Unassigned{Loose: catalog.Amount{Files: 1, Bytes: 5}}, nil)
 	golden.Check(t, "undecided-loose", Undecided(loose))
 	golden.Check(t, "undecided-none", Undecided(UndecidedOn(routes.Collections(), undecidedID, collection.Unassigned{}, nil)))
+}
+
+// What the last scan could not read in no collection is beside the folder, with the time. It goes as
+// soon as somebody leaves the folder out or gives it to a collection.
+func TestNotRead(t *testing.T) {
+	night := time.Date(golden.Now.Year(), golden.Now.Month(), golden.Now.Day(), 3, 13, 0, 0, golden.Now.Location())
+	last := scan.Status{State: scan.Idle, Report: scan.Report{Result: scan.Complete, MoreNotRead: 4, NotRead: []scan.NotRead{
+		{Path: "/storage/closed", Reason: scan.Forbidden, At: night},
+		{Path: "/storage/films", Reason: scan.Unreachable, At: night},
+		{Path: "/storage/films/2020", Reason: scan.Forbidden, At: night.AddDate(0, 0, -1)},
+		{Path: "/storage/mine/new", Reason: scan.Forbidden, At: night},
+		{Path: "/storage/top/below", Reason: scan.Forbidden, At: night},
+		{Path: "/storage/home/node_modules", Reason: scan.Forbidden, At: night, Pattern: "node_modules/"},
+		{Path: "/storage/backups/host", Reason: scan.Forbidden, At: night},
+		{Path: "/storage/old", Reason: scan.Unreachable, At: night},
+	}}}
+	all := []collection.Collection{{Folders: []collection.Folder{{Path: "/storage/mine", IncludeSubfolders: true}, {Path: "/storage/top"}}}}
+	list := func(excluded ...string) UndecidedVM {
+		vm := UndecidedOn(routes.Collections(), undecidedID, collection.Unassigned{Folders: []collection.UnassignedFolder{{Path: "/storage/films", Whole: true}}}, excluded)
+		vm.AddNotRead(last, all, excluded, golden.Now)
+		return vm
+	}
+	paths := func(vm UndecidedVM) (all []string) {
+		for _, n := range vm.NotRead {
+			all = append(all, n.Path)
+		}
+		return all
+	}
+	vm := list("/storage/backups", "/storage/movies", "/storage/old")
+	if got, want := paths(vm), []string{"/storage/closed", "/storage/films/2020", "/storage/top/below"}; !slices.Equal(got, want) || vm.NotReadLabel != "7 folders could not be read" {
+		t.Errorf("%s: %q, want %q", vm.NotReadLabel, got, want)
+	}
+	if got, want := vm.Rows[0].Unread, "could not be reached at 03:13"; got != want {
+		t.Errorf("the folder of the list says %q, want %q", got, want)
+	}
+	if got, want := vm.NotRead[1].Note, "could not be read on Dec 17, 03:13, because tapeshelf has no right to it"; got != want {
+		t.Errorf("a folder says %q, want %q", got, want)
+	}
+	for i, want := range []string{"a part of it could not be read at 03:13, because tapeshelf has no right to it. So its size is not known.", "", "could not be reached at 03:13. So its size is not known."} {
+		if got := vm.LeftOut[i].Note; got != want {
+			t.Errorf("%s, which is left out, says %q, want %q", vm.LeftOut[i].Path, got, want)
+		}
+	}
+	golden.Check(t, "undecided-unread", Undecided(vm))
+
+	// The button takes the folder off the list at once, before another scan.
+	if b := vm.NotRead[0].LeaveOut; b.Name != fieldLeaveOut || b.Value != "/storage/closed" || b.Target != "#"+undecidedID {
+		t.Errorf("the button is %+v", b)
+	}
+	if got := paths(list("/storage/closed", "/storage/films")); !slices.Equal(got, []string{"/storage/top/below", "/storage/backups/host", "/storage/old"}) {
+		t.Errorf("after they are left out, the list has %q", got)
+	}
+	last.MoreNotRead = 0
+	if vm := list("/storage"); vm.NotReadLabel != "" || vm.Scan != nil || vm.None != copy.CollectionUndecidedNone {
+		t.Errorf("without such a folder: %+v", vm)
+	}
 }
 
 // Every setting that a collection can have is in the form, also one that the API has set

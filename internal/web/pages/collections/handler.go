@@ -206,6 +206,11 @@ func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {
 		return nil, err
 	}
 	vm := UndecidedOn(routes.Collections(), undecidedID, changes.NotInCollection, excluded.Paths)
+	last, err := h.app.Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	vm.AddNotRead(last, all, excluded.Paths, h.now())
 	guesses := NewGuesses(s)
 	for i := range vm.Rows {
 		vm.Rows[i].Guess = guesses.Text(changes.NotInCollection.Folders[i].Path, all)

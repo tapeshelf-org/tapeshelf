@@ -426,3 +426,32 @@ func (p *page) sendKey(key *input.DispatchKeyEventParams) {
 		return err
 	}))
 }
+
+// TestLeaveOutAFolderThatCannotBeRead ends the note about a folder in no collection at once, and
+// another scan does not bring it back.
+func TestLeaveOutAFolderThatCannotBeRead(t *testing.T) {
+	t.Parallel()
+	n := newNAS(t)
+	closed := []string{filepath.Join(n.root, "closed"), filepath.Join(n.root, "locked")}
+	for _, folder := range closed {
+		if err := os.Mkdir(folder, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.Chmod(folder, 0o755) })
+	}
+	n.write("work/a")
+	p := open(t, serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))+routes.Collections())
+	const list = "#collections-undecided-unread"
+	p.waitUntil("the page counts them", shows(list, "2 folders could not be read"))
+	p.click(list + " summary")
+	p.click(list + ` [aria-label="Leave out, ` + closed[0] + `"]`)
+	p.waitUntil("one is off the list, which is still open", shows(list, "1 folder could not be read")+` && document.querySelector("`+list+`").open`)
+	p.click(list + ` [aria-label="Leave out, ` + closed[1] + `"]`)
+	p.waitUntil("the list is gone", `!document.querySelector("`+list+`")`)
+	n.write("work/b")
+	p.waitUntil("a scan has ended, and those that are left out say why nobody knows their size",
+		`document.querySelectorAll("#collections-undecided li .caption").length >= 2 && !document.querySelector("`+list+`")`)
+	if s, err := n.app.Scan(t.Context()); err != nil || len(s.Problems) != 0 {
+		t.Errorf("the scan has the problems %+v, %v", s.Problems, err)
+	}
+}

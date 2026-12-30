@@ -42,6 +42,9 @@ templ Patterns(vm PatternsVM) {
 		if vm.Skipped != "" {
 			<p class="small muted">{ vm.Skipped }</p>
 		}
+		if vm.Unread != "" {
+			<p class="small muted">{ vm.Unread }</p>
+		}
 		if vm.Later != "" {
 			<p class="small muted">{ vm.Later }</p>
 		}

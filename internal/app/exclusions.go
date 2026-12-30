@@ -21,7 +21,10 @@ type Exclusions struct {
 	Counted []scan.LeftOut
 	// Skipped are the patterns of which that scan does not know how much they left out,
 	// because it has not looked into a folder with snapshots. They are not in Counted.
-	Skipped   []string
+	Skipped []string
+	// Unread are the patterns of Counted whose amount is too low, because that scan could not
+	// read a folder that they leave out.
+	Unread    []string
 	CountedAt *time.Time
 }
 
@@ -41,7 +44,7 @@ func (a *App) Exclusions(ctx context.Context) (*Exclusions, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Exclusions{Paths: append([]string{}, paths...), Patterns: patterns, Counted: []scan.LeftOut{}, Skipped: []string{}}
+	out := &Exclusions{Paths: append([]string{}, paths...), Patterns: patterns, Counted: []scan.LeftOut{}, Skipped: []string{}, Unread: []string{}}
 	if a.scanner == nil {
 		return out, nil
 	}
@@ -58,6 +61,9 @@ func (a *App) Exclusions(ctx context.Context) (*Exclusions, error) {
 			out.Skipped = append(out.Skipped, p)
 		default:
 			out.Counted = append(out.Counted, status.Counted.Patterns[i])
+			if status.Counted.Patterns[i].Unread {
+				out.Unread = append(out.Unread, p)
+			}
 		}
 	}
 	return out, nil

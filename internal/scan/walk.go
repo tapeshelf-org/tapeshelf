@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
@@ -194,15 +195,20 @@ func (w *walker) trouble(path string, why storage.Trouble, owned bool) {
 	w.breakAll(path)
 	shown := w.absolute(path)
 	if path == "" && why == storage.NotThere {
-		w.problems.add(true, shown, Missing, "There is no folder "+shown+". Mount the files that you want to archive there.")
+		w.problems.add(shown, Missing, "There is no folder "+shown+". Mount the files that you want to archive there.")
 		return
 	}
 	if why == storage.NoAnswer || why == storage.Broken {
 		w.failed++
 		w.place.dead = why == storage.NoAnswer || w.failed == givesUp
 	}
-	reason, message := explain(shown, why)
-	w.problems.add(owned, shown, reason, message)
+	// With the place, the scan loses what collections have elsewhere on it.
+	if owned || path == "" || w.place.dead && len(w.sourcesOn(w.place, w.place.Path)) > 0 {
+		reason, message := explain(shown, why)
+		w.problems.add(shown, reason, message)
+	} else if why != storage.NotThere {
+		w.aside(path, why)
+	}
 	w.mu.Lock()
 	w.notRead[path] = why
 	if w.place.dead {
@@ -211,6 +217,24 @@ func (w *walker) trouble(path string, why storage.Trouble, owned bool) {
 	w.mu.Unlock()
 	if w.place.dead {
 		w.breakAll(w.place.Path)
+	}
+}
+
+// aside notes that a folder in no collection could not be read. That is no problem: there is
+// nothing in it that somebody wants on tape, and a warning that comes back every night teaches
+// people to look at none.
+func (r *run) aside(path string, why storage.Trouble) {
+	reason, _ := explain("", why)
+	one := NotRead{Path: r.absolute(path), Reason: reason, At: time.Now().UTC()}
+	excluded := r.layout.Excluded(path)
+	if !excluded {
+		one.Pattern = r.layout.LeftOutBy(path)
+	}
+	r.problems.addNotRead(one, excluded || one.Pattern != "")
+	if one.Pattern != "" {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.unreadBy[one.Pattern] = true
 	}
 }
 
@@ -319,7 +343,7 @@ func (w *walker) file(ctx context.Context, region *region, known *catalog.Known,
 	if e.Type == storage.Unreadable {
 		region.broken = true
 		reason, message := explain(w.absolute(path), storage.Broken)
-		w.problems.add(true, w.absolute(path), reason, message)
+		w.problems.add(w.absolute(path), reason, message)
 		return nil
 	}
 	if known != nil && known.Size == e.Size {

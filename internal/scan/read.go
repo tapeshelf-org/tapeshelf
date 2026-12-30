@@ -252,7 +252,7 @@ func (r *run) readNeeded(ctx context.Context) error {
 				if errors.Is(err, storage.ErrChanged) {
 					reason, message = Changed, shown+" was changed while it was read. The next scan looks again."
 				}
-				r.problems.add(true, shown, reason, message)
+				r.problems.add(shown, reason, message)
 			},
 			done: func(f catalog.Known) {
 				r.update(func(s *Status) { s.Read.Add(catalog.Amount{Files: 1, Bytes: f.Size}) })

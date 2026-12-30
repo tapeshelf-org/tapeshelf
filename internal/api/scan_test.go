@@ -59,7 +59,7 @@ func TestScan(t *testing.T) {
 	defer changes.Close()
 	c.want(200, `{"state":"idle","result":null,"started_at":null,"finished_at":null,"found":{"files":0,"bytes":0},"expected_files":null,`+
 		`"to_read":{"files":0,"bytes":0},"read":{"files":0,"bytes":0},"waits_for_job":null,`+
-		`"changes":{"new":0,"changed":0,"returned":0,"moved":0,"deleted":0},"emptied":[],"problems":[],"more_problems":0,"unread":{"files":0,"bytes":0},"next_at":null}`,
+		`"changes":{"new":0,"changed":0,"returned":0,"moved":0,"deleted":0},"emptied":[],"problems":[],"more_problems":0,"not_read":[],"more_not_read":0,"unread":{"files":0,"bytes":0},"next_at":null}`,
 		"GET", scanURL, "")
 
 	c.call("POST", "/api/v1/collections", `{"name":"Games","kind":"archive"}`)
@@ -166,13 +166,15 @@ func TestScanInJSON(t *testing.T) {
 				Path: "/storage/retro", Reason: scan.Empty, Message: "It is empty.",
 				Deletion: &scan.Deletion{Amount: catalog.Amount{Files: 5, Bytes: 50}, NotOnTape: catalog.Amount{Files: 1, Bytes: 10}, Version: "9f3a"},
 			}}, MoreProblems: 7,
+			NotRead: []scan.NotRead{{Path: "/storage/backups", Reason: scan.Forbidden, At: at}, {Path: "/storage/home/.cache", Reason: scan.Unreachable, At: at, Pattern: ".cache/"}}, MoreNotRead: 2,
 		},
 	}))
 	want := fmt.Sprintf(`{"state":"reading","result":null,"started_at":%[1]q,"finished_at":null,"found":{"files":10,"bytes":20},"expected_files":11,`+
 		`"to_read":{"files":3,"bytes":4},"read":{"files":1,"bytes":2},"waits_for_job":57,`+
 		`"changes":{"new":1,"changed":2,"returned":3,"moved":4,"deleted":5},"emptied":[{"path":"/storage/films","files":8,"bytes":9}],`+
 		`"problems":[{"path":"/storage/games","reason":"not_mounted","message":"It is not there.","deletion":null},`+
-		`{"path":"/storage/retro","reason":"empty","message":"It is empty.","deletion":{"files":5,"bytes":50,"not_on_tape":{"files":1,"bytes":10},"version":"9f3a"}}],"more_problems":7,"unread":{"files":5,"bytes":6},"next_at":%[1]q}`,
+		`{"path":"/storage/retro","reason":"empty","message":"It is empty.","deletion":{"files":5,"bytes":50,"not_on_tape":{"files":1,"bytes":10},"version":"9f3a"}}],"more_problems":7,`+
+		`"not_read":[{"path":"/storage/backups","reason":"forbidden","at":%[1]q,"pattern":null},{"path":"/storage/home/.cache","reason":"unreachable","at":%[1]q,"pattern":".cache/"}],"more_not_read":2,"unread":{"files":5,"bytes":6},"next_at":%[1]q}`,
 		at.UTC().Format(time.RFC3339))
 	if err != nil || string(got) != want {
 		t.Errorf("got  %s, %v\nwant %s", got, err, want)
@@ -202,12 +204,46 @@ func TestLeftOutCount(t *testing.T) {
 	counted := `"left_out":{"counted_at":"` + at + `","patterns":[`
 	c.want(200, `{"paths":[],"patterns":["node_modules/",".cache/",".Trash*/","*.tmp","Thumbs.db",".DS_Store"],`+counted+
 		`{"pattern":"node_modules/","files":1,"bytes":3},{"pattern":".cache/","files":0,"bytes":0},{"pattern":".Trash*/","files":0,"bytes":0},`+
-		`{"pattern":"*.tmp","files":1,"bytes":5},{"pattern":"Thumbs.db","files":0,"bytes":0},{"pattern":".DS_Store","files":0,"bytes":0}],"skipped":[]}}`, "GET", url, "")
-	c.want(200, `{"paths":[],"patterns":["*.zip","*.tmp"],`+counted+`{"pattern":"*.tmp","files":1,"bytes":5}],"skipped":[]}}`, "PUT", url, `{"patterns":["*.zip","*.tmp"]}`)
+		`{"pattern":"*.tmp","files":1,"bytes":5},{"pattern":"Thumbs.db","files":0,"bytes":0},{"pattern":".DS_Store","files":0,"bytes":0}],"skipped":[],"unread":[]}}`, "GET", url, "")
+	c.want(200, `{"paths":[],"patterns":["*.zip","*.tmp"],`+counted+`{"pattern":"*.tmp","files":1,"bytes":5}],"skipped":[],"unread":[]}}`, "PUT", url, `{"patterns":["*.zip","*.tmp"]}`)
 
 	// Nobody knows how much is in the snapshots of a NAS, and the answer does not say 0.
 	c.call("PUT", url, `{"patterns":[".zfs/","*.tmp"]}`)
 	s = c.scanStatus(changes, "POST", scanURL, "", 202)
-	c.want(200, `{"paths":[],"patterns":[".zfs/","*.tmp"],"left_out":{"counted_at":"`+s.StartedAt.UTC().Format(time.RFC3339Nano)+`","patterns":[{"pattern":"*.tmp","files":1,"bytes":5}],"skipped":[".zfs/"]}}`, "GET", url, "")
-	c.want(200, `{"paths":[],"patterns":["*.tmp"],"left_out":{"counted_at":"`+s.StartedAt.UTC().Format(time.RFC3339Nano)+`","patterns":[{"pattern":"*.tmp","files":1,"bytes":5}],"skipped":[]}}`, "PUT", url, `{"patterns":["*.tmp"]}`)
+	c.want(200, `{"paths":[],"patterns":[".zfs/","*.tmp"],"left_out":{"counted_at":"`+s.StartedAt.UTC().Format(time.RFC3339Nano)+`","patterns":[{"pattern":"*.tmp","files":1,"bytes":5}],"skipped":[".zfs/"],"unread":[]}}`, "GET", url, "")
+	c.want(200, `{"paths":[],"patterns":["*.tmp"],"left_out":{"counted_at":"`+s.StartedAt.UTC().Format(time.RFC3339Nano)+`","patterns":[{"pattern":"*.tmp","files":1,"bytes":5}],"skipped":[],"unread":[]}}`, "PUT", url, `{"patterns":["*.tmp"]}`)
+}
+
+// Folders in no collection that cannot be read are beside the problems, and the pattern that leaves
+// one out says that its amount is too low.
+func TestFoldersThatCannotBeReadInNoCollection(t *testing.T) {
+	t.Parallel()
+	root := storageFolder(t)
+	for _, folder := range []string{"/closed", "/home/node_modules"} {
+		if err := os.MkdirAll(root+folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(root+folder, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.Chmod(root+folder, 0o755) })
+	}
+	c, bus := newStorageClient(t, root)
+	changes := bus.Subscribe()
+	defer changes.Close()
+	const url = "/api/v1/storage/exclusions"
+	c.call("PUT", url, `{"patterns":["node_modules/","*.tmp"]}`)
+	s := c.scanStatus(changes, "POST", scanURL, "", 202)
+	if *s.Result != scan.Complete || len(s.Problems) != 0 || len(s.NotRead) != 2 {
+		t.Fatalf("the scan says %+v", s)
+	}
+	if n := s.NotRead[0]; n.Path != root+"/closed" || n.Reason != scan.Forbidden || n.Pattern != nil {
+		t.Errorf("the folder about which nobody has decided is %+v", n)
+	}
+	if n := s.NotRead[1]; n.Path != root+"/home/node_modules" || n.Pattern == nil || *n.Pattern != "node_modules/" {
+		t.Errorf("the folder that a pattern leaves out is %+v", n)
+	}
+	if rec := c.call("GET", url, ""); !strings.Contains(rec.Body.String(), `"unread":["node_modules/"]`) {
+		t.Errorf("the patterns are %s", rec.Body)
+	}
 }

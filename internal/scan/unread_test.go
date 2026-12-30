@@ -43,7 +43,7 @@ func TestStatisticsOfWhatCannotBeRead(t *testing.T) {
 				}
 				for range 2 {
 					s := r.scan()
-					if s.Result != Complete || s.Changes.Gone != 0 || len(s.Problems) != 1 || s.Problems[0].Path != "/storage/"+c.fails {
+					if s.Result != Complete || s.Changes.Gone != 0 || len(s.Problems) != 0 || len(s.NotRead) != 1 || s.NotRead[0].Path != "/storage/"+c.fails {
 						r.t.Errorf("the scan ended with %+v", s.Report)
 					}
 					if got := totals(); got != c.want {
@@ -142,18 +142,25 @@ func TestAFolderThatIsPartlyReadAfterARecovery(t *testing.T) {
 	}
 }
 
-// The line in the log about the end of a scan says how many problems it had, because places in no
-// collection do not make it incomplete.
+// The line in the log about the end of a scan says how many problems it had. A folder in no
+// collection has a line of its own, which is no warning.
 func TestTheLogCountsProblems(t *testing.T) {
 	t.Parallel()
 	test(t, func(r *rig) {
 		var log strings.Builder
 		r.Log = slog.New(slog.NewTextHandler(&log, nil))
-		r.write("a/x=one", "rest/y=two")
+		r.write("a/x=one", "a/closed/z=three", "rest/y=two")
+		r.fault("a/closed", unix.EIO)
 		r.fault("rest", unix.EIO)
 		r.scan()
-		if !strings.Contains(log.String(), "result=complete problems=1 files=1 ") {
-			r.t.Errorf("the log is\n%s", &log)
+		for _, want := range []string{
+			"result=incomplete problems=1 files=1 ",
+			`level=WARN msg="the scan has a problem" path=/storage/a/closed reason=unreachable`,
+			`level=INFO msg="a folder in no collection cannot be read" path=/storage/rest reason=unreachable`,
+		} {
+			if !strings.Contains(log.String(), want) {
+				r.t.Errorf("the log lacks %q:\n%s", want, &log)
+			}
 		}
 	})
 }

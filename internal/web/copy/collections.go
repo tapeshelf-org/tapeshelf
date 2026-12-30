@@ -269,6 +269,37 @@ func CollectionUndecidedLeftOut(count string, one bool) string {
 	return count + " folders left out on purpose"
 }
 
+// What the last scan could not read. at is when it tried, such as "at 03:13". They are also for
+// the folders in the dialog of the chooser, which can belong to a collection.
+
+func FolderUnreachable(at string) string { return "could not be reached " + at }
+func FolderForbidden(at string) string {
+	return "could not be read " + at + ", because tapeshelf has no right to it"
+}
+
+// FolderSizeUnknown is about a folder that is left out. why is one of the texts above.
+func FolderSizeUnknown(why string) string { return why + ". So its size is not known." }
+
+// FolderPartUnknown is the same if only something in the folder was not read.
+func FolderPartUnknown(why string) string {
+	return "a part of it " + why + ". So its size is not known."
+}
+
+const (
+	CollectionNotReadNone = "The last scan found no folder without a collection among those that it could read."
+	CollectionNotReadHow  = "Nobody knows what is in these folders. If you want them on tape, make them readable and scan again. If not, leave them out."
+)
+
+// CollectionNotRead counts the folders in no collection that could not be read.
+func CollectionNotRead(count string, one bool) string {
+	if one {
+		return count + " folder could not be read"
+	}
+	return count + " folders could not be read"
+}
+
+func CollectionNotReadMore(count string) string { return "and " + count + " more" }
+
 // How volumes work. The bold part comes first.
 const (
 	CollectionVolumesHow = "How volumes work"
