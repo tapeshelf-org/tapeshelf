@@ -47,7 +47,7 @@ func BufferPage(vm BufferPageVM) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.SettingsDrives, Href: routes.SettingsDrives()}, Title: copy.BufferTitle, Sub: copy.BufferIntro}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Drives, Href: routes.Drives()}, Title: copy.BufferTitle, Sub: copy.BufferIntro}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

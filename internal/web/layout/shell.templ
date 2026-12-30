@@ -13,7 +13,7 @@ templ Shell(vm ShellVM) {
 		@body("shell", vm.Stream) {
 			<nav class="sidebar" aria-label={ copy.MainMenu }>
 				@brand("")
-				for _, link := range sidebarLinks(vm.Section) {
+				for _, link := range sidebarLinks(vm) {
 					<a
 						class="sidebar-link"
 						href={ link.url }
@@ -22,14 +22,14 @@ templ Shell(vm ShellVM) {
 						}
 					>
 						{ link.label }
-						if link.jobs && vm.JobBadge != nil {
-							@vm.JobBadge
+						if link.badge != nil {
+							@link.badge
 						}
 					</a>
 				}
 				@demoNotice()
 			</nav>
-			@content("shell-main stack", contentID, "#"+JobBadgeID, vm.Stream) {
+			@content("shell-main stack", contentID, "#"+JobBadgeID+",#"+DriveBadgeID, vm.Stream) {
 				{ children... }
 			}
 			@connectionNotice()
@@ -106,6 +106,17 @@ templ ErrorPage(vm ShellVM, message, retry string) {
 // a number the element stays in the page, so that a later update finds it.
 templ JobBadge(number string) {
 	<span id={ JobBadgeID } class="sidebar-badge" hidden?={ number == "" }>{ number }</span>
+}
+
+// DriveBadge is the number of things that need a person, next to Drives. note is what a
+// screen reader says after the number. Without a number it is like JobBadge.
+templ DriveBadge(number, note string) {
+	<span id={ DriveBadgeID } class="sidebar-badge" hidden?={ number == "" }>
+		{ number }
+		if number != "" {
+			<span class="visually-hidden">{ note }</span>
+		}
+	</span>
 }
 
 // connectionNotice is shown by app.js while the server does not answer.

@@ -41,7 +41,7 @@ func SetupComputerAway(name string) string       { return name + " is not connec
 func SetupComputerOff(name string) string        { return name + " is switched off" }
 
 const (
-	SetupComputerSettings = "More in Settings › Drives"
+	SetupComputerSettings = "More on the page Drives"
 	SetupComputerNoLTFS   = "LTFS is not installed there, and no real drive can be used without it. The container image of tapeshelf has it."
 )
 
@@ -84,7 +84,7 @@ const (
 	SetupDriveWhere     = "“This computer” is the one that runs tapeshelf. Where is the drive?"
 	SetupDriveHere      = "The drive is in this computer"
 	SetupDriveElsewhere = "The drive is in another computer"
-	// SetupDriveReturn is above the steps of Settings › Drives.
+	// SetupDriveReturn is above the steps of the page Drives.
 	SetupDriveReturn = "The compose.yml of tapeshelf needs nothing for it, and the setup does not have to be finished first. Make the token now and come back here: the other computer appears on this page by itself when it connects."
 
 	// Another computer is connected, and has no drive. SetupDriveThereLoad has two commands after it.

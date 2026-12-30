@@ -263,7 +263,7 @@ func TestAdd(t *testing.T) {
 		link    string // the only one, or "" for none
 	}{
 		{"empty", after(), "", "Insert a tape.", "", false, ""},
-		{"no drive", after(func(p *progress) { p.Drives = nil }), "", "Connect it", "", false, "/settings/drives"},
+		{"no drive", after(func(p *progress) { p.Drives = nil }), "", "Connect it", "", false, "/drives"},
 		{"unknown", after(found(app.FoundUnread)), "not in the catalog", "does not know this tape", ui.BtnPrimary, true, ""},
 		{"known", after(found(app.FoundUnread), known), "In catalog", "after your backup", ui.BtnOutline, true, ""},
 		{"several drives", after(found(app.FoundUnread), several), "not in the catalog", "Eject the other tapes first", ui.BtnPrimary, true, ""},

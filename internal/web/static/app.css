@@ -3694,20 +3694,33 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 	gap: var(--space-8);
 	margin-top: var(--space-8);
 }
-.settings-drives {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-start;
+/* The page Drives: the hardware on the left and its configuration on the right, each from the top.
+   With one column, a link leads to the configuration, which is below all drives then. */
+.settings-drives-columns {
+	display: grid;
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	align-items: start;
 	gap: var(--space-20);
 }
-.settings-drives > * {
-	flex: 1 1 420px;
+.settings-drives-columns > .stack, .settings-drives {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-16);
 	min-width: 0;
-	max-width: 100%;
 }
-.settings-drives > .settings-roles { flex-basis: 100%; }
-/* The other computers with drives, each with its drives inside. */
-.settings-computers > * { flex-basis: 100%; }
+.settings-drives-title {
+	scroll-margin-top: var(--space-16);
+	color: var(--text-muted);
+	font-size: var(--text-13);
+	font-weight: 500;
+	letter-spacing: .04em;
+	text-transform: uppercase;
+}
+.settings-drives-jump { display: none; }
+@media (width < 1100px) {
+	.settings-drives-columns { grid-template-columns: minmax(0, 1fr); }
+	.settings-drives-jump { display: block; }
+}
 .settings-connect {
 	display: flex;
 	flex-direction: column;

@@ -433,19 +433,19 @@ func (f *fleet) blocked(j *gen.Job) string {
 	only, nobody := f.find(j.OnlyDrive), f.nobody(j)
 	switch {
 	case !nobody && only != nil && only.State == drives.StateGone && f.chooses(j):
-		return fmt.Sprintf("This job is for the drive %s, which is not connected. Switch it on. If it does not come back, give it the role Read only in Settings › Drives, or use another drive instead.", only.Serial)
+		return fmt.Sprintf("This job is for the drive %s, which is not connected. Switch it on. If it does not come back, give it the role Read only on the page Drives, or use another drive instead.", only.Serial)
 	case !nobody:
 		return ""
 	case len(f.drives) == 0:
-		return "No drive gets jobs. Choose one in Settings › Drives."
+		return "No drive gets jobs. Choose one on the page Drives."
 	case f.chooses(j) && !slices.ContainsFunc(f.drives, func(d drives.Drive) bool { return f.fits(&d, j) }):
-		return "No drive may write the new tape of this job. Give one another role in Settings › Drives."
+		return "No drive may write the new tape of this job. Give one another role on the page Drives."
 	case only != nil:
-		return fmt.Sprintf("Only the drive %s can do this job, and its role does not allow that. Give it another role in Settings › Drives.", only.Serial)
+		return fmt.Sprintf("Only the drive %s can do this job, and its role does not allow that. Give it another role on the page Drives.", only.Serial)
 	case Access(j.Access) == AppendToTape:
-		return "No drive may add to open volumes. Give one another role in Settings › Drives."
+		return "No drive may add to open volumes. Give one another role on the page Drives."
 	}
-	return "No drive may begin new volumes. Give one another role in Settings › Drives."
+	return "No drive may begin new volumes. Give one another role on the page Drives."
 }
 
 // pairs reports whether a drive is one of two that can do the job together. p may be nil.

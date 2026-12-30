@@ -56,7 +56,7 @@ func TestAnotherDriveTakesOver(t *testing.T) {
 				s.refused("conflict", "/api/v1/drives/NEW/test", nil)
 				same()
 
-				page, err := s.process.request(http.MethodGet, "/settings/drives", nil)
+				page, err := s.process.request(http.MethodGet, "/drives", nil)
 				s.must(err)
 				for _, says := range []string{"Use this drive instead", map[tape.Generation]string{5: "It can read and write T001.", 7: "No more files go on T001, which will be closed for good."}[g]} {
 					if !strings.Contains(string(page), says) {

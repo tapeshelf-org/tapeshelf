@@ -11,7 +11,7 @@ import (
 // BufferPage says why the tape stops, and has the steps against it.
 templ BufferPage(vm BufferPageVM) {
 	@layout.Shell(vm.Shell) {
-		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.SettingsDrives, Href: routes.SettingsDrives()}, Title: copy.BufferTitle, Sub: copy.BufferIntro})
+		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Drives, Href: routes.Drives()}, Title: copy.BufferTitle, Sub: copy.BufferIntro})
 		@ui.Two(ui.Ratio31) {
 			<div>
 				@vm.Steps

@@ -26,7 +26,7 @@ const (
 	BufferNotNow   = "Not now"
 	BufferNever    = "Never ask about this folder"
 	BufferAgain    = "Ask again"
-	BufferNotNowIs = "“Not now” is for 30 days. You find this again under Settings › Drives."
+	BufferNotNowIs = "“Not now” is for 30 days. You find this again on the page Drives."
 	BufferGone     = "This note goes away by itself after three days."
 
 	BufferWorks  = "The buffer works"
@@ -274,7 +274,7 @@ func BufferSaidNotNow(until string) string {
 	return "You said not now. Nobody asks until " + until + "."
 }
 
-// On Settings › Drives.
+// On the page Drives.
 const (
 	BufferLink   = "When the tape keeps stopping"
 	BufferLinkIs = "A folder that is too slow for the drive makes the tape stop again and again. A buffer on a fast disk prevents that. tapeshelf asks when it would help, and the page has the steps."

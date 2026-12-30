@@ -36,9 +36,9 @@ The small program on that computer is called the drive agent. It is the same ima
 4. Switch off automatic sleep on that computer, at least while jobs run. A computer that sleeps breaks the connection. <!-- hardware: whether the drive and LTFS survive sleep -->
 5. Start it. If you use a reverse proxy with nginx, it needs a few more lines, which [Install](../install.md#3-let-the-upgrade-through-the-proxy) has.
 
-Open **Settings › Drives**. Within some seconds, you should see the computer with **Connected**, and below it a card for its drive. During the first setup, the page **Drive** says it too.
+Open **Drives**. Within some seconds, you should see the computer with **Connected**, and below it a card for its drive. During the first setup, the page **Drive** says it too.
 
-![Settings, Drives, with the computer garage, which wants to connect, the computer workshop, which is connected, its drive that writes to T008, the spool with what waits there, and the slowest part of the way](screenshots/51-DrivesAgent.png)
+![The page Drives, with the computer garage, which wants to connect, the computer workshop, which is connected, its drive that writes to T008, the spool with what waits there, the slowest part of the way, and on the right the configuration](screenshots/51-DrivesAgent.png)
 
 If it is the only drive that tapeshelf has ever seen, it gets all jobs by itself. If there is another one, the new drive says **New** and gets no jobs until you choose; [A new drive](new-drive.md#a-second-drive) goes on from there.
 
@@ -55,7 +55,7 @@ A tape wants its files without a pause, and a network has pauses. So the files w
 Only what is on the tape counts, never what waits in the spool. The job on **Jobs** says how much waits there.
 
 - The size of the spool is a variable in `compose.agent.yml`, `TAPESHELF_AGENT_SPOOL_GB`, 200 GB if you set nothing. If the disk has less room, or the folder cannot be used, the card says **No spool** and why. Jobs then work without it, as with a drive in the NAS.
-- When the tape starts is in **Settings › Drives**, under **When the tape starts in a drive on another computer**. The first choice is right for most homes. Choose **When all files of the tape are there** if the tape stops often all the same, and you do not mind waiting longer.
+- When the tape starts is on **Drives**, under **When the tape starts in a drive on another computer**. The first choice is right for most homes. Choose **When all files of the tape are there** if the tape stops often all the same, and you do not mind waiting longer.
 
 `/staging` and the page about [slow folders](tapes.md#slow-folders) are for drives in the NAS. A copy of a tape still needs `/staging` if you have one drive only.
 
@@ -109,12 +109,12 @@ tapeshelf cannot switch the computer on for you.
 
 tapeshelf can switch the computer off when the jobs are done, so you do not have to come back for that. You allow it on the computer itself, once: [Install](../install.md#4-let-tapeshelf-switch-the-computer-off) has the steps. Before that, its card says "Tapeshelf cannot switch this computer off".
 
-Then the card of the computer on **Settings › Drives** has:
+Then the card of the computer on **Drives** has:
 
 - **Switch off**, for now. tapeshelf asks first. The button is not there while a job works in the drive. Jobs that wait go on when the computer is on again.
 - **Switch off when nothing has needed it for**, with a time such as half an hour. Press **Save**. The card then says when it goes off, or which job keeps it on.
 
-The computer stays on by itself while a job runs or waits, also one that waits for a tape or for your answer, and if a job begins within the next 12 hours, such as the snapshot of this night. It also stays on for the scan of the night if that begins within an hour. If you have just switched it on, have changed the tape or are looking at **Settings › Drives**, the time begins again. <!-- hardware: that a real computer goes off after the last job, and how long that takes -->
+The computer stays on by itself while a job runs or waits, also one that waits for a tape or for your answer, and if a job begins within the next 12 hours, such as the snapshot of this night. It also stays on for the scan of the night if that begins within an hour. If you have just switched it on, have changed the tape or are looking at **Drives**, the time begins again. <!-- hardware: that a real computer goes off after the last job, and how long that takes -->
 
 A tape that is in the drive stays there and takes no harm, but you cannot eject it until the computer is on again. If you want it out first, tick **Eject it by itself** on the same page, with a shorter time than that of the computer. <!-- hardware: whether the button on the drive gives the tape out while its computer is off, and what the drive does with a tape inside when the power comes back -->
 
@@ -128,7 +128,7 @@ Afterwards, the pages say "Switched off by tapeshelf", with the time. That is no
 
 ## If it does not connect
 
-**Settings › Drives** says under **A computer was refused** what is wrong, as long as the computer reaches tapeshelf at all. The log of the agent has the same: `docker compose -f compose.agent.yml logs --tail 20`.
+**Drives** says under **A computer was refused** what is wrong, as long as the computer reaches tapeshelf at all. The log of the agent has the same: `docker compose -f compose.agent.yml logs --tail 20`.
 
 | What you see | What to do |
 | --- | --- |
@@ -140,7 +140,7 @@ Afterwards, the pages say "Switched off by tapeshelf", with the time. That is no
 | "the proxy has to pass on the headers Upgrade and Connection" | [Install](../install.md#3-let-the-upgrade-through-the-proxy) has the lines |
 | "A token is for one computer" | Two computers use the same token. Make another one for the second |
 | "It has no tape drive that tapeshelf can use." | The computer is connected, but its drive is not found. [The drive is not found](troubleshooting.md#the-drive-is-not-found) helps on that computer, too |
-| **Settings › Drives** says nothing at all | The computer does not reach tapeshelf. Look at the address in `compose.agent.yml`, and open it in a browser on that computer |
+| **Drives** says nothing at all | The computer does not reach tapeshelf. Look at the address in `compose.agent.yml`, and open it in a browser on that computer |
 
 The agent tries again by itself, at least once a minute. You restart it only after you have changed one of its files.
 
@@ -148,7 +148,7 @@ The agent tries again by itself, at least once a minute. You restart it only aft
 
 If the catalog of tapeshelf was lost, your computer still has its token, but the new tapeshelf does not know it. You do not have to make another one.
 
-1. Open tapeshelf. The first page of the setup shows the computer with **Wants to connect**. If the setup is over, open **Settings › Drives**.
+1. Open tapeshelf. The first page of the setup shows the computer with **Wants to connect**. If the setup is over, open **Drives**.
 2. Compare the **Code** on the page with the one in the log of the agent. On the computer with the drive, in the folder with `compose.agent.yml`:
 
    ```

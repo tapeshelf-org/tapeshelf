@@ -2,22 +2,37 @@ package settings
 
 import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
+// DrivesPage has the state of the hardware on the left and its configuration on the right, so
+// that a long list of drives does not hide the configuration. In a narrow window they are one
+// below the other, and the link above leads to the second one.
 templ DrivesPage(vm DrivesPageVM) {
-	@Frame(vm.Frame) {
-		@vm.Knocks
-		@vm.Computers
-		@vm.Drives
-		@ui.Two(ui.RatioEqual) {
-			<div>
-				@vm.Tapes
-				@vm.Writing
+	@layout.Shell(vm.Shell) {
+		<header class="header">
+			<div class="header-text">
+				<h1>{ copy.Drives }</h1>
+				@vm.Status
 			</div>
-			<div>
+			@ui.Btn(vm.Buy)
+		</header>
+		<p class="settings-drives-jump"><a href="#settings-drives-configuration">{ copy.SettingsDrivesConfig } <span aria-hidden="true">↓</span></a></p>
+		<div class="settings-drives-columns">
+			<section class="stack" aria-labelledby="settings-drives-connected">
+				<h2 id="settings-drives-connected" class="settings-drives-title">{ copy.SettingsDrivesList }</h2>
+				@vm.Knocks
+				@vm.Computers
+				@vm.Drives
+				@vm.Tapes
+			</section>
+			<section class="stack" aria-labelledby="settings-drives-configuration">
+				<h2 id="settings-drives-configuration" class="settings-drives-title" tabindex="-1">{ copy.SettingsDrivesConfig }</h2>
 				@vm.Eject
+				@vm.Writing
+				@Connect()
 				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 					@ui.H2(copy.SettingsHotplug, "")
 					if vm.Finds {
@@ -28,9 +43,8 @@ templ DrivesPage(vm DrivesPageVM) {
 					@Copyable(copy.DrivesCompose)
 					<p class="hint">{ copy.SettingsHotplugSerial }</p>
 				}
-				@Connect()
-			</div>
-		}
+			</section>
+		</div>
 	}
 }
 
@@ -74,7 +88,7 @@ templ Summary(text string) {
 }
 
 templ DriveList(vm DriveListVM) {
-	<section id="settings-drives-list" class="settings-drives" aria-label={ copy.SettingsDrives }>
+	<section id="settings-drives-list" class="settings-drives" aria-label={ copy.Drives }>
 		if len(vm.Warnings) > 0 {
 			<div class="settings-roles">
 				@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {

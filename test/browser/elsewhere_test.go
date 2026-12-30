@@ -36,7 +36,7 @@ func TestSwitchOnTheComputer(t *testing.T) {
 	s.must(err)
 	workshop := &elsewhere{hu2}
 	s.elsewhere.Store(workshop)
-	settingsPage, jobs, overview := s.open(routes.SettingsDrives(), 1440, 900), s.open(routes.Jobs(), 390, 844), s.open(routes.Overview(), 1440, 900)
+	settingsPage, jobs, overview := s.open(routes.Drives(), 1440, 900), s.open(routes.Jobs(), 390, 844), s.open(routes.Overview(), 1440, 900)
 	const (
 		list, computers, away, home = "#settings-drives-list", "#settings-drives-computers", "#jobs-away", "#overview-away"
 		waits                       = "1 job waits. Switch on the computer with the drive."
@@ -99,7 +99,7 @@ func TestSwitchAComputerOff(t *testing.T) {
 	t.Cleanup(func() { agent.Shutdown(context.Background()) })
 	s.must(s.hub.Accept(t.Context(), remote.Arrival{Token: "1", Name: "Workshop drive", Upgrade: remote.Upgrade}, func() (net.Conn, error) { return main, nil }))
 
-	p, wide := s.open(routes.SettingsDrives(), 390, 844), s.open(routes.SettingsDrives(), 1440, 900)
+	p, wide := s.open(routes.Drives(), 390, 844), s.open(routes.Drives(), 1440, 900)
 	const (
 		computers = "#settings-drives-computers"
 		choice    = computers + ` select`
@@ -145,7 +145,7 @@ func TestSwitchAComputerOff(t *testing.T) {
 func TestAcceptAComputerThatKnocks(t *testing.T) {
 	t.Parallel()
 	s := openWaitingSite(t)
-	p, wide := s.open(routes.SettingsDrives(), 390, 844), s.open(routes.SettingsDrives(), 1440, 900)
+	p, wide := s.open(routes.Drives(), 390, 844), s.open(routes.Drives(), 1440, 900)
 	const knocks, computers = "#elsewhere-knocks", "#settings-drives-computers"
 	hash := access.HashOf("ts_a")
 	_ = s.hub.Knock(remote.Arrival{Sender: "192.0.2.41", Computer: "garage"}, remote.Stranger{Hash: hash})

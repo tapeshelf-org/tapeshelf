@@ -162,12 +162,12 @@ func TestABufferForASlowShare(t *testing.T) {
 		question := []string{"The tape keeps stopping. A buffer would help", fmt.Sprintf("In job #1, the tape has stopped %d times in", before.Stops), "Show me how"}
 		s.wantText("/", question...)
 		s.wantText("/jobs", question...)
-		s.wantText("/settings/buffer", "There is no buffer yet", "nothing is mounted yet", "- /srv/tapeshelf/staging:"+staging, "docker compose up -d")
+		s.wantText("/drives/buffer", "There is no buffer yet", "nothing is mounted yet", "- /srv/tapeshelf/staging:"+staging, "docker compose up -d")
 		s.wantTold("after the job", "The tape keeps stopping at files from "+s.nas.root, "Finished: Games: 4 new items → Vol. 1")
 
 		s.restart() // with the folder, as after the line in compose.yml
 		s.pass(time.Minute)
-		s.wantText("/settings/buffer", "reads ", "while it writes ")
+		s.wantText("/drives/buffer", "reads ", "while it writes ")
 		if left, err := os.ReadDir(staging); err != nil || len(left) > 0 {
 			t.Errorf("the measurement has left %v, %v", left, err)
 		}

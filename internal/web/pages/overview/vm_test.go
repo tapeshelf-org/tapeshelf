@@ -155,7 +155,7 @@ func TestNewDrives(t *testing.T) {
 		if d.Warn != "" {
 			d.Text += " | " + d.Warn
 		}
-		const card = "/settings/drives#settings-drives-list-CZ%201"
+		const card = "/drives#settings-drives-list-CZ%201"
 		see, choose := card, "" // one of them always leads to the card
 		if tt.drive.HasPlan {
 			see, choose = "/migration?generation=7", card

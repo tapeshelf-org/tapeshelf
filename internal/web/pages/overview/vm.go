@@ -74,7 +74,7 @@ type NewDriveVM struct {
 	Warn                    string // what it cannot do, or ""
 	ID, Title, Serial, Text string
 	SeeURL                  string
-	// Choose leads to the card of the drive in the settings, if SeeURL does not. Whether it replaces
+	// Choose leads to the card of the drive on the page Drives, if SeeURL does not. Whether it replaces
 	// another one is only decided there, beside what that closes for good.
 	Choose  ui.Link
 	Actions []ui.Action
@@ -196,7 +196,7 @@ func newNewDrives(all []app.NewDrive) NewDrivesVM {
 		}
 		one := NewDriveVM{
 			ID: newDrivesID + "-" + d.Serial, Title: copy.OverviewNewDriveFound(format.DriveName(d.Drive, list)),
-			Serial: d.Serial, Text: strings.Join(text, " "), Warn: strings.Join(warn, " "), SeeURL: routes.SettingsDrive(d.Serial),
+			Serial: d.Serial, Text: strings.Join(text, " "), Warn: strings.Join(warn, " "), SeeURL: routes.DriveCard(d.Serial),
 		}
 		switch {
 		case len(d.Others) == 0: // no drive gets jobs, so this closes no tape

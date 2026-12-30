@@ -125,7 +125,7 @@ func TestAnchors(t *testing.T) {
 		"Upgrade, and go back",
 		"Sign-in through a reverse proxy",
 		"What `make run` does",
-		"Settings › Drives",
+		"Settings › Notifications",
 		"Upgrade, and go back",
 		"It's done",
 	}
@@ -134,7 +134,7 @@ func TestAnchors(t *testing.T) {
 		"upgrade-and-go-back",
 		"sign-in-through-a-reverse-proxy",
 		"what-make-run-does",
-		"settings--drives",
+		"settings--notifications",
 		"upgrade-and-go-back-1",
 		"its-done",
 	}

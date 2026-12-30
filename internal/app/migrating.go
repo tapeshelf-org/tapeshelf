@@ -159,7 +159,7 @@ func (a *App) ApplyMigration(ctx context.Context, r MigrationRequest, version st
 	}
 	replaces := p.Request.Replace || p.OldDrive == nil
 	if begins := a.beginsVolumes(*p.Drive, replaces); !begins {
-		return refuse("The %s drive %s begins no new volumes, because of its role or because of a newer drive. Change the roles in Settings › Drives first.", to, p.Drive.Serial)
+		return refuse("The %s drive %s begins no new volumes, because of its role or because of a newer drive. Change the roles on the page Drives first.", to, p.Drive.Serial)
 	}
 
 	write := a.collections.Choosing(a.library, a.drives.List, choicesOf(p, s))

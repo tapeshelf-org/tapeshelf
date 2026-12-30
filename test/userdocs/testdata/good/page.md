@@ -1,6 +1,6 @@
 # A page
 
-Open **Settings › Drives** and press **Run test**. The page [Install](../../../../docs/install.md#all-variables) has `TAPESHELF_DRIVE_DEVICE`. See [below](#the-end), and [the README](README.md).
+Open **Settings › Notifications** and press **Send a test**. The page [Install](../../../../docs/install.md#all-variables) has `TAPESHELF_DRIVE_DEVICE`. See [below](#the-end), and [the README](README.md).
 
 ![Overview of a library after a year](screenshots/08-Home.png)
 

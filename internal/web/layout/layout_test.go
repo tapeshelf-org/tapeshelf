@@ -15,8 +15,8 @@ func TestMain(m *testing.M) { golden.Main(m) }
 func TestShells(t *testing.T) {
 	page := templ.Raw("<h1>Page</h1>")
 	for name, shell := range map[string]templ.Component{
-		"shell":         Shell(ShellVM{Title: "Overview", Section: Overview, JobBadge: JobBadge("1")}),
-		"shell-live":    Shell(ShellVM{Title: "Jobs", Section: Jobs, JobBadge: JobBadge("1"), Stream: Stream{URL: "/events?show=shell-job-badge,jobs-queue", After: 42}}),
+		"shell":         Shell(ShellVM{Title: "Overview", Section: Overview, JobBadge: JobBadge("1"), DriveBadge: DriveBadge("2", "things need you")}),
+		"shell-live":    Shell(ShellVM{Title: "Jobs", Section: Jobs, JobBadge: JobBadge("1"), DriveBadge: DriveBadge("", ""), Stream: Stream{URL: "/events?show=shell-job-badge,shell-drive-badge,jobs-queue", After: 42}}),
 		"shell-quiet":   Shell(ShellVM{Title: "Jobs", Section: Jobs, JobBadge: JobBadge("")}),
 		"setup-first":   SetupShell("Setup", StepDrive),
 		"setup-third":   SetupShell("Setup", StepData),
@@ -34,7 +34,7 @@ func TestShells(t *testing.T) {
 func TestShellsInDemoMode(t *testing.T) {
 	demo := Demo{Scenarios: []DemoLink{{Label: "Everyday", URL: "/demo/everyday/", Current: true}, {Label: "Migration", URL: "/demo/migration/"}}}
 	for name, shell := range map[string]templ.Component{
-		"demo":       Shell(ShellVM{Title: "Overview", Section: Overview, JobBadge: JobBadge("1")}),
+		"demo":       Shell(ShellVM{Title: "Overview", Section: Overview, JobBadge: JobBadge("1"), DriveBadge: DriveBadge("2", "things need you")}),
 		"demo-setup": SetupShell("Setup", StepDrive),
 	} {
 		golden.Check(t, name, templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
@@ -43,9 +43,11 @@ func TestShellsInDemoMode(t *testing.T) {
 	}
 }
 
-func TestJobBadge(t *testing.T) {
+func TestBadges(t *testing.T) {
 	golden.Check(t, "job-badge", JobBadge("2"))
 	golden.Check(t, "job-badge-empty", JobBadge(""))
+	golden.Check(t, "drive-badge", DriveBadge("1", "thing needs you"))
+	golden.Check(t, "drive-badge-empty", DriveBadge("", ""))
 }
 
 // withChildren does what @shell { children } does in a template.

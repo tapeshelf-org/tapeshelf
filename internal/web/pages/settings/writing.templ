@@ -43,7 +43,7 @@ templ writingFields(vm WritingVM, may bool) {
 		<h3>{ copy.BufferLink }</h3>
 		<p class="small">{ copy.BufferLinkIs }</p>
 		<div class="row">
-			@ui.Btn(ui.BtnProps{Label: copy.BufferOpen, Href: routes.SettingsBuffer()})
+			@ui.Btn(ui.BtnProps{Label: copy.BufferOpen, Href: routes.Buffer()})
 		</div>
 		<div class="settings-value settings-stage">
 			@ui.Field(vm.Stage.Label, "") {

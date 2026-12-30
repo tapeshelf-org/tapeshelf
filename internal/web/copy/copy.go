@@ -22,8 +22,18 @@ const (
 	Tapes       = "Tapes"
 	Files       = "Files"
 	Jobs        = "Jobs"
+	Drives      = "Drives"
 	Settings    = "Settings"
 )
+
+// DrivesNeedYou is what a screen reader says after the number next to Drives, which is
+// about computers and drives.
+func DrivesNeedYou(one bool) string {
+	if one {
+		return "thing needs you"
+	}
+	return "things need you"
+}
 
 // NoAccess is the title of the page for a request that is refused.
 const NoAccess = "No access"

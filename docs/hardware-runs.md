@@ -165,7 +165,7 @@ Add a small collection, and start its first tape in Jobs. The job asks for a bla
 | Insert a tape of another generation: one that the drive can only read, and a newer one. | It is ejected. Note what the drive says about a newer one; some drives eject it themselves. |
 | Take a blank tape straight out of its wrapper. | It is used without a question. Note whether the drive can tell that it is blank; some report an error instead, and then the tape would be ejected as "may hold data". |
 | Insert a cartridge whose chip cannot be read, if you have one. | It is ejected. |
-| Insert the cleaning cartridge while the job waits. | The drive cleans itself, the date appears in Settings · Drives, and the job asks again. Note what the drive reports while it cleans, how long it takes, and whether it ejects the cartridge itself. |
+| Insert the cleaning cartridge while the job waits. | The drive cleans itself, the date appears on the page Drives, and the job asks again. Note what the drive reports while it cleans, how long it takes, and whether it ejects the cartridge itself. |
 | Press "Clean the drive first" and insert the cartridge. | The job ends when the cleaning is over. |
 | Insert a cleaning cartridge that is used up (50 uses). | The drive raises the TapeAlert flag "Expired Cleaning Media" or an additional sense code of its own. The job must ask for another cartridge. |
 | Fill a tape to the end, and let the job close it. | The state in the chip changes, also on the full tape (`SetLabel`). |

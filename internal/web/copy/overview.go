@@ -26,7 +26,7 @@ const (
 const (
 	OverviewNewDrive       = "New drive"
 	OverviewNewDriveSee    = "See what changes"
-	OverviewNewDriveChoose = "Decide in Settings"
+	OverviewNewDriveChoose = "Decide on the page Drives"
 	OverviewNewDriveLater  = "Later"
 	OverviewNewDriveSerial = "Serial"
 )

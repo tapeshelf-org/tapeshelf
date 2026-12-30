@@ -377,7 +377,7 @@ func pages() map[string]builder {
 var streamURL = regexp.MustCompile(`hx-sse:connect="([^"]*)"`)
 
 // TestPagesStayCurrent opens every page with the menu. Each has one event stream,
-// the number next to Jobs, and only fragments that GET returns in the same form.
+// the numbers next to Jobs and Drives, and only fragments that GET returns in the same form.
 func TestPagesStayCurrent(t *testing.T) {
 	for mode, mux := range map[string]*Mux{"development": developerRoutes(t), "demo": demoRoutes()} {
 		t.Run(mode, func(t *testing.T) { testPagesStayCurrent(t, mux) })
@@ -412,8 +412,10 @@ func testPagesStayCurrent(t *testing.T, mux *Mux) {
 			t.Fatal(err)
 		}
 		shown := strings.Split(stream.Query().Get("show"), ",")
-		if !slices.Contains(shown, layout.JobBadgeID) {
-			t.Errorf("routes.%s: the stream %s does not have the number next to Jobs", name, stream)
+		for _, badge := range []string{layout.JobBadgeID, layout.DriveBadgeID} {
+			if !slices.Contains(shown, badge) {
+				t.Errorf("routes.%s: the stream %s does not have the number %s", name, stream, badge)
+			}
 		}
 		for _, id := range shown {
 			fragment := ask(mux, http.MethodGet, routes.Fragment(id))

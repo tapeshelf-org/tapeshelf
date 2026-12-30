@@ -42,20 +42,19 @@ func TestADriveIsReplacedOnlyWhereItsTapesAreNamed(t *testing.T) {
 			}
 		}
 	})
-	// Settings begins with the drives.
-	if got := slices.Sorted(maps.Keys(found)); !slices.Equal(got, []string{routes.Settings(), routes.SettingsDrives()}) {
+	if got := slices.Sorted(maps.Keys(found)); !slices.Equal(got, []string{routes.Drives()}) {
 		t.Errorf("a drive can be replaced on %q", got)
 	}
 
 	// Overview leads to the card with the button.
 	banner := pageAt(t, pages, routes.Overview()).first("#overview-new-drives")
 	for _, link := range banner.all("a") {
-		if url, card, ok := strings.Cut(link.attr("href"), "#"); ok && url == routes.SettingsDrives() {
+		if url, card, ok := strings.Cut(link.attr("href"), "#"); ok && url == routes.Drives() {
 			if !strings.Contains(pageAt(t, pages, url).first("#"+card).text(), "Use this drive instead") {
 				t.Errorf("%q does not lead to the choice", link.attr("href"))
 			}
 			return
 		}
 	}
-	t.Errorf("the banner on Overview does not lead to Settings: %s", banner.text())
+	t.Errorf("the banner on Overview does not lead to Drives: %s", banner.text())
 }

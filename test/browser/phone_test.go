@@ -89,7 +89,7 @@ func TestListsAreWhole(t *testing.T) {
 	t.Parallel()
 	server := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
 	for _, page := range []string{
-		routes.Tapes(), routes.TapesWith(routes.TapesView{Tape: "T101"}), routes.SettingsCatalog(), routes.CollectionFiles("ps5"), routes.Snapshots("projects-docs"),
+		routes.Tapes(), routes.TapesWith(routes.TapesView{Tape: "T101"}), routes.Drives(), routes.SettingsCatalog(), routes.CollectionFiles("ps5"), routes.Snapshots("projects-docs"),
 	} {
 		p := openSized(t, server+demo.URL(fixture.Everyday, page), 1440, 844)
 		// On both sides of the widths where the layout changes, and where a list has the least room.

@@ -212,7 +212,7 @@ func TestARevokedTokenEndsTheConnection(t *testing.T) {
 	})
 }
 
-// A computer that sleeps ends its connection with a reason that Settings › Drives can explain.
+// A computer that sleeps ends its connection with a reason that the page Drives can explain.
 func TestAComputerThatSleeps(t *testing.T) {
 	t.Parallel()
 	in(t, func(t *testing.T) {
@@ -316,7 +316,7 @@ func TestABusyDriveComesLater(t *testing.T) {
 		if d := h.hub.State().Agents[0].Drives; len(d) != 1 || d[0].Work != Erasing || !strings.Contains(d[0].Left, "still finishes") {
 			t.Errorf("the drive is %+v", d)
 		}
-		// Settings › Drives hears at once that it is not busy any more.
+		// The page Drives hears at once that it is not busy any more.
 		var told atomic.Int32
 		h.hub.Tell(func() { told.Add(1) })
 		close(slow.release)

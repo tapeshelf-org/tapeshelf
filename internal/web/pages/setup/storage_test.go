@@ -173,7 +173,7 @@ func TestNeedsBuffer(t *testing.T) {
 	}
 	vm := newStorageNotes(sampleStorage(t, func(*app.Storage) {}), b.Sources, settings.ComputerStates{})
 	first := vm.Advice[0]
-	if first.Title != "/storage/cloud is too slow for the drive" || first.Link.Href != routes.SettingsBuffer() ||
+	if first.Title != "/storage/cloud is too slow for the drive" || first.Link.Href != routes.Buffer() ||
 		!strings.Contains(first.Text, "at 18 MB/s, and the drive needs at least 47 MB/s. A full LTO-5 tape would stop about 3,615 times") {
 		t.Errorf("%+v", first)
 	}

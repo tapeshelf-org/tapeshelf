@@ -1,12 +1,11 @@
-// Package settings has the pages of the settings. They are tabs: Frame gives every page
+// Package settings has the pages of the settings, and the page Drives with the one about the buffer, whose
+// forms are settings too. The pages of the settings are tabs: Frame gives each of them
 // its title and the bar with all of them, and Lock shows a value that comes from
 // compose.yml. Each page has a handler of its own, because the application can do
 // everything for one page long before it can for another.
 package settings
 
 import (
-	"github.com/a-h/templ"
-
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -18,15 +17,13 @@ import (
 type Tab int
 
 const (
-	Drives Tab = iota
-	Notifications
+	Notifications Tab = iota
 	Access
 	Catalog
 )
 
 // pages has the name and the address of every Tab.
 var pages = []ui.Link{
-	Drives:        {Label: copy.SettingsDrives, Href: routes.SettingsDrives()},
 	Notifications: {Label: copy.SettingsNotify, Href: routes.SettingsNotify()},
 	Access:        {Label: copy.SettingsAccess, Href: routes.SettingsAccess()},
 	Catalog:       {Label: copy.SettingsCatalog, Href: routes.SettingsCatalog()},
@@ -36,10 +33,7 @@ var pages = []ui.Link{
 type FrameVM struct {
 	Shell layout.ShellVM
 	Tabs  []ui.Tab
-	// Below the title there is a sentence, or a fragment that keeps itself current.
-	Sub    string
-	Status templ.Component
-	Action ui.BtnProps // at the end of the line; without a label there is none
+	Sub   string // the sentence below the title
 }
 
 // newFrame ends the page, like live.Shell: get all fragments before.

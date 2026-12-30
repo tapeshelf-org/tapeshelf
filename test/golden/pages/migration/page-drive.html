@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=migration-changed,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=migration-changed,shell-job-badge,shell-drive-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -31,13 +31,20 @@
         Jobs&#32;
         <span id="shell-job-badge" class="sidebar-badge">1</span>
       </a>
-      <a class="sidebar-link" href="/settings" aria-current="page">Settings&#32;</a>
+      <a class="sidebar-link" href="/drives" aria-current="page">
+        Drives&#32;
+        <span id="shell-drive-badge" class="sidebar-badge">
+          1&#32;
+          <span class="visually-hidden">thing needs you</span>
+        </span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
     </nav>
-    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge,#shell-drive-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <form id="migration-drive" class="stack" action="/migration" hx-get="/migration" hx-include="this" hx-trigger="change, htmx:after:settle from:#migration-changed delay:50ms" hx-select="#migration-drive" hx-select-oob="#migration-footer:outerMorph" hx-target="#migration-drive" hx-swap="outerMorph" hx-sync="replace" hx-replace-url="true">
         <header class="header">
           <div class="header-text">
-            <a class="header-back" href="/settings/drives">← Drives</a>
+            <a class="header-back" href="/drives">← Drives</a>
             <h1>Moving to LTO-7</h1>
             <p>HP Ultrium 15000 was found next to your LTO-5 drive. Here is what changes for each collection. Nothing happens until you apply the plan, and you can open this page before buying a drive to see the same plan.&#32;</p>
           </div>
@@ -275,7 +282,7 @@
       <div id="migration-changed-error" class="error action-error" role="alert"></div>
       <div id="migration-footer">
         <footer class="footer">
-          <a class="btn btn--40" href="/settings/drives">Keep writing to LTO-5 only</a>
+          <a class="btn btn--40" href="/drives">Keep writing to LTO-5 only</a>
           <p class="grow caption" role="status">Needs 3 blank LTO-7 tapes by the next snapshot</p>&#32;
           <button type="button" id="migration-changed:post:/migration/apply:plan" class="btn btn--primary btn--40" hx-action="/migration/apply" hx-method="post" hx-target="#migration-changed" hx-swap="outerMorph" hx-sync="#migration-changed:queue all" form="migration-drive" hx-vals="{&#34;version&#34;:&#34;demo&#34;}">Apply plan</button>
         </footer>

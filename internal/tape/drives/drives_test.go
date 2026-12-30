@@ -844,3 +844,30 @@ func TestStateDoesNotNeedTheCatalog(t *testing.T) {
 		}
 	})
 }
+
+func TestWhichDriveNeedsSomebody(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		drive              Drive
+		you, clean, decide bool
+	}{
+		"nothing is wrong":             {Drive{Role: RoleAll, State: StateIdle}, false, false, false},
+		"it asks for cleaning":         {Drive{Role: RoleAll, State: StateNeedsCleaning, Alerts: []tape.Alert{tape.AlertCleanNow}}, true, true, false},
+		"a cartridge is at work":       {Drive{Role: RoleAll, State: StateBusy, Cleaning: true, Alerts: []tape.Alert{tape.AlertCleaningMedia, tape.AlertCleanNow}}, false, false, false},
+		"another flag meanwhile":       {Drive{Role: RoleAll, State: StateBusy, Cleaning: true, Alerts: []tape.Alert{tape.AlertTemperature}}, true, false, false},
+		"another flag":                 {Drive{Role: RoleAll, State: StateIdle, Alerts: []tape.Alert{tape.AlertTemperature}}, true, false, false},
+		"gone, and it has asked":       {Drive{Role: RoleAll, State: StateGone, Alerts: []tape.Alert{tape.AlertCleanPeriodic}}, true, true, false},
+		"replaced and gone":            {Drive{State: StateGone, Version: 2, Alerts: []tape.Alert{tape.AlertCleanNow, tape.AlertCleaningExpired}}, false, false, false},
+		"new":                          {Drive{State: StateNew, Version: 1}, true, false, true},
+		"new, and somebody said later": {Drive{State: StateNew, Version: 1, Dismissed: true}, false, false, false},
+		"replaced":                     {Drive{State: StateNew, Version: 2}, false, false, false},
+	} {
+		if you, clean, decide := tt.drive.NeedsYou(), tt.drive.AsksForCleaning(), tt.drive.Undecided(); you != tt.you || clean != tt.clean || decide != tt.decide {
+			t.Errorf("%s: needs somebody %t, asks for cleaning %t, waits for a decision %t; want %t, %t, %t", name, you, clean, decide, tt.you, tt.clean, tt.decide)
+		}
+	}
+	expired := Drive{Role: RoleAll, State: StateIdle, Alerts: []tape.Alert{tape.AlertCleaningExpired}}
+	if !expired.CartridgeExpired() || !expired.NeedsYou() {
+		t.Error("nobody hears that the cleaning cartridge is used up")
+	}
+}

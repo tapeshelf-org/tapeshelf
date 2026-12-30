@@ -39,7 +39,7 @@ func (a *App) ConnectDrive(ctx context.Context, arrival remote.Arrival, upgrade 
 }
 
 // DriveRefused notes that a computer with tape drives was refused because of its token, for
-// Settings › Drives, and returns what the computer is told. One whose token nobody knows can be accepted:
+// the page Drives, and returns what the computer is told. One whose token nobody knows can be accepted:
 // see AcceptComputer.
 func (a *App) DriveRefused(ctx context.Context, arrival remote.Arrival, err error) error {
 	if a.agents == nil {

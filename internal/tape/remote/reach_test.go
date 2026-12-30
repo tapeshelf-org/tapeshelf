@@ -124,7 +124,7 @@ func TestTheAgentConnectsAgain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Only the Agent knows that the connection is not encrypted, and says so for Settings › Drives.
+		// Only the Agent knows that the connection is not encrypted, and says so for the page Drives.
 		if got := c.Computer(); got.Name != "garage" || got.Scheme != "http" {
 			t.Errorf("the computer is %+v", got)
 		}

@@ -55,7 +55,7 @@ func TestDrivesPage(t *testing.T) {
 		"drives-another-computer": fixture.AnotherComputer, "drives-computer-off": fixture.ComputerOff,
 	} {
 		h := handlers(fixture.Open(scenario)).drives
-		rec := ask(h.Page, "GET", "/settings/drives", nil)
+		rec := ask(h.Page, "GET", "/drives", nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", scenario, rec.Code)
 		}
@@ -65,7 +65,7 @@ func TestDrivesPage(t *testing.T) {
 
 func TestDrivesPageWithoutItsData(t *testing.T) {
 	h := handlers(broken{fixture.Open(fixture.Everyday)}).drives
-	body := ask(h.Page, "GET", "/settings/drives", nil).Body.String()
+	body := ask(h.Page, "GET", "/drives", nil).Body.String()
 	if !strings.Contains(body, `<div id="settings-drives-list" class="error" role="alert">`) || !strings.Contains(body, copy.SettingsHotplug) || strings.Contains(body, "I/O") {
 		t.Errorf("want a message in place of the drives:\n%s", body)
 	}
@@ -686,7 +686,7 @@ func TestRefusedAndCalibrating(t *testing.T) {
 	vm.Refused = newRefused([]drives.Refused{{DriveInfo: info, Why: tape.Refusal(info, nil)}, {DriveInfo: tape.DriveInfo{Vendor: "HP", Model: "DAT 160"}, Why: "This is no LTO drive."}})
 	golden.Check(t, "drives-refused", DriveList(vm))
 
-	body := ask(handlers(refusing{fixture.Open(fixture.Everyday)}).drives.Page, "GET", "/settings/drives", nil).Body.String()
+	body := ask(handlers(refusing{fixture.Open(fixture.Everyday)}).drives.Page, "GET", "/drives", nil).Body.String()
 	if !strings.Contains(body, "Why not") || !strings.Contains(body, "1 drive that cannot be used") {
 		t.Errorf("the page does not tell about the refused drive: %s", body)
 	}
@@ -700,7 +700,7 @@ func (refusing) RefusedDrives() []drives.Refused { return []drives.Refused{{Why:
 // new drive.
 func TestDrivesForReaders(t *testing.T) {
 	h := handlers(finishing{fixture.Open(fixture.Migration)}).drives
-	body := askAs(access.Read, h.Page, "GET", "/settings/drives", nil).Body.String()
+	body := askAs(access.Read, h.Page, "GET", "/drives", nil).Body.String()
 	if strings.Contains(body, "<form") || strings.Contains(body, `hx-action="/`) || !strings.Contains(body, "Role: Finish open volumes, copy and read") {
 		t.Errorf("a reader gets %s", body)
 	}
@@ -725,7 +725,7 @@ func TestLastCleaning(t *testing.T) {
 
 // ejectForm is the form without the rest of the page, which has others.
 func ejectForm(h site) string {
-	_, form, _ := strings.Cut(ask(h.drives.Page, "GET", "/settings/drives", nil).Body.String(), `<form id="settings-drives-eject"`)
+	_, form, _ := strings.Cut(ask(h.drives.Page, "GET", "/drives", nil).Body.String(), `<form id="settings-drives-eject"`)
 	form, _, _ = strings.Cut(form, "</form>")
 	return form
 }
@@ -777,7 +777,7 @@ func TestEjectFormFromCompose(t *testing.T) {
 			t.Errorf("%s: the form is %s", value, form)
 		}
 	}
-	body := askAs(access.Read, handlers(fixture.Open(fixture.Everyday)).drives.Page, "GET", "/settings/drives", nil).Body.String()
+	body := askAs(access.Read, handlers(fixture.Open(fixture.Everyday)).drives.Page, "GET", "/drives", nil).Body.String()
 	if !strings.Contains(body, copy.SettingsEject) || strings.Contains(body, `name="eject" value="false"`) || strings.Contains(body, `<form id="settings-drives-eject"`) {
 		t.Errorf("somebody who may not change the settings gets %s", body)
 	}

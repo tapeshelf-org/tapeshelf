@@ -299,7 +299,7 @@ func TestSwitchingAComputerOff(t *testing.T) {
 			if c.readOnly {
 				scope = access.Read
 			}
-			body := askAs(scope, handlers(a).drives.Page, "GET", "/settings/drives", nil).Body.String()
+			body := askAs(scope, handlers(a).drives.Page, "GET", "/drives", nil).Body.String()
 			_, computers, _ := strings.Cut(body, `id="settings-drives-computers"`)
 			computers, _, _ = strings.Cut(computers, `id="settings-drives-eject"`)
 			for _, text := range c.says {
@@ -332,7 +332,7 @@ func TestSwitchingAComputerOff(t *testing.T) {
 func TestPowerForm(t *testing.T) {
 	a := &powered{household: open(t), hub: remote.HubState{Agents: []remote.AgentState{with(&remote.PowerState{})}}, list: []drives.Drive{{DriveInfo: workshopDrive, State: drives.StateIdle}}}
 	h := handlers(a)
-	page := ask(h.drives.Page, "GET", "/settings/drives", nil).Body.String()
+	page := ask(h.drives.Page, "GET", "/drives", nil).Body.String()
 	i := strings.Index(page, `aria-label="`+copy.PowerAfter+`"`)
 	if i < 0 {
 		t.Fatalf("no form: %s", page)

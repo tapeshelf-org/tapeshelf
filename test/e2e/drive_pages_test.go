@@ -52,13 +52,13 @@ func TestThePagesAboutANewDrive(t *testing.T) {
 				look := "/migration?" + with.Encode()
 
 				// Somebody thinks about buying one.
-				s.wantPage("/settings/drives", "What if I buy another drive")
+				s.wantPage("/drives", "What if I buy another drive")
 				s.wantPage(look, "You have none yet, so this page only shows the plan.", "There is nothing to apply before an "+name+" drive is connected.")
 				s.press("POST", plan, changed, url.Values{"version": {s.planMove(object{"generation": fmt.Sprintf("lto%d", int(g))}).Version}}, 409, "")
 
 				next := s.connect("NEW", g)
-				s.wantPage("/", "New drive", name, "See what changes", "Decide in Settings")
-				s.wantPage("/settings/drives", "Keep both drives", "Use this drive instead")
+				s.wantPage("/", "New drive", name, "See what changes", "Decide on the page Drives")
+				s.wantPage("/drives", "Keep both drives", "Use this drive instead")
 				s.wantPage(look, "was found next to your LTO-5 drive", "Finish Vol. 1 on LTO-5, then Vol. 2 on "+name)
 				only := "An " + name + " drive cannot read T001."
 				if page, err := s.process.request(http.MethodGet, look, nil); err != nil || strings.Contains(words(string(page)), only) == reads {
@@ -83,7 +83,7 @@ func TestThePagesAboutANewDrive(t *testing.T) {
 				s.press("POST", plan, changed, s.planForm(with), 200, "")
 				s.wantDrives("after it was applied", "DRIVE1 idle finish_volumes", "NEW idle all")
 				s.wantPage(look, "You applied this plan", "works next to your LTO-5 drive since then", "You can still change it.", "This is what you applied")
-				s.wantPage("/settings/drives", "What each role means", "Finish open volumes")
+				s.wantPage("/drives", "What each role means", "Finish open volumes")
 				if page, err := s.process.request(http.MethodGet, "/", nil); err != nil || strings.Contains(string(page), "See what changes") {
 					t.Errorf("the banner is still there, %v", err)
 				}

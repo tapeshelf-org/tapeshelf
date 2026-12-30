@@ -23,6 +23,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -106,10 +107,9 @@ func (h *DrivesHandler) Page(w http.ResponseWriter, r *http.Request) {
 		Knocks: live.Fragment(elsewhere.KnocksID), Computers: live.Fragment(computersID), Drives: live.Fragment(drivesID), Tapes: live.Fragment(tapesID), Eject: live.Fragment(ejectID), Writing: live.Fragment(writingID), Device: deviceOf(h.app.Drives()),
 		Finds: h.app.DriveDevice() == config.AnyDrive,
 	}
-	status := live.Fragment(summaryID)
-	vm.Frame = newFrame(live, Drives)
-	vm.Frame.Status = status
-	vm.Frame.Action = ui.BtnProps{Label: copy.SettingsDriveBuy, Href: routes.Migration(), Size: ui.Size40}
+	vm.Status = live.Fragment(summaryID)
+	vm.Shell = live.Shell(copy.Drives, layout.Drives)
+	vm.Buy = ui.BtnProps{Label: copy.SettingsDriveBuy, Href: routes.Migration(), Size: ui.Size40}
 	h.render.OK(w, r, DrivesPage(vm))
 }
 

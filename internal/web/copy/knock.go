@@ -1,7 +1,7 @@
 package copy
 
 // A computer with a drive that tries to connect with a token that is not valid here, and that somebody can
-// accept. The card is on the first page of the setup, in Settings › Drives and on the page Recovery. See "A computer
+// accept. The card is on the first page of the setup, on the page Drives and on the page Recovery. See "A computer
 // that knocks" in docs/drive-agent.md.
 const (
 	Knocks         = "Computers that want to connect"

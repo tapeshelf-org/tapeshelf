@@ -22,7 +22,7 @@ You need no blank tape for steps 1 to 5. You can end the setup without one and s
 - The folders that you want on tape are under `/storage` in the container ([Install](../install.md#4-write-composeyml), step 4).
 - The drive is connected and switched on, if you have it already ([Install](../install.md#7-connect-the-tape-drive), step 7). You can also do that later.
 
-The row at the top of every page of the setup shows the five steps, and a ✓ on those that are done. **Back** and the buttons that begin with "Next" lead from one step to the other, and you can go back to a step at any time. Until the setup has ended, the address of tapeshelf opens the setup again, at the step where you go on. The pages Collections, Jobs and Settings work already, if you need them.
+The row at the top of every page of the setup shows the five steps, and a ✓ on those that are done. **Back** and the buttons that begin with "Next" lead from one step to the other, and you can go back to a step at any time. Until the setup has ended, the address of tapeshelf opens the setup again, at the step where you go on. The pages Collections, Jobs, Drives and Settings work already, if you need them.
 
 ## 1. The drive
 

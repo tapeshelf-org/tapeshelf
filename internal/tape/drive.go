@@ -203,11 +203,18 @@ type Alert int
 const (
 	AlertReadFailure     Alert = 5
 	AlertWriteFailure    Alert = 6
+	AlertCleaningMedia   Alert = 11 // the tape in the drive is a cleaning cartridge
 	AlertCleanNow        Alert = 20
 	AlertCleanPeriodic   Alert = 21
 	AlertCleaningExpired Alert = 22 // the cleaning cartridge is used up
 	AlertTemperature     Alert = 36 // the drive is outside the temperatures that it allows
 )
+
+// AboutCleaning says whether the flag goes away with a cleaning, or only says that a cleaning cartridge is in
+// the drive.
+func (a Alert) AboutCleaning() bool {
+	return a == AlertCleaningMedia || a == AlertCleanNow || a == AlertCleanPeriodic || a == AlertCleaningExpired
+}
 
 // Tape is what a drive knows about the loaded tape without mounting it, from
 // the chip in the cartridge (MAM) and from the beginning of the tape.

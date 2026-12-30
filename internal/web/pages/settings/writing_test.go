@@ -19,7 +19,7 @@ import (
 // writingPart is the form without the rest of the page, with what a browser would send. The
 // list of folders is not in it, because sent reads no <textarea>.
 func writingPart(h site) (html string, form url.Values) {
-	_, html, _ = strings.Cut(ask(h.drives.Page, "GET", "/settings/drives", nil).Body.String(), `<form id="settings-writing"`)
+	_, html, _ = strings.Cut(ask(h.drives.Page, "GET", "/drives", nil).Body.String(), `<form id="settings-writing"`)
 	html, _, _ = strings.Cut(html, "</form>")
 	return html, sent(html)
 }
@@ -135,7 +135,7 @@ func TestWritingFromCompose(t *testing.T) {
 }
 
 func TestWritingForReaders(t *testing.T) {
-	body := askAs(access.Read, handlers(fixture.Open(fixture.Everyday)).drives.Page, "GET", "/settings/drives", nil).Body.String()
+	body := askAs(access.Read, handlers(fixture.Open(fixture.Everyday)).drives.Page, "GET", "/drives", nil).Body.String()
 	_, body, _ = strings.Cut(body, `<section id="settings-writing"`)
 	body, _, _ = strings.Cut(body, "</section>")
 	if !strings.Contains(body, `value="2000"`) || strings.Contains(body, ` name="writing.`) || strings.Contains(body, "type=\"submit\"") || !strings.Contains(body, copy.SettingsReadOnly) {

@@ -78,7 +78,7 @@ func NewCard(id string, news app.Buffer) CardVM {
 				title, story = copy.BufferChanges, NewStory(s, news.Folder.Path, news.StageBelow)
 			}
 			vm.Asks = append(vm.Asks, AskVM{
-				Title: title, Story: story, HowURL: routes.SettingsBuffer(), Short: len(vm.Asks) > 0, Answer: Answers(s.Path, id),
+				Title: title, Story: story, HowURL: routes.Buffer(), Short: len(vm.Asks) > 0, Answer: Answers(s.Path, id),
 			})
 		} else if s.Before != nil {
 			vm.Better = append(vm.Better, NewBetter(s))

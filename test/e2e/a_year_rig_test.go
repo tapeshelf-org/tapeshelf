@@ -533,7 +533,7 @@ func (y *year) look(tapes []api.Tape) {
 	y.t.Helper()
 	pages := []string{"/"}
 	const turns = 4 // because the pages are many
-	for i, page := range []string{"/jobs", "/jobs/history", "/problems", "/tapes", "/files", "/restore", "/trips", "/labels", "/changes", "/collections", "/settings/drives", "/settings/catalog", "/settings/notifications"} {
+	for i, page := range []string{"/jobs", "/jobs/history", "/problems", "/tapes", "/files", "/restore", "/trips", "/labels", "/changes", "/collections", "/drives", "/settings/catalog", "/settings/notifications"} {
 		if i%turns == y.phases%turns {
 			pages = append(pages, page)
 		}

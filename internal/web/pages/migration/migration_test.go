@@ -210,7 +210,7 @@ func TestDriveFooter(t *testing.T) {
 		{fixture.Everyday, "", "Needs 3 blank LTO-7 tapes by the next snapshot. There is nothing to apply before an LTO-7 drive is connected.", ""},
 	} {
 		vm := newDrive(of(t, tt.scenario, tt.query), golden.Now)
-		if vm.Footer.Text != tt.text || vm.Footer.Do.Label != tt.apply || vm.Footer.Back != (ui.Link{Label: "Keep writing to LTO-5 only", Href: routes.SettingsDrives()}) {
+		if vm.Footer.Text != tt.text || vm.Footer.Do.Label != tt.apply || vm.Footer.Back != (ui.Link{Label: "Keep writing to LTO-5 only", Href: routes.Drives()}) {
 			t.Errorf("%s %s: %+v", tt.scenario, tt.query, vm.Footer)
 		}
 	}

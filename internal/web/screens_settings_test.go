@@ -12,12 +12,12 @@ import (
 var settingsBuilders = map[string]builder{
 	"Settings": {"GET", routes.Settings(), "GET /settings"},
 
-	"SettingsDrives": {"GET", routes.SettingsDrives(), "GET /settings/drives"},
-	"SettingsDrive":  {"GET", strings.Split(routes.SettingsDrive("a b/c"), "#")[0], "GET /settings/drives"}, // a server never gets the rest
+	"Drives":    {"GET", routes.Drives(), "GET /drives"},
+	"DriveCard": {"GET", strings.Split(routes.DriveCard("a b/c"), "#")[0], "GET /drives"}, // a server never gets the rest
 
-	"SettingsBuffer": {"GET", routes.SettingsBuffer(), "GET /settings/buffer"},
-	"BufferCheck":    {"POST", routes.BufferCheck(), "POST /storage/buffer/check"},
-	"BufferAnswer":   {"POST", routes.BufferAnswer("/storage/a b", "not_now"), "POST /storage/buffer/answer"},
+	"Buffer":       {"GET", routes.Buffer(), "GET /drives/buffer"},
+	"BufferCheck":  {"POST", routes.BufferCheck(), "POST /storage/buffer/check"},
+	"BufferAnswer": {"POST", routes.BufferAnswer("/storage/a b", "not_now"), "POST /storage/buffer/answer"},
 
 	"SettingsNotify": {"GET", routes.SettingsNotify(), "GET /settings/notifications"},
 

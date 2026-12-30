@@ -2,7 +2,6 @@ package copy
 
 // The pages of the settings, which are tabs.
 const (
-	SettingsDrives  = "Drives"
 	SettingsNotify  = "Notifications"
 	SettingsAccess  = "Access & API"
 	SettingsCatalog = "Catalog & previews"
@@ -37,11 +36,14 @@ func SettingsFieldError(label, reason string) string { return label + " " + reas
 // SettingsFieldName is a field in the middle of an error about another one.
 func SettingsFieldName(label string) string { return "“" + label + "”" }
 
-// Drives.
+// The page Drives.
 const (
+	SettingsDrivesList   = "Drives and computers"
+	SettingsDrivesConfig = "Configuration"
+
 	SettingsDrivesNone    = "No drive is connected"
-	SettingsDrivesHow     = "Connect a drive, or switch it on. It appears here within a few seconds. If it does not, tapeshelf may not see the tape devices: the box below has what compose.yml needs, and the log says what is in the way."
-	SettingsDrivesNotSet  = "TAPESHELF_DRIVE_DEVICE is not set, so tapeshelf does not look for a drive. The box below has the lines that compose.yml needs. Then start the container again."
+	SettingsDrivesHow     = "Connect a drive, or switch it on. It appears here within a few seconds. If it does not, tapeshelf may not see the tape devices: “New drives without a restart” on this page has what compose.yml needs, and the log says what is in the way."
+	SettingsDrivesNotSet  = "TAPESHELF_DRIVE_DEVICE is not set, so tapeshelf does not look for a drive. “New drives without a restart” on this page has the lines that compose.yml needs. Then start the container again."
 	SettingsDrivesChoose  = "none of them gets jobs until you choose one"
 	SettingsDrivesUnused  = "it gets no jobs until you choose it"
 	SettingsDrivesStaging = "tape copies go through the staging folder"
@@ -226,7 +228,7 @@ func SettingsDriveSince(n, day string) string  { return n + ", since " + day }
 
 // SettingsDrivesAt is for an installation that looks at one device only.
 func SettingsDrivesAt(device string) string {
-	return "tapeshelf looks only at " + device + ", as TAPESHELF_DRIVE_DEVICE says, and finds no tape drive there. Connect the drive, or switch it on. The name can be another one now; with the lines in the box below, that does not matter."
+	return "tapeshelf looks only at " + device + ", as TAPESHELF_DRIVE_DEVICE says, and finds no tape drive there. Connect the drive, or switch it on. The name can be another one now; with the lines in “New drives without a restart” on this page, that does not matter."
 }
 
 // SettingsDrivesOn says on which other computers n of the drives are: "on the computer workshop", or
@@ -622,7 +624,7 @@ func SettingsTokenScope(scope string) (name, note string) {
 	case "admin":
 		return "Everything", "Also changes the settings, creates tokens and recovers the catalog."
 	case "drive":
-		return "Connect a tape drive", "Only for another computer with a tape drive; Settings › Drives has the steps. Whoever has this token can act as a drive and gets the files that jobs write to it, so keep the token as safe as your files. It can do nothing else, and opens no page."
+		return "Connect a tape drive", "Only for another computer with a tape drive; the page Drives has the steps. Whoever has this token can act as a drive and gets the files that jobs write to it, so keep the token as safe as your files. It can do nothing else, and opens no page."
 	}
 	return scope, ""
 }

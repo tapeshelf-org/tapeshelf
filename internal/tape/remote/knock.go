@@ -55,6 +55,10 @@ type Knock struct {
 	Token string
 }
 
+// CanBeAccepted says that the computer waits for somebody to accept it. One whose token was revoked needs
+// a new token, and one that was accepted connects by itself.
+func (k Knock) CanBeAccepted() bool { return k.Revoked.IsZero() && k.Accepted.IsZero() }
+
 // knocking is a Knock with what nobody outside has to know.
 type knocking struct {
 	Knock
@@ -104,7 +108,7 @@ func (h *Hub) Knock(a Arrival, s Stranger) error {
 	case !listed:
 		err = fault.New(fault.Unauthorized, "tapeshelf does not know the token of this computer, and shows no more computers like it for now. Make a new token in Settings › Access & API.")
 	default:
-		err = fault.New(fault.Unauthorized, "tapeshelf does not know the token of this computer, which has the code %s. Somebody can accept the computer in Settings › Drives. If tapeshelf shows the same code there, it is this one.", k.Code)
+		err = fault.New(fault.Unauthorized, "tapeshelf does not know the token of this computer, which has the code %s. Somebody can accept the computer on the page Drives. If tapeshelf shows the same code there, it is this one.", k.Code)
 	}
 	if !quiet {
 		h.refuse(Event{From: a.From, Code: err.Code, Reason: err.Message, TokenCode: k.Code}, err)

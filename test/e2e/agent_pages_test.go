@@ -15,14 +15,14 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/notify/notifytest"
 )
 
-// The computer with the drive is on only for backups. Settings › Drives shows it, and while it is
+// The computer with the drive is on only for backups. The page Drives shows it, and while it is
 // off, a job waits for it: Jobs and Overview say so, and a message asks to switch it on.
 func TestTheComputerWithTheDriveIsOff(t *testing.T) {
 	with := setup{told: &notifytest.Recorder{}, env: []string{"TAPESHELF_BASE_URL=" + baseURL, "TAPESHELF_QUIET_FROM=00:00", "TAPESHELF_QUIET_TO=00:00"}}
 	play(t, with, func(t *testing.T, s *scenario) {
 		workshop := s.realComputerWith("WORKSHOP")
 		s.onlyThere(workshop)
-		s.wantPage("/settings/drives", "workshop The computer with the drive · token WORKSHOP Connected", "tapeshelf e2e",
+		s.wantPage("/drives", "workshop The computer with the drive · token WORKSHOP Connected", "tapeshelf e2e",
 			"Spool files wait on the disk of the computer for the tape Size", " in workshop Serial WORKSHOP",
 			"Without a TLS address, everybody in your network can read the token and the files.") // it reaches tapeshelf with http://
 		if agents := get[api.DriveAgents](s, "/api/v1/drive-agents"); len(agents.Computers) != 1 || agents.Computers[0].Name != "workshop" ||
@@ -46,7 +46,7 @@ func TestTheComputerWithTheDriveIsOff(t *testing.T) {
 		const waits = "1 job waits. Switch on the computer with the drive."
 		s.wantPage("/jobs", waits, "The drive is in workshop, which is not connected since")
 		s.wantPage("/", waits)
-		s.wantPage("/settings/drives", "workshop The computer with the drive · token WORKSHOP Not connected", "1 job waits for its drive.")
+		s.wantPage("/drives", "workshop The computer with the drive · token WORKSHOP Not connected", "1 job waits for its drive.")
 		// Everything that needs no tape works meanwhile.
 		s.wantPage("/files")
 		s.wantTold("within the grace")
@@ -128,7 +128,7 @@ func TestAComputerIsSwitchedOff(t *testing.T) {
 		workshop := s.realComputerWith("WORKSHOP")
 		s.onlyThere(workshop)
 		s.refused("conflict", button, nil) // its settings do not allow it
-		s.wantPage("/settings/drives", "Tapeshelf cannot switch this computer off")
+		s.wantPage("/drives", "Tapeshelf cannot switch this computer off")
 		workshop.allow()
 
 		s.nas.games("games", 2)
@@ -139,7 +139,7 @@ func TestAComputerIsSwitchedOff(t *testing.T) {
 		if workshop.requested() {
 			t.Fatal("it was switched off while a job waits for a tape")
 		}
-		s.wantPage("/settings/drives", "It stays on, because job #")
+		s.wantPage("/drives", "It stays on, because job #")
 		workshop.drive.insert(s.blank())
 		s.waitUntil(id, "the files", func(j api.Job) bool { return j.Progress != nil && j.Progress.DoneBytes > 0 })
 		s.refused("drive_busy", button, nil)
@@ -160,7 +160,7 @@ func TestAComputerIsSwitchedOff(t *testing.T) {
 		if d := get[api.Drive](s, "/api/v1/drives/WORKSHOP"); d.SwitchedOffAt == nil || time.Since(*d.SwitchedOffAt) > time.Minute {
 			t.Errorf("the drive was switched off at %v", d.SwitchedOffAt)
 		}
-		s.wantPage("/settings/drives", "token WORKSHOP Switched off Switched off by tapeshelf at ", "No job waits for its drive.")
+		s.wantPage("/drives", "token WORKSHOP Switched off Switched off by tapeshelf at ", "No job waits for its drive.")
 		s.wantPage("/jobs", "Switched off by tapeshelf at ")
 		s.wantPage("/", "Switched off by tapeshelf at ")
 		s.pass(12 * time.Hour)
@@ -189,6 +189,6 @@ func TestAComputerIsSwitchedOff(t *testing.T) {
 		if !workshop.requested() {
 			t.Error("the button has done nothing")
 		}
-		s.wantPage("/settings/drives", "Switched off by tapeshelf at ")
+		s.wantPage("/drives", "Switched off by tapeshelf at ")
 	})
 }

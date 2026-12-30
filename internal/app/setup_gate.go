@@ -41,7 +41,7 @@ var duringSetup = []struct {
 	{"a test asks there whether it may erase a tape, and a scan says there what it could not read", []string{
 		"GET /problems", "POST /problems/{id}/resolve", "POST /scan/confirm-deleted",
 	}},
-	{"Setup storage measures the mounts, and says if a source needs a buffer", []string{"POST /storage/mounts/check", "GET /settings/buffer", "POST /storage/buffer/check", "POST /storage/buffer/answer"}},
+	{"Setup storage measures the mounts, and says if a source needs a buffer", []string{"POST /storage/mounts/check", "GET /drives/buffer", "GET /settings/buffer", "POST /storage/buffer/check", "POST /storage/buffer/answer"}},
 	{"Setup data looks for collections, and makes and changes them", []string{
 		"POST /scan", "POST /scan/cancel", "POST /setup/suggestions/{id}/accept", "DELETE /setup/suggestions/{id}/accept",
 		"PUT /storage/exclusions",
@@ -56,7 +56,7 @@ var duringSetup = []struct {
 		"GET /labels/pdf", "POST /labels/pdf", "GET /labels/test-print", "POST /labels/test-print",
 	}},
 	{"the settings can be needed for any step, also the password of a share or a token", []string{
-		"GET /settings", "GET /settings/notifications", "GET /settings/catalog", "GET /collections/{id}/previews/delete", "GET /settings/drives", "GET /settings/access",
+		"GET /settings", "GET /settings/notifications", "GET /settings/catalog", "GET /collections/{id}/previews/delete", "GET /drives", "GET /settings/drives", "GET /settings/access",
 		"PATCH /settings", "POST /settings/notifications/test", "POST /catalog/backup",
 		"POST /tokens", "DELETE /tokens/{id}",
 	}},

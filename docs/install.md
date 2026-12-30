@@ -23,7 +23,7 @@ This page is for somebody who has a NAS with Docker and an LTO drive, and has ne
 - **A NAS or another computer with Linux** and an x86-64 processor, on which you may run commands as root.
 - **Docker** with Compose 2 or newer, and with Buildx, which builds the image. Both come with the packages of Docker. The packages of Debian have them apart: `sudo apt install docker.io docker-compose docker-buildx`.
 - **A tape drive** of LTO-5 or newer, from HP, HPE, IBM or Quantum, on SAS or Fibre Channel. An LTO-10 drive has to be from IBM. Older drives and tapes cannot use LTFS, in which tapeshelf keeps everything. You can install tapeshelf without it and connect it later.
-- **Memory:** 4 GB that are free. tapeshelf takes up to 2 GB of them for each drive, and only while it writes a tape. Settings › Drives, or `TAPESHELF_BUFFER_MB`, changes that.
+- **Memory:** 4 GB that are free. tapeshelf takes up to 2 GB of them for each drive, and only while it writes a tape. The page Drives, or `TAPESHELF_BUFFER_MB`, changes that.
 - **A local disk** for the catalog. A network share does not work, because SQLite cannot lock files there. The catalog takes about 300 bytes for each of your files. If a collection has an exporter ([product.md](product.md#summaries), "Summaries"), add twice the room of its pictures, which is at most 4 GiB for each such collection, because the new ones can arrive before the old ones were made small. After that, about 30 KB stay for each picture. An answer is refused if it would leave less free than the catalog takes and 2 GB more.
 - **Room for one whole tape on a disk**, from 1.5 TB for LTO-5 to 18 TB for LTO-9, if you want to copy tapes with only one drive. A small folder is enough for the beginning.
 - **With LTO-8 or newer and a network of one gigabit: a fast disk for `staging`.** Such a drive cannot write slowly enough for the 110 MB/s of the network. So the files go through a buffer in `staging`, of up to 100 GB (`TAPESHELF_STAGING_GB`), which is filled while it is emptied to the tape. The disk has to read faster than 112 MB/s for LTO-8, 177 for LTO-9 and 162 for LTO-10 to keep the tape running, and at best while it is written, which an SSD does; many hard disks do not. LTO-5 to LTO-7 take files directly from the network. If your data is on disks in the same computer, look at the step Storage of the setup: it measures them.
@@ -225,7 +225,7 @@ To restore files to where they were, their folder must be without `:ro` as long 
 
 ### 7. Connect the tape drive
 
-tapeshelf does not touch any drive before you allow it with `TAPESHELF_DRIVE_DEVICE`. With `auto` it finds every tape drive of the NAS by itself, also one that you switch on later. These lines are needed for it. All but the last are in the example of step 4 already. The pages Drive, in the setup, and Settings › Drives show the same lines.
+tapeshelf does not touch any drive before you allow it with `TAPESHELF_DRIVE_DEVICE`. With `auto` it finds every tape drive of the NAS by itself, also one that you switch on later. These lines are needed for it. All but the last are in the example of step 4 already. The page Drive of the setup and the page Drives show the same lines.
 
 ```yaml
     volumes:
@@ -574,7 +574,7 @@ A token works without the sign-in of the proxy, from everywhere. Revoke it in th
 
 ## A drive in another computer
 
-The tape drive does not have to be in the NAS. A computer that is on only for backups can have it, and run the same image with the command `tapeshelf drive-agent`. That program connects to tapeshelf, opens no port and keeps no catalog. Its drive is in Settings › Drives like one in the NAS, and the jobs use it while the computer is on. [drive-agent.md](drive-agent.md) has the design.
+The tape drive does not have to be in the NAS. A computer that is on only for backups can have it, and run the same image with the command `tapeshelf drive-agent`. That program connects to tapeshelf, opens no port and keeps no catalog. Its drive is on the page Drives like one in the NAS, and the jobs use it while the computer is on. [drive-agent.md](drive-agent.md) has the design.
 
 ### 1. Make a token
 
@@ -589,17 +589,17 @@ The file has to belong to root, and with these commands it does. The agent runs 
 
 ### 2. Write compose.agent.yml
 
-Build the image on that computer too, as in [step 2](#2-build-the-image) of the installation, from the same source as on the NAS. If one side is so much newer that they do not understand each other, the connection is refused, and Settings › Drives says which side is older. The card of the computer there shows both versions next to each other. Copy `compose.agent.yml` from the repository and change three things:
+Build the image on that computer too, as in [step 2](#2-build-the-image) of the installation, from the same source as on the NAS. If one side is so much newer that they do not understand each other, the connection is refused, and the page Drives says which side is older. The card of the computer there shows both versions next to each other. Copy `compose.agent.yml` from the repository and change three things:
 
-- `TAPESHELF_AGENT_SERVER` is the address of tapeshelf, as in the browser. `http://` with the address of the NAS works too, without a proxy, but then everybody in your network can read the token and the files; the agent says so in its log, and Settings › Drives on the card of the computer.
-- `hostname` is the name that Settings › Drives, Jobs and the messages show for the computer.
-- The volume `/spool` should be on a fast disk with room for `TAPESHELF_AGENT_SPOOL_GB`, 200 GB by default. Files wait there until the tape can run without stopping. Settings › Drives shows how fast that disk is, which part of the way to the tape is the slowest, and whether a larger spool would help.
+- `TAPESHELF_AGENT_SERVER` is the address of tapeshelf, as in the browser. `http://` with the address of the NAS works too, without a proxy, but then everybody in your network can read the token and the files; the agent says so in its log, and the page Drives does on the card of the computer.
+- `hostname` is the name that the page Drives, Jobs and the messages show for the computer.
+- The volume `/spool` should be on a fast disk with room for `TAPESHELF_AGENT_SPOOL_GB`, 200 GB by default. Files wait there until the tape can run without stopping. The page Drives shows how fast that disk is, which part of the way to the tape is the slowest, and whether a larger spool would help.
 
 Keep `stop_grace_period: 10m`: when the computer shuts down, LTFS still writes the index to the tape.
 
 **Switch off automatic sleep**, at least while jobs run. A computer that sleeps ends the connection, also in the middle of a tape. While the computer is off, jobs that need its drive wait. Everything else works. Overview and Jobs say "1 job waits. Switch on the computer with the drive.", with about how long the jobs take, and after ten minutes a message says the same, by the rule "A tape needs changing" in Settings › Notifications.
 
-Start it with `docker compose -f compose.agent.yml up -d`. Within a few seconds, Settings › Drives shows the computer and its drive, and so does the first page of the setup. If it is the only drive that tapeshelf has ever seen, it gets all jobs by itself. Otherwise it is new and gets no jobs until you give it a role there.
+Start it with `docker compose -f compose.agent.yml up -d`. Within a few seconds, the page Drives shows the computer and its drive, and so does the first page of the setup. If it is the only drive that tapeshelf has ever seen, it gets all jobs by itself. Otherwise it is new and gets no jobs until you give it a role there.
 
 ### 3. Let the upgrade through the proxy
 
@@ -628,7 +628,7 @@ and this location next to the others of tapeshelf. The request has a token, so i
 
 `X-Forwarded-For` is only for a computer that you have to recognise before you accept it: the page then shows its address, as the proxy says it. Without this line, nginx passes on what the computer itself has sent.
 
-Without the two headers, tapeshelf answers `426`. Settings › Drives then says under "A computer was refused" that the proxy has to pass on the headers `Upgrade` and `Connection`, and so does the log of the agent. Both sides send a ping when nothing has come for 15 seconds, so the 60 seconds of `proxy_read_timeout` are enough.
+Without the two headers, tapeshelf answers `426`. The page Drives then says under "A computer was refused" that the proxy has to pass on the headers `Upgrade` and `Connection`, and so does the log of the agent. Both sides send a ping when nothing has come for 15 seconds, so the 60 seconds of `proxy_read_timeout` are enough.
 
 ### 4. Let tapeshelf switch the computer off
 
@@ -645,7 +645,7 @@ systemctl enable --now tapeshelf-poweroff.path
 
 Then take the `#` away in `compose.agent.yml` from the volume with `/srv/tapeshelf/poweroff` and from `TAPESHELF_AGENT_POWEROFF_DIR`, and run `docker compose -f compose.agent.yml up -d`. The log of the agent says "tapeshelf may switch this computer off when nothing uses its drives", or why it cannot. For another folder, change it in `compose.agent.yml` and in both files of systemd.
 
-In **Settings › Drives**, the card of the computer now has the button **Switch off**, and the choice **Switch off when nothing has needed it for**. [A drive in another computer](user/another-computer.md#let-it-switch-itself-off) says when it goes off by itself.
+On **Drives**, the card of the computer now has the button **Switch off**, and the choice **Switch off when nothing has needed it for**. [A drive in another computer](user/another-computer.md#let-it-switch-itself-off) says when it goes off by itself.
 
 - **The computer decides itself whether it is safe**, whatever tapeshelf asks for. It stays on while a tape is mounted, loaded, ejected, formatted, erased, checked or tested, while a drive is cleaned or measures a new tape, and while files wait in the spool that are not on a tape.
 - **A request is used once.** It is deleted before the computer goes off, and one that is older than five minutes, or that is there when the computer starts, does nothing.
@@ -803,7 +803,7 @@ You need this when the disk with `data` is broken, when tapeshelf says that the 
 
    The page says what is new in the catalog. A script can do the same with `POST /api/v1/recovery/read-tape`; see [api.md](api.md#catalog-and-recovery), "Catalog and recovery". If the page says that the files were not added, see [A tape that is not added](#a-tape-that-is-not-added).
 
-6. Create new API tokens. They are not in a backup, so that one that you have revoked does not come back. A computer with a tape drive needs no new one: open Settings › Drives and press "Accept this computer", as in the next section.
+6. Create new API tokens. They are not in a backup, so that one that you have revoked does not come back. A computer with a tape drive needs no new one: open the page Drives and press "Accept this computer", as in the next section.
 
 7. When everything is right, delete the old files: `sudo rm -r data/old`.
 

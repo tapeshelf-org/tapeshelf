@@ -169,7 +169,7 @@ func HasPlan(g tape.Generation, all []drives.Drive, tapes []library.Tape) bool {
 // before another one took its place is none of them.
 func NewDrivesOf(all []drives.Drive, tapes []library.Tape) (found []NewDrive) {
 	for _, d := range all {
-		if d.State != drives.StateNew || d.Dismissed || d.Replaced() {
+		if !d.Undecided() {
 			continue
 		}
 		one := NewDrive{Drive: d, HasPlan: HasPlan(d.Generation, all, tapes)}

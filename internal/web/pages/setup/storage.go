@@ -217,7 +217,7 @@ func needBuffer(sources []buffer.Source) (all []AdviceVM) {
 		all = append(all, AdviceVM{
 			Box: ui.BoxWarn, Title: copy.SetupAdviceBuffer(s.Path),
 			Text: copy.SetupAdviceBufferIs(format.Rate(s.Speed), format.Rate(p.DiskSpeed), format.Generation(p.Tape.Generation), format.CountOf(p.Without.Stops, "time", "times")),
-			Link: ui.Link{Label: copy.SetupAdviceBufferDo, Href: routes.SettingsBuffer()},
+			Link: ui.Link{Label: copy.SetupAdviceBufferDo, Href: routes.Buffer()},
 		})
 	}
 	return all

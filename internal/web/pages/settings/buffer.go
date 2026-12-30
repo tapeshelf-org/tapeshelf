@@ -69,7 +69,7 @@ func NewBuffer(rd render.Renderer, live *sse.Live, a BufferApp, now func() time.
 func (h *BufferHandler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
 	vm := BufferPageVM{Steps: live.Fragment(bufferStepsID), Folder: live.Fragment(bufferFolderID), Others: live.Fragment(bufferOthersID), Mounts: live.Fragment(bufferMountsID)}
-	vm.Shell = live.Shell(copy.BufferTitle, layout.Settings)
+	vm.Shell = live.Shell(copy.BufferTitle, layout.Drives)
 	h.render.OK(w, r, BufferPage(vm))
 }
 

@@ -37,7 +37,7 @@ func Year(storage string) []Screen {
 		mockup(25, routes.TapeLost("T002")),
 		mockup(26, routes.TapeRebuild("T001")), // lost in July
 		mockup(27, routes.Recovery()),          // after the recovery of November
-		mockup(28, routes.SettingsDrives()),
+		mockup(28, routes.Drives()),
 		mockup(29, routes.SettingsNotify()),
 		mockup(30, routes.SettingsAccess()),
 		mockup(31, routes.SettingsCatalog()),
@@ -68,7 +68,7 @@ func Year(storage string) []Screen {
 		beside(routes.CollectionFilesWith("projects-docs", routes.FilesView{Folder: docs}), ""),
 		beside(routes.CollectionItemsWith("photos", routes.ItemsView{Folder: path.Join(storage, "photos")}), ""),
 		beside(routes.TapeFiles("T101"), in(fixture.Everyday, routes.TapeFiles("T009"))), // a chain of snapshots
-		beside(routes.SettingsBuffer(), in(fixture.Everyday, routes.SettingsBuffer())),
+		beside(routes.Buffer(), in(fixture.Everyday, routes.Buffer())),
 	}
 }
 

@@ -8,18 +8,40 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/cleaning"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/selftest"
 )
 
 // Drives returns all drives that were ever connected, the oldest first. There may
 // be none.
 func (a *App) Drives() []drives.Drive {
+	if a.drives == nil {
+		return nil // in tests without a drive
+	}
 	list := a.drives.List()
 	off := a.DriveAgents().Off
 	for i := range list {
 		list[i].OffSince = offSince(list[i], off)
 	}
 	return list
+}
+
+// NeedYou counts the computers and drives on the page Drives that wait for a person: a computer that can
+// be accepted, and a drive with an active TapeAlert flag or without a decision. It is the number next to Drives
+// in the menu.
+// The page decides with the same methods what it asks for, so the two agree. No drive is asked.
+func NeedYou(hub remote.HubState, list []drives.Drive) (n int) {
+	for _, k := range hub.Knocks {
+		if k.CanBeAccepted() {
+			n++
+		}
+	}
+	for _, d := range list {
+		if d.NeedsYou() {
+			n++
+		}
+	}
+	return n
 }
 
 // offSince is drives.Drive.OffSince. off is remote.HubState.Off.

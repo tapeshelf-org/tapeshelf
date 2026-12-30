@@ -1,6 +1,6 @@
 // Package elsewhere is about a tape drive in another computer, see docs/drive-agent.md: the card
 // that asks to switch that computer on, which Overview and Jobs have as a fragment, and what the
-// spool of such a drive says about the way of the files, which Jobs and Settings › Drives show.
+// spool of such a drive says about the way of the files, which Jobs and Drives show.
 package elsewhere
 
 import (

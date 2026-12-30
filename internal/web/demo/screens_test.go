@@ -93,8 +93,8 @@ func TestEveryScreenHasItsPage(t *testing.T) {
 	rec := ask(h, "GET", URL("migration", routes.DevScreens()))
 	for _, want := range []string{
 		`<a href="/demo/fresh-install/setup">Setup: drive</a>`,
-		`<a href="/demo/migration/settings/drives">Settings · drives</a>`,
-		`<a href="/demo/another-computer/settings/drives">Settings · a drive on another computer</a>`,
+		`<a href="/demo/migration/drives">Settings · drives</a>`,
+		`<a href="/demo/another-computer/drives">Settings · a drive on another computer</a>`,
 		`<a href="/demo/computer-off/jobs">Jobs · the computer with the drive is off</a>`,
 		"Not served. The page /_tapeshelf/summary/index.html on the tape itself",
 		"No link leads here. Pages link to the summary",

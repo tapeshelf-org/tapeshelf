@@ -28,7 +28,7 @@ const tv = "/storage/tv"
 
 func TestBufferPage(t *testing.T) {
 	for name, scenario := range map[string]fixture.Scenario{"buffer": fixture.Everyday, "buffer-fresh": fixture.FreshInstall, "buffer-migration": fixture.Migration} {
-		rec := ask(handlers(fixture.Open(scenario)).buffer.Page, "GET", routes.SettingsBuffer(), nil)
+		rec := ask(handlers(fixture.Open(scenario)).buffer.Page, "GET", routes.Buffer(), nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", scenario, rec.Code)
 		}
@@ -228,7 +228,7 @@ func TestBufferButtons(t *testing.T) {
 			a := slowly(t, c.flow)
 			c.change(a)
 			h := handlers(a)
-			_, form, _ := strings.Cut(ask(h.buffer.Page, "GET", routes.SettingsBuffer(), nil).Body.String(), `<form id="`+c.form+`"`)
+			_, form, _ := strings.Cut(ask(h.buffer.Page, "GET", routes.Buffer(), nil).Body.String(), `<form id="`+c.form+`"`)
 			form, _, _ = strings.Cut(form, "</form>")
 			rec := ask(h.Save, "PATCH", "/settings", sent(form))
 			body := rec.Body.String()
@@ -248,7 +248,7 @@ func TestBufferAnswers(t *testing.T) {
 	a := slowly(t, nil)
 	a.now.Folder = storage.OwnFolder{Path: "/staging", State: storage.Missing}
 	h := handlers(a)
-	page := func() string { return ask(h.buffer.Page, "GET", routes.SettingsBuffer(), nil).Body.String() }
+	page := func() string { return ask(h.buffer.Page, "GET", routes.Buffer(), nil).Body.String() }
 	if body := page(); !strings.Contains(body, copy.BufferNotNow) || strings.Contains(body, copy.BufferAgain) {
 		t.Error(body)
 	}
@@ -275,7 +275,7 @@ func TestBufferAnswers(t *testing.T) {
 	}
 
 	for scope, forbidden := range map[access.Scope][]string{access.Read: {"<form", copy.BufferNotNow + "<", copy.BufferBoxCheck}} {
-		body := askAs(scope, h.buffer.Page, "GET", routes.SettingsBuffer(), nil).Body.String()
+		body := askAs(scope, h.buffer.Page, "GET", routes.Buffer(), nil).Body.String()
 		for _, text := range forbidden {
 			if strings.Contains(body, text) {
 				t.Errorf("%s gets %s", scope, text)

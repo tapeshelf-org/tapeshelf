@@ -2,19 +2,21 @@ package routes
 
 import "net/url"
 
-// The pages of the settings.
+// The page Drives and the pages of the settings.
 
-func Settings() string { return "/settings" }
+// Drives is the page with the drives, the computers that have them, and their configuration.
+func Drives() string { return "/drives" }
 
-func SettingsDrives() string { return "/settings/drives" }
-
-// SettingsDrive is the card of a drive on that page.
-func SettingsDrive(serial string) string {
-	return SettingsDrives() + "#settings-drives-list-" + url.PathEscape(serial)
+// DriveCard is the card of a drive on that page.
+func DriveCard(serial string) string {
+	return Drives() + "#settings-drives-list-" + url.PathEscape(serial)
 }
 
-// SettingsBuffer is the page about the buffer for slow folders.
-func SettingsBuffer() string { return "/settings/buffer" }
+// Buffer is the page about the buffer for slow folders.
+func Buffer() string { return Drives() + "/buffer" }
+
+// Settings is the first page of the settings, the one about the notifications.
+func Settings() string { return "/settings" }
 
 func SettingsNotify() string { return "/settings/notifications" }
 

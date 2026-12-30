@@ -49,7 +49,7 @@ func TestSetUpABuffer(t *testing.T) {
 		t.Fatalf("the keyboard does not get to the steps: %q", all)
 	}
 	p.press(kb.Enter)
-	p.waitUntil("the page has the steps", at(routes.SettingsBuffer(), steps)+` && document.body._htmx?.sse?.status === 200`)
+	p.waitUntil("the page has the steps", at(routes.Buffer(), steps)+` && document.body._htmx?.sse?.status === 200`)
 	if got := value[string](p, tooWide) + value[string](p, tooSmall); got != "" {
 		t.Errorf("on a phone: %s", got)
 	}

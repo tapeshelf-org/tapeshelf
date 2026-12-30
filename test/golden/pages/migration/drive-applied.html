@@ -1,7 +1,7 @@
 <form id="migration-drive" class="stack" action="/migration" hx-get="/migration" hx-include="this" hx-trigger="change, htmx:after:settle from:#migration-changed delay:50ms" hx-select="#migration-drive" hx-select-oob="#migration-footer:outerMorph" hx-target="#migration-drive" hx-swap="outerMorph" hx-sync="replace" hx-replace-url="true">
   <header class="header">
     <div class="header-text">
-      <a class="header-back" href="/settings/drives">← Drives</a>
+      <a class="header-back" href="/drives">← Drives</a>
       <h1>Moving to LTO-7</h1>
       <p>You applied this plan on Dec 15, 21:24. The LTO-7 drive works next to your LTO-5 drive since then. You can still change it.&#32;</p>
     </div>
@@ -237,7 +237,7 @@
 </form>
 <div id="migration-footer">
   <footer class="footer">
-    <a class="btn btn--40" href="/settings/drives">Back to Drives</a>
+    <a class="btn btn--40" href="/drives">Back to Drives</a>
     <p class="grow caption" role="status">Needs 3 blank LTO-7 tapes by the next snapshot. This is what you applied</p>&#32;
     <button type="button" id="migration-changed:post:/migration/apply:plan" class="btn btn--primary btn--40" hx-action="/migration/apply" hx-method="post" hx-target="#migration-changed" hx-swap="outerMorph" hx-sync="#migration-changed:queue all" form="migration-drive" hx-vals="{&#34;version&#34;:&#34;demo&#34;}" aria-disabled="true">Apply the changes</button>
   </footer>

@@ -285,6 +285,14 @@ func check(t *testing.T, answers *answers, s fixture.Scenario, url string) (foun
 		}
 		return found
 	}
+	if rec.Code == http.StatusMovedPermanently { // an old address
+		to := rec.Header().Get("Location")
+		if !strings.HasPrefix(to, URL(s, "/")) {
+			t.Errorf("%s leads to %s, which is out of the scenario", url, to)
+		}
+		found.links = append(found.links, to)
+		return found
+	}
 	if rec.Code != http.StatusOK {
 		t.Errorf("%s: status %d", url, rec.Code)
 	}

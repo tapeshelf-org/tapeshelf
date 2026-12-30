@@ -21,15 +21,17 @@ const (
 	Tapes
 	Files
 	Jobs
+	Drives
 	Settings
 )
 
 // ShellVM is what Shell shows around a page. sse.Page.Shell returns it.
 type ShellVM struct {
-	Title    string // for the browser tab, without the name of the application
-	Section  Section
-	JobBadge templ.Component // JobBadge
-	Stream   Stream
+	Title      string // for the browser tab, without the name of the application
+	Section    Section
+	JobBadge   templ.Component // JobBadge
+	DriveBadge templ.Component // DriveBadge
+	Stream     Stream
 }
 
 // SetupVM is what LiveSetupShell shows around a step of the setup, and LiveRecoveryShell
@@ -43,6 +45,9 @@ type SetupVM struct {
 
 // JobBadgeID is the name of JobBadge as a fragment.
 const JobBadgeID = "shell-job-badge"
+
+// DriveBadgeID is the name of DriveBadge as a fragment.
+const DriveBadgeID = "shell-drive-badge"
 
 // Stream is the event stream that keeps a page current.
 type Stream struct {
@@ -83,12 +88,13 @@ const htmxConfig = `{"extensions": "sse", "morphIgnore": ["data-htmx-powered", "
 type sidebarLink struct {
 	label, url string
 	current    bool
-	jobs       bool
+	badge      templ.Component // or nil
 }
 
-func sidebarLinks(current Section) []sidebarLink {
+func sidebarLinks(vm ShellVM) []sidebarLink {
+	badges := map[Section]templ.Component{Jobs: vm.JobBadge, Drives: vm.DriveBadge}
 	link := func(s Section, label, url string) sidebarLink {
-		return sidebarLink{label: label, url: url, current: s == current, jobs: s == Jobs}
+		return sidebarLink{label: label, url: url, current: s == vm.Section, badge: badges[s]}
 	}
 	return []sidebarLink{
 		link(Overview, copy.Overview, routes.Overview()),
@@ -96,6 +102,7 @@ func sidebarLinks(current Section) []sidebarLink {
 		link(Tapes, copy.Tapes, routes.Tapes()),
 		link(Files, copy.Files, routes.Files()),
 		link(Jobs, copy.Jobs, routes.Jobs()),
+		link(Drives, copy.Drives, routes.Drives()),
 		link(Settings, copy.Settings, routes.Settings()),
 	}
 }

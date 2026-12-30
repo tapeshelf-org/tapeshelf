@@ -86,7 +86,7 @@ func (a *App) Notices() []notices.Event {
 		},
 		{
 			Name: config.EventBufferNeeded, Find: a.bufferNotices,
-			Several: several(copy.NoticeBuffers, "folder", "folders"), Page: routes.SettingsBuffer(),
+			Several: several(copy.NoticeBuffers, "folder", "folders"), Page: routes.Buffer(),
 		},
 		{
 			Name: config.EventWeeklySummary, Priority: notify.Low, Find: a.weeklyNotices,
@@ -555,7 +555,7 @@ func (a *App) bufferNotices(ctx context.Context, _ notices.Moment) (all []notice
 	for _, s := range news.Sources {
 		if s.State != buffer.Stops {
 			all = append(all, notices.Notice{
-				Key: fmt.Sprintf("better/%s/%d", s.Path, s.Before.Job), Page: routes.SettingsBuffer(),
+				Key: fmt.Sprintf("better/%s/%d", s.Path, s.Before.Job), Page: routes.Buffer(),
 				Message: notices.Text(copy.NoticeBufferOK(s.Path), copy.NoticeBufferNow(times(s.Last.ForTape()), format.Count(s.Before.ForTape()))),
 			})
 			continue
@@ -567,7 +567,7 @@ func (a *App) bufferNotices(ctx context.Context, _ notices.Moment) (all []notice
 			text = append(text, copy.NoticeBufferChange)
 		}
 		all = append(all, notices.Notice{
-			Key: fmt.Sprintf("stops/%s/%d", s.Path, s.Given.At.Unix()), Page: routes.SettingsBuffer(),
+			Key: fmt.Sprintf("stops/%s/%d", s.Path, s.Given.At.Unix()), Page: routes.Buffer(),
 			Message: notices.Text(copy.NoticeBuffer(s.Path), lines(append(text, copy.NoticeBufferHow)...)),
 		})
 	}

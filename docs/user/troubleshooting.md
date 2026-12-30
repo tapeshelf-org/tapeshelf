@@ -157,11 +157,11 @@ If you do not want to install tapeshelf again, [read the tapes without it](witho
 
 ## The drive is not found
 
-**Settings › Drives** says **No drive is connected**, or the first page of the setup says **No tape drive found**. Go through these in their order:
+**Drives** says **No drive is connected**, or the first page of the setup says **No tape drive found**. Go through these in their order:
 
 1. Is the drive on, and is its cable in? Some computers see a drive only if it was on before they were started. <!-- hardware: whether the NAS finds a drive that is switched on later -->
 2. Does Linux see it? `ls /dev/sg* /dev/nst*` on the NAS must show both kinds. If not, load the driver with `sudo modprobe -a sg st`, and restart the container. [Install](../install.md#1-look-at-the-nas), step 1, says how to make that last after a restart of the NAS.
-3. May the container open it? Compare your `compose.yml` with the lines in **Settings › Drives**, under **New drives without a restart**. **Copy** takes them all. Then run `docker compose up -d`.
+3. May the container open it? Compare your `compose.yml` with the lines on **Drives**, under **New drives without a restart**. **Copy** takes them all. Then run `docker compose up -d`.
 4. What does the log say? `docker compose logs --tail 50` has a line for a drive that is left out, with the reason.
 
 If the drive is there, but says **Cannot be used**, no setting changes that. The page says why: it is older than LTO-5, for example, or LTFS has no support for it.

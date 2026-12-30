@@ -2612,7 +2612,7 @@ paths:
         The agent of docs/drive-agent.md asks with the headers `Connection: Upgrade` and
         `Upgrade: tapeshelf-drive/1`. After 101 the connection carries HTTP/2 with the roles
         turned, and its drives join those of `GET /drives`. tapeshelf keeps the last refusal for
-        Settings › Drives.
+        the page Drives.
       parameters:
         - name: Upgrade
           in: header
@@ -2643,7 +2643,7 @@ paths:
       security: [{ token: [read] }]
       summary: The computers with tape drives that are connected, and what happened last.
       description: |
-        Settings › Drives shows the same. A computer that is not connected is not in the list; its drives are
+        The page Drives shows the same. A computer that is not connected is not in the list; its drives are
         `gone` in `GET /drives`, with its name in `computer`. Nothing here is kept over a restart.
       responses:
         "200":

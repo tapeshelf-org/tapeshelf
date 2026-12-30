@@ -454,7 +454,7 @@ func TestUseThisDriveInstead(t *testing.T) {
 		return errors.Join(reserved, err, formatted, tx.Written("T001", room), tx.Suspect("T001"))
 	}))
 	id := s.queue("Movies Vol. 2", job.Wait{Reason: job.ReasonBlankTape, Generation: 5})
-	jobs, p := s.open(routes.Jobs(), 1440, 900), s.open(routes.SettingsDrives(), 1440, 900)
+	jobs, p := s.open(routes.Jobs(), 1440, 900), s.open(routes.Drives(), 1440, 900)
 	const list = "#jobs-not-queued"
 	jobs.waitUntil("the check has a button", shows(list, "Check Movies Vol. 1")+` && document.querySelector('`+list+" "+button(routes.TapeCheck("T001"))+`')`)
 

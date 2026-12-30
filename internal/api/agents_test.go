@@ -46,7 +46,7 @@ func connects(t *testing.T) {
 	agent := access.Caller{Name: "garage", Via: access.ViaToken, Scope: access.Drive, Token: "tok_garage"}
 	c.want(http.StatusOK, `{"computers":[],"refused":null,"ended":null,"knocking":[]}`, "GET", agentsURL, "")
 
-	// Without a token for a drive, and the refusal is kept for Settings › Drives.
+	// Without a token for a drive, and the refusal is kept for the page Drives.
 	c.wantError(http.StatusForbidden, "forbidden_scope", "GET", agentURL, "", "Connection", "Upgrade", "Upgrade", remote.Upgrade)
 	if r := hub.State().Refused; r == nil || r.Code != fault.ForbiddenScope {
 		t.Errorf("the refusal = %+v", r)
@@ -79,7 +79,7 @@ func connects(t *testing.T) {
 	if s := hub.State().Agents[0]; s.Name != "garage" || s.Computer.Name != "garage" {
 		t.Errorf("the state = %+v", s)
 	}
-	// Settings › Drives has the same.
+	// The page Drives has the same.
 	c.caller = accesstest.Owner
 	var agents DriveAgents
 	if err := json.Unmarshal(c.call("GET", agentsURL, "").Body.Bytes(), &agents); err != nil {
@@ -138,7 +138,7 @@ func TestADriveAgentWithoutAToken(t *testing.T) {
 			t.Errorf("%+v: %d %+v", tt, rec.Code, got.Error)
 		}
 		if refused := hub.State().Refused; tt.url == agentURL && (refused == nil || refused.Reason != got.Error.Message) {
-			t.Errorf("%+v: Settings › Drives has %+v", tt, refused)
+			t.Errorf("%+v: The page Drives has %+v", tt, refused)
 		}
 	}
 	// The owner still reads in the log what the proxy did.
@@ -251,7 +251,7 @@ func TestAcceptAComputer(t *testing.T) {
 		return agents.Knocking
 	}
 	code := access.HashOf(secret).Code()
-	if body := knock(); !strings.Contains(body, code) || !strings.Contains(body, "Settings › Drives") {
+	if body := knock(); !strings.Contains(body, code) || !strings.Contains(body, "the page Drives") {
 		t.Errorf("the computer is told %s", body)
 	}
 	all := list()

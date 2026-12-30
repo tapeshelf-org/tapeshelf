@@ -86,7 +86,7 @@ type Arrival struct {
 	Computer, Sender, Proxy string
 }
 
-// Event is what has happened last to a computer with drives, for Settings › Drives.
+// Event is what has happened last to a computer with drives, for the page Drives.
 type Event struct {
 	At time.Time
 	// Name is that of the token, if one was known, and From the address. Computer is the name of the

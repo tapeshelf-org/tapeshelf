@@ -153,7 +153,7 @@ func TestInside(t *testing.T) {
 	ask(reader, func(_ http.ResponseWriter, r *http.Request) {
 		page := s.Page(r)
 		page.Inside("tapes-list")
-		if got := page.Shell("Tapes", layout.Tapes).Stream.URL; got != "/events?show=tapes-list,shell-job-badge" {
+		if got := page.Shell("Tapes", layout.Tapes).Stream.URL; got != "/events?show=tapes-list,shell-job-badge,shell-drive-badge" {
 			t.Errorf("the stream is %s", got)
 		}
 		defer func() {
@@ -181,11 +181,14 @@ func TestOneFunction(t *testing.T) {
 		after := s.bus.LastID()
 		s.bus.Publish(events.QueueChanged{}) // while the page is made
 		shell := page.Shell("Tapes", layout.Tapes)
-		if got, want := shell.Stream, (layout.Stream{URL: "/events?show=tapes-list,tapes-secret,shell-job-badge", After: after}); got != want {
+		if got, want := shell.Stream, (layout.Stream{URL: "/events?show=tapes-list,tapes-secret,shell-job-badge,shell-drive-badge", After: after}); got != want {
 			t.Errorf("the stream is %+v, want %+v", got, want)
 		}
 		if got := text(t, shell.JobBadge); !strings.Contains(got, `id="shell-job-badge"`) {
 			t.Errorf("the badge is %s", got)
+		}
+		if got := text(t, shell.DriveBadge); got != `<span id="shell-drive-badge" class="sidebar-badge" hidden> </span>` {
+			t.Errorf("without a drive, the number next to Drives is %s", got)
 		}
 
 		wizard := s.Page(r)
@@ -465,7 +468,7 @@ func TestArguments(t *testing.T) {
 		if got, want := text(t, page.Fragment("tapes-one-T007")), t7+`<div id="tapes-one-T007-error" class="error action-error" role="alert"></div>`; got != want {
 			t.Errorf("the page has %s, want %s", got, want)
 		}
-		if got, want := page.Shell("Tapes", layout.Tapes).Stream.URL, "/events?show=tapes-one-T007,shell-job-badge"; got != want {
+		if got, want := page.Shell("Tapes", layout.Tapes).Stream.URL, "/events?show=tapes-one-T007,shell-job-badge,shell-drive-badge"; got != want {
 			t.Errorf("the stream is %s, want %s", got, want)
 		}
 	})

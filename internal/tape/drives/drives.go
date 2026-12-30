@@ -112,6 +112,30 @@ func (d Drive) Refusal() string {
 // StateNeedsCleaning, it is also true while a job uses the drive.
 func (d Drive) WantsCleaning() bool { return tape.Status{Alerts: d.Alerts}.NeedsCleaning() }
 
+// AsksForCleaning says that somebody should insert a cleaning cartridge: none is at work, and
+// the drive is not forgotten.
+func (d Drive) AsksForCleaning() bool { return d.WantsCleaning() && !d.Cleaning && !d.Forgotten() }
+
+// CartridgeExpired says that the last cleaning cartridge was used up, so the drive needs another one.
+func (d Drive) CartridgeExpired() bool {
+	return slices.Contains(d.Alerts, tape.AlertCleaningExpired) && !d.Cleaning && !d.Forgotten()
+}
+
+// Undecided says that the drive is new and connected, and gets no jobs until somebody says what it is for.
+func (d Drive) Undecided() bool {
+	return !d.Chosen() && d.State != StateGone && !d.Replaced() && !d.Dismissed
+}
+
+// NeedsYou says that somebody should look after the drive: it is Undecided, or it has an active TapeAlert
+// flag, such as that it wants to be cleaned. What a cleaning cartridge is just putting right does not
+// count. For a drive that is gone, the last known flags count, as its card shows them.
+func (d Drive) NeedsYou() bool {
+	if d.Forgotten() {
+		return false
+	}
+	return d.Undecided() || slices.ContainsFunc(d.Alerts, func(a tape.Alert) bool { return !d.Cleaning || !a.AboutCleaning() })
+}
+
 // State says whether a drive can be used, in the words of the API. If several
 // are true, the first one in this order counts.
 type State string

@@ -446,7 +446,7 @@ func newCheckStep(p progress, now time.Time) StepVM {
 	s.Texts = s.Texts[:1]
 	add := func(v SettingVM) { s.Settings = append(s.Settings, v) }
 
-	drive := SettingVM{copy.RecoverySetDrive, copy.RecoverySetNoDrive, copy.RecoverySetMissing, ui.Warn, ui.Link{Label: copy.RecoverySetDriveLink, Href: routes.SettingsDrives()}}
+	drive := SettingVM{copy.RecoverySetDrive, copy.RecoverySetNoDrive, copy.RecoverySetMissing, ui.Warn, ui.Link{Label: copy.RecoverySetDriveLink, Href: routes.Drives()}}
 	if len(p.Again.Writers) > 0 {
 		var names []string
 		for _, d := range p.Again.Writers {
@@ -596,7 +596,7 @@ func newAdd(p progress, now time.Time) AddVM {
 	d, f := &vm.Drive, p.Found
 	d.ID = addID
 	if len(p.Drives) == 0 {
-		d.Link = ui.Link{Label: copy.RecoverySeeDrive, Href: routes.SettingsDrives()}
+		d.Link = ui.Link{Label: copy.RecoverySeeDrive, Href: routes.Drives()}
 		return vm
 	}
 	button := ui.BtnPrimary

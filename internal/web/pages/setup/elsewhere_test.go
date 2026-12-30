@@ -32,7 +32,7 @@ func inWorkshop(state drives.State) drives.Drive {
 	return drive(func(d *drives.Drive) { d.Computer, d.State = "workshop", state })
 }
 
-// What the first step says about other computers, in every state that Settings › Drives knows, and what
+// What the first step says about other computers, in every state that the page Drives knows, and what
 // the later steps say then.
 func TestOtherComputers(t *testing.T) {
 	offers := func(o remote.OfferState) func(*remote.AgentState) {

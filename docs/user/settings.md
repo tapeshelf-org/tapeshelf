@@ -6,17 +6,15 @@ The pictures show tapeshelf with made-up data, the household of its demo mode.
 
 | Page | What is there |
 | --- | --- |
-| [Drives](#drives) | your tape drives, what each one does, and how files get to a tape |
-| [A buffer for slow folders](#a-buffer-for-slow-folders) | a page behind **Drives**, for a folder that makes the tape stop |
 | [Notifications](#notifications) | how tapeshelf reaches you, and about what |
 | [Access & API](#access--api) | who can open tapeshelf, and the tokens for scripts |
 | [Catalog & previews](#catalog--previews) | what tapeshelf keeps about files, tape numbers, backups, the daily scan |
 
-What belongs to one collection, such as the number of copies, is in the settings of that collection. [Collections](collections.md#the-settings) explains them.
+What belongs to one collection, such as the number of copies, is in the settings of that collection. [Collections](collections.md#the-settings) explains them. What belongs to your tape drives, and how files get to a tape, is on [Drives](drives.md).
 
 ## Here or in compose.yml
 
-You can set most things in two places: on these pages, or with a variable in `compose.yml`. The variable always wins. A field that a variable has set is locked, and below it you see **🔒 set in compose.yml** and the name of the variable. To change it here, remove the line from `compose.yml` and run `docker compose up -d`.
+You can set most things in two places: on these pages and on **Drives**, or with a variable in `compose.yml`. The variable always wins. A field that a variable has set is locked, and below it you see **🔒 set in compose.yml** and the name of the variable. To change it here, remove the line from `compose.yml` and run `docker compose up -d`.
 
 - [Install](../install.md#all-variables) has the table of all variables.
 - What you set here is in the catalog, and so in its backups. It comes back with them.
@@ -26,43 +24,6 @@ You can set most things in two places: on these pages, or with a variable in `co
 ### Passwords
 
 Secrets cannot be typed in here, because the catalog is on every tape. The password of a mail server and the token of an ntfy server go into a file, and a variable that ends in `_FILE` names it: `TAPESHELF_SMTP_PASSWORD_FILE` and `TAPESHELF_NTFY_TOKEN_FILE`. [Install](../install.md#8-notifications-if-you-want-them), step 8, shows it with a Docker secret.
-
-## Drives
-
-![Settings, Drives, with an HP LTO-5 drive, its numbers and the table of the tapes that it can use](screenshots/28-Drives.png)
-
-You should see a box for each drive, with what it does now. The numbers come from the drive: how long it was switched on, how many tapes it has loaded, when it was cleaned, and what it warns of in **TapeAlert**. <!-- hardware: which of these numbers a real HP Ultrium 3000 gives --> **Temperature** says how warm the drive is, and when tapeshelf last asked it. It is there only if the drive says it. tapeshelf calls no temperature too high by itself, because each drive allows another one. If your drive names its limit, or warns of the heat, the line says so. **Read errors, 90 days** counts errors that the drive has corrected and files that could not be read. **Which tapes each drive can use** is the table below. Look there before you buy tapes, or another drive.
-
-### More than one drive
-
-A new drive gets no jobs until you decide. Its box says what would change, with two buttons: **Keep both drives**, or **Use this drive instead**. After that, each drive has a **Role**:
-
-| Role | What the drive does |
-| --- | --- |
-| **Write everything** | all jobs |
-| **Write new volumes** | begins new tapes, makes copies and reads |
-| **Finish open volumes, copy and read** | adds to tapes that are not full, makes copies and reads |
-| **Read only** | restores and checks. Nothing is written in it |
-
-A new role counts from the next job on. **What if I buy another drive…** shows what another generation would change, before you buy it.
-
-**Overview**, **Jobs** and this page have the same name for a drive: the maker, the model and the generation, such as "HP Ultrium 3000 · LTO-5". If you have two of the same model, the serial number is in the name, too. All three say what the drive does and which tape is in it, and have **Eject now** while no job uses the tape.
-
-A drive in another computer is in the same list, and its name ends with the name of the computer. [Install](../install.md#a-drive-in-another-computer) has the steps. Its token is made on the page [Access & API](#access--api), with **Connect a tape drive**.
-
-### Writing and ejecting
-
-**Writing to a tape** has the memory for each drive, how much is written again after a power cut, and which folders go through the buffer. Its values are right for most homes, and each one has a sentence that says when to change it.
-
-A tape stays in the drive until you eject it. Tick **Eject it by itself** and choose the minutes if you want the tape to come out alone. **Overview**, **Jobs** and the card of the drive on this page then say when that happens, with the button **Keep it in**. <!-- hardware: that a real drive gives the tape out by itself -->
-
-## A buffer for slow folders
-
-**Open the page about the buffer**, on **Drives**, leads there. You need it when a card on **Overview** or **Jobs** says that the tape keeps stopping.
-
-![The page A buffer for slow folders, with the state of the folder /staging and of each folder under /storage](screenshots/45-Buffer.png)
-
-You should see the folder `/staging`, its disk, its free room and its speed, and below it for each of your folders whether it keeps the tape running. If there is something to do, the page has the steps, and [Slow folders](tapes.md#slow-folders) goes through them. **Check again** measures the disk; it does not work while a job runs.
 
 ## Notifications
 

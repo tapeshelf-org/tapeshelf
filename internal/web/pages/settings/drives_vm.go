@@ -20,13 +20,18 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
+// DrivesPageVM is the page Drives. It is in this package because its forms are settings, but it has
+// an entry of its own in the menu.
 type DrivesPageVM struct {
-	Frame         FrameVM
+	Shell         layout.ShellVM
+	Status        templ.Component // how many drives there are
+	Buy           ui.BtnProps
 	Knocks        templ.Component // the computers that want to connect
 	Computers     templ.Component // the other computers with drives
 	Drives, Tapes templ.Component
@@ -208,7 +213,7 @@ func newSummary(hub remote.HubState, list []drives.Drive, refused int) string {
 		text = append(text, copy.SettingsDrivesUnused)
 	case len(ready) == 0:
 		text = append(text, copy.SettingsDrivesChoose)
-	case slices.ContainsFunc(here, func(d drives.Drive) bool { return !d.Chosen() && !d.Replaced() && !d.Dismissed }):
+	case slices.ContainsFunc(here, drives.Drive.Undecided):
 		text = append(text, copy.SettingsDrivesNewOne)
 	case len(ready) < len(here):
 		text = append(text, copy.SettingsDrivesSomeUsed(format.Count(len(ready)), len(ready) == 1))
@@ -330,8 +335,8 @@ func (d driveData) cards(show func(drives.Drive) bool, fragment string, now time
 			DriveVM: shown[i], ID: fragment + "-" + one.Serial,
 			Serial: one.Serial, Facts: newFacts(one, history, d.tapes, now), Gone: one.State == drives.StateGone, Off: one.State == drives.StateGone && shown[i].Note != "", Chosen: one.Chosen(),
 			Limits: newLimits(one), Check: newCheck(one, history.Check),
-			Clean:   one.WantsCleaning() && !one.Cleaning,
-			Expired: !one.Cleaning && slices.Contains(one.Alerts, tape.AlertCleaningExpired),
+			Clean:   one.AsksForCleaning(),
+			Expired: one.CartridgeExpired(),
 		}
 		if hasRole(one, chosen) {
 			c.Role = new(newRole(one, d.work.Queued[one.Serial], fragment))
@@ -366,7 +371,7 @@ func newFacts(d drives.Drive, history app.DriveHistory, tapes int, now time.Time
 	var names []string
 	for _, a := range d.Alerts {
 		names = append(names, copy.SettingsDriveAlert(int(a), scsi.TapeAlert(a).String()))
-		alerts.Bad = alerts.Bad || !aboutCleaning(a) && scsi.TapeAlert(a).Severity() == scsi.Critical
+		alerts.Bad = alerts.Bad || !a.AboutCleaning() && scsi.TapeAlert(a).Severity() == scsi.Critical
 	}
 	switch {
 	case len(names) > 0:
@@ -429,10 +434,6 @@ func count(n *int) string {
 		return copy.SettingsDriveUnknown
 	}
 	return format.Count(*n)
-}
-
-func aboutCleaning(a tape.Alert) bool {
-	return a == tape.AlertCleanNow || a == tape.AlertCleanPeriodic || a == tape.AlertCleaningExpired
 }
 
 // readErrors says since when the errors are counted, until that is longer ago than the time

@@ -44,7 +44,7 @@ func TestANewDrive(t *testing.T) {
 	}))
 
 	url := serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, sim)))
-	p, overview, settings, panel := open(t, url+routes.Overview()), open(t, url+routes.Overview()), open(t, url+routes.SettingsDrives()), open(t, url+routes.DevDrive())
+	p, overview, settings, panel := open(t, url+routes.Overview()), open(t, url+routes.Overview()), open(t, url+routes.Drives()), open(t, url+routes.DevDrive())
 	const banner, choice = "#overview-new-drives", "#migration-choice-films"
 	for _, one := range []*page{p, overview} {
 		one.waitUntil("there is no new drive", `document.querySelector("`+banner+`").hidden`)

@@ -3,8 +3,8 @@ package copy
 import "strings"
 
 // A drive on another computer, see docs/drive-agent.md: the card on Overview and Jobs while the
-// computer is off, the computers in Settings › Drives, and what a spool says about the way of the
-// files there, on Jobs and in Settings › Drives.
+// computer is off, the computers on the page Drives, and what a spool says about the way of the
+// files there, on Jobs and on the page Drives.
 const (
 	ElsewhereLeaveOn = "Leave it on until they are done, without sleep: a computer that sleeps breaks the connection. You are told when jobs wait for it."
 
@@ -60,7 +60,7 @@ const (
 	ElsewhereMeasured      = "Only measured speeds count here. What is not measured yet is left out, and so is the advice."
 	ElsewhereDriveRuns     = "Everything else is faster than the drive, so the tape does not wait for files."
 	ElsewhereSpoolSet      = "The size is set on the computer with the drive: `TAPESHELF_AGENT_SPOOL_GB`."
-	ElsewhereSpoolStartSet = "When the tape starts is a setting of tapeshelf, in “Writing to a tape” below."
+	ElsewhereSpoolStartSet = "When the tape starts is a setting of tapeshelf, in “Writing to a tape” on this page."
 )
 
 // ElsewhereTokenFile stores the token. The agent has no right to read the files of others, so the file

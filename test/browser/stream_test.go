@@ -30,7 +30,7 @@ const (
 
 // expectNoServer says that the page will notice that the server is gone.
 func (p *page) expectNoServer() {
-	p.expect("shell-job-badge: net::ERR_")
+	p.expect("shell-drive-badge: net::ERR_")
 	p.expect("htmx:sse:error: Failed to fetch")
 }
 
@@ -157,7 +157,7 @@ func TestLostConnection(t *testing.T) {
 	app := record(application(t))
 	s := serveRestartable(t, app)
 	p := openDemo(t, s.URL)
-	p.expect("shell-job-badge: net::ERR_")
+	p.expect("shell-drive-badge: net::ERR_")
 	p.expect("htmx:sse:error")
 	act(t, s.URL, step)
 	p.waitUntil("step 1", shows(card, "step 1"))
@@ -210,7 +210,7 @@ func TestFirstConnectionFails(t *testing.T) {
 		app.ServeHTTP(w, r)
 	}))
 	p := open(t, url+routes.DevUI())
-	p.expect("shell-job-badge: status 503")
+	p.expect("shell-drive-badge: status 503")
 	if value[bool](p, shows("body", "not yet")) {
 		t.Error("the error of the stream is on the page")
 	}
@@ -364,7 +364,7 @@ func TestRefused(t *testing.T) {
 	p.run(`window.attempts = 0; document.addEventListener("htmx:sse:before:connection", () => attempts++)`)
 	signedOut.Store(true)
 	s.Cut()
-	p.expect("shell-job-badge: ")
+	p.expect("shell-drive-badge: ")
 	p.expect("htmx:sse:error")
 	p.waitUntil("it has tried twice", `attempts === 3`)
 	if !value[bool](p, noConnection) {
@@ -472,7 +472,7 @@ func TestLoginPage(t *testing.T) {
 		handler.ServeHTTP(w, r)
 	}))
 	p := openDemo(t, s.URL)
-	p.expect("shell-job-badge: net::ERR_")
+	p.expect("shell-drive-badge: net::ERR_")
 	p.expect("htmx:sse:error")
 	p.hurry()
 	p.run(`document.querySelector("#dev-job input").value = "half a na"`)

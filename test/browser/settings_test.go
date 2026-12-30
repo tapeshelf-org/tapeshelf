@@ -268,7 +268,7 @@ func TestSettingsFollow(t *testing.T) {
 		p.press(value)
 	}
 
-	p, watched := open(t, base+routes.SettingsDrives()), open(t, base+routes.SettingsDrives())
+	p, watched := open(t, base+routes.Drives()), open(t, base+routes.Drives())
 	messages, signIn, numbers := open(t, base+routes.SettingsNotify()), open(t, base+routes.SettingsAccess()), open(t, base+routes.SettingsCatalog())
 
 	// The speed is there only for the choice that needs it.
@@ -353,7 +353,7 @@ func TestTypingWhileSaving(t *testing.T) {
 	save := hold(site, "PATCH "+routes.Settings())
 	url := serve(t, save)
 	t.Cleanup(func() { close(save.release) }) // an answer that is still held goes with the test
-	p := open(t, url+routes.SettingsDrives())
+	p := open(t, url+routes.Drives())
 	const form, memory, repeat = "#settings-writing", "#settings-writing-buffer-mb", "#settings-writing-sync-every-gb"
 	typed := func(field, value string) {
 		t.Helper()

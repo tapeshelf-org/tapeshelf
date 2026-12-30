@@ -76,12 +76,12 @@ func (h *Handler) Drive(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
 	d, err := h.load(r)
 	if err != nil {
-		live.Fail(w, layout.Settings, err)
+		live.Fail(w, layout.Drives, err)
 		return
 	}
 	vm := newDrive(d, h.now())
 	vm.Changed = live.Fragment(changedID)
-	vm.Shell = live.Shell(copy.Migration, layout.Settings)
+	vm.Shell = live.Shell(copy.Migration, layout.Drives)
 	h.render.OK(w, r, DrivePage(vm))
 }
 
@@ -111,7 +111,7 @@ func (h *Handler) Tapes(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
 	d, err := h.load(r)
 	if err != nil {
-		live.Fail(w, layout.Settings, err)
+		live.Fail(w, layout.Drives, err)
 		return
 	}
 	for _, m := range d.plan.Moves {
@@ -120,20 +120,20 @@ func (h *Handler) Tapes(w http.ResponseWriter, r *http.Request) {
 		}
 		some, err := h.app.UnreadForMove(r.Context(), m.Collection, d.plan.Request.Generation)
 		if err != nil {
-			live.Fail(w, layout.Settings, err)
+			live.Fail(w, layout.Drives, err)
 			return
 		}
 		d.unread = append(d.unread, some...)
 		left, err := h.app.LeftByMove(r.Context(), m.Collection, d.plan.Request.Generation)
 		if err != nil {
-			live.Fail(w, layout.Settings, err)
+			live.Fail(w, layout.Drives, err)
 			return
 		}
 		d.left = append(d.left, left...)
 	}
 	vm := newTapes(d)
 	vm.Changed = live.Fragment(changedID)
-	vm.Shell = live.Shell(copy.MigrationPlan, layout.Settings)
+	vm.Shell = live.Shell(copy.MigrationPlan, layout.Drives)
 	h.render.OK(w, r, TapesPage(vm))
 }
 
@@ -142,12 +142,12 @@ func (h *Handler) Tapes(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Move(w http.ResponseWriter, r *http.Request) {
 	live, id := h.live.Page(r), r.PathValue("id")
 	if _, err := h.app.MigrationMove(r.Context(), id); err != nil {
-		live.Fail(w, layout.Settings, err)
+		live.Fail(w, layout.Drives, err)
 		return
 	}
 	h.render.OK(w, r, MovePage(MovePageVM{
 		Move:  live.Fragment(sse.ID(moveID, moveArg(id, r.URL.Query().Get("keep_old") != "false"))),
-		Shell: live.Shell(copy.MigrationVerify, layout.Settings),
+		Shell: live.Shell(copy.MigrationVerify, layout.Drives),
 	}))
 }
 

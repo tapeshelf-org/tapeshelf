@@ -314,7 +314,7 @@ func newDriveHelp(device string, there settings.ComputerStates) *DriveHelpVM {
 // newComputerChecks has a row for each other computer with a drive agent, and one for the last that was
 // refused.
 func newComputerChecks(there settings.ComputerStates) (checks []CheckVM) {
-	more := ui.Link{Label: copy.SetupComputerSettings, Href: routes.SettingsDrives()}
+	more := ui.Link{Label: copy.SetupComputerSettings, Href: routes.Drives()}
 	for i, c := range there.All {
 		row := CheckVM{ID: driveChecksID + "-computer-" + strconv.Itoa(i+1), Link: more}
 		switch {
@@ -369,7 +369,7 @@ func newRefusedChecks(list []drives.Refused) (checks []CheckVM) {
 // newDriveCheck says whether the drive can be used for what comes next.
 func newDriveCheck(d drives.Drive, name string) CheckVM {
 	c := CheckVM{ID: driveChecksID + "-" + d.Serial, Tone: ui.Warn, Title: name}
-	roles := ui.Link{Label: copy.SetupDriveRoles, Href: routes.SettingsDrives()}
+	roles := ui.Link{Label: copy.SetupDriveRoles, Href: routes.Drives()}
 	switch {
 	case d.State == drives.StateGone:
 		c.Tone, c.Text = ui.Bad, copy.SetupDriveGone

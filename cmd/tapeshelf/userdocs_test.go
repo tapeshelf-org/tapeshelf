@@ -236,30 +236,35 @@ func TestTheTableForTheSampleExporter(t *testing.T) {
 		"entries    3, and 0 left out; 0 are not in the folder films\n", "pictures   1 with ", "No problems.\n")
 }
 
-// docs/user/settings.md has a section for each page of the settings, with the name that the
-// page has on the screen.
-func TestThePageAboutTheSettingsHasAllOfThem(t *testing.T) {
+// docs/user/settings.md has a section for each page of the settings, and docs/user/drives.md is about the page
+// Drives and those behind it. Both have the names that the pages have on the screen.
+func TestTheDocsHaveEachPageOfTheSettingsAndOfDrives(t *testing.T) {
 	t.Parallel()
-	sections := map[string]string{
-		"/settings/drives":        "Drives",
-		"/settings/buffer":        "A buffer for slow folders",
-		"/settings/notifications": "Notifications",
-		"/settings/access":        "Access & API",
-		"/settings/catalog":       "Catalog & previews",
+	const settings, drives = "settings.md", "drives.md"
+	sections := map[string]struct{ file, heading string }{
+		"/drives":                 {drives, "# Drives"},
+		"/drives/buffer":          {drives, "## A buffer for slow folders"},
+		"/settings/notifications": {settings, "## Notifications"},
+		"/settings/access":        {settings, "## Access & API"},
+		"/settings/catalog":       {settings, "## Catalog & previews"},
 	}
-	_, text := userPage(t, "settings.md")
+	moved := []string{"/settings/drives", "/settings/buffer"} // they lead to the new addresses
+	texts := map[string]string{}
+	for _, file := range []string{settings, drives} {
+		_, texts[file] = userPage(t, file)
+	}
 	seen := map[string]bool{}
 	web.Routes(slog.New(slog.DiscardHandler), nil, nil, &simulator.Simulator{}).Walk(func(pattern string, _ access.Scope, _ ...any) {
 		page, ok := strings.CutPrefix(pattern, "GET ")
 		// One with a part in braces is a dialog or a file.
-		if !ok || !strings.HasPrefix(page, "/settings/") || strings.Contains(page, "{") {
+		if !ok || page != "/drives" && !strings.HasPrefix(page, "/drives/") && !strings.HasPrefix(page, "/settings/") || strings.Contains(page, "{") || slices.Contains(moved, page) {
 			return
 		}
 		seen[page] = true
-		if name := sections[page]; name == "" {
-			t.Errorf("docs/user/settings.md says nothing about the page %s: write a section, and add it to this test", page)
-		} else if !strings.Contains(text, "\n## "+name+"\n") {
-			t.Errorf("docs/user/settings.md has no section %q for the page %s", name, page)
+		if s := sections[page]; s.file == "" {
+			t.Errorf("the docs for users say nothing about the page %s: write a section, and add it to this test", page)
+		} else if !strings.Contains("\n"+texts[s.file], "\n"+s.heading+"\n") {
+			t.Errorf("docs/user/%s has no heading %q for the page %s", s.file, s.heading, page)
 		}
 	})
 	for page := range sections {

@@ -19,6 +19,7 @@ Read them in this order. [Install](../install.md) comes first; it has the comman
 | [A drive in another computer](another-computer.md) | the drive is not in the NAS, but in a computer that you switch on only for tapes |
 | [A new drive](new-drive.md) | you connect a second drive, the old one breaks, or you want newer tapes |
 | [When something goes wrong](troubleshooting.md) | a job has stopped, a tape is lost or broken, the catalog is gone, or tapeshelf does not find the drive |
+| [Drives](drives.md) | you want to know how your tape drive is doing, what the number next to **Drives** in the menu means, or let a tape come out by itself |
 | [Settings](settings.md) | you want messages on your phone, a sign-in, other tape numbers, or a backup of the catalog; [Install](../install.md#all-variables) has all variables |
 | [Scripts and the API](scripts.md) | a script or Home Assistant should start scans and jobs, or show the state; [api.md](../api.md) is the reference |
 

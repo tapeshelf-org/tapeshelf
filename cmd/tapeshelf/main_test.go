@@ -581,7 +581,7 @@ func TestStoreClosesAfterTheServerAlsoWhenShutdownTimesOut(t *testing.T) {
 }
 
 // TestOneFormulaForTheVersion compares how the Makefile and the documents make the version of the image.
-// Two texts for one commit look like two versions in Settings › Drives, where that of a computer with a
+// Two texts for one commit look like two versions on the page Drives, where that of a computer with a
 // drive is next to that of tapeshelf.
 func TestOneFormulaForTheVersion(t *testing.T) {
 	const formula = "git describe --always --dirty --abbrev=12"

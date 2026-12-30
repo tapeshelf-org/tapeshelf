@@ -1,10 +1,13 @@
 package web
 
 import (
+	"net/http"
+
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // The real application can do everything on these pages, so they need no placeholder.
@@ -18,7 +21,20 @@ var (
 	_ elsewhere.KnocksApp = (*app.App)(nil)
 )
 
-// /settings is the first of the pages, and takes the changes of all of them.
+// movedTo leads from an old address of a page to its new one, with the same query. Messages that were
+// sent and bookmarks have the old one.
+func movedTo(page string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		to := page
+		if r.URL.RawQuery != "" {
+			to += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, to, http.StatusMovedPermanently)
+	}
+}
+
+// /settings is the first of the pages with tabs. It takes the changes of all of them, and those of the
+// page Drives.
 func settingsScreens(s *site) {
 	var forms []settings.Form
 	// The setup and the page Recovery have its fragment too.
@@ -28,8 +44,8 @@ func settingsScreens(s *site) {
 	}
 	if a, ok := appFor[settings.DrivesApp](s); ok {
 		h := settings.NewDrives(s.render, s.live, a, s.now)
-		s.mux.HandleFunc("GET /settings", access.Read, h.Page)
-		s.mux.HandleFunc("GET /settings/drives", access.Read, h.Page)
+		s.mux.HandleFunc("GET /drives", access.Read, h.Page)
+		s.mux.HandleFunc("GET /settings/drives", access.Read, movedTo(routes.Drives()))
 		s.mux.HandleFunc("POST /drives/{id}/adopt", access.Admin, h.Adopt)
 		s.mux.HandleFunc("PATCH /drives/{id}", access.Admin, h.SetRole)
 		s.mux.HandleFunc("POST /drives/{id}/check", access.Queue, h.Check)
@@ -39,7 +55,8 @@ func settingsScreens(s *site) {
 
 	if a, ok := appFor[settings.BufferApp](s); ok {
 		h := settings.NewBuffer(s.render, s.live, a, s.now)
-		s.mux.HandleFunc("GET /settings/buffer", access.Read, h.Page)
+		s.mux.HandleFunc("GET /drives/buffer", access.Read, h.Page)
+		s.mux.HandleFunc("GET /settings/buffer", access.Read, movedTo(routes.Buffer()))
 		s.mux.HandleFunc("POST /storage/buffer/check", access.Admin, h.Check)
 		s.mux.HandleFunc("POST /storage/buffer/answer", access.Manage, h.Answer) // for Overview and Jobs, too
 		forms = append(forms, h)
@@ -47,6 +64,7 @@ func settingsScreens(s *site) {
 
 	if a, ok := appFor[settings.NotifyApp](s); ok {
 		h := settings.NewNotify(s.render, s.live, a, s.now)
+		s.mux.HandleFunc("GET /settings", access.Read, h.Page)
 		s.mux.HandleFunc("GET /settings/notifications", access.Read, h.Page)
 		s.mux.HandleFunc("POST /settings/notifications/test", access.Admin, h.Test)
 		forms = append(forms, h)

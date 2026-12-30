@@ -60,7 +60,7 @@ const (
 func (a *Agent) Run(ctx context.Context, r Reach) {
 	a.mu.Lock()
 	r.Computer = a.o.Computer.Name
-	a.o.Computer.Scheme = r.Server.Scheme // for Settings › Drives, which warns about http
+	a.o.Computer.Scheme = r.Server.Scheme // for the page Drives, which warns about http
 	a.mu.Unlock()
 	if r.Server.Scheme == "http" {
 		a.o.Log.Warn("the connection to tapeshelf is not encrypted: everybody in the network can read the token and the files", "server", r.Server.String())

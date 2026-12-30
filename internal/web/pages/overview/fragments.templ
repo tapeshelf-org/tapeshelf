@@ -196,7 +196,7 @@ templ Drives(vm DrivesVM) {
 				@ui.Btn(ui.BtnProps{Label: copy.OverviewOpenJobs, Href: routes.Jobs(), Kind: ui.BtnSolid, Size: ui.Size40})
 			} else {
 				@ui.H2(copy.OverviewDrives, "") {
-					<a class="small" href={ routes.SettingsDrives() }>{ copy.OverviewManageDrives }</a>
+					<a class="small" href={ routes.Drives() }>{ copy.OverviewManageDrives }</a>
 				}
 				for _, d := range vm.Drives {
 					<div>

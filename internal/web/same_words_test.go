@@ -308,7 +308,7 @@ func TestEveryPageHasTheSameWordsForAJob(t *testing.T) {
 		for _, page := range []struct{ url, from, until, want string }{
 			{routes.Overview(), `<div class="overview-state stack stack--tight">`, `</b>`, tt.now}, // PS5 is the first row
 			{routes.Collections(), `id="collections-job-ps5"`, `</div>`, tt.now},
-			{routes.SettingsDrives(), `<code>HU10427XJK</code></p>`, `</span>`, tt.want},
+			{routes.Drives(), `<code>HU10427XJK</code></p>`, `</span>`, tt.want},
 			{routes.Changes(), `>PS5</a>`, `</a>`, lower},
 		} {
 			// What stands before the words is of the row, such as the numbers of the collection.
@@ -331,7 +331,7 @@ func TestEveryPageHasTheSameWordsForAJob(t *testing.T) {
 	}
 }
 
-// Overview, Jobs and Settings › Drives say the same about a drive: its name, its state, the tape in
+// Overview, Jobs and Drives say the same about a drive: its name, its state, the tape in
 // it with the job, what needs an explanation, and whether the tape can be ejected.
 func TestEveryPageSaysTheSameAboutADrive(t *testing.T) {
 	t.Parallel()
@@ -375,13 +375,13 @@ func TestEveryPageSaysTheSameAboutADrive(t *testing.T) {
 				hub.Agents = nil
 			}
 			pages := pagesOf(changedApp{App: fixture.Open(fixture.Migration), drives: tt.drives, hub: &hub})
-			for url, id := range map[string]string{routes.Overview(): "#overview-drives", routes.Jobs(): "#jobs-drives", routes.SettingsDrives(): "main"} {
+			for url, id := range map[string]string{routes.Overview(): "#overview-drives", routes.Jobs(): "#jobs-drives", routes.Drives(): "main"} {
 				part := pageAt(t, pages, url).first(id)
 				text := part.text()
 				for _, want := range tt.want {
 					line := want.name + " " + want.state + " " + want.rest
 					switch {
-					case url == routes.SettingsDrives():
+					case url == routes.Drives():
 						line = want.name + " Serial " + want.serial + " " + want.state + " " + want.rest
 					case url == routes.Overview() && len(tt.want) == 1: // the state is next to the title
 						line = want.state + " " + want.name + " " + want.rest
@@ -408,7 +408,7 @@ func TestEveryPageSaysTheSameAboutADrive(t *testing.T) {
 func TestTheSameTableOfMounts(t *testing.T) {
 	t.Parallel()
 	pages := pagesOf(fixture.Open(fixture.Everyday))
-	during, after := pageAt(t, pages, routes.SetupStorage()).first("#setup-storage-mounts"), pageAt(t, pages, routes.SettingsBuffer()).first("#settings-buffer-mounts")
+	during, after := pageAt(t, pages, routes.SetupStorage()).first("#setup-storage-mounts"), pageAt(t, pages, routes.Buffer()).first("#settings-buffer-mounts")
 	if got, want := after.text(), during.text(); got != want || !strings.Contains(got, "/storage/photos") || !strings.Contains(got, "MB/s") {
 		t.Errorf("after the setup, the table says %q, want %q", got, want)
 	}

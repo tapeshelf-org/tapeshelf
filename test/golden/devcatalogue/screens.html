@@ -31,9 +31,10 @@
         Jobs&#32;
         <span id="shell-job-badge" class="sidebar-badge" hidden></span>
       </a>
+      <a class="sidebar-link" href="/drives">Drives&#32;</a>
       <a class="sidebar-link" href="/settings">Settings&#32;</a>
     </nav>
-    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge,#shell-drive-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="header">
         <div class="header-text">
           <h1>Screens</h1>

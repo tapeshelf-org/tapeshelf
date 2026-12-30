@@ -12,16 +12,10 @@ templ Frame(vm FrameVM) {
 		<header class="header">
 			<div class="header-text">
 				<h1>{ copy.Settings }</h1>
-				if vm.Status != nil {
-					@vm.Status
-				}
 				if vm.Sub != "" {
 					<p>{ vm.Sub }</p>
 				}
 			</div>
-			if vm.Action.Label != "" {
-				@ui.Btn(vm.Action)
-			}
 		</header>
 		@ui.Tabs(copy.Settings, vm.Tabs)
 		{ children... }

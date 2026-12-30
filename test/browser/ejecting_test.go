@@ -14,7 +14,7 @@ func TestKeepATapeIn(t *testing.T) {
 	t.Parallel()
 	s := openWaitingSite(t)
 	s.insert()
-	p, phone := s.open(routes.SettingsDrives(), 1440, 900), s.open(routes.Jobs(), 390, 844)
+	p, phone := s.open(routes.Drives(), 1440, 900), s.open(routes.Jobs(), 390, 844)
 	const (
 		form, tick, after = "#settings-drives-eject", `#settings-drives-eject [type="checkbox"]`, "#settings-drives-eject-eject-after-minutes"
 		leaves, stays     = "because no job needs it.", "Stays in until you eject it."
@@ -56,7 +56,7 @@ func TestEjectNow(t *testing.T) {
 	pages := map[string]*page{
 		overview: s.open(routes.Overview(), 1440, 900),
 		jobs:     s.open(routes.Jobs(), 390, 844),
-		settings: s.open(routes.SettingsDrives(), 1440, 900),
+		settings: s.open(routes.Drives(), 1440, 900),
 	}
 	eject := button(routes.DriveEject("HU1"))
 	for _, press := range []string{overview, jobs, settings} {

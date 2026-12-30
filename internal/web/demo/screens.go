@@ -77,7 +77,7 @@ var Screens = []Section{
 		served(11, "NewCollection", "New collection", fixture.Everyday, routes.CollectionNewWith("/storage/home/shared/scans-1990s")+"&kind=photos&name=Scans+of+family+photos"),
 		served(12, "TapesSimple", "Tapes", fixture.Everyday, routes.TapesWith(routes.TapesView{Tape: "T007"})),
 		served(44, "JobsBuffer", "Jobs · a buffer would help", fixture.FreshInstall, routes.Jobs()),
-		served(45, "Buffer", "A buffer for slow folders", fixture.FreshInstall, routes.SettingsBuffer()),
+		served(45, "Buffer", "A buffer for slow folders", fixture.FreshInstall, routes.Buffer()),
 		served(13, "JobsSimple", "Jobs", fixture.Everyday, routes.Jobs()),
 		served(14, "Changes", "What changed", fixture.Everyday, routes.Changes()),
 	}},
@@ -100,7 +100,7 @@ var Screens = []Section{
 		served(27, "RebuildCatalog", "Recovery: catalog", fixture.Everyday, routes.Recovery()),
 	}},
 	{"Settings, and a new drive", []Screen{
-		served(28, "Drives", "Settings · drives", fixture.Migration, routes.SettingsDrives()),
+		served(28, "Drives", "Settings · drives", fixture.Migration, routes.Drives()),
 		served(29, "SettingsNotify", "Settings · notifications", fixture.Everyday, routes.SettingsNotify()),
 		served(30, "SettingsAccess", "Settings · access & API", fixture.Everyday, routes.SettingsAccess()),
 		served(31, "SettingsCatalog", "Settings · catalog", fixture.Everyday, routes.SettingsCatalog()),
@@ -133,7 +133,7 @@ var Screens = []Section{
 		served(50, "RestoreAsOf", "Files → Search, in the past", fixture.Everyday, routes.RestoreWith(routes.RestoreView{
 			Collection: "projects-docs", AsOf: "2026-06-30T01:00:00Z", Only: "deleted", Files: []string{"6500004", "6500005"},
 		})),
-		served(51, "DrivesAgent", "Settings · a drive on another computer", fixture.AnotherComputer, routes.SettingsDrives()),
+		served(51, "DrivesAgent", "Settings · a drive on another computer", fixture.AnotherComputer, routes.Drives()),
 		served(52, "JobsAgent", "Jobs · the computer with the drive is off", fixture.ComputerOff, routes.Jobs()),
 		served(53, "CollectionEditSnapshot", "Collection settings · tapes for a chain", fixture.Everyday, routes.CollectionSettings("projects-docs")),
 		served(54, "SnapshotsChain", "Projects & docs · a chain on three tapes", fixture.LongChain,

@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 30, 2026: 1587 decisions; 1563 with a test, 24 not testable here; none waits for an issue.
+As of December 31, 2026: 1593 decisions; 1569 with a test, 24 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -44,7 +44,7 @@ As of December 30, 2026: 1587 decisions; 1563 with a test, 24 not testable here;
 | A tape the drive can only read is not written, but its files can be read. | `internal/tape` `TestRefusal` ("r" cases) |
 | WORM and M8 tapes are never written. | `internal/tape` `TestRefusal` (WORM and M8 cases) |
 | LTO-10 drives not from IBM, non-LTO drives and newer generations are refused. | `internal/tape` `TestRefusedDrives` |
-| A refused drive is listed in Settings › Drives, the setup and the API, and nothing is sent to it. | `internal/tape/drives` `TestRefusedDrives`; `internal/web/pages/settings` `TestRefusedAndCalibrating`; `internal/api` `TestDriveThatCannotBeUsed` |
+| A refused drive is listed on the page Drives, in the setup and in the API, and nothing is sent to it. | `internal/tape/drives` `TestRefusedDrives`; `internal/web/pages/settings` `TestRefusedAndCalibrating`; `internal/api` `TestDriveThatCannotBeUsed` |
 | A calibrating LTO-9 tape is shown wherever the drive is, with the time since it began. | `internal/tape/drives` `TestCalibration`; `internal/api` `TestCalibration`; `internal/web/pages/settings` `TestRefusedAndCalibrating` |
 | During a calibration tapeshelf only asks whether it is ready and refuses to eject; a power cut starts it again. | `internal/tape/drives` `TestCalibration` (Eject refused); `test/e2e` `TestPowerCutDuringACalibration` |
 | A job waiting for the tape goes on by itself; cancelling or restarting leaves the drive calibrating. | `internal/tape/drives` `TestJobWaitsForACalibration`; `test/e2e` `TestCalibrationOfAWantedTape`, `TestJobDuringACalibration` |
@@ -755,7 +755,7 @@ As of December 30, 2026: 1587 decisions; 1563 with a test, 24 not testable here;
 | A buffer that does not at least halve the stops is not proposed. | `internal/buffer` `TestNotWorthIt` |
 | A source found slow in the middle of a large file goes through the buffer from there on. | `internal/pipeline` `TestFoundLate`, `TestSlowSourceIsFoundOut` |
 | A calm card on Overview and Jobs, only for a source that stopped the tape; one message per source. | `internal/web/pages/askbuffer` `TestCard`, `TestStory`; `internal/app` `TestTellingAboutTheBuffer`; `internal/buffer` `TestNews` |
-| `/settings/buffer` has only the steps for this case, with buttons or compose lines. | `internal/web/pages/settings` `TestBufferSteps`, `TestBufferButtons`; `test/e2e` `TestABufferForASlowShare` |
+| `/drives/buffer` has only the steps for this case, with buttons or compose lines. | `internal/web/pages/settings` `TestBufferSteps`, `TestBufferButtons`; `test/e2e` `TestABufferForASlowShare` |
 | A running job takes a new setting with its next tape, a pause or a restart. | `internal/collection/archiving` `TestWritingSettingsChangeAtTheNextSession` |
 | The page checks the folder: mounted, free room, speed; a folder in the container or on the source disk is no buffer. | `internal/web/pages/settings` `TestBufferFolder`, `TestCheckBuffer` |
 | The disk is measured only when it matters, never while a job runs, and stops when one begins. | `internal/app` `TestCheckBuffer`; `internal/storage` `TestCheckStaging`; `internal/buffer` `TestNeeded` |
@@ -789,7 +789,7 @@ As of December 30, 2026: 1587 decisions; 1563 with a test, 24 not testable here;
 
 | Decision | Proved by |
 | --- | --- |
-| Settings › Drives has the five writing values, each with a sentence and its default. | `internal/web/pages/settings` `TestWritingForm`, `TestWritingTexts` |
+| The page Drives has the five writing values, each with a sentence and its default. | `internal/web/pages/settings` `TestWritingForm`, `TestWritingTexts` |
 | Which folders use the buffer is a choice of three, not the numbers -1 and 0. | `internal/web/pages/settings` `TestWritingForm` |
 | A value from compose.yml is locked. | `internal/web/pages/settings` `TestWritingFromCompose` |
 | A settings page and the token list follow changes from elsewhere, and never lose what is typed. | `test/browser` `TestSettingsFollow` |
@@ -1349,8 +1349,8 @@ As of December 30, 2026: 1587 decisions; 1563 with a test, 24 not testable here;
 | Decision | Proved by |
 | --- | --- |
 | With `TAPESHELF_DRIVE_DEVICE=auto`, tapeshelf looks for drives every five seconds, so a drive connected later is found. | `internal/tape/drives` `TestLaterDriveIsNew` |
-| A drive has one name on every page, and Overview, Jobs and Settings › Drives say the same about its state, its tape and its job, with the same buttons. | `internal/web` `TestEveryPageSaysTheSameAboutADrive`, `TestEveryPageHasTheSameWordsForAJob` |
-| Settings › Drives shows each computer with a drive: address, connected since, versions, and how much was sent at which speed. | `internal/web/pages/settings` `TestComputers` (golden `computers-writing`) |
+| A drive has one name on every page, and Overview, Jobs and Drives say the same about its state, its tape and its job, with the same buttons. | `internal/web` `TestEveryPageSaysTheSameAboutADrive`, `TestEveryPageHasTheSameWordsForAJob` |
+| The page Drives shows each computer with a drive: address, connected since, versions, and how much was sent at which speed. | `internal/web/pages/settings` `TestComputers` (golden `computers-writing`) |
 | The version of tapeshelf on the computer stands next to the one of this tapeshelf. | `internal/web/pages/settings` `TestComputerTexts` |
 | Each drive of such a computer has one full card below the card of its computer, with its state and spool, and the list of the drives has only the others (owner, 2026-12-21). | `internal/web/pages/settings` `TestEveryDriveOnce`, `TestComputers` (golden `computers-writing`, `computers-off`, `computers-back`) |
 | The warning about `http://` comes only when the computer itself says it uses http, never from the address tapeshelf sees. | `internal/web/pages/settings` `TestPlainHTTP` |
@@ -1364,7 +1364,7 @@ As of December 30, 2026: 1587 decisions; 1563 with a test, 24 not testable here;
 | The drives of a computer that is off stay in the list as gone, with its name, also after a restart. | `internal/tape/drives` `TestDriveOnAnotherComputer` |
 | Overview and Jobs say "N jobs wait. Switch on the computer with the drive." with about how long they take. | `internal/web/pages/elsewhere` `TestCard` (golden `away`, `away-one`) |
 | A refused computer is shown with its reason in plain words: token, older version, dropped upgrade, same token, same serial number. | `internal/tape/remote` `TestTheHubRefusesWhatItDoesNotSpeak`, `TestEachDriveOnce` |
-| A computer with a token that nobody knows here can be accepted, on the first page of the setup, Settings › Drives and Recovery; then its token counts, only for a drive. | `test/e2e` `TestAcceptAComputerAndRecover`; `internal/api` `TestAcceptAComputer`; `internal/token` `TestAcceptAToken` |
+| A computer with a token that nobody knows here can be accepted, on the first page of the setup, on Drives and on Recovery; then its token counts, only for a drive. | `test/e2e` `TestAcceptAComputerAndRecover`; `internal/api` `TestAcceptAComputer`; `internal/token` `TestAcceptAToken` |
 | The page shows the code of the token, which the log of the computer has too, the address, and the first and the last try, and says that the name is a claim. | `internal/web/pages/elsewhere` `TestKnocks`; `internal/tape/remote` `TestTheAgentSaysItsCode`; `internal/access` `TestSecrets`, `TestSender` |
 | Nothing is accepted by itself, and only what the page has shown; a computer that has changed since is refused. | `internal/tape/remote` `TestAComputerKnocks`; `test/e2e` `TestAcceptAComputerAndRecover` |
 | The page changes by itself when a computer knocks and when it is connected, and says that this can take a minute. | `test/browser` `TestAcceptAComputerThatKnocks` |
@@ -1404,12 +1404,23 @@ As of December 30, 2026: 1587 decisions; 1563 with a test, 24 not testable here;
 | After something else has ended LTFS during a format, a tape is formatted without a question only if it is blank, and otherwise only after ERASE. | `test/e2e` `TestLTFSEndsDuringTheFormat`; `internal/tape/ltfs` `TestFormatThatWasCutOff`, `TestEraseThatWasCutOff` |
 | After LTFS ended three times, the job says that, and not that the drive was gone, also for a drive in another computer. | `internal/job` `TestLTFSEndsAgainAndAgain`; `test/e2e` `TestLTFSEndsThreeTimes` |
 | What keeps tapeshelf from using a drive is in the log once, with what to do. | `internal/tape/ltfs` `TestContainerWithoutTheDevice`, `TestOnlyTapeDrivesAreOpened` |
-| The Docker lines on the pages Drive and Settings › Drives match `compose.yml` and `docs/install.md`. | `internal/web/copy` `TestComposeExamples` |
+| The Docker lines on the page Drive of the setup and the page Drives match `compose.yml` and `docs/install.md`. | `internal/web/copy` `TestComposeExamples` |
 | With `/dev` as a volume and the two rules, the container still cannot read the disks of the host. | `test/image` `TestImage` (subtest "disks of the host are out of reach", make test-image) |
 | The SCSI generic rule also covers disks, so only tapeshelf itself leaves them alone. | `internal/tape/ltfs` `TestOnlyTapeDrivesAreOpened` |
 | One device under `devices:` loses a drive that gets another name until the container restarts. | Not testable here: Docker behaviour; neither `docs/hardware-runs.md` nor `make test-hw` covers it |
 | The host needs the module `sg` before start; without it tapeshelf says `modprobe sg`. | `internal/tape/ltfs` `TestContainerWithoutTheDevice` (case "no module") |
 | A host that does not notice a drive switched on later is asked to rescan with `echo "- - -"`. | Not testable here: host kernel advice; not covered by `docs/hardware-runs.md` or `make test-hw` |
+
+### The page Drives
+
+| Decision | Proved by |
+| --- | --- |
+| Drives is an entry of the menu between Jobs and Settings; Settings has nothing of it and begins with Notifications (owner, 2026-12-30). | `internal/web` `TestDrivesIsInTheMenu` |
+| Two columns, "Drives and computers" and "Configuration", which begins at the top; in a narrow window it is below, with a link that leads to it (owner, 2026-12-31). | `test/browser` `TestTheColumnsOfDrives`; `internal/web/pages/settings` `TestDrivesPage` |
+| The number next to Drives counts computers that can be accepted, drives with an active TapeAlert flag and new drives without a decision; a drive counts once. | `internal/web` `TestTheNumberNextToDrives`; `internal/tape/drives` `TestWhichDriveNeedsSomebody` |
+| A revoked token, a computer that was accepted, a cleaning at work, "Later", and a drive that is gone and gets no jobs do not count. | `internal/web` `TestTheNumberNextToDrives`; `internal/tape/drives` `TestWhichDriveNeedsSomebody` |
+| The number is on every page, changes by itself, follows what the page shows, and a screen reader hears what it means. | `test/browser` `TestDriveBadge`; `internal/web` `TestTheNumberNextToDrives`, `TestPagesStayCurrent` |
+| The old addresses lead to the new ones, with the same query. | `internal/web` `TestOldAddressesLeadToDrives` |
 
 ### A tape that no job needs
 
@@ -1424,7 +1435,7 @@ As of December 30, 2026: 1587 decisions; 1563 with a test, 24 not testable here;
 | The second copy of a snapshot does not keep the tape of the first in; each tape gets its own message. | `test/e2e` `TestSecondChainAndATapeThatNoJobNeeds` |
 | A check or copy that is only due, and not queued, does not keep the tape in. | `internal/tape/ejecting` `TestDueWorkDoesNotKeepATape` (cases "check", "copy") |
 | Right before ejecting, jobs and setting are read again; a job added then keeps the tape or asks for it. | `internal/tape/ejecting` `TestAJobIsAddedBeforeTheDecision`, `TestAJobIsAddedAfterTheDecision`, `TestTheSettingChangesInTheLastMoment` |
-| Overview, Jobs, "Insert a tape" and Settings › Drives say when the tape comes out, with "Keep it in". | `internal/web/pages/jobs` `TestLeaves` (golden `drives-leaving`), `TestInsertTapeLeaves`; `internal/web/pages/overview` `TestTapeLeaves`; `internal/web/pages/settings` `TestTapeLeaves` |
+| Overview, Jobs, "Insert a tape" and Drives say when the tape comes out, with "Keep it in". | `internal/web/pages/jobs` `TestLeaves` (golden `drives-leaving`), `TestInsertTapeLeaves`; `internal/web/pages/overview` `TestTapeLeaves`; `internal/web/pages/settings` `TestTapeLeaves` |
 | "Keep it in" lasts until a person or a job ejects it, also after jobs and a restart; switching the setting off forgets it. | `internal/tape/ejecting` `TestKeeping` |
 | A tape the drive does not give out is told once, shown on the pages, and never tried again with that tape. | `internal/tape/ejecting` `TestATapeThatTheDriveDoesNotGiveOut`; `internal/app` `TestTellingWhatIsOut` |
 | A drive that is switched off or has no role is left alone. | `internal/tape/ejecting` `TestADriveThatWasAwayOrGetsNoJobs` |
@@ -1471,12 +1482,12 @@ As of December 30, 2026: 1587 decisions; 1563 with a test, 24 not testable here;
 | A paused job follows the new roles when resumed; one at work when its step ends, unless it has begun to write. | `internal/job` `TestTheRoleOfAJobThatStays`; `internal/collection/copying` `TestTheDriveOfACopyMayOnlyRead` (cases "it is paused", "it is at work", "it has begun to write") |
 | If no role allows a job, or its only drive is not connected, Jobs says so next to the job and what would help. | `test/e2e` `TestARoleMovesACopy` (`Blocked` on `/jobs`); `internal/job` `TestAnotherDriveForACopy` ("HU1, which is not connected") |
 | A drive that is not connected changes nothing by itself; the job waits until a role or "Use this drive instead" changes. | `internal/job` `TestAnotherDriveForACopy` |
-| Overview has a banner for a new drive, linking to the plan of its generation and to its card in Settings › Drives, with "Later". No drive is replaced there. | `internal/web/pages/overview` `TestNewDrives`; `internal/web` `TestADriveIsReplacedOnlyWhereItsTapesAreNamed`; `internal/app` `TestNewDrives`; `test/e2e` `TestThePagesAboutANewDrive` |
-| Settings › Drives offers both choices and says before the click which tapes the drive can write, only read, or not read. | `internal/web/pages/settings` `TestWhatAnotherDriveCanDo`; `internal/web/pages/settings` `TestDriveButtons` |
+| Overview has a banner for a new drive, linking to the plan of its generation and to its card on the page Drives, with "Later". No drive is replaced there. | `internal/web/pages/overview` `TestNewDrives`; `internal/web` `TestADriveIsReplacedOnlyWhereItsTapesAreNamed`; `internal/app` `TestNewDrives`; `test/e2e` `TestThePagesAboutANewDrive` |
+| The page Drives offers both choices and says before the click which tapes the drive can write, only read, or not read. | `internal/web/pages/settings` `TestWhatAnotherDriveCanDo`; `internal/web/pages/settings` `TestDriveButtons` |
 | The role menu appears once a second drive has jobs, or when the only drive has a role other than all. | `internal/web/pages/settings` `TestRoles` |
 | Below the drives each role is explained, and each drive says which queued jobs it can run. | `internal/web/pages/settings` `TestRoles`; `internal/app` `TestDriveWork` |
 | The page warns if no drive begins new volumes, an open tape gets nothing though a drive could write it, or no drive may run a queued job. | `internal/web/pages/settings` `TestWarningsAboutRoles`; `internal/app` `TestDriveWork` |
-| The pages for a second drive are shown by the real program from the start; nothing hides them (owner, 2026-12-21). | `test/e2e` `TestThePagesAboutANewDrive` (banner on `/`, "Keep both drives" on `/settings/drives`) |
+| The pages for a second drive are shown by the real program from the start; nothing hides them (owner, 2026-12-21). | `test/e2e` `TestThePagesAboutANewDrive` (banner on `/`, "Keep both drives" on `/drives`) |
 | There is one queue with one order, and a free drive gets jobs in that order. | `internal/job` `TestNextJobOfADrive`; `internal/job` `TestWhichDriveGetsWhichJob` |
 | A job only gets a drive whose role allows it and that can write, or for reading read, the generation of its tape. | `internal/job` `TestNoDriveGetsATapeThatItCannotUse` |
 | A job waits for the drive that can use its tape, also if that is switched off, and the jobs behind it go on. | `internal/job` `TestWhichDriveGetsWhichJob` (cases "a newer tape waits for the new one", "and the jobs behind it go on", "also if that is switched off") |
@@ -1544,7 +1555,7 @@ As of December 30, 2026: 1587 decisions; 1563 with a test, 24 not testable here;
 
 | Decision | Proved by |
 | --- | --- |
-| Settings › Drives and the setup's Drive page offer "Use this drive instead", and Overview leads to it, in the real program from the start. | `test/e2e` `TestAnotherDriveTakesOver`; `internal/web/pages/setup` `TestWhereToLookForADrive`; `internal/app` `TestNewDrives`; `internal/web/pages/overview` `TestNewDrives` |
+| The page Drives and the setup's Drive page offer "Use this drive instead", and Overview leads to it, in the real program from the start. | `test/e2e` `TestAnotherDriveTakesOver`; `internal/web/pages/setup` `TestWhereToLookForADrive`; `internal/app` `TestNewDrives`; `internal/web/pages/overview` `TestNewDrives` |
 | Before the click, the page says which tapes the new drive writes, only reads, cannot read, and which are closed. | `internal/web/pages/settings` `TestWhatAnotherDriveCanDo`; `internal/api` `TestAnotherDrive` (dry run) |
 | A click is always needed: a drive that is gone is not replaced by itself, and its jobs wait without loss. | `test/e2e` `TestAnotherDriveTakesOver` ("before anybody has chosen") |
 | A new instance gives the jobs to its first drive if it is the only one; with two from the start, none gets jobs. | `internal/tape/drives` `TestFirstDriveIsIdleAfterStartUp`, `TestTheFirstScanChoosesOnlyASingleDrive` |
@@ -1796,7 +1807,7 @@ As of December 30, 2026: 1587 decisions; 1563 with a test, 24 not testable here;
 | A new drive is found by itself; the user chooses "keep both drives" or "the new drive replaces it", and both work without a plan. | `test/e2e` `TestThePagesAboutANewDrive`, `TestAnotherDriveTakesOver`; `internal/app` `TestNewDrives` |
 | Per collection the plan says what changes, such as "Finish Vol. 1 on LTO-5, then Vol. 2 on LTO-7". | `test/e2e` `TestThePagesAboutANewDrive`; `internal/app` `TestPlanOfAnyGeneration` |
 | Migration copies whole collections to new tapes, verifies every file, replaces the old tapes and marks them. | `test/e2e` `TestMoveACollection`; `test/browser` `TestMoveAndReplace` |
-| The plan is shown for every newer generation even without such a drive, linked from Settings › Drives; the choices are in the address. | `test/e2e` `TestThePagesAboutANewDrive`; `internal/web/pages/migration` `TestAddress`, `TestDriveFooter` |
+| The plan is shown for every newer generation even without such a drive, linked from the page Drives; the choices are in the address. | `test/e2e` `TestThePagesAboutANewDrive`; `internal/web/pages/migration` `TestAddress`, `TestDriveFooter` |
 | Without any tape, the oldest drive that has jobs counts in place of the oldest tape. | `internal/app` `TestPlanWithoutTapes`; `internal/web/pages/migration` `TestWithoutTapes` |
 | Without a drive of that generation nothing can be applied or started. | `internal/web/pages/migration` `TestDriveFooter`; `internal/api` `TestApplyNeedsADriveOfThatGeneration`; `internal/collection/rebuilding` `TestMoveIsRefused` |
 | A drive that cannot read the old tapes gets a box with those tapes and the consequences, and offers no move alone. | `internal/web/pages/migration` `TestUnreadableOldTapes`, `TestEveryPairOfGenerations`; `internal/collection/rebuilding` `TestMoveNeedsTheOldDrive` |

@@ -19,7 +19,7 @@ If you have no drive yet, begin with [First setup](first-setup.md) instead.
 
 Drives of LTO are made in generations, and each reads only some older tapes. [Which tapes to buy](tapes.md#which-tapes-to-buy) has the table. The important line in it: LTO-8 and newer drives do not read LTO-5 and LTO-6 tapes. <!-- hardware: that a newer drive reads the tapes of the older one, as the data sheets say -->
 
-You can see the plan for a drive that you do not have. Open **Settings › Drives** and press **What if I buy another drive…**. Choose a generation in **New drive**. The page says for each collection what would change, how many blank tapes you would need, and whether the drive reads the tapes that you have. Nothing happens by looking, and the page has nothing to press as long as there is no such drive.
+You can see the plan for a drive that you do not have. Open **Drives** and press **What if I buy another drive…**. Choose a generation in **New drive**. The page says for each collection what would change, how many blank tapes you would need, and whether the drive reads the tapes that you have. Nothing happens by looking, and the page has nothing to press as long as there is no such drive.
 
 If a drive cannot read your old tapes, the page names them at the top. Keep the old drive then, until everything on them is moved.
 
@@ -31,13 +31,13 @@ Connect the drive to the NAS and switch it on, or [connect the computer that has
 
 ![Overview with the message that a new LTO-7 drive was found, next to the LTO-5 drive](screenshots/32-HomeDrive.png)
 
-- **See what changes** opens the plan, if the drive is of a newer generation than your tapes. [A newer generation](#a-newer-generation) goes through it. For any other drive, it opens the card of the drive in **Settings › Drives**.
-- **Decide in Settings** leads to the card of the new drive. There you keep both drives, or let the new one replace the old one. The card says first which tapes are closed for good. See [A drive that breaks](#a-drive-that-breaks).
-- **Later** hides the message. The drive waits in **Settings › Drives**, with **New**.
+- **See what changes** opens the plan, if the drive is of a newer generation than your tapes. [A newer generation](#a-newer-generation) goes through it. For any other drive, it opens the card of the drive on **Drives**.
+- **Decide on the page Drives** leads to the card of the new drive. There you keep both drives, or let the new one replace the old one. The card says first which tapes are closed for good. See [A drive that breaks](#a-drive-that-breaks).
+- **Later** hides the message. The drive waits on **Drives**, with **New**.
 
-For two drives of the same generation, open **Settings › Drives** and press **Keep both drives**.
+For two drives of the same generation, open **Drives** and press **Keep both drives**.
 
-![Settings, Drives, with the LTO-5 drive that writes and the new LTO-7 drive below it, with the buttons Keep both drives and Use this drive instead](screenshots/28-Drives.png)
+![The page Drives, with the LTO-5 drive that writes and the new LTO-7 drive below it, with the buttons Keep both drives and Use this drive instead, and with the configuration on the right](screenshots/28-Drives.png)
 
 You should see a field **Role** on both cards now. The role says which jobs a drive gets:
 
@@ -65,7 +65,7 @@ A broken drive loses none of your files: they are on the tapes. If a drive is sw
 
 1. Take out the tape, if the drive still gives it back.
 2. Connect the new drive. A used one is fine, if it reads your tapes and writes tapes that you can still buy.
-3. Open **Settings › Drives**. The card of the new drive says which tapes it can write, which ones it can only read, and which open tapes would be closed. Read this first, because a closed tape cannot be opened again.
+3. Open **Drives**. The card of the new drive says which tapes it can write, which ones it can only read, and which open tapes would be closed. Read this first, because a closed tape cannot be opened again.
 4. Press **Use this drive instead**. If the old drive still works on a job, the page names the job; pause or cancel it on **Jobs** first.
 
 You should see the jobs that waited for the old drive go on with the new one. A job that was in the middle of a tape asks for that tape, and goes on behind what was read back. The old drive stays in the list with its history. If it is repaired, press **Use this drive instead** on its card.
@@ -76,7 +76,7 @@ After that, [check that the new drive reads your tapes](#check-that-it-reads-you
 
 ## A newer generation
 
-With **See what changes** on **Overview** or in **Settings › Drives**, you open the plan. Its title is such as "Moving to LTO-7". Nothing happens before you press **Apply plan**.
+With **See what changes** on **Overview** or on **Drives**, you open the plan. Its title is such as "Moving to LTO-7". Nothing happens before you press **Apply plan**.
 
 ![The plan for a move to LTO-7, with the choice of the drives, what a new tape is like, and what happens with each collection](screenshots/33-DriveChange.png)
 
@@ -96,7 +96,7 @@ With **See what changes** on **Overview** or in **Settings › Drives**, you ope
 4. For the tapes that you have, the box at the bottom asks whether to keep them or to merge them onto new ones. Choose **Keep them, remind me later** if you are not sure. You can come back at any time.
 5. Press **Apply plan**.
 
-You should see when it was applied, and both drives with their roles in **Settings › Drives**. Jobs in the queue follow the plan, also those that wait for a tape. You can open the plan again and change it; the button is then **Apply the changes**.
+You should see when it was applied, and both drives with their roles on **Drives**. Jobs in the queue follow the plan, also those that wait for a tape. You can open the plan again and change it; the button is then **Apply the changes**.
 
 ## Move your collections
 

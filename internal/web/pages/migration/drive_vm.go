@@ -110,8 +110,8 @@ const (
 func newDrive(d data, now time.Time) DrivePageVM {
 	p := d.plan
 	to := format.Generation(p.Request.Generation)
-	vm := DrivePageVM{Footer: FooterVM{ID: footerID, Back: ui.Link{Label: copy.MigrationToDrives, Href: routes.SettingsDrives()}}}
-	back := ui.Link{Label: copy.SettingsDrives, Href: routes.SettingsDrives()}
+	vm := DrivePageVM{Footer: FooterVM{ID: footerID, Back: ui.Link{Label: copy.MigrationToDrives, Href: routes.Drives()}}}
+	back := ui.Link{Label: copy.Drives, Href: routes.Drives()}
 	if len(p.Generations) == 0 {
 		vm.Form = DriveFormVM{Header: ui.HeaderProps{Back: back, Title: copy.MigrationNoNewer, Sub: copy.MigrationNoNewerNote}}
 		return vm

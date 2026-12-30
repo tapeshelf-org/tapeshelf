@@ -15,7 +15,7 @@ import (
 )
 
 // This file has the state of a drive, the tape in it, and what can be done with that tape.
-// Overview, Jobs and Settings › Drives take all of it from NewDrives and show it with InDrive, so
+// Overview, Jobs and Drives take all of it from NewDrives and show it with InDrive, so
 // that one drive is the same on each of them.
 
 // DrivesVM has all drives.

@@ -22,7 +22,7 @@ import (
 )
 
 // KnocksID is the fragment with the computers that knock: those whose token is not valid here, and which
-// somebody can accept. The setup, Settings › Drives and Recovery have it. It is hidden without any.
+// somebody can accept. The setup, the page Drives and Recovery have it. It is hidden without any.
 const KnocksID = "elsewhere-knocks"
 
 // KnocksApp is what the fragment needs.
@@ -113,7 +113,7 @@ func newKnock(k remote.Knock, now time.Time) KnockVM {
 	if k.Before != "" {
 		c.Warn = copy.KnockBefore(k.Before)
 	}
-	if !k.Revoked.IsZero() {
+	if !k.CanBeAccepted() { // its token was revoked
 		c.State, c.Tone, c.Box, c.NewToken = copy.KnockRevoked, ui.Bad, ui.BoxWarn, true
 		c.Text = []string{copy.KnockRevokedAt(k.Token, format.DateTime(k.Revoked, now)), copy.KnockNewToken}
 		return c

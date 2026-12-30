@@ -26,6 +26,8 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
@@ -82,16 +84,19 @@ type Live struct {
 	still     bool
 }
 
-// App is what the fragment of all pages needs.
+// App is what the fragments of all pages need.
 type App interface {
 	JobsUnderWay(ctx context.Context) (int64, error)
+	Drives() []drives.Drive
+	DriveAgents() remote.HubState
 }
 
-// New returns a Live with the only fragment that all pages have: the number next to
-// Jobs in the sidebar.
+// New returns a Live with the only fragments that all pages have: the numbers next to
+// Jobs and Drives in the sidebar.
 func New(rd render.Renderer, a App, streams *eventstream.Streams) *Live {
 	l := &Live{render: rd, streams: streams, fragments: map[string]*fragment{}}
 	l.Add(layout.JobBadgeID, access.Read, jobBadge(a), events.JobUpdated{})
+	l.Add(layout.DriveBadgeID, access.Read, driveBadge(a), events.DriveUpdated{})
 	return l
 }
 
@@ -107,6 +112,17 @@ func jobBadge(a App) Load {
 			return layout.JobBadge(""), err
 		}
 		return layout.JobBadge(format.Count(n)), nil
+	}
+}
+
+// driveBadge counts from what the page Drives shows, with app.NeedYou.
+func driveBadge(a App) Load {
+	return func(context.Context) (templ.Component, error) {
+		n := app.NeedYou(a.DriveAgents(), a.Drives())
+		if n == 0 {
+			return layout.DriveBadge("", ""), nil
+		}
+		return layout.DriveBadge(format.Count(n), copy.DrivesNeedYou(n == 1)), nil
 	}
 }
 
@@ -370,10 +386,11 @@ func (p *Page) show(id string) {
 // the stream sends only the fragments that the page has got from p.
 func (p *Page) Shell(title string, section layout.Section) layout.ShellVM {
 	p.show(layout.JobBadgeID)
-	badge := p.live.component(p.r, p.live.mustFind(layout.JobBadgeID))
+	p.show(layout.DriveBadgeID)
+	badge := func(id string) templ.Component { return p.live.component(p.r, p.live.mustFind(id)) }
 	p.done = true
 	return layout.ShellVM{
-		Title: title, Section: section, JobBadge: badge,
+		Title: title, Section: section, JobBadge: badge(layout.JobBadgeID), DriveBadge: badge(layout.DriveBadgeID),
 		Stream: p.stream(),
 	}
 }

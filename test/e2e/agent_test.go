@@ -479,8 +479,8 @@ func TestAnAgentIsRefused(t *testing.T) {
 		twin.start()
 		s.pass(10 * time.Second)
 		wantRefused(t, "the twin", twin.lastTry(), http.StatusConflict, "another computer is connected with this token")
-		// Settings › Drives says why, in plain words.
-		s.wantPage("/settings/drives", "A computer was refused", "with the token GARAGE:", "Another computer is connected with this token")
+		// The page Drives says why, in plain words.
+		s.wantPage("/drives", "A computer was refused", "with the token GARAGE:", "Another computer is connected with this token")
 		twin.stop()
 
 		// A drive that is there already, with its own token.
@@ -523,7 +523,7 @@ func TestAnAgentIsRefused(t *testing.T) {
 			if res.StatusCode != http.StatusUpgradeRequired || !strings.Contains(string(answer), says) {
 				t.Errorf("with %q: %s %s", upgrade, res.Status, answer)
 			}
-			s.wantPage("/settings/drives", "A computer was refused", says)
+			s.wantPage("/drives", "A computer was refused", says)
 		}
 	})
 }
@@ -616,10 +616,10 @@ func TestAcceptAComputerAndRecover(t *testing.T) {
 		wantRefused(t, "after the catalog was lost", garage.lastTry(), http.StatusUnauthorized, "somebody can accept the computer")
 		code := access.HashOf(garage.token.Secret).Code()
 		const accept = "Accept this computer"
-		for _, url := range []string{"/setup", "/settings/drives", "/recovery"} {
+		for _, url := range []string{"/setup", "/drives", "/recovery"} {
 			s.wantPage(url, "garage", accept, code)
 		}
-		if page := s.htmlOf("/settings/drives"); strings.Contains(page, "A computer was refused") {
+		if page := s.htmlOf("/drives"); strings.Contains(page, "A computer was refused") {
 			t.Error("the page says the same twice")
 		}
 		knocking := get[api.DriveAgents](s, "/api/v1/drive-agents").Knocking
@@ -667,8 +667,8 @@ func TestARevokedComputerKnocks(t *testing.T) {
 		send[struct{}](s, http.MethodDelete, "/api/v1/tokens/"+garage.token.ID, nil)
 		s.pass(2 * time.Minute)
 		wantRefused(t, "after the revocation", garage.lastTry(), http.StatusUnauthorized, "was revoked in tapeshelf on")
-		s.wantPage("/settings/drives", "Token revoked", "Its token is the one with the name “GARAGE”, which was revoked here on", "Make a new token")
-		if strings.Contains(s.htmlOf("/settings/drives"), "Accept this computer") {
+		s.wantPage("/drives", "Token revoked", "Its token is the one with the name “GARAGE”, which was revoked here on", "Make a new token")
+		if strings.Contains(s.htmlOf("/drives"), "Accept this computer") {
 			t.Error("a revoked computer can be accepted")
 		}
 	})
