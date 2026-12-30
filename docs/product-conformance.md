@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 31, 2026: 1593 decisions; 1569 with a test, 24 not testable here; none waits for an issue.
+As of December 31, 2026: 1597 decisions; 1573 with a test, 24 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1000,7 +1000,11 @@ As of December 31, 2026: 1593 decisions; 1569 with a test, 24 not testable here;
 | The recovered catalog is put in place in one step, survives a power cut anywhere, and a newer tape can repeat it. | `internal/recovery` `TestSettleAgain`, `TestGoesOnAfterAPowerCut`; `test/e2e` `TestRecoverTheCatalog` |
 | If it cannot be put in place, the page says to make room only if there is none, and otherwise to read a tape again, which then helps without a restart. | `internal/recovery` `TestSettleFails`, `TestAfterSettleHasFailed`; `internal/web/pages/recovery` `TestSteps` |
 | FRESH works after such a failure. | `internal/recovery` `TestStartFreshAfterSettleHasFailed` |
-| Jobs unfinished at the copy are cancelled, and their files wait again. | `internal/recovery` `TestUnfinishedJobsEnd` |
+| Jobs unfinished at the copy are cancelled, and their files wait again. | `internal/recovery` `TestUnfinishedJobsEnd`, `TestTheCopyOfAJobWithTwoTapes` (case "another job") |
+| The job that made the copy counts as done and verified, at the time of the copy, if nothing was left to write: a write job, a snapshot, a copy or a rebuild. | `internal/recovery` `TestUnfinishedJobsEnd`, `TestTheCopyOfAJobWithTwoTapes` (case "the second"), `TestTheCopyOfOtherJobs`; `test/e2e` `TestRecoverTheCatalog` |
+| Its log says that nobody knows whether the description was read back or what came after, and names the check; the tape does not count as checked as a whole. | `internal/recovery` `TestUnfinishedJobsEnd`, `TestTheCopyOfOtherJobs` |
+| It is cancelled if another tape was to come, the tape had ended early or was suspect, somebody had cancelled it, or something on the tape was not read back. | `internal/recovery` `TestTheCopyOfAJobWithTwoTapes`, `TestTheCopyOnATapeThatEndedEarly`, `TestTheCopyWithSomethingThatWasNotReadBack`; `internal/collection/archiving` `TestFinishedWhenItMadeTheCopy`; `internal/job` `TestEndAllAsksWhatWasFinished` |
+| A move is always cancelled then, and the recovery replaces the old tapes by itself if the new one has everything. | `internal/recovery` `TestRecoverAfterAMove` |
 | A scan compares the NAS by itself; known files are not opened; what is on tape is never queued again. | `internal/recovery` `TestComparesWithTheNAS`, `TestRecoverAMillionFiles` (make test-scale); `internal/scan` `TestTheNASIsThereAfterARecovery` |
 | A folder counts as not seen until a scan finds at least half its files with the same names and sizes; those in a part that could not be read are not found. | `internal/scan` `TestTheNASIsNotThereAfterARecovery`, `TestTheNASIsThereAfterARecovery`, `TestAFolderThatIsPartlyReadAfterARecovery` |
 | Meanwhile nothing counts as deleted without "I deleted them". | `internal/scan` `TestTheNASIsNotThereAfterARecovery`; `internal/web/pages/jobs` `TestIDeletedThem` |

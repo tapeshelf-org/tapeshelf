@@ -294,7 +294,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	}
 	moves := rebuilding.NewMover(moving)
 	jobs.Register(rebuilding.MoveName, moves)
-	lost.Bus, lost.Drives = bus, registry.List
+	lost.Bus, lost.Drives, lost.Finished = bus, registry.List, jobs.Finished
 	lost.Compare = func(ctx context.Context) error {
 		_, err := scanner.Start(ctx, scan.Options{})
 		return err

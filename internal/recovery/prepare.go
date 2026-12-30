@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
@@ -198,7 +199,7 @@ func (r *Recovery) make(ctx context.Context, p plan) (_ *prepared, err error) {
 	}
 	tapes := library.New(st, events.New(), current)
 	if p.base != nil {
-		if err := takeOver(ctx, st, tapes, p.base); err != nil {
+		if err := r.takeOver(ctx, st, tapes, p.base); err != nil {
 			return nil, err
 		}
 	}
@@ -271,11 +272,15 @@ func (r *Recovery) make(ctx context.Context, p plan) (_ *prepared, err error) {
 
 // takeOver makes a catalog of the copy on a tape: it ends the jobs that were at work, and
 // closes the tape, which was not done yet when the copy was made.
-func takeOver(ctx context.Context, st *store.Store, tapes *library.Library, base *collected) error {
+func (r *Recovery) takeOver(ctx context.Context, st *store.Store, tapes *library.Library, base *collected) error {
 	if err := tapes.Change(ctx, func(tx *library.Tx) error { return tx.CloseDescribed(described(base)) }); err != nil {
 		return err
 	}
-	ended, err := job.EndAll(ctx, st, "The data folder was lost, and the catalog comes from "+base.Info.Tape+". This job was not done when that copy was made, so it ends here.")
+	finished, err := r.finishedOn(ctx, st, tapes, base)
+	if err != nil {
+		return err
+	}
+	ended, err := job.EndAll(ctx, st, lostWith(base)+" This job was not done when that copy was made, so it ends here.", finished)
 	if err != nil {
 		return err
 	}
@@ -287,6 +292,44 @@ func takeOver(ctx context.Context, st *store.Store, tapes *library.Library, base
 		}
 		return nil
 	})
+}
+
+func lostWith(base *collected) string {
+	return "The data folder was lost, and the catalog comes from " + base.Info.Tape + "."
+}
+
+// finishedOn returns what recognises the job that has made the copy of the catalog on a tape, for
+// job.EndAll, or nil if that job cannot have been finished.
+//
+// A job describes a tape only after it has read back what it has written there, and has taken off what was
+// wrong. So the copy proves that everything it lists is on the tape and was read back. It is made before
+// the job reads the description back and looks whether anything is left for another tape, so nobody can know
+// these two from it.
+func (r *Recovery) finishedOn(ctx context.Context, st *store.Store, tapes *library.Library, base *collected) (func(job.Record) *job.Finish, error) {
+	if r.Finished == nil {
+		return nil, nil
+	}
+	i := &base.Info
+	t, err := tapes.Tape(ctx, i.Tape)
+	if err != nil {
+		return nil, err
+	}
+	unread, err := catalog.New(st).Unverified(ctx, t.Row, catalog.Recorded{}, 1)
+	if err != nil || len(unread) > 0 {
+		return nil, err
+	}
+	return func(one job.Record) *job.Finish {
+		result, ok := r.Finished(one, i.VolumeUUID)
+		if !ok {
+			return nil
+		}
+		return &job.Finish{
+			Detail: fmt.Sprintf("%s This is what the copy of the catalog on %s says, which the job made at its end.", result, i.Tape),
+			Log: lostWith(base) + fmt.Sprintf(" This job made that copy at its end. Its files were on tape by then and had been read back, so it counts as done. "+
+				"The copy cannot say whether the job read the description of %s back too, or did anything after that. To be certain, add a check of %s to the queue.", i.Tape, i.Tape),
+			At: i.WrittenAt,
+		}
+	}, nil
 }
 
 func described(c *collected) library.Described {

@@ -208,6 +208,7 @@ type Kind struct {
 var (
 	_ job.Kind     = (*Kind)(nil)
 	_ job.Ender    = (*Kind)(nil)
+	_ job.Finisher = (*Kind)(nil)
 	_ job.Follower = (*Kind)(nil)
 )
 

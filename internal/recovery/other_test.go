@@ -316,8 +316,8 @@ func TestNotInTheMiddleOfTheSetup(t *testing.T) {
 	})
 }
 
-// The job that was at work while the copy was made, and one that was waiting in the queue, do
-// not go on, and what they had reserved is free.
+// The job that has made the copy counts as done, as its files are on the tape, and one that was waiting
+// is cancelled. Neither goes on, and what they had reserved is free.
 func TestUnfinishedJobsEnd(t *testing.T) {
 	with(t, func(r *rig) {
 		first, second := r.blank(), r.blank()
@@ -330,9 +330,10 @@ func TestUnfinishedJobsEnd(t *testing.T) {
 		}
 		r.until(1, job.Done)
 		r.until(2, job.Waiting)
+		r.wait(24 * time.Hour)
 		r.lose()
 		r.read(first)
-		r.says(r.until(1, job.Cancelled), "This job was not done when that copy was made")
+		r.wantDone(1, "T001", "Archived 5 files, ")
 		r.says(r.until(2, job.Cancelled), "This job was not done when that copy was made")
 		if tapes := r.dump()["tapes"]; len(tapes) != 1 {
 			r.Errorf("the catalog has the tapes %v", tapes)

@@ -130,6 +130,10 @@ func TestRecoverAfterAMove(t *testing.T) {
 					if tapes != tt.want {
 						r.Errorf("the tapes are %s, want %s", tapes, tt.want)
 					}
+					if len(order) == 1 { // the newest copy is the one that the move itself has made
+						// Whoever replaces old tapes relies on a move that is done, so nothing but its end counts.
+						r.says(r.until(3, job.Cancelled), "This job was not done when that copy was made")
+					}
 					if after != before {
 						r.Errorf("the catalog has %s, and before it had %s", after, before)
 					}

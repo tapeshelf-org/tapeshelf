@@ -240,6 +240,12 @@ func (w *Work) Finalize(ctx context.Context, is func(library.Tape) string) (job.
 	return job.End(), w.Tell("%s", text)
 }
 
+// Finished says whether a copy of the catalog on a volume, in which this is what a job has stored in its
+// last step, was made by describe. Everything that has to be on the tape was there then, and was read back.
+func (s *State) Finished(volume string) bool {
+	return volume != "" && s.UUID == volume && !s.DescribedFrom.IsZero() && !s.Undescribed
+}
+
 // describe writes /_tapeshelf/ and closes the tape. done is false if the job has to wait.
 func (w *Work) describe(ctx context.Context) (out job.Outcome, done bool, err error) {
 	c, err := w.described(ctx)

@@ -15,6 +15,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/api"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	wizard "github.com/tapeshelf-org/tapeshelf/internal/setup"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
@@ -184,6 +185,13 @@ func TestRecoverTheCatalog(t *testing.T) {
 		s.drive.eject()
 		s.wantStep("")
 		s.wantRecovery(false, "")
+		// The job that has made the copy of the catalog on T003 was in its last step then.
+		if j := s.job(3); j.State != job.Done || j.FinishedAt == nil || time.Since(*j.FinishedAt) < 3*time.Hour {
+			t.Errorf("the job that wrote T003 is %+v", j)
+		}
+		s.wantPage("/jobs", "on T003. This is what the copy of the catalog on T003 says, which the job made at its end.", "✓ verified")
+		s.wantPage("/jobs/3/log", "The data folder was lost, and the catalog comes from T003.", "add a check of T003 to the queue")
+		s.wantPage("/tapes?tape=T003", "none of the whole tape yet; each file was read back after it was written")
 		s.restart()
 		if found := s.scan().Changes; found != (api.ScanChanges{}) {
 			t.Errorf("a scan has found other files than the tapes have: %+v", found)

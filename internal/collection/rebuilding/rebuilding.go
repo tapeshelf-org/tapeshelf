@@ -114,6 +114,7 @@ type Kind struct {
 var (
 	_ job.Kind      = (*Kind)(nil)
 	_ job.Ender     = (*Kind)(nil)
+	_ job.Finisher  = (*Kind)(nil)
 	_ job.Chooser   = (*Kind)(nil)
 	_ job.Presenter = (*Kind)(nil)
 )
@@ -622,6 +623,25 @@ func (w *work) Complete(ctx context.Context, q *gen.Queries, tx *library.Tx) err
 		return errors.Join(files.FoundMissing(old.Row), files.ResetMissing(old.Row, false))
 	}
 	return files.MoveMissing(old.Row, w.c.Row)
+}
+
+// Finished implements job.Finisher. The new tape is described only when it has everything that any source
+// has; see Whole. A move is never finished here: whoever replaces the old tapes relies on that, and must not
+// do so because of a copy of the catalog that is older than the end of the job.
+func (k *Kind) Finished(r job.Record, volume string) (result string, ok bool) {
+	var c checkpoint
+	var p Request
+	if errors.Join(r.Load(&c), r.Params(&p)) != nil || c.Move != nil || c.Fine || !c.State.Finished(volume) {
+		return "", false
+	}
+	result = fmt.Sprintf("%s has everything that could be found of %s.", c.State.Tape, p.Tape)
+	if p.Adds {
+		result = fmt.Sprintf("%s has files now that it lacked.", c.State.Tape)
+	}
+	if c.Lacks > 0 {
+		result += fmt.Sprintf(" It still lacks %s, which the page about it lists.", relay.Count(c.Lacks, "file"))
+	}
+	return result, true
 }
 
 func (w *work) finalize(ctx context.Context) (job.Outcome, error) {

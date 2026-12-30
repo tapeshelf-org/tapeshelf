@@ -817,6 +817,8 @@ If the drive is in another computer, that one goes on to connect with the token 
 
 When no tape is asked for any more, tapeshelf compares the catalog with the files in `/storage`. It opens none that has the known size and time. The last step on the page lists what is on no tape, with links: the addresses for notifications, the commands before a snapshot, and the API tokens. Then press Finish. Nothing is written to a tape by itself before that. You do not have to wait for the comparison.
 
+On the page Jobs, the job that wrote the tape is done if it had nothing left to write, and its log says that the catalog comes from its copy. To be certain of the tape, add a check of it to the queue later: the button is on the page of the tape. Jobs that were not finished when that copy was made are cancelled. What they were to write waits again.
+
 Mount your folders at the same paths in `/storage` as before. If the NAS was lost too, that is no problem: press Finish with an empty `/storage`, and bring the files back with Find and restore. tapeshelf does not take them for deleted.
 
 For a catalog with a million files, see [product.md](product.md#recovering-the-catalog), "Recovering the catalog", for the room in `data`. A script can do the same: [api.md](api.md#catalog-and-recovery), "Catalog and recovery".

@@ -88,6 +88,9 @@ type Config struct {
 	// Compare begins a scan, which compares the catalog with the NAS. It does not wait, and is
 	// nil if nobody scans.
 	Compare func(context.Context) error
+	// Finished says whether a job was finished when it made the copy of the catalog on a volume, and
+	// what it had done; see job.Finisher. If it is nil, no job was.
+	Finished func(r job.Record, volume string) (result string, ok bool)
 	// Again stops everything and starts it again, with Settle at first. It does not wait.
 	Again func()
 	// Failed is the error of Settle, if there was one.

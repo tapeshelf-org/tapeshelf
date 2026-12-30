@@ -291,6 +291,32 @@ func (w *work) checkDescription(ctx context.Context) (out job.Outcome, done bool
 	return job.Outcome{}, true, nil
 }
 
+// Finished implements job.Finisher.
+func (k *Kind) Finished(r job.Record, volume string) (result string, ok bool) {
+	p, err := paramsOf(&r)
+	w := &work{Kind: k, p: p}
+	if errors.Join(err, r.Load(&w.c)) != nil || !w.c.finished(volume, p.snapshot) {
+		return "", false
+	}
+	return w.summary(), true
+}
+
+// finished says whether a copy of the catalog on a volume, in which this is the checkpoint, was made by the
+// job when it knew of nothing more to write. The volume is described after everything on it was read back and
+// what was wrong is off it, and before the job looks whether anything is left for another one. With an End,
+// or with an item that had no room, something can be.
+func (c *checkpoint) finished(volume string, snapshot bool) bool {
+	switch {
+	case volume == "" || c.UUID != volume || c.DescribedFrom.IsZero():
+		return false
+	case c.End != "" || c.Dropped == c.Volume:
+		return false
+	case snapshot:
+		return c.Taken != nil
+	}
+	return c.Read != (job.Amount{})
+}
+
 // summary is the last line in the log for a volume.
 func (w *work) summary() string {
 	if w.p.snapshot {

@@ -20,6 +20,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog/backup"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/archiving"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/copying"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
@@ -234,6 +235,7 @@ func (r *rig) start() {
 			return err
 		}
 	}
+	c.Finished = func(one job.Record, volume string) (string, bool) { return s.engine.Finished(one, volume) }
 	s.recovery = New(c, s.setup)
 	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: list, Explain: func(err error) *fault.Error {
 		if f, ok := errors.AsType[*fault.Error](err); ok {
@@ -249,12 +251,15 @@ func (r *rig) start() {
 	})
 	s.engine.Register(archiving.Name, write)
 	s.engine.Register(archiving.SnapshotName, write.Snapshots())
-	s.mover = rebuilding.NewMover(rebuilding.Config{StorageDir: r.nas, Folders: folders, Config: relay.Config{
+	rebuilds := rebuilding.Config{StorageDir: r.nas, Folders: folders, Config: relay.Config{
 		Log: log, Store: st, Catalog: files, Library: s.library, Drives: list, Blank: blank, Writer: writer, Settings: current.Get, StagingDir: staging,
 		Checking: checking.New(checking.Config{Log: log, Store: st, Bus: bus, Catalog: files, Library: s.library, Drives: list, Settings: current.Get}),
 		Free:     func(string) (int64, error) { return 1e12, nil },
-	}})
+	}}
+	s.mover = rebuilding.NewMover(rebuilds)
 	s.engine.Register(rebuilding.MoveName, s.mover)
+	s.engine.Register(rebuilding.Name, rebuilding.New(rebuilds))
+	s.engine.Register(copying.Name, copying.New(rebuilds.Config))
 	s.engine.Register(Name, &Kind{s.recovery, s.library})
 	var running sync.WaitGroup
 	running.Go(func() { s.scanner.Run(ctx) })

@@ -83,6 +83,7 @@ type Kind struct {
 var (
 	_ job.Kind      = (*Kind)(nil)
 	_ job.Ender     = (*Kind)(nil)
+	_ job.Finisher  = (*Kind)(nil)
 	_ job.Pairer    = (*Kind)(nil)
 	_ job.Chooser   = (*Kind)(nil)
 	_ job.Presenter = (*Kind)(nil)
@@ -471,6 +472,16 @@ func (w *work) Complete(ctx context.Context, q *gen.Queries, tx *library.Tx) err
 		return err
 	}
 	return catalog.In(ctx, q).CopyMissing(from.Row, w.c.Row)
+}
+
+// Finished implements job.Finisher. The copy is described only when it has everything; see Whole.
+func (k *Kind) Finished(r job.Record, volume string) (result string, ok bool) {
+	var c checkpoint
+	var p Request
+	if errors.Join(r.Load(&c), r.Params(&p)) != nil || !c.Finished(volume) {
+		return "", false
+	}
+	return fmt.Sprintf("%s has everything that is on %s.", c.Tape, p.Tape), true
 }
 
 func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
