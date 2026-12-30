@@ -47,6 +47,7 @@ func TestEveryFaultCanBeTriggered(t *testing.T) {
 		"Drive.PoweredOn":        "State",
 		"Drive.CrashApp":         "nobody needs a button for it: stop the process",
 		"Drive.OnPowerOff":       "a hook for tests, not a fault",
+		"Drive.Warm":             "a temperature is no fault, and changes nothing but a line",
 		"Tape.SetWriteProtected": "FailTape", "Tape.FailWritesAt": "FailTape", "Tape.EndAt": "FailTape",
 		"Tape.EndWithoutWarningAt": "FailTape",
 		"Tape.Shrink":              "FailTape", "Tape.FailMounts": "FailTape",

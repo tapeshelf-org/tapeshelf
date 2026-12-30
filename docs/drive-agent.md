@@ -86,7 +86,7 @@ In package `internal/tape/remote`, `Connection` turns calls into requests for th
 | --- | --- | --- |
 | the drives | `/drives` | stays open. Each change sends the whole list, with `DriveInfo`, the size of the spool or why there is none, and what still runs from an earlier connection. Also the name and version of the agent, its LTFS, the id of the start of its computer, and whether its address of tapeshelf is `http` or `https`. An older main program ignores that field, and an older agent leaves it empty, so the protocol keeps its number |
 | `Info` | none | from that list |
-| `Status`, `Load`, `Eject` | `/drives/{d}/status`, `…/load`, `…/eject` | |
+| `Status`, `Load`, `Eject` | `/drives/{d}/status`, `…/load`, `…/eject` | `Status` also while a volume is mounted: once a minute, for the temperature and the TapeAlert flags. An older agent answers with those of the time before the mount and without a temperature, and an older main program ignores it, so the protocol keeps its number |
 | `Format`, `Erase` | `/drives/{d}/format`, `…/erase` | with the agreement below |
 | `Mount` | `/drives/{d}/mount` | stays open as long as the volume is mounted, so neither side can have a volume that the other one has given up. First `{v}`, `VolumeInfo` and whether there is a spool; then every file; then positions, usage and the state of the spool whenever they change |
 | `Info`, `Usage`, `List`, `Stat`, `Spool` | none | from the answer to `Mount`. They have no context and are called often, so they must not wait for a network |

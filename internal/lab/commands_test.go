@@ -13,6 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/ltfs"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
 
@@ -70,6 +71,10 @@ func TestThroughputOfATape(t *testing.T) {
 	}
 	if got := column(t, dir, "samples.csv", "repositions_per_100mb"); len(got) < 2 || !slices.Contains(got, "7") {
 		t.Errorf("repositions in samples.csv = %q", got)
+	}
+	// It is read with the counters, so in every other line.
+	if got := column(t, dir, "samples.csv", "drive_temperature_c"); len(got) < 2 || !slices.Contains(got, "52") || slices.ContainsFunc(got, func(s string) bool { return s != "" && s != "52" }) {
+		t.Errorf("temperatures in samples.csv = %q", got)
 	}
 	if text := readFile(t, dir, "summary.txt"); !strings.Contains(text, "log page 34h") || !strings.Contains(text, "finished") {
 		t.Errorf("summary.txt:\n%s", text)
@@ -399,6 +404,36 @@ func TestInterrupted(t *testing.T) {
 				t.Errorf("cases = %+v", results.Cases)
 			}
 		}
+	}
+}
+
+// LTFS says many times a minute that it uses the usual timeout. That is in ltfs.log, and no problem.
+func TestTimeoutTableIsNoProblem(t *testing.T) {
+	f := newFakeLab(t)
+	_, r, err := f.newReport(t.Context(), "test", "", nil, func() string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.messages.shared.secretsKnown(); err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(r.messages)
+	d, err := ltfs.New(ltfs.Config{Backend: "file", Name: f.content, StateDir: t.TempDir(), Log: log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Format(t.Context(), ltfs.FormatOptions{Serial: "T00001", Existing: ltfs.Blank}); err != nil {
+		t.Fatal(err)
+	}
+	log.Warn("another warning", "ltfs_message", "39802W")
+	if text := readFile(t, r.dir, "ltfs.log"); !strings.Contains(text, "The timeout table is not configured") {
+		t.Errorf("ltfs.log = %q", text)
+	}
+	if p := r.messages.shared.between(time.Time{}, time.Now().Add(time.Hour)); len(p) != 1 || p[0].ID != "39802W" {
+		t.Errorf("problems = %+v, want only the other warning", p)
+	}
+	if err := r.finish(t.Context(), nil); err != nil {
+		t.Fatal(err)
 	}
 }
 

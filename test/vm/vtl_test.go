@@ -250,7 +250,8 @@ func (m machine) conformance(drive string) {
 		m.t.Errorf("the tests have failed: %v\n%s", err, out)
 	}
 	// Without its settings, a test is skipped and says nothing about it.
-	for _, name := range []string{"TestRealPrograms", "TestRealDrive", "TestRealDrive/suite/full_tape", "TestRealDrive/suite/power_cut", "TestRealDrive/asked_during_an_unmount"} {
+	for _, name := range []string{"TestRealPrograms", "TestRealDrive", "TestRealDrive/suite/full_tape", "TestRealDrive/suite/power_cut",
+		"TestRealDrive/asked_about_itself_while_mounted", "TestRealDrive/asked_during_an_unmount"} {
 		if err == nil && !strings.Contains(out, "--- PASS: "+name+" ") {
 			m.t.Errorf("%s did not run:\n%s", name, out)
 		}

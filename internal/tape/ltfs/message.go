@@ -58,6 +58,12 @@ func (m Message) code() int {
 	return code
 }
 
+// noTimeouts is the ID of "The timeout table is not configured: SCSI OP code 0x4d. Use the default
+// timeout." LTFS prints it before each command for which its table of the drive has no time, so several
+// times a minute, and then waits a minute for the answer (get_timeout in vendor_compat.c). Nothing is
+// wrong with the drive or the tape.
+const noTimeouts = "39805W"
+
 func (m Message) log(log *slog.Logger, program string) {
 	if m.Text == "" {
 		return
@@ -66,6 +72,8 @@ func (m Message) log(log *slog.Logger, program string) {
 	switch {
 	case m.isError():
 		level = slog.LevelError
+	case m.ID == noTimeouts:
+		level = slog.LevelDebug
 	case m.ID == "" || strings.HasSuffix(m.ID, "W"):
 		level = slog.LevelWarn
 	case strings.HasSuffix(m.ID, "D"):

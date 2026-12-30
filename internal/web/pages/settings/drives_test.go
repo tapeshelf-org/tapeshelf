@@ -26,16 +26,17 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
 
-// drive returns a drive of the sample data that does nothing, with one change.
+// drive returns a drive of the sample data that does nothing and says no temperature, with one change.
 func drive(t *testing.T, generation tape.Generation, change func(d *drives.Drive)) drives.Drive {
 	t.Helper()
 	for _, d := range fixture.Open(fixture.Migration).Drives() {
 		if d.Generation == generation {
-			d.State, d.Role, d.Job, d.Loaded = drives.StateIdle, drives.RoleAll, 0, nil
+			d.State, d.Role, d.Job, d.Loaded, d.Temperature = drives.StateIdle, drives.RoleAll, 0, nil, nil
 			if change != nil {
 				change(&d)
 			}
@@ -108,7 +109,8 @@ func TestDriveStates(t *testing.T) {
 			d.State, d.Alerts = drives.StateNeedsCleaning, []tape.Alert{tape.AlertCleanPeriodic}
 		})}},
 		"alerts": {drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) {
-			d.Alerts = []tape.Alert{tape.AlertWriteFailure, 39, tape.AlertCleaningExpired}
+			d.Alerts = []tape.Alert{tape.AlertWriteFailure, tape.AlertTemperature, 39, tape.AlertCleaningExpired}
+			d.Temperature = &tape.Temperature{Celsius: 62, Limit: new(60), ReadAt: golden.Now.Add(-time.Minute)}
 		})}},
 		"cleaning-now": {drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) {
 			d.State, d.Cleaning, d.Alerts = drives.StateBusy, true, []tape.Alert{tape.AlertCleanNow}
@@ -116,6 +118,7 @@ func TestDriveStates(t *testing.T) {
 		"writing": {
 			drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) {
 				d.State, d.Job, d.Loaded = drives.StateBusy, 57, &drives.Loaded{Tape: "T008", Cartridge: tape.Tape{Generation: 5}}
+				d.Temperature = &tape.Temperature{Celsius: 49, ReadAt: golden.Now.Add(-time.Minute)}
 			})},
 			jobs:      []job.Job{{ID: 57, State: job.Running, HoldsDrive: true, Drive: "HU10427XJK", Steps: []job.Step{{Name: job.StepWrite, State: job.StepRunning}}}},
 			histories: history(drives.History{TapesWritten: 1, Reads: &drives.Reads{Since: golden.Now.AddDate(0, 0, -9), Uses: 2, Corrected: new(int64(12))}}),
@@ -529,6 +532,39 @@ func TestUsedDrive(t *testing.T) {
 	} {
 		if got := newFacts(drive(t, 5, change), app.DriveHistory{}, 0, golden.Now)[2]; got.Label != copy.SettingsDriveHours || got.Value != want {
 			t.Errorf("got %+v, want %s", got, want)
+		}
+	}
+}
+
+// TestHeatOfADrive: only the drive itself knows what is too warm.
+func TestHeatOfADrive(t *testing.T) {
+	at := golden.Now.Add(-time.Minute)
+	warned := []tape.Alert{tape.AlertTemperature}
+	for _, tt := range []struct {
+		temperature *tape.Temperature
+		alerts      []tape.Alert
+		want        string
+	}{
+		{nil, nil, ""},
+		{nil, warned, "the drive has warned of it"},
+		{&tape.Temperature{Celsius: 58, ReadAt: at}, []tape.Alert{tape.AlertCleanNow}, "58 °C " + format.At(at, golden.Now)},
+		{&tape.Temperature{Celsius: 58, ReadAt: at.AddDate(0, 0, -1)}, nil, "58 °C " + format.At(at.AddDate(0, 0, -1), golden.Now)},
+		{&tape.Temperature{Celsius: 58, ReadAt: at}, warned, "58 °C " + format.At(at, golden.Now) + "; the drive has warned of it"},
+		{&tape.Temperature{Celsius: 60, Limit: new(60), ReadAt: at}, nil, "60 °C " + format.At(at, golden.Now) + ", the drive allows 60 °C"},
+		{&tape.Temperature{Celsius: 61, Limit: new(60), ReadAt: at}, nil, "61 °C " + format.At(at, golden.Now) + ", above the 60 °C that the drive allows"},
+	} {
+		d := drive(t, 5, func(d *drives.Drive) { d.Temperature, d.Alerts = tt.temperature, tt.alerts })
+		got := ""
+		for _, f := range newFacts(d, app.DriveHistory{}, 0, golden.Now) {
+			if f.Label == copy.SettingsDriveHeat {
+				got = f.Value
+				if f.Bad {
+					t.Errorf("%q is shown as a fault", got)
+				}
+			}
+		}
+		if got != tt.want {
+			t.Errorf("got %q, want %q", got, tt.want)
 		}
 	}
 }

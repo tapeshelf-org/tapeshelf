@@ -4,6 +4,7 @@
 # reports a repair. The file "damaged" stands for a tape that needs one.
 cd "$PATH"
 show() {
+	echo "LTFS39805W The timeout table is not configured: SCSI OP code 0x4d. Use the default timeout." >&2
 	/bin/cat "testdata/$1.txt" >&2
 	if [ -f "testdata/$1.stdout" ]; then /bin/cat "testdata/$1.stdout"; fi
 }

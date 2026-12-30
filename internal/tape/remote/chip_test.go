@@ -3,7 +3,9 @@ package remote
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
@@ -50,6 +52,36 @@ func TestWhatADriveTellsBesideItsTapes(t *testing.T) {
 			t.Errorf("the disk is %+v", o.Disk)
 		}
 	})
+}
+
+// The main program asks for the temperature while a volume is mounted, and an Agent that is too old
+// to know it does not name it.
+func TestTemperatureOverTheConnection(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		r := newRig(t, usual, fake.DriveOptions{}, 0, nil)
+		r.connect(newLine().way)
+		r.ready()
+		v := r.mount()
+		d := r.drive()
+		status, err := d.Status(t.Context())
+		r.ok(err)
+		if status.Temperature != nil {
+			t.Errorf("a drive that says none: %+v", status.Temperature)
+		}
+		r.real.Warm(52)
+		r.real.RaiseAlert(tape.AlertTemperature)
+		status, err = d.Status(t.Context())
+		r.ok(err)
+		if got := status.Temperature; got == nil || got.Celsius != 52 || got.Limit != nil || !got.ReadAt.Equal(time.Now()) || !slices.Contains(status.Alerts, tape.AlertTemperature) {
+			t.Errorf("temperature = %+v, alerts = %v", got, status.Alerts)
+		}
+		r.ok(v.Unmount())
+	})
+	var old tape.Status
+	if err := decode([]byte(`{"State":2,"Alerts":null,"AlertsKnown":true}`), &old); err != nil || old.Temperature != nil {
+		t.Errorf("the answer of an old Agent: %+v, %v", old, err)
+	}
 }
 
 // measured is a drive with a spool whose disk was measured.

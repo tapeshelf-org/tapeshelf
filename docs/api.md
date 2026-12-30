@@ -373,6 +373,9 @@ type Drive struct {
     // the names in the SCSI standard, e.g. "Clean Now"; null if the drive has not said which are active
     TapeAlerts *[]string
     PowerOnHours, Loads *int // null if the drive does not say them
+    // {celsius, limit_celsius, read_at}: the last one that the drive has said, and its own limit, null if it
+    // names none; null if the drive says no temperature, or is "gone"
+    Temperature *DriveTemperature
     LastCleanedAt *time.Time // when tapeshelf noticed the last cleaning; null if it is not known
     AddedAt *time.Time     // null for a drive that tapeshelf cannot use
     TapesWritten int       // of the library, with files that this drive has written

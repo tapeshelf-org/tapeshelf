@@ -55,9 +55,10 @@ type Drive interface {
 	// identify it, which can take a minute. Until the tape is identified, the
 	// state is StateMoving.
 	//
-	// While an operation runs or a volume is mounted, the alerts, the counters
-	// and the tape may be as old as the beginning of the operation, because not
-	// every backend can ask the drive then.
+	// While an operation runs or a volume is mounted, the alerts, the counters,
+	// the temperature and the tape may be as old as the beginning of the operation,
+	// because not every backend can ask the drive then. Asking for the Status never
+	// disturbs what runs, so a caller may do it at any time.
 	Status(ctx context.Context) (Status, error)
 
 	// Load waits until the tape in the drive is ready and identified. A tape that
@@ -138,9 +139,21 @@ type Status struct {
 	// was watched. It only grows, so a user of the drive compares two values. It is nil
 	// if the drive does not count.
 	CorrectedReads *int64
+	// Temperature is the last one that the drive has said, or nil if it says none.
+	Temperature *Temperature
 	// CleanedAt is when a cleaning cartridge last did its work while this Drive was
 	// watched, or zero. A cartridge that is used up has not cleaned anything.
 	CleanedAt time.Time
+}
+
+// Temperature is that of a drive, as its own sensor says, in degrees Celsius.
+type Temperature struct {
+	Celsius int
+	// Limit is up to where the drive may work all the time, as it says itself, or nil. Nothing else
+	// in tapeshelf has a limit: what is too warm differs from drive to drive.
+	Limit *int
+	// ReadAt is when the drive said so.
+	ReadAt time.Time
 }
 
 // NeedsCleaning reports whether the drive asks for a cleaning cartridge.
@@ -193,6 +206,7 @@ const (
 	AlertCleanNow        Alert = 20
 	AlertCleanPeriodic   Alert = 21
 	AlertCleaningExpired Alert = 22 // the cleaning cartridge is used up
+	AlertTemperature     Alert = 36 // the drive is outside the temperatures that it allows
 )
 
 // Tape is what a drive knows about the loaded tape without mounting it, from

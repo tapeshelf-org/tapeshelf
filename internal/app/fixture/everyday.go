@@ -101,6 +101,7 @@ func aYear(snapshots []app.Snapshot, next [2]string) *household {
 	}
 
 	h.drives = []drives.Drive{lto5Drive(1320, 3412)}
+	h.drives[0].Temperature = degrees(49)
 	h.drives[0].AddedAt, h.drives[0].CleanedAt = at(2025, time.December, 13, 10, 0), Now.AddDate(0, 0, -41)
 	h.load("T008", 57)
 
@@ -170,6 +171,11 @@ func lto5Drive(hours, loads int) drives.Drive {
 		Role:      drives.RoleAll, Version: 1, State: drives.StateIdle, PowerOnHours: &hours, Loads: &loads,
 		AlertsKnown: true, AddedAt: Now,
 	}
+}
+
+// degrees is what a drive has said a minute ago.
+func degrees(celsius int) *tape.Temperature {
+	return &tape.Temperature{Celsius: celsius, ReadAt: Now.Add(-time.Minute)}
 }
 
 func places() []library.Place {

@@ -139,6 +139,9 @@ func Rate(bytesPerSecond int64) string {
 	return Bytes(bytesPerSecond) + "/s"
 }
 
+// Celsius writes a temperature: "49 °C".
+func Celsius(degrees int) string { return strconv.Itoa(degrees) + " °C" }
+
 // twoDigits writes n in unit with one decimal below 10 and none above.
 func twoDigits(n, unit int64) string {
 	if n < 10*unit-unit/20 {

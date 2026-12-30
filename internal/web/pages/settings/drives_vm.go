@@ -384,12 +384,39 @@ func newFacts(d drives.Drive, history app.DriveHistory, tapes int, now time.Time
 		{Label: copy.SettingsDriveLoads, Value: count(d.Loads)},
 		{Label: copy.SettingsDriveCleaned, Value: cleaned},
 		alerts,
-		{Label: copy.SettingsDriveWrote, Value: wrote},
 	}...)
+	if heat := heat(d, now); heat != "" {
+		facts = append(facts, FactVM{Label: copy.SettingsDriveHeat, Value: heat})
+	}
+	facts = append(facts, FactVM{Label: copy.SettingsDriveWrote, Value: wrote})
 	if _, speed := d.Generation.Native(); d.State == drives.StateNew && speed > 0 {
 		return append(facts, FactVM{Label: copy.SettingsDriveSpeed, Value: format.Rate(speed)})
 	}
 	return append(facts, readErrors(history.Reads, now))
+}
+
+// heat says how warm the drive is, or "" if it does not say that. What is too warm is known only
+// from the drive itself: by its limit, or by its flag.
+func heat(d drives.Drive, now time.Time) string {
+	warned := slices.Contains(d.Alerts, tape.AlertTemperature)
+	t := d.Temperature
+	if t == nil {
+		if warned {
+			return copy.SettingsDriveHeatWarned
+		}
+		return ""
+	}
+	text := copy.SettingsDriveHeatAt(format.Celsius(t.Celsius), format.At(t.ReadAt, now))
+	switch {
+	case t.Limit != nil && t.Celsius > *t.Limit:
+		text = copy.SettingsDriveHeatOver(text, format.Celsius(*t.Limit))
+	case t.Limit != nil:
+		text = copy.SettingsDriveHeatLimit(text, format.Celsius(*t.Limit))
+	}
+	if warned {
+		text += "; " + copy.SettingsDriveHeatWarned
+	}
+	return text
 }
 
 // factoryHours is how long a new drive may have run before somebody bought it.

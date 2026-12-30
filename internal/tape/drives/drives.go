@@ -80,6 +80,9 @@ type Drive struct {
 	AlertsKnown bool
 	// PowerOnHours and Loads are nil as long as the drive has not said them.
 	PowerOnHours, Loads *int
+	// Temperature is the last one that the drive has said, or nil: also if it is gone, because it cools
+	// down then.
+	Temperature *tape.Temperature
 	// CleanedAt is when a cleaning cartridge last did its work while tapeshelf was
 	// there, or zero.
 	CleanedAt time.Time

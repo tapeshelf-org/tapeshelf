@@ -56,7 +56,7 @@ func Identify(device string) (tape.DriveInfo, error) {
 //
 // LTFS and package scsi cannot use the drive at the same time, so one of them at a time
 // has the hands. During an operation, and as long as a volume is mounted, Status answers
-// from memory.
+// from memory. Only what askDrive in health.go reads is newer then: it comes through LTFS.
 //
 // # What is proved before a tape is changed
 //
@@ -128,6 +128,8 @@ type session interface {
 	kill()
 	// files opens the mounted files. The tree must be closed before Unmount.
 	files() (tree, error)
+	// logs carries LOG SENSE to the drive.
+	logs() scsi.Transport
 }
 
 func (d *Device) mount(ctx context.Context, opts MountOptions) (session, error) {
@@ -203,6 +205,12 @@ func (d *Drive) isGone() bool {
 func (d *Drive) Status(ctx context.Context) (tape.Status, error) {
 	if err := ctx.Err(); err != nil {
 		return tape.Status{}, err
+	}
+	d.mu.Lock()
+	volume := d.volume
+	d.mu.Unlock()
+	if volume != nil {
+		volume.askDrive(ctx)
 	}
 	if st, err, ok := d.remembered(); ok {
 		return st, err
@@ -553,8 +561,8 @@ func readiness(dev *scsi.Device) (tape.State, error) {
 	return 0, fmt.Errorf("the drive reports a fault: %w", err)
 }
 
-// refresh reads what can change without a new tape: the counters, the TapeAlert flags
-// and the chip, which tells whether this is still the tape that was identified. None of
+// refresh reads what can change without a new tape: the counters, the TapeAlert flags, the
+// temperature and the chip, which tells whether this is still the tape that was identified. None of
 // them is needed to use the tape, so a drive that does not have them is accepted.
 // stopped means that a cleaning cartridge was at work until now.
 func (d *Drive) refresh(dev *scsi.Device, inserted, stopped bool) error {
@@ -584,12 +592,13 @@ func (d *Drive) refresh(dev *scsi.Device, inserted, stopped bool) error {
 			}
 			return inserted || stopped // also the flags of the cleaning cartridge before
 		})
-		for _, flag := range flags {
-			alerts = append(alerts, tape.Alert(flag))
-		}
-		slices.Sort(alerts)
-		st.Alerts, st.AlertsKnown = slices.Compact(alerts), true
+		st.Alerts, st.AlertsKnown = withFlags(alerts, flags), true
 	} else if err := d.optional("the TapeAlert flags", err); err != nil {
+		return err
+	}
+	if degrees, err := dev.Temperature(); err == nil {
+		st.Temperature = temperature(degrees)
+	} else if err := d.optional("its temperature", err); err != nil {
 		return err
 	}
 	if st.CorrectedReads, err = d.countReads(dev); err != nil {

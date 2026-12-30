@@ -428,7 +428,7 @@ func TestProgramThatIgnoresSIGTERM(t *testing.T) {
 
 func TestMessagesAreLogged(t *testing.T) {
 	long := strings.Repeat("x", maxLine+10)
-	d, k := install(t, script{Text: "LTFS15000I Starting\r\n5c LTFS11095E Cannot format \"Żółw\"\nLTFS13014W \xff\n\nfuse: odd\n" + long + "\nno line end", Exit: 16})
+	d, k := install(t, script{Text: "LTFS15000I Starting\r\n5c LTFS11095E Cannot format \"Żółw\"\nLTFS13014W \xff\nLTFS39805W The timeout table is not configured: SCSI OP code 0x4d. Use the default timeout.\n\nfuse: odd\n" + long + "\nno line end", Exit: 16})
 	_, err := d.Format(t.Context(), FormatOptions{Serial: "T00001", Existing: Blank})
 	if !errors.Is(err, tape.ErrWriteProtected) {
 		t.Errorf("error = %v", err)
@@ -438,11 +438,13 @@ func TestMessagesAreLogged(t *testing.T) {
 		ID                          string `json:"ltfs_message"`
 	}
 	var got []entry
+	timeouts := false // it comes all the time, and means nothing
 	for line := range strings.Lines(k.log.String()) {
 		var e entry
 		if err := json.Unmarshal([]byte(line), &e); err != nil {
 			t.Fatal(err)
 		}
+		timeouts = timeouts || e.ID == noTimeouts && e.Level == "DEBUG"
 		if e.Program == "mkltfs" && e.Level != "DEBUG" && len(e.Msg) < 100 {
 			got = append(got, e)
 		}
@@ -456,6 +458,9 @@ func TestMessagesAreLogged(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("log\n got %+v\nwant %+v", got, want)
+	}
+	if !timeouts {
+		t.Error("the message about the timeout table is not in the log for debugging")
 	}
 }
 

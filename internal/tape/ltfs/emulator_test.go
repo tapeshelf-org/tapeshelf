@@ -70,6 +70,7 @@ type emulator struct {
 	powerOn, loads      uint32
 	cleanings           uint32
 	corrected           uint32 // read errors
+	celsius, limit      byte   // of page 0Dh, FFh if the drive does not say it
 
 	serial, product string
 	unknown         byte // a log page that the drive does not have
@@ -85,7 +86,7 @@ type emulator struct {
 }
 
 func newEmulator(r reel) *emulator {
-	return &emulator{reel: r, serial: "HU1", product: "Ultrium 5-SCSI", density: 0x58, powerOn: 100, loads: 7, refuse: map[byte]sense{}, override: map[uint16][]byte{}}
+	return &emulator{reel: r, serial: "HU1", product: "Ultrium 5-SCSI", density: 0x58, powerOn: 100, loads: 7, celsius: 31, limit: 0xFF, refuse: map[byte]sense{}, override: map[uint16][]byte{}}
 }
 
 // device is the function of a Drive that opens the device.
@@ -276,10 +277,15 @@ func (e *emulator) logPage(page byte) ([]byte, sense) {
 		b = binary.BigEndian.AppendUint16(b, code)
 		b = append(append(b, 3, byte(len(value))), value...)
 	}
-	if page == e.unknown {
+	if page != 0 && page == e.unknown {
 		return nil, unsupported
 	}
 	switch page {
+	case 0x00:
+		b = append(b, slices.DeleteFunc([]byte{0, 0x03, 0x0D, 0x11, 0x12, 0x14}, func(p byte) bool { return p == e.unknown })...)
+	case 0x0D:
+		parameter(0, []byte{0, e.celsius})
+		parameter(1, []byte{0, e.limit})
 	case 0x03:
 		parameter(3, binary.BigEndian.AppendUint32(nil, e.corrected))
 	case 0x12:

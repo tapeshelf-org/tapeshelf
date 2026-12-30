@@ -20,6 +20,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
 
 // cartridge is a tape in memory, with what a drive reads from it and what LTFS makes of
@@ -506,6 +507,27 @@ func (s *fakeSession) finish(ctx context.Context, what string) error {
 	s.c.vouch(1, s.now.next)
 	s.dirty = false
 	return nil
+}
+
+// logs is the way to the emulated drive that LTFS leaves open.
+func (s *fakeSession) logs() scsi.Transport { return throughLTFS{s} }
+
+type throughLTFS struct{ *fakeSession }
+
+func (t throughLTFS) Close() error { return nil }
+
+func (t throughLTFS) Do(r scsi.Request) (scsi.Response, error) {
+	if err := t.call(fmt.Sprintf("log %02X", r.CDB[2]&0x3F)); err != nil {
+		return scsi.Response{}, err
+	}
+	e := t.l.drive
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	data, s := e.answer(r)
+	if s != (sense{}) {
+		return scsi.Response{}, syscall.EIO // LTFS keeps the sense data to itself
+	}
+	return scsi.Response{Data: data}, nil
 }
 
 func (s *fakeSession) Repaired() bool { return s.repaired }

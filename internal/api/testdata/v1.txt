@@ -3039,6 +3039,9 @@ answer Drive.tape_alerts: can be null !
 answer Drive.tape_alerts[]: string
 answer Drive.tapes_written: always there
 answer Drive.tapes_written: integer
+answer Drive.temperature: DriveTemperature
+answer Drive.temperature: always there
+answer Drive.temperature: can be null !
 answer Drive.vendor: always there
 answer Drive.vendor: string
 answer Drive.version: always there
@@ -3153,6 +3156,15 @@ answer DriveRole: value all
 answer DriveRole: value finish_volumes
 answer DriveRole: value new_volumes
 answer DriveRole: value read_only
+answer DriveTemperature.celsius: always there
+answer DriveTemperature.celsius: integer
+answer DriveTemperature.limit_celsius: always there
+answer DriveTemperature.limit_celsius: can be null !
+answer DriveTemperature.limit_celsius: integer
+answer DriveTemperature.read_at: always there
+answer DriveTemperature.read_at: format date-time
+answer DriveTemperature.read_at: string
+answer DriveTemperature: object
 answer EntryFiles.edition: always there
 answer EntryFiles.edition: string
 answer EntryFiles.file_id: always there

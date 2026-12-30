@@ -65,7 +65,7 @@ func computerOff() *household {
 		At: ended, Name: workshopToken, From: workshopFrom, Computer: workshop,
 		Reason: "the other side does not answer", Silent: true,
 	}
-	h.drives[0].State, h.drives[0].Job = drives.StateGone, 0
+	h.drives[0].State, h.drives[0].Job, h.drives[0].Temperature = drives.StateGone, 0, nil
 	j := h.findJob(57)
 	j.State, j.Wait = job.Waiting, &job.Wait{Reason: job.ReasonDrive, Since: ended}
 	return h

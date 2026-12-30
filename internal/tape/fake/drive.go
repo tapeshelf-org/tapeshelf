@@ -32,13 +32,14 @@ type Drive struct {
 	connection *connection
 
 	// Faults.
-	corrected  int64 // read errors
-	slow       float64
-	cutAfter   int64 // bytes until the power is cut, if cutArmed
-	cutArmed   bool
-	cutAtSync  int // syncs until the power is cut, 0 for never
-	cutPhase   SyncPhase
-	onPowerOff func()
+	corrected   int64             // read errors
+	temperature *tape.Temperature // nil: it says none
+	slow        float64
+	cutAfter    int64 // bytes until the power is cut, if cutArmed
+	cutArmed    bool
+	cutAtSync   int // syncs until the power is cut, 0 for never
+	cutPhase    SyncPhase
+	onPowerOff  func()
 }
 
 var _ tape.Drive = (*Drive)(nil)
@@ -215,6 +216,13 @@ func (d *Drive) RaiseAlert(a tape.Alert) {
 	d.raise(a)
 }
 
+// Warm makes the drive say a temperature from now on, read at this moment. A new one says none.
+func (d *Drive) Warm(celsius int) {
+	d.shelf.mu.Lock()
+	defer d.shelf.mu.Unlock()
+	d.temperature = &tape.Temperature{Celsius: celsius, ReadAt: time.Now()}
+}
+
 // CorrectReads pretends that the drive has corrected n more read errors.
 func (d *Drive) CorrectReads(n int64) {
 	d.shelf.mu.Lock()
@@ -245,6 +253,7 @@ func (d *Drive) Status(ctx context.Context) (tape.Status, error) {
 		PowerOnHours:   new(int((d.saved.PoweredOn + time.Since(d.onSince)).Hours())),
 		Loads:          new(d.saved.Loads),
 		CorrectedReads: new(d.corrected),
+		Temperature:    d.temperature,
 		CleanedAt:      d.saved.CleanedAt,
 	}
 	if d.calibrates() {

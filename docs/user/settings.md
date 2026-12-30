@@ -31,7 +31,7 @@ Secrets cannot be typed in here, because the catalog is on every tape. The passw
 
 ![Settings, Drives, with an HP LTO-5 drive, its numbers and the table of the tapes that it can use](screenshots/28-Drives.png)
 
-You should see a box for each drive, with what it does now. The numbers come from the drive: how long it was switched on, how many tapes it has loaded, when it was cleaned, and what it warns of in **TapeAlert**. <!-- hardware: which of these numbers a real HP Ultrium 3000 gives --> **Read errors, 90 days** counts errors that the drive has corrected and files that could not be read. **Which tapes each drive can use** is the table below. Look there before you buy tapes, or another drive.
+You should see a box for each drive, with what it does now. The numbers come from the drive: how long it was switched on, how many tapes it has loaded, when it was cleaned, and what it warns of in **TapeAlert**. <!-- hardware: which of these numbers a real HP Ultrium 3000 gives --> **Temperature** says how warm the drive is, and when tapeshelf last asked it. It is there only if the drive says it. tapeshelf calls no temperature too high by itself, because each drive allows another one. If your drive names its limit, or warns of the heat, the line says so. **Read errors, 90 days** counts errors that the drive has corrected and files that could not be read. **Which tapes each drive can use** is the table below. Look there before you buy tapes, or another drive.
 
 ### More than one drive
 

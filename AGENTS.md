@@ -420,7 +420,7 @@ A change of the contract needs a check in `internal/tape/tapetest`. `internal/ta
 
 Rules for `internal/tape/ltfs`:
 
-- `Drive` sends no SCSI command while a volume is mounted. `Status` answers from memory then.
+- `Drive` sends no SCSI command while a volume is mounted. `Status` answers from memory then. Only the temperature and the TapeAlert flags are newer: `health.go` reads their log pages through an attribute of LTFS, at most twice a minute. Read nothing else that way without a measurement, and never the cartridge memory, which takes long enough to slow the writing, or the page 2Eh, which clears the flags.
 - A tape is blank only if the drive reports the end of the data at the beginning of every partition. Any doubt is `ContentUnknown`. A command that the drive answers with `scsi.ErrMoving` was not carried out: something else still moves the tape, and what is read then says nothing about its beginning.
 - Change files on the tape only through the `tree`, which holds the root folder open. After an unmount, a path below the mountpoint is a directory on the disk of the NAS.
 - A call that LTFS has to answer can hang. Make it through `do` or `change`.
@@ -441,7 +441,7 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 ```
 
 - `Use` does not wait for another user. It fails with `fault.DriveBusy`, or with `tape.ErrDriveGone` when the drive is not connected; the function was not called then. Do not call it inside `WriteTx`.
-- The registry asks every drive for its state, a simulated one every two seconds and a real one every ten, but never during `Use`: a question to the drive could disturb LTFS. What `drive` does and learns in the function shows up in the registry.
+- The registry asks every drive for its state, a simulated one every two seconds and a real one every ten, but not during `Use`: a question to the drive could disturb LTFS. While a volume is mounted, it asks for the `Status` once a minute, which every backend answers without disturbing what runs. What `drive` does and learns in the function shows up in the registry.
 - The job engine calls `Use` for every job. A kind of job gets the drive from `run.Drive()` and never calls `Use` itself.
 - Code that waits for a person, for example for another tape, must return from the function first. Otherwise nobody can eject the tape. `registry.Status(serial)` has the last answer of the drive without asking it; look there every few seconds, because events can be lost.
 - `List` and `Get` return a `drives.Drive` with the state and the loaded tape in the words of the API. A busy drive is not a lost one: check for `drives.StateGone`. `Loaded.Tape` is looked up in the tape registry at every call, so it is right also after a job has made a tape of a blank one.

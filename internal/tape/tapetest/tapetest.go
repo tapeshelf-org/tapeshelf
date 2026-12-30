@@ -1089,6 +1089,9 @@ func status(t *testing.T, d tape.Drive) tape.Status {
 	if err != nil {
 		t.Fatalf("Status: %v", err)
 	}
+	if t0 := st.Temperature; t0 != nil && (t0.ReadAt.IsZero() || t0.ReadAt.After(time.Now())) {
+		t.Errorf("the drive has said its temperature at %v", t0.ReadAt)
+	}
 	return st
 }
 

@@ -123,7 +123,8 @@ Memory: a case with a buffer of 2 GB needs about 3 GB of free memory. Cases that
 do not fit are left out, and the report says so.
 
 Files: report.json, summary.txt, cases.csv (one line for each case), samples.csv
-(one line for each second), stalls.csv, ltfs.log.
+(one line for each second), stalls.csv, ltfs.log. The last column of samples.csv
+is the temperature of the drive in degrees Celsius, if the drive says it.
 
 Examples:
   tapeshelf lab throughput --plan --matrix standard

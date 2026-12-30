@@ -1,6 +1,7 @@
 package scsi
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 )
@@ -40,8 +41,10 @@ func number(b []byte) Count {
 }
 
 const (
+	pageSupported         = 0x00
 	pageReadErrors        = 0x03
 	pageSequentialAccess  = 0x0C
+	pageTemperature       = 0x0D
 	pageDeviceStatus      = 0x11
 	pageTapeAlertResponse = 0x12
 	pageDeviceStatistics  = 0x14
@@ -65,6 +68,53 @@ func (d *Device) logPage(page byte) ([]LogParameter, error) {
 		return nil, err
 	}
 	return parseLogPage(page, b)
+}
+
+// LogPages returns the codes of the log pages that the drive has. A page that it lacks must not
+// be read through a mounted LTFS, which would report an error and, with an IBM drive, make the
+// drive write a dump (_take_dump in sg_tape.c).
+func (d *Device) LogPages() ([]byte, error) {
+	b, err := d.do(Request{CDB: logSenseCDB(pageSupported, logLength), In: logLength})
+	if err != nil {
+		return nil, err
+	}
+	if len(b) < 4 || b[0]&0x3F != pageSupported || int(binary.BigEndian.Uint16(b[2:])) > len(b)-4 {
+		return nil, malformed("LOG SENSE page 00h", "no list of log pages")
+	}
+	return bytes.Clone(b[4 : 4+int(binary.BigEndian.Uint16(b[2:]))]), nil
+}
+
+// Temperature is what a drive says about its temperature, in degrees Celsius.
+type Temperature struct {
+	Now Count
+	// Limit is up to where the drive may work all the time, as its maker says.
+	Limit Count
+}
+
+// Temperature reads log page 0Dh. It works without a tape.
+func (d *Device) Temperature() (Temperature, error) {
+	params, err := d.logPage(pageTemperature)
+	if err != nil {
+		return Temperature{}, err
+	}
+	// The value is the second byte of two. FFh means that the drive does not say it (SPC-4,
+	// "Temperature log page").
+	degrees := func(p LogParameter) Count {
+		if len(p.Value) != 2 || p.Value[1] == 0xFF {
+			return Count{}
+		}
+		return number(p.Value[1:])
+	}
+	var t Temperature
+	for _, p := range params {
+		switch p.Code {
+		case 0x0000:
+			t.Now = degrees(p)
+		case 0x0001: // the reference temperature
+			t.Limit = degrees(p)
+		}
+	}
+	return t, nil
 }
 
 // logSenseCDB asks for the current cumulative values (page control 01b), from

@@ -189,6 +189,9 @@ func (p *process) read() {
 func (p *process) add(line []byte) {
 	m := parseMessage(string(line))
 	m.log(p.log, p.program)
+	if m.ID == noTimeouts {
+		return // it would push out the messages that say why something failed
+	}
 	if len(p.messages) == maxMessages {
 		p.dropped += maxMessages / 2
 		p.messages = append([]Message(nil), p.messages[maxMessages/2:]...)

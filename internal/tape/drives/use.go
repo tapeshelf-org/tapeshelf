@@ -337,6 +337,33 @@ func (l *lease) WriteChip(ctx context.Context, cartridge, text string) error {
 	return l.do(ctx, func() error { return tape.WriteChip(ctx, l.device, cartridge, text) })
 }
 
+// listenEvery is how often the registry asks a drive in use while a volume is mounted. The answer
+// brings the temperature and the TapeAlert flags, as far as the backend can read them then without
+// disturbing what runs; the rest comes from its memory. A drive gets warmer over many minutes, so
+// more often would tell nobody more.
+const listenEvery = time.Minute
+
+// listen asks the drive again and again, until the returned function is called. That one returns
+// when no question is open any more. An error is left to the job, which uses the drive itself: a
+// question that fails here says nothing new about the tape.
+func (l *lease) listen() (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var listening sync.WaitGroup
+	listening.Go(func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(listenEvery):
+			}
+			if status, err := l.device.Status(ctx); err == nil {
+				l.registry.note(l.drive, l.device, status, nil)
+			}
+		}
+	})
+	return func() { cancel(); listening.Wait() }
+}
+
 func (l *lease) Mount(ctx context.Context, mode tape.MountMode) (volume tape.Volume, err error) {
 	if mode == tape.ReadWrite {
 		l.Uses() // only a job that knows its tape mounts it like that
@@ -355,7 +382,7 @@ func (l *lease) Mount(ctx context.Context, mode tape.MountMode) (volume tape.Vol
 		if l.volume == nil {
 			l.corrected = corrected
 		}
-		w := &watched{Volume: mounted, lease: l}
+		w := &watched{Volume: mounted, lease: l, listening: l.listen()}
 		if d, ok := tape.As[tape.Digester](mounted); ok {
 			volume = watchedDigester{w, d}
 		} else {

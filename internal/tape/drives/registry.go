@@ -365,6 +365,9 @@ func (f *facts) drive() Drive {
 	if f.contact == answered {
 		v.Calibrating = f.status.Calibrating
 	}
+	if f.contact != lost {
+		v.Temperature = f.status.Temperature
+	}
 	if f.row.Role != nil {
 		v.Role = Role(*f.row.Role)
 	}

@@ -48,6 +48,7 @@ type fakeDrive struct {
 	memory  map[scsi.AttributeID]scsi.Attribute
 	flags   uint64 // TapeAlert, flag 1 is the highest bit
 	noCount bool   // a drive without log page 34h
+	celsius byte   // FFh if the drive does not say it
 	// held is true while LTFS has the drive, so that /dev/sg* is busy.
 	held    bool
 	door    atomic.Bool // true while a route other than /dev/sg* is open
@@ -62,7 +63,7 @@ type fakeDrive struct {
 }
 
 func newFakeDrive(t *testing.T) *fakeDrive {
-	d := &fakeDrive{answers: map[string][]byte{}, memory: map[scsi.AttributeID]scsi.Attribute{}}
+	d := &fakeDrive{celsius: 52, answers: map[string][]byte{}, memory: map[scsi.AttributeID]scsi.Attribute{}}
 	for _, name := range []string{"inquiry-hp-lto5", "serial-hp-lto5", "mode-hp-lto5", "mam-ltfs-lto5"} {
 		x, err := scsi.ReadExchange("../tape/scsi/testdata/" + name + ".json")
 		if err != nil {
@@ -188,12 +189,15 @@ func (d *fakeDrive) page(page byte) []byte {
 	}
 	switch page {
 	case 0x00:
-		b = append(b, 0x00, 0x0C, 0x12, 0x2E)
+		b = append(b, 0x00, 0x0C, 0x0D, 0x12, 0x2E)
 		if !d.noCount {
 			b = append(b, 0x34)
 		}
 	case 0x0C:
 		param(0, 0, 0, 0, 0, 0x77, 0x35, 0x94, 0x00) // 2 GB
+	case 0x0D:
+		param(0, 0, d.celsius)
+		param(1, 0, 0xFF)
 	case 0x12:
 		param(0, binary.BigEndian.AppendUint64(nil, d.flags)...)
 	case 0x2E:

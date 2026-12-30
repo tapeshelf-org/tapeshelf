@@ -57,6 +57,7 @@ const (
 	SettingsDriveLoads    = "Tape loads"
 	SettingsDriveCleaned  = "Last cleaning"
 	SettingsDriveAlerts   = "TapeAlert"
+	SettingsDriveHeat     = "Temperature"
 	SettingsDriveWrote    = "Tapes it wrote"
 	SettingsDriveErrors   = "Read errors, 90 days"
 	SettingsDriveSpeed    = "Max speed"
@@ -277,8 +278,23 @@ func SettingsDriveAlert(flag int, name string) string {
 		return "Cleaning advised"
 	case 22:
 		return "Cleaning cartridge used up"
+	case 36:
+		return "Temperature warning"
 	}
 	return name
+}
+
+// SettingsDriveHeatWarned stands without a temperature if the drive says none.
+const SettingsDriveHeatWarned = "the drive has warned of it"
+
+// SettingsDriveHeatAt has only what the drive says itself. at is such as "at 21:04", and most
+// drives name no limit.
+func SettingsDriveHeatAt(degrees, at string) string { return degrees + " " + at }
+func SettingsDriveHeatLimit(heat, limit string) string {
+	return heat + ", the drive allows " + limit
+}
+func SettingsDriveHeatOver(heat, limit string) string {
+	return heat + ", above the " + limit + " that the drive allows"
 }
 
 // Which tapes each drive can use.

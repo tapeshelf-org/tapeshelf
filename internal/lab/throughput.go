@@ -221,7 +221,7 @@ type throughputRun struct {
 
 func (run *throughputRun) createTables() (err error) {
 	if run.samples, err = run.r.table("samples.csv", "case", "second", "read_mb", "written_mb", "buffer_percent",
-		"longest_write_ms", "repositions_per_100mb", "drive_from_host_mb_s", "drive_into_buffer_mb_s", "drive_media_mb", "counter_ms"); err != nil {
+		"longest_write_ms", "repositions_per_100mb", "drive_from_host_mb_s", "drive_into_buffer_mb_s", "drive_media_mb", "counter_ms", "drive_temperature_c"); err != nil {
 		return err
 	}
 	if run.events, err = run.r.table("stalls.csv", "case", "kind", "at_second", "seconds"); err != nil {
@@ -595,7 +595,7 @@ func (run *throughputRun) sample(ctx context.Context, c testCase, m *meter, seen
 		}
 		s := m.now()
 		if err := run.samples.add(c.Number, round(now.Sub(m.begin).Seconds(), 1), s.read/1e6, s.written/1e6, round(100*s.level, 0),
-			s.longest.Milliseconds(), value(count.RepositionsPer100MB), value(count.FromHost), value(count.IntoBuffer), megabytes(count.MediaBytes), took); err != nil {
+			s.longest.Milliseconds(), value(count.RepositionsPer100MB), value(count.FromHost), value(count.IntoBuffer), megabytes(count.MediaBytes), took, value(count.Temperature)); err != nil {
 			return err
 		}
 		if !now.Before(nextLine) {

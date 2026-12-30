@@ -6742,7 +6742,7 @@ components:
       type: object
       required:
         [id, vendor, model, generation, device, computer, firmware, role, version, dismissed, state, loaded, job, cleaning, tape_alerts, power_on_hours,
-         loads, last_cleaned_at, added_at, tapes_written, reads, check, calibrating_since, refusal, switched_off_at]
+         loads, temperature, last_cleaned_at, added_at, tapes_written, reads, check, calibrating_since, refusal, switched_off_at]
       properties:
         id: { type: string, description: The serial number., examples: [HU10427XJK] }
         vendor: { type: string }
@@ -6774,6 +6774,7 @@ components:
           description: The names of the active TapeAlert flags. Null if the drive has not said which ones are active.
         power_on_hours: { type: [integer, "null"], description: Null if the drive does not say it. }
         loads: { type: [integer, "null"], description: How often a tape was loaded. Null if the drive does not say it. }
+        temperature: { anyOf: [{ $ref: "#/components/schemas/DriveTemperature" }, { type: "null" }], description: "The last one that the drive has said. Null if it says none, if it is `gone`, and from the program of another computer that is too old for it." }
         last_cleaned_at: { type: [string, "null"], format: date-time, description: When tapeshelf noticed the last cleaning. Null if it is not known. }
         added_at: { type: [string, "null"], format: date-time, description: When the drive was connected for the first time. Null for a drive that tapeshelf cannot use. }
         tapes_written: { type: integer, description: How many tapes of the library have files that this drive has written. }
@@ -6792,6 +6793,14 @@ components:
           description: |
             When tapeshelf has switched off the computer that has the drive, if it is `gone` because of that. Otherwise
             null, and after a restart of tapeshelf too.
+    DriveTemperature:
+      type: object
+      description: What the sensor of a drive has said. tapeshelf reads it about once a minute while a job has a tape mounted, and every few minutes otherwise.
+      required: [celsius, limit_celsius, read_at]
+      properties:
+        celsius: { type: integer, examples: [49] }
+        limit_celsius: { type: [integer, "null"], description: "Up to where the drive may work all the time, as it says itself. Null if it names no limit, as many do." }
+        read_at: { type: string, format: date-time }
     DriveAgents:
       type: object
       required: [computers, refused, ended]

@@ -71,6 +71,10 @@ func TestRealDrive(t *testing.T) {
 		return err == nil
 	}
 	if t.Run("suite", func(t *testing.T) { realSuite(t, d, serial) }) && erase() {
+		t.Run("asked about itself while mounted", func(t *testing.T) { testHealthThroughLTFS(t, d) })
+		if !erase() {
+			return
+		}
 		t.Run("asked during an unmount", func(t *testing.T) { testAskedDuringUnmount(t, d) })
 		// TestRealPrograms would refuse the volume of the last test.
 		erase()
@@ -404,6 +408,43 @@ func testVisitor(t *testing.T) {
 	}
 	if err := v.Unmount(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// testHealthThroughLTFS reads the log pages of the drive through the attributes of LTFS while a file
+// is written. The tape in the drive is blank.
+func testHealthThroughLTFS(t *testing.T, d *Drive) {
+	if err := d.Format(t.Context(), options); err != nil {
+		t.Fatal(err)
+	}
+	mounted, err := d.Mount(t.Context(), tape.ReadWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mounted.Unmount()
+	before, err := d.Status(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(healthEvery)
+	written := make(chan error, 1)
+	go func() { written <- writeTo(t.Context(), mounted, "a", strings.Repeat("x", 5<<20)) }()
+	begun := time.Now()
+	after, err := d.Status(t.Context())
+	t.Logf("the drive answered after %v: %+v, before the mount %+v", time.Since(begun), after.Temperature, before.Temperature)
+	if err := errors.Join(err, <-written); err != nil {
+		t.Fatal(err)
+	}
+	v := mounted.(*mountedVolume)
+	v.mu.Lock()
+	silent, looking := v.silent, v.looking
+	v.mu.Unlock()
+	if silent || looking != nil {
+		t.Errorf("LTFS has not answered: failed %t, still open %t", silent, looking != nil)
+	}
+	t.Logf("log pages % x", v.pages)
+	if before.Temperature != nil && (after.Temperature == nil || !after.Temperature.ReadAt.After(before.Temperature.ReadAt)) {
+		t.Errorf("the temperature is still %+v", after.Temperature)
 	}
 }
 

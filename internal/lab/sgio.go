@@ -297,7 +297,7 @@ func (run *sgioRun) all(ctx context.Context) (err error) {
 	if err := mount(ltfs.MountOptions{}); err != nil {
 		return err
 	}
-	run.pages, _ = supportedPages(attributeTransport{run.v.Dir(), run.l.getAttribute})
+	run.pages, _ = scsi.New(attributeTransport{run.v.Dir(), run.l.getAttribute}).LogPages()
 	if err := run.shortPhases(ctx, stateIdle); err != nil {
 		return err
 	}
@@ -464,7 +464,7 @@ func (run *sgioRun) recordedRound(p *phase, dev *scsi.Device, start time.Time) e
 // round reads everything once.
 func (run *sgioRun) round(p *phase, dev *scsi.Device, start time.Time) error {
 	for _, r := range reads {
-		// See supportedPages. Without a list, the errors are the result.
+		// See scsi.Device.LogPages. Without a list, the errors are the result.
 		if p.Route == routeAttributes && r.page != 0 && run.pages != nil && !slices.Contains(run.pages, r.page) {
 			continue
 		}

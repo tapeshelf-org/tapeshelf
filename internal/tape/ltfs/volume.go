@@ -42,6 +42,10 @@ type mountedVolume struct {
 	folders map[string]bool
 	parents []string // the folders that were made for the file that is being written
 
+	// pages are the log pages of the drive, or nil before askDrive needs them. They belong to the
+	// goroutine of look.
+	pages []byte
+
 	mu      sync.Mutex
 	busy    bool          // a file is open, or a method runs
 	done    chan struct{} // of the last call in do
@@ -57,6 +61,9 @@ type mountedVolume struct {
 	label   *string
 	usage   tape.Usage
 	asking  chan struct{} // closed when the question for the free space is answered
+	looking chan struct{} // closed when the question of askDrive is answered
+	looked  time.Time     // when askDrive has asked, or the Drive before the mount
+	silent  bool          // the drive does not answer askDrive
 	leaving bool          // endSession runs, or has run, so nothing is asked any more
 	ended   bool
 }
@@ -74,7 +81,7 @@ type entry struct {
 func newVolume(ctx context.Context, d *Drive, s session, id *identity, mode tape.MountMode) (*mountedVolume, error) {
 	done := make(chan struct{})
 	close(done)
-	v := &mountedVolume{d: d, s: s, id: *id, info: id.Volume, mode: mode, done: done, folders: map[string]bool{},
+	v := &mountedVolume{d: d, s: s, id: *id, info: id.Volume, mode: mode, done: done, looked: time.Now(), folders: map[string]bool{},
 		files: map[string]*entry{}, inside: map[string]int{}, foreign: map[string]bool{}}
 	err := v.do(ctx, func() error {
 		mounted, err := s.Volume(ctx)
@@ -840,16 +847,18 @@ func (v *mountedVolume) finish() error {
 // endSession unmounts the tape. LTFS has ended after it, whatever it returns. It runs in
 // do, or after the last call there.
 func (v *mountedVolume) endSession(ctx context.Context) error {
-	// Usage does not run in do. An open question would keep the tape mounted, or take the unmount for
-	// a loss. So what a question finds before this is a real one.
+	// Usage and askDrive do not run in do. An open question would keep the tape mounted, or take the
+	// unmount for a loss. So what a question finds before this is a real one.
 	v.mu.Lock()
 	v.leaving = true
-	asking := v.asking
+	questions := []chan struct{}{v.asking, v.looking}
 	v.mu.Unlock()
-	if asking != nil {
-		select {
-		case <-asking:
-		case <-ctx.Done():
+	for _, answered := range questions {
+		if answered != nil {
+			select {
+			case <-answered:
+			case <-ctx.Done():
+			}
 		}
 	}
 	if v.t != nil {

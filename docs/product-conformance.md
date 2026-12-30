@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 30, 2026: 1575 decisions; 1551 with a test, 24 not testable here; none waits for an issue.
+As of December 30, 2026: 1580 decisions; 1556 with a test, 24 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1371,8 +1371,13 @@ As of December 30, 2026: 1575 decisions; 1551 with a test, 24 not testable here;
 | The first drive gets all jobs by itself; any other one, or two at the start, get jobs only after a click. | `internal/tape/drives` `TestLaterDriveIsNew`, `TestTheFirstScanChoosesOnlyASingleDrive` |
 | A drive without a serial number is not used; of two with the same number, only the known one, or else the first. | `internal/tape/ltfs` `TestSerialNumbers`; `internal/tape/drives` `TestUselessDrivesAreIgnored` |
 | A drive that nobody uses is asked every 10 seconds whether a tape is in it. | `internal/tape/ltfs` `TestIdleDriveIsAskedEveryTenSeconds` |
-| Every 5 minutes, and after each job, new tape and cleaning, the counters and TapeAlert flags are read again. | `internal/tape/ltfs` `TestCleaned` (part "a cleaning while another program had the drive"), `TestCorrectedReads`; `internal/tape/drives` `TestCalmDrive` |
-| Nothing is asked of a drive while a job uses it. | `internal/tape/ltfs` `TestNoCommandsWhileMounted`; `internal/tape/drives` `TestCalmDrive` |
+| Every 5 minutes, and after each job, new tape and cleaning, the counters, the temperature and the TapeAlert flags are read again. | `internal/tape/ltfs` `TestCleaned` (part "a cleaning while another program had the drive"), `TestCorrectedReads`, `TestTemperature`; `internal/tape/drives` `TestCalmDrive` |
+| While a job uses a drive, tapeshelf sends no command to it beside those of LTFS. | `internal/tape/ltfs` `TestNoCommandsWhileMounted`; `internal/tape/drives` `TestCalmDrive` |
+| While a tape is mounted, LTFS is asked once a minute for the temperature and the TapeAlert flags, and for nothing else, such as the cartridge memory. | `internal/tape/drives` `TestTemperatureDuringAJob`; `internal/tape/ltfs` `TestHealthWhileMounted`, `TestLogPageThroughAMount` |
+| If the drive or LTFS does not answer that, it is not asked again before the next mount, and the job does not notice. | `internal/tape/ltfs` `TestHealthThatFails`, `TestHealthWhileLTFSIsBusy`, `TestPagesThatTheDriveLacks` |
+| The temperature of a drive in another computer comes the same way; with an older version on one side it is only missing. | `internal/tape/remote` `TestTemperatureOverTheConnection`, `TestNamesOnTheConnection` |
+| The temperature is on the card with the time at which it was read, only if the drive says it. | `internal/web/pages/settings` `TestHeatOfADrive`; `internal/tape/drives` `TestTemperatureDuringAJob` (part "a drive that is gone") |
+| There is no warning for heat; only the limit and the TapeAlert flag of the drive itself are told. | `internal/web/pages/settings` `TestHeatOfADrive` |
 | What the drive does not say is unknown, never 0 and never "healthy". | `internal/tape/ltfs` `TestUnknownHealth`; `internal/tape/drives` `TestSilentDrive`; `internal/web/pages/settings` `TestUsedDrive` (case "unknown") |
 | Corrected read errors come from the drive's log page, counted per tape, so they are read before each eject and after each job. | `internal/tape/ltfs` `TestCorrectedReads` |
 | Failed reads are files tapeshelf could not read or got wrong, over 90 days, counted from the first job, with "since" on the page. | `internal/tape/drives` `TestHistory`; `internal/web/pages/settings` `TestReadErrors` |

@@ -110,8 +110,8 @@ func (l *lease) ReadWrong() {
 const answerLimit = 5 * time.Second
 
 // noteReads stores how well the drive has read during this lease, in which a tape was
-// mounted. The registry asks the drive once more, because it does not tell while a volume
-// is mounted.
+// mounted. The registry asks the drive once more, because it does not tell that while a
+// volume is mounted.
 func (l *lease) noteReads() {
 	if l.user.job == 0 {
 		return
@@ -145,6 +145,8 @@ type watched struct {
 	lease *lease
 	// changed means that a file was completed since the last sync.
 	changed atomic.Bool
+	// listening ends the questions of lease.listen.
+	listening func()
 }
 
 // Unwrap lets tape.As find the spool of a drive.
@@ -226,7 +228,10 @@ func (f *watchedWriter) Close() error {
 
 func (w *watched) Sync() error { return w.synced(w.Volume.Sync()) }
 
-func (w *watched) Unmount() error { return w.synced(w.Volume.Unmount()) }
+func (w *watched) Unmount() error {
+	w.listening()
+	return w.synced(w.Volume.Unmount())
+}
 
 // synced notes that the drive has written to this volume, once its files are on the tape.
 func (w *watched) synced(err error) error {

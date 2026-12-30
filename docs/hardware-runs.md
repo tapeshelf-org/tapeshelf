@@ -252,6 +252,8 @@ For the one who reads the reports. "Number" is a field of `report.json`; the CSV
 
 The manual does not say whether the counter is about the last 100 MB or an average since the tape was loaded. `samples.csv` has every value: if it falls quickly when a fast case follows a slow one, it is about the last 100 MB.
 
+The column `drive_temperature_c` of `samples.csv` is the temperature that the drive says itself (log page 0Dh). It is empty where the counters were not read, and in the case `quiet`, and always with a drive that does not say one. It shows whether the drive is still getting warmer at the end of a run, and what the drive reaches with the cooling that it has.
+
 The generated data cannot be compressed. LTFS switches compression on (`ltfs_compression`), and `compression_ratio` in the counters must be about 1.
 
 ### Run 3 (risk 3, ebk.8)
@@ -261,6 +263,7 @@ The generated data cannot be compressed. LTFS switches compression on (`ltfs_com
 | Which route works while LTFS has the drive? | `ok` of `attempts` for each `route` and `state`; `errors` |
 | Does a route disturb the writing? | `speed_compared_to_quiet_percent`, `longest_write_ms`, `ltfs_problems`, `files_damaged` |
 | Does reading TapeAlert clear the flags? | `tape_alert_clearing.verdict`, and the flags before and after. "Inconclusive" means that no flag was set |
+| Which messages of LTFS are problems? | `ltfs_problems`. The warning that the timeout table is not configured (39805W) is not among them: LTFS prints it for each command without a time of its own, and uses the usual one. It is in `ltfs.log` |
 | When can the cartridge memory be written, and does it stay? | `write_attribute`, and `lab_barcode` of the `probe` afterwards |
 
 `scsi-phase-*` has the answers of the drive as files that `internal/tape/scsi` can use for its tests.

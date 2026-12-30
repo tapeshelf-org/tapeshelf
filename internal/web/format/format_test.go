@@ -82,6 +82,14 @@ func TestRate(t *testing.T) {
 	}
 }
 
+func TestCelsius(t *testing.T) {
+	for n, want := range map[int]string{0: "0 °C", 49: "49 °C"} {
+		if got := Celsius(n); got != want {
+			t.Errorf("Celsius(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
 func duration(t *testing.T, s string) time.Duration {
 	t.Helper()
 	d, err := time.ParseDuration(s)

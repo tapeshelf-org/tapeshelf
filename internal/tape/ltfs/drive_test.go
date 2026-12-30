@@ -1024,6 +1024,7 @@ func TestUnknownHealth(t *testing.T) {
 		0x14: func(st tape.Status) bool { return st.PowerOnHours == nil && st.Loads == nil },
 		0x12: func(st tape.Status) bool { return !st.AlertsKnown },
 		0x03: func(st tape.Status) bool { return st.CorrectedReads == nil },
+		0x0D: func(st tape.Status) bool { return st.Temperature == nil },
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			r := newRig(t)

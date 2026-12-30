@@ -157,6 +157,35 @@ func TestLogPages(t *testing.T) {
 		t.Errorf("corrected reads = %v, %v, want unknown", n, err)
 	}
 
+	// The second byte of two is the temperature, and FFh is no temperature.
+	page := func(now, limit byte) Response {
+		return Response{Data: []byte{0x0D, 0, 0, 12, 0, 0, 0x40, 2, 0, now, 0, 1, 0x40, 2, 0, limit}}
+	}
+	for _, tt := range []struct {
+		answer Response
+		want   Temperature
+	}{
+		{page(52, 0xFF), Temperature{Now: known(52)}},
+		{page(52, 60), Temperature{Now: known(52), Limit: known(60)}},
+		{page(0, 60), Temperature{Now: known(0), Limit: known(60)}},
+		{page(0xFF, 0xFF), Temperature{}},
+		{Response{Data: []byte{0x0D, 0, 0, 0}}, Temperature{}},
+		{Response{Data: []byte{0x0D, 0, 0, 5, 0, 0, 0x40, 1, 52}}, Temperature{}}, // too short to know which byte it is
+	} {
+		if got, err := New(&answer{Response: tt.answer}).Temperature(); err != nil || got != tt.want {
+			t.Errorf("temperature of % x = %+v, %v, want %+v", tt.answer.Data, got, err, tt.want)
+		}
+	}
+	list := &answer{Response: Response{Data: []byte{0, 0, 0, 3, 0, 0x0D, 0x12, 0xEE}}}
+	if got, err := New(list).LogPages(); err != nil || !bytes.Equal(got, []byte{0, 0x0D, 0x12}) {
+		t.Errorf("the pages are % x, %v", got, err)
+	}
+	for _, bad := range [][]byte{{0, 0, 0}, {0x0D, 0, 0, 0}, {0, 0, 0, 4, 1}} {
+		if got, err := New(&answer{Response: Response{Data: bad}}).LogPages(); !errors.Is(err, ErrMalformed) {
+			t.Errorf("% x has the pages % x, %v", bad, got, err)
+		}
+	}
+
 	if dirty, err := replayed(t, "log-0c-hpe-lto9").CleaningRequired(); err != nil || dirty {
 		t.Errorf("cleaning required = %v, %v", dirty, err)
 	}

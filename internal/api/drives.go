@@ -29,12 +29,13 @@ type Drive struct {
 	Job       *int64       `json:"job"`
 	Cleaning  bool         `json:"cleaning"`
 	// What the drive does not say is null.
-	TapeAlerts    []string   `json:"tape_alerts"`
-	PowerOnHours  *int       `json:"power_on_hours"`
-	Loads         *int       `json:"loads"`
-	LastCleanedAt *time.Time `json:"last_cleaned_at"`
-	AddedAt       *time.Time `json:"added_at"`
-	TapesWritten  int        `json:"tapes_written"`
+	TapeAlerts    []string          `json:"tape_alerts"`
+	PowerOnHours  *int              `json:"power_on_hours"`
+	Loads         *int              `json:"loads"`
+	Temperature   *DriveTemperature `json:"temperature"`
+	LastCleanedAt *time.Time        `json:"last_cleaned_at"`
+	AddedAt       *time.Time        `json:"added_at"`
+	TapesWritten  int               `json:"tapes_written"`
 	// Reads is null if no job had a tape in the drive yet.
 	Reads *DriveReads `json:"reads"`
 	// Check is null if the drive has checked no tape and no job is going to.
@@ -45,6 +46,14 @@ type Drive struct {
 	SwitchedOffAt *time.Time `json:"switched_off_at"`
 	// Refusal says why tapeshelf cannot use the drive. Its State is stateUnusable then.
 	Refusal string `json:"refusal"`
+}
+
+// DriveTemperature is what a drive has said about its temperature, in JSON.
+type DriveTemperature struct {
+	Celsius int `json:"celsius"`
+	// LimitCelsius is the one that the drive names itself.
+	LimitCelsius *int      `json:"limit_celsius"`
+	ReadAt       time.Time `json:"read_at"`
 }
 
 // DriveReads is how well a drive has read in the last 90 days, in JSON.
@@ -101,6 +110,9 @@ func toDrive(d drives.Drive, h app.DriveHistory) Drive {
 		ID: d.Serial, Vendor: d.Vendor, Model: d.Model, Generation: generation(d.Generation), Device: d.Device, Computer: d.Computer, Firmware: d.Firmware,
 		Role: d.Role, Version: d.Version, Dismissed: d.Dismissed, State: d.State, PowerOnHours: d.PowerOnHours, Loads: d.Loads,
 		Cleaning: d.Cleaning, TapesWritten: h.TapesWritten,
+	}
+	if t := d.Temperature; t != nil {
+		result.Temperature = &DriveTemperature{Celsius: t.Celsius, LimitCelsius: t.Limit, ReadAt: t.ReadAt.UTC()}
 	}
 	if !d.AddedAt.IsZero() {
 		result.AddedAt = new(d.AddedAt.UTC())

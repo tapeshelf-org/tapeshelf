@@ -542,6 +542,79 @@ func TestCleaningDuringAJob(t *testing.T) {
 	})
 }
 
+// TestTemperatureDuringAJob: a job that writes for hours does not hide what the drive says about
+// itself, and an answer that fails meanwhile changes nothing.
+func TestTemperatureDuringAJob(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(t *testing.T, r *room) {
+		inner := r.addDrive("HU1")
+		d := deviceOf(inner)
+		var fails atomic.Pointer[error]
+		d.status = func(ctx context.Context) (tape.Status, error) {
+			if err := fails.Load(); err != nil {
+				return tape.Status{}, *err
+			}
+			return inner.Status(ctx)
+		}
+		r.connect(d)
+		r.run()
+		r.insertBlank(inner)
+		if got := r.get("HU1").Temperature; got != nil {
+			t.Errorf("a drive that says none: %+v", got)
+		}
+		must(t, r.Use(t.Context(), "HU1", 7, func(lent tape.Drive) error {
+			must(t, lent.Format(t.Context(), tape.FormatOptions{Name: "Movies", Barcode: "T00001L5"}))
+			d.asked.Store(0)
+			settle(10 * time.Minute)
+			if n := d.asked.Load(); n != 0 {
+				t.Errorf("asked %d times without a volume", n)
+			}
+
+			v, err := lent.Mount(t.Context(), tape.ReadWrite)
+			must(t, err)
+			stay := r.get("HU1").Loaded.Stay
+			inner.Warm(52)
+			inner.RaiseAlert(tape.AlertCleanNow)
+			d.asked.Store(0)
+			r.forget()
+			settle(10 * time.Minute)
+			if n := d.asked.Load(); n != 10 {
+				t.Errorf("asked %d times in ten minutes, want 10", n)
+			}
+			got := r.wantState("HU1", StateBusy)
+			if got.Temperature == nil || got.Temperature.Celsius != 52 || !got.WantsCleaning() || got.Loaded.Stay != stay || got.Job != 7 {
+				t.Errorf("while the volume is mounted: %+v", got)
+			}
+			r.wantEvents("one temperature", "HU1")
+
+			for _, err := range []error{errors.New("odd"), tape.ErrDriveGone, tape.ErrBusy} {
+				fails.Store(&err)
+				settle(listenEvery)
+				if got := r.wantState("HU1", StateBusy); got.Temperature == nil || got.Loaded == nil || got.Loaded.Stay != stay {
+					t.Errorf("after %v: %+v", err, got)
+				}
+			}
+			fails.Store(nil)
+
+			must(t, v.Unmount())
+			d.asked.Store(0)
+			settle(10 * time.Minute)
+			if n := d.asked.Load(); n != 0 {
+				t.Errorf("asked %d times after the unmount", n)
+			}
+
+			// Whoever forgets the volume leaves no question behind.
+			_, err = lent.Mount(t.Context(), tape.ReadOnly)
+			return err
+		}))
+		inner.PowerOff()
+		settle(time.Minute)
+		if got := r.wantState("HU1", StateGone); got.Temperature != nil {
+			t.Errorf("a drive that is gone: %+v", got.Temperature)
+		}
+	})
+}
+
 // calmDevice is a drive that is not asked often.
 type calmDevice struct{ *device }
 

@@ -37,6 +37,12 @@ const (
 	// answer has to do. LTFS does not answer while it writes an index.
 	usageWait = 2 * time.Second
 
+	// healthEvery is how old the temperature and the TapeAlert flags must be before Status reads them
+	// again while a volume is mounted. Each time costs two log pages, which LTFS reads between two
+	// blocks, and the memory of a drive covers more than such a gap. The registry asks once a minute:
+	// a drive gets warmer over many minutes, and a failed write is reported by itself.
+	healthEvery = 30 * time.Second
+
 	// loadEvery is how often Load looks at the drive, loadLimit how long a tape may
 	// take to become ready, and loadGrace how long a drive that has accepted the
 	// command to load may say that it has no tape (tapeshelf-ebk.5). IBM recommends to
@@ -65,8 +71,8 @@ const (
 	// (tapeshelf-7yd.6).
 	pollEvery = 10 * time.Second
 
-	// refreshEvery is how often Status reads the counters, the TapeAlert flags and
-	// the chip of the cartridge. In between it only asks whether the drive is ready.
+	// refreshEvery is how often Status reads the counters, the TapeAlert flags, the
+	// temperature and the chip of the cartridge. In between it only asks whether the drive is ready.
 	// Little changes while nobody uses the drive, and after a job, a new tape and a
 	// cleaning they are read at once (tapeshelf-ebk.5).
 	refreshEvery = 5 * time.Minute
@@ -94,5 +100,5 @@ const (
 
 // No command is sent through /dev/sg* while a volume is mounted: LTFS opens the device
 // for itself alone, and a command of ours could collect an error that is meant for
-// LTFS. The run tapeshelf-ebk.8 finds out whether some are safe. The rule is in
-// Drive.Status and Drive.begin.
+// LTFS. The rule is in Drive.Status and Drive.begin. What health.go reads comes from LTFS itself,
+// so it takes nothing away from it.

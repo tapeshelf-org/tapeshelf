@@ -1,7 +1,6 @@
 package lab
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"slices"
@@ -12,9 +11,9 @@ import (
 // Log pages, from "Supported Log Pages page" in the HP manual that package scsi
 // cites as [HP5], p. 66 to 90.
 const (
-	pageSupported   = 0x00
 	pageWriteErrors = 0x02
 	pageSequential  = 0x0C
+	pageTemperature = 0x0D
 	pageAlerts      = 0x12
 	pageStatistics  = 0x14
 	pageAlertsClear = 0x2E // reading it clears the flags
@@ -47,6 +46,8 @@ type counters struct {
 	Rewritten       *uint64  `json:"data_sets_rewritten,omitempty"`
 	SuspendedWrites *uint64  `json:"suspended_writes,omitempty"`  // in the life of the tape, page 30h
 	Compression     *float64 `json:"compression_ratio,omitempty"` // of writing, page 32h
+
+	Temperature *uint64 `json:"temperature_c,omitempty"` // of the drive, in degrees Celsius, page 0Dh
 }
 
 // counterReader reads counters by a route that works at the moment: through LTFS
@@ -58,15 +59,22 @@ type counterReader struct {
 
 // often is what is read while the tape is written. The rest costs more time and
 // is read before and after.
-var often = []byte{pagePerformance, pageSequential}
+var often = []byte{pagePerformance, pageSequential, pageTemperature}
 
-var atEnds = []byte{pagePerformance, pageSequential, pageWriteErrors, pageStatistics, pageUsage, pageCompression}
+var atEnds = []byte{pagePerformance, pageSequential, pageTemperature, pageWriteErrors, pageStatistics, pageUsage, pageCompression}
 
 // read returns what the drive reports. An error is about the first page that
 // failed; the other numbers are still set.
 func (r *counterReader) read(pages []byte) (c counters, err error) {
 	for _, page := range pages {
 		if !slices.Contains(r.pages, page) {
+			continue
+		}
+		if page == pageTemperature {
+			// The drive can have the page and say no temperature. The counters matter more than an error here.
+			if t, err := r.device.Temperature(); err == nil && t.Now.Known {
+				c.Temperature = &t.Now.N
+			}
 			continue
 		}
 		params, pageErr := r.device.LogPage(page)
@@ -184,30 +192,11 @@ func (t attributeTransport) Do(r scsi.Request) (scsi.Response, error) {
 
 func (attributeTransport) Close() error { return nil }
 
-// supportedPages asks the drive for the log pages that it has. A page that it
-// lacks must not be read through LTFS, which would report an error and, with an
-// IBM drive, make the drive write a dump (_take_dump in sg_tape.c).
-func supportedPages(t scsi.Transport) ([]byte, error) {
-	r, err := t.Do(scsi.Request{CDB: logSense(pageSupported), In: 1 << 14})
-	if err != nil {
-		return nil, err
-	}
-	b := r.Data
-	if len(b) < 4 || b[0]&0x3F != 0 || int(binary.BigEndian.Uint16(b[2:])) > len(b)-4 {
-		return nil, errors.New("the drive sent a malformed list of log pages")
-	}
-	return slices.Clone(b[4 : 4+int(binary.BigEndian.Uint16(b[2:]))]), nil
-}
-
-func logSense(page byte) []byte {
-	return []byte{0x4D, 0, 0x40 | page, 0, 0, 0, 0, 0x40, 0, 0}
-}
-
 // countersOfVolume returns a reader for the drive that has v mounted, or why
 // there is none.
 func (l *lab) countersOfVolume(v volume) (*counterReader, error) {
 	t := attributeTransport{v.Dir(), l.getAttribute}
-	pages, err := supportedPages(t)
+	pages, err := scsi.New(t).LogPages()
 	if err != nil {
 		return nil, err
 	}
