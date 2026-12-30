@@ -393,7 +393,13 @@ func newRow(c collection.Collection, d rowData) RowVM {
 			facts = append(facts, countVolumes(written))
 		}
 	}
-	facts = append(facts, format.Bytes(c.Statistics.Bytes))
+	switch size := format.Bytes(c.Statistics.Bytes); {
+	case d.known.Scanning || jobs.NeverScanned(c): // the state has it, or nobody knows it
+	case jobs.Unscanned(c):
+		facts = append(facts, copy.ScanSoFar(size))
+	default:
+		facts = append(facts, size)
+	}
 	if c.Copies > 1 {
 		facts = append(facts, copy.OverviewKeeps(countCopies(c.Copies)))
 	}

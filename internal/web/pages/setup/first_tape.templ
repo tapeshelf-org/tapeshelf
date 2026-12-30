@@ -3,7 +3,6 @@ package setup
 import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
-	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
@@ -14,6 +13,7 @@ import (
 templ FirstTapePage(vm FirstTapePageVM) {
 	@layout.LiveSetupShell(vm.Shell) {
 		@vm.Head
+		@vm.Scan
 		@ui.Two(ui.Ratio32) {
 			<div>
 				@vm.Tape
@@ -50,7 +50,6 @@ templ FirstHead(vm FirstTapeVM) {
 // FirstTape is the tape in the drive and what will happen to it.
 templ FirstTape(vm FirstTapeVM) {
 	<div id="setup-first-tape" class="stack">
-		@collections.UnscannedNote(vm.Unscanned)
 		@ui.Box(ui.BoxProps{Kind: vm.Box}) {
 			if vm.State != "" {
 				<div class="row" role="status">

@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>
-  <body class="setup" hx-sse:connect="/events?show=setup-first-head,setup-first-tape,setup-first-label,setup-first-start,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="setup" hx-sse:connect="/events?show=collections-scan,setup-first-head,setup-first-tape,setup-first-label,setup-first-start,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="setup-header">
         <div class="brand">
@@ -44,6 +44,37 @@
         </header>
       </div>
       <div id="setup-first-head-error" class="error action-error" role="alert"></div>
+      <section id="collections-scan" aria-label="Scan of the storage folder">
+        <div class="visually-hidden" role="status">A scan is running.&#32;</div>
+        <div class="box box--info">
+          <div>
+            <b>A scan is running.</b>&#32;
+            <span class="muted small">started at 20:12</span>
+          </div>
+          <div class="stack stack--tight">
+            <div class="meter">
+              <div class="meter-head">
+                <b>Files found</b>&#32;
+                <span>318,204 of about 538,204 files · 12.1 TB so far</span>
+              </div>
+              <div class="meter-bar" role="progressbar" aria-label="Files found" aria-valuetext="318,204 of about 538,204 files · 12.1 TB so far" aria-valuemin="0" aria-valuemax="100" aria-valuenow="59">
+                <svg class="meter-track" aria-hidden="true">
+                  <rect class="fill--blue" x="0%" width="59%" height="100%"></rect>&#32;
+                </svg>&#32;
+              </div>
+            </div>
+            <div class="caption scan-folder">
+              Looking into
+              <code class="path" title="/storage/games/arcade/mame">
+                <span class="path-above">/storage/games/arcade/</span>
+                <span class="path-name">mame</span>
+              </code>
+            </div>
+            <p class="small">It looks into folders of Retro Games for the first time. The numbers on this page grow until it ends, and then the page fills in by itself.</p>
+          </div>
+        </div>
+      </section>
+      <div id="collections-scan-error" class="error action-error" role="alert"></div>
       <div class="two two--32">
         <div>
           <div id="setup-first-tape" class="stack">

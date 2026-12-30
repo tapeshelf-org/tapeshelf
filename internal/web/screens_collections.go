@@ -28,6 +28,9 @@ func chooserScreens(s *site) {
 }
 
 func collectionScreens(s *site) {
+	if a, ok := appFor[collections.ScanApp](s); ok {
+		collections.AddScan(s.live, a, s.now) // the setup has it too
+	}
 	if a, ok := appFor[collections.LeftOutApp](s); ok {
 		collections.AddLeftOut(s.live, a, s.now) // the setup and the settings have it
 	}

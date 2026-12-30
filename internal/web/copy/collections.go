@@ -119,13 +119,9 @@ const (
 	CollectionSnapshotNow   = "Snapshot now"
 )
 
-// CollectionsUnscanned and CollectionsScanning say why numbers are missing. names are those of
-// collections.
+// CollectionsUnscanned says why numbers are missing. names are those of collections.
 func CollectionsUnscanned(names string) string {
 	return "No scan has gone through all folders of " + names + " yet, so some numbers here are missing."
-}
-func CollectionsScanning(names string) string {
-	return "A scan goes through the folders of " + names + " now. The numbers here are complete when it ends."
 }
 
 // CollectionsOthers comes after the names of some collections.
@@ -241,6 +237,7 @@ const (
 	CollectionUndecidedTitle    = "Not in a collection"
 	CollectionUndecidedNote     = "nothing in these folders is archived until you decide"
 	CollectionUndecidedNone     = "The last scan found no folder without a collection."
+	CollectionUndecidedScanning = "A scan is running. When it has ended, the folders without a collection are here."
 	CollectionUndecidedLeaveOut = "Leave out"
 	CollectionUndecidedPutBack  = "Put back"
 	CollectionUndecidedRest     = "only what no collection has of it"

@@ -10,6 +10,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -28,6 +29,8 @@ type Known struct {
 	Copies []app.CopyDue          // the copies that no job makes; see WhyNoCopies
 	Chains []app.ChainDue         // the same for the newest snapshots
 	Now    time.Time
+	// Scanning means that a scan runs. Then nobody can say that nothing is new.
+	Scanning bool
 }
 
 // CollectionState is what happens with a collection now, or what it waits for.
@@ -98,6 +101,23 @@ func NeverScanned(c collection.Collection) bool {
 	return c.Statistics.Files == 0 && slices.ContainsFunc(c.Folders, func(f collection.Folder) bool { return f.Size == nil })
 }
 
+// Unscanned says whether the next scan will count files of a collection for the first time.
+// A cloud mount is not among them, because only a scan that asks for it looks there.
+func Unscanned(c collection.Collection) bool {
+	return slices.ContainsFunc(c.Folders, func(f collection.Folder) bool { return f.Size == nil && f.MountKind != storage.Cloud })
+}
+
+// SoFar is what a scan that runs knows of a collection: "1.2 TB · 2,046 items so far".
+func SoFar(c collection.Collection) string {
+	if c.Statistics.Files == 0 {
+		return copy.ScanCounting
+	}
+	if c.Kind == collection.Snapshot || c.Statistics.Items == 0 { // files get their items at the end of a scan
+		return copy.ScanSoFar(join(format.Bytes(c.Statistics.Bytes), format.CountOf(c.Statistics.Files, copy.CollectionFile, copy.CollectionFileMany)))
+	}
+	return copy.ScanSoFar(join(format.Bytes(c.Statistics.Bytes), format.CountOf(c.Statistics.Items, copy.CollectionItem, copy.CollectionItems)))
+}
+
 func (k Known) waiting(c collection.Collection, fragment string) CollectionState {
 	bytes, snapshot := c.Statistics.WaitingBytes, c.Kind == collection.Snapshot
 	s := CollectionState{State: copy.CollectionNothingNew, Tone: ui.Ok}
@@ -110,6 +130,10 @@ func (k Known) waiting(c collection.Collection, fragment string) CollectionState
 		s.State = copy.CollectionNothingChanged
 	case c.Statistics.LaterItems > 0:
 		s.State = copy.CollectionNothingWaits // something is new, but nobody has ticked it
+	}
+	scanning := k.Scanning && len(c.Folders) > 0
+	if bytes == 0 && Unscanned(c) {
+		s.State, s.Tone = copy.CollectionPartlyUnscanned, ui.Muted
 	}
 
 	next := func(state job.State) *job.Job {
@@ -144,12 +168,17 @@ func (k Known) waiting(c collection.Collection, fragment string) CollectionState
 		if bytes > 0 {
 			s.Tone = ui.Warn
 		}
+		if scanning {
+			s.State, s.Tone, s.Note = copy.BeingScanned, ui.Info, SoFar(c)
+		}
 	case c.State == collection.Later:
 		why := WhyNot(collection.NotQueued{Reason: collection.NotLater, Waiting: 1})
 		s.State, s.Tone, s.Note, s.Short = copy.CollectionLater, ui.Muted, why.Note, why.Short
 		if snapshot {
 			s.Note, s.Action = copy.CollectionLaterSnapshot, now
 		}
+	case scanning:
+		return CollectionState{State: copy.BeingScanned, Tone: ui.Info, Note: SoFar(c), Short: copy.ScanFirst}
 	case NeverScanned(c):
 		return CollectionState{State: copy.CollectionUnscanned, Tone: ui.Muted, Note: copy.CollectionUnscannedNote, Short: copy.CollectionUnscannedNote}
 	case snapshot:
@@ -166,6 +195,9 @@ func (k Known) waiting(c collection.Collection, fragment string) CollectionState
 		s.Action, s.Note, s.Short = ui.Action{}, copy.CollectionInTurn, copy.ChangesQueued
 	case bytes == 0:
 		s.Action = ui.Action{}
+		if Unscanned(c) {
+			s.Note, s.Short = copy.CollectionUnscannedNote, copy.CollectionUnscannedNote
+		}
 	case n.Reason == "": // a job for it has come or gone a moment ago
 	default:
 		why := WhyNot(n)

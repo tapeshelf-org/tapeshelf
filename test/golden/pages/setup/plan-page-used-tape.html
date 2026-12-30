@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>
-  <body class="setup" hx-sse:connect="/events?show=setup-plan,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="setup" hx-sse:connect="/events?show=collections-scan,setup-plan,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="setup-header">
         <div class="brand">
@@ -41,31 +41,61 @@
           <p>One copy of everything you picked. That already puts you ahead of most people. Second copies can come later.&#32;</p>
         </div>
       </header>
+      <section id="collections-scan" aria-label="Scan of the storage folder">
+        <div class="visually-hidden" role="status">A scan is running.&#32;</div>
+        <div class="box box--info">
+          <div>
+            <b>A scan is running.</b>&#32;
+            <span class="muted small">started at 20:12</span>
+          </div>
+          <div class="stack stack--tight">
+            <div class="meter">
+              <div class="meter-head">
+                <b>Files found</b>&#32;
+                <span>318,204 of about 538,204 files · 12.1 TB so far</span>
+              </div>
+              <div class="meter-bar" role="progressbar" aria-label="Files found" aria-valuetext="318,204 of about 538,204 files · 12.1 TB so far" aria-valuemin="0" aria-valuemax="100" aria-valuenow="59">
+                <svg class="meter-track" aria-hidden="true">
+                  <rect class="fill--blue" x="0%" width="59%" height="100%"></rect>&#32;
+                </svg>&#32;
+              </div>
+            </div>
+            <div class="caption scan-folder">
+              Looking into
+              <code class="path" title="/storage/games/arcade/mame">
+                <span class="path-above">/storage/games/arcade/</span>
+                <span class="path-name">mame</span>
+              </code>
+            </div>
+            <p class="small">It looks into folders of Retro Games for the first time. The numbers on this page grow until it ends, and then the page fills in by itself.</p>
+          </div>
+        </div>
+      </section>
+      <div id="collections-scan-error" class="error action-error" role="alert"></div>
       <div id="setup-plan" class="stack">
         <div class="visually-hidden" role="status" aria-atomic="false">
-          <p>1st: Projects &amp; docs, tape 1.</p>
-          <p>2nd: Family archive, tape 2.</p>
-          <p>3rd: Photos, tapes 3–4.</p>
-          <p>4th: PS5, tapes 5–7.</p>
-          <p>5th: PS4, tapes 8–9.</p>
-          <p>6th: Retro Games, tapes 10–11.</p>
-          <p>11 tapes in all.</p>
+          <p>1st: Projects &amp; docs.</p>
+          <p>2nd: Family archive.</p>
+          <p>3rd: Photos.</p>
+          <p>4th: PS5.</p>
+          <p>5th: PS4.</p>
+          <p>6th: Retro Games.</p>
         </div>
         <section class="tiles" aria-label="The plan in numbers">
           <div class="tile">
             <div class="caption">To write</div>
-            <div class="tile-value">12.9 TB</div>
-            <div class="hint">6 collections, in the order below</div>
+            <div class="tile-value">12.9 TB so far</div>
+            <div class="hint">The scan is still counting, so this can still grow.</div>
           </div>
           <div class="tile">
             <div class="caption">Tapes needed</div>
-            <div class="tile-value">11 × LTO-5</div>
-            <div class="hint">plus 1 spare for new data</div>
+            <div class="tile-value">11 × LTO-5 so far</div>
+            <div class="hint">The scan is still counting, so this can still grow.</div>
           </div>
           <div class="tile">
             <div class="caption">Writing time</div>
-            <div class="tile-value">about 51 h</div>
-            <div class="hint">about 3 h to write and about 3 h to check a full tape · one tape a day works fine</div>
+            <div class="tile-value">about 51 h so far</div>
+            <div class="hint">The scan is still counting, so this can still grow.</div>
           </div>&#32;
           <div class="tile">
             <div class="caption">Blank tapes you have</div>
@@ -77,7 +107,7 @@
               <button type="button" id="setup-plan:put:/inventory/blank-tapes:more" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" data-repeats hx-vals="{&#34;count&#34;:&#34;7&#34;}" aria-label="One more">+</button>
             </div>
             <div id="setup-plan-blank-notes" class="blank-tapes-notes">
-              <p class="small text-warn">Enough for tapes 1–6. Buy 6 more: 5 to finish, 1 spare</p>
+              <p class="small">How many tapes to buy is here when a scan has gone through all folders.</p>
               <p class="caption">tapeshelf takes off each one that it writes to.</p>
             </div>
           </div>
@@ -238,7 +268,7 @@
                           <b>Retro Games</b>
                           <span class="pill pill--small pill--ok">Archive</span>
                         </div>
-                        <div class="hint">2.10 TB · 2,046 items, each whole on one tape</div>
+                        <div class="hint">being scanned · 2.10 TB so far</div>
                       </div>
                       <div class="setup-moves">
                         <code>tapes 10–11</code>&#32;

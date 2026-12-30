@@ -46,17 +46,38 @@
         </div>
       </header>
       <section id="setup-data-scan" class="stack" aria-label="Scan">
-        <p class="visually-hidden" role="status">scanned Dec 18, 18:46</p>
+        <p class="visually-hidden" role="status">Scanning.&#32;</p>
         <div class="box">
           <div class="setup-line">
             <div class="grow">
               <div>
-                <b>7 mounts, 538,204 files</b>&#32;
-                <span class="muted small">4 network, 2 local, 1 cloud · scanned Dec 18, 18:46, names, sizes and dates only</span>
+                <b>Scanning</b>&#32;
+                <span class="muted small">started at 20:12</span>
               </div>
             </div>
-            <button type="button" id="setup-data-scan:post:/scan" class="btn" hx-action="/scan" hx-method="post" hx-target="#setup-data-scan" hx-swap="outerMorph" hx-sync="drop">Rescan</button>
+            <button type="button" id="setup-data-scan:post:/scan/cancel" class="btn" hx-action="/scan/cancel" hx-method="post" hx-target="#setup-data-scan" hx-swap="outerMorph" hx-sync="drop">Stop the scan</button>
             <a class="btn" href="/setup/storage">Mounts &amp; speeds</a>
+          </div>
+          <div class="stack stack--tight">
+            <div class="meter">
+              <div class="meter-head">
+                <b>Files found</b>&#32;
+                <span>318,204 of about 538,204 files · 12.1 TB so far</span>
+              </div>
+              <div class="meter-bar" role="progressbar" aria-label="Files found" aria-valuetext="318,204 of about 538,204 files · 12.1 TB so far" aria-valuemin="0" aria-valuemax="100" aria-valuenow="59">
+                <svg class="meter-track" aria-hidden="true">
+                  <rect class="fill--blue" x="0%" width="59%" height="100%"></rect>&#32;
+                </svg>&#32;
+              </div>
+            </div>
+            <div class="caption scan-folder">
+              Looking into
+              <code class="path" title="/storage/games/arcade/mame">
+                <span class="path-above">/storage/games/arcade/</span>
+                <span class="path-name">mame</span>
+              </code>
+            </div>
+            <p class="small">&#32;You can choose meanwhile. The numbers grow until the scan ends.</p>
           </div>&#32;
         </div>
       </section>
@@ -67,7 +88,7 @@
             <div class="heading">
               <div class="heading-text">
                 <h2>Collections</h2>
-                <span class="caption">6 collections · 12.9 TB</span>
+                <span class="caption">6 collections · 12.9 TB so far</span>
               </div>
               <a id="dialog:/setup/data?choose=%2B" class="btn btn--solid" href="/setup/data?choose=%2B" hx-get="/setup/data?choose=%2B" hx-target="#collections-chooser-place" hx-swap="innerHTML" hx-sync="#collections-chooser-place:replace" aria-haspopup="dialog">+ New collection</a>
             </div>
@@ -107,7 +128,7 @@
                       <input class="collection-title" name="name" value="PS5" aria-label="Name, PS5" aria-describedby="collection-name-error-ps5" autocomplete="off" required>
                       &#32;
                       <span class="pill pill--small pill--info">Made by you</span>
-                      <span class="quick-amount">4.10 TB</span>
+                      <span class="quick-amount">4.10 TB so far</span>
                       <details id="setup-data-collections-ps5-more" class="quick-more">
                         <summary class="btn btn--32" aria-label="More, PS5">More</summary>
                         <div class="quick-menu">
@@ -169,9 +190,9 @@
                           </label>
                         </div>
                       </div>
-                      <div id="setup-data-counts-_cHM1LndsZmdlYg-place" hx-morph-skip>
-                        <section id="setup-data-counts-_cHM1LndsZmdlYg" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_cHM1LndsZmdlYg" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
-                        <div id="setup-data-counts-_cHM1LndsZmdlYg-error" class="error action-error" role="alert"></div>
+                      <div id="setup-data-counts-_cHM1LjE1eDNycXA-place" hx-morph-skip>
+                        <section id="setup-data-counts-_cHM1LjE1eDNycXA" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_cHM1LjE1eDNycXA" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
+                        <div id="setup-data-counts-_cHM1LjE1eDNycXA-error" class="error action-error" role="alert"></div>
                       </div>
                     </div>
                     <div class="box box--inset">
@@ -256,7 +277,7 @@
                       <input class="collection-title" name="name" value="PS4" aria-label="Name, PS4" aria-describedby="collection-name-error-ps4" autocomplete="off" required>
                       &#32;
                       <span class="pill pill--small pill--info">Made by you</span>
-                      <span class="quick-amount">2.90 TB</span>
+                      <span class="quick-amount">2.90 TB so far</span>
                       <details id="setup-data-collections-ps4-more" class="quick-more">
                         <summary class="btn btn--32" aria-label="More, PS4">More</summary>
                         <div class="quick-menu">
@@ -318,9 +339,9 @@
                           </label>
                         </div>
                       </div>
-                      <div id="setup-data-counts-_cHM0LnkzbGEwdQ-place" hx-morph-skip>
-                        <section id="setup-data-counts-_cHM0LnkzbGEwdQ" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_cHM0LnkzbGEwdQ" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
-                        <div id="setup-data-counts-_cHM0LnkzbGEwdQ-error" class="error action-error" role="alert"></div>
+                      <div id="setup-data-counts-_cHM0LjFlZzZ4bmE-place" hx-morph-skip>
+                        <section id="setup-data-counts-_cHM0LjFlZzZ4bmE" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_cHM0LjFlZzZ4bmE" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
+                        <div id="setup-data-counts-_cHM0LjFlZzZ4bmE-error" class="error action-error" role="alert"></div>
                       </div>
                     </div>
                     <div class="box box--inset">
@@ -405,7 +426,7 @@
                       <input class="collection-title" name="name" value="Retro Games" aria-label="Name, Retro Games" aria-describedby="collection-name-error-retro-games" autocomplete="off" required>
                       &#32;
                       <span class="pill pill--small pill--info">Made by you</span>
-                      <span class="quick-amount">2.10 TB</span>
+                      <span class="quick-amount">2.10 TB so far</span>
                       <details id="setup-data-collections-retro-games-more" class="quick-more">
                         <summary class="btn btn--32" aria-label="More, Retro Games">More</summary>
                         <div class="quick-menu">
@@ -431,6 +452,19 @@
                           <button type="button" id="setup-data-collections:delete:/collections/retro-games/folders/21" class="btn btn--bare btn--glyph" hx-action="/collections/retro-games/folders/21" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Remove /storage/games/retro from Retro Games? Nothing on the NAS is deleted, and what is on tape stays there. What isn&#39;t on tape yet is no longer archived." aria-label="Remove, /storage/games/retro">×</button>
                         </span>
                       </div>
+                      <div id="setup-data-collections-retro-games-99">
+                        <span class="chip">
+                          <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>
+                          <code class="path" title="/storage/games/arcade">
+                            <span class="path-above">/storage/games/</span>
+                            <span class="path-name">arcade</span>
+                          </code>
+                          <span class="hint chip-note">being scanned</span>
+                          <button type="button" id="setup-data-collections:delete:/collections/retro-games/folders/99" class="btn btn--bare btn--glyph" hx-action="/collections/retro-games/folders/99" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Remove /storage/games/arcade from Retro Games? Nothing on the NAS is deleted, and what is on tape stays there. What isn&#39;t on tape yet is no longer archived." aria-label="Remove, /storage/games/arcade">×</button>
+                        </span>
+                      </div>
                       <a id="dialog:/setup/data?choose=retro-games" class="btn btn--dashed btn--32" href="/setup/data?choose=retro-games" hx-get="/setup/data?choose=retro-games" hx-target="#collections-chooser-place" hx-swap="innerHTML" hx-sync="#collections-chooser-place:replace" aria-haspopup="dialog" aria-label="+ Add folders, Retro Games">+ Add folders</a>
                     </div>
                     <div class="box box--inset">
@@ -438,9 +472,9 @@
                         <label class="field field--inline">
                           Items
                           <select id="collections-settings-_cmV0cm8tZ2FtZXM-archive-item_depth" name="archive.item_depth">
-                            <option value="1">1 level deep · retro/&lt;item&gt;</option>
-                            <option value="2" selected>2 levels deep · retro/&lt;folder&gt;/&lt;item&gt;</option>
-                            <option value="3">3 levels deep · retro/&lt;folder&gt;/&lt;folder&gt;/&lt;item&gt;</option>
+                            <option value="1">1 level deep · each folder/&lt;item&gt;</option>
+                            <option value="2" selected>2 levels deep · each folder/&lt;folder&gt;/&lt;item&gt;</option>
+                            <option value="3">3 levels deep · each folder/&lt;folder&gt;/&lt;folder&gt;/&lt;item&gt;</option>
                           </select>
                         </label>
                       </div>
@@ -467,10 +501,7 @@
                           </label>
                         </div>
                       </div>
-                      <div id="setup-data-counts-_cmV0cm8tZ2FtZXMuczVtaGYw-place" hx-morph-skip>
-                        <section id="setup-data-counts-_cmV0cm8tZ2FtZXMuczVtaGYw" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_cmV0cm8tZ2FtZXMuczVtaGYw" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
-                        <div id="setup-data-counts-_cmV0cm8tZ2FtZXMuczVtaGYw-error" class="error action-error" role="alert"></div>
-                      </div>
+                      <p class="hint">Counting…</p>
                     </div>
                     <div class="box box--inset">
                       <div class="row">
@@ -559,7 +590,7 @@
                       <input class="collection-title" name="name" value="Photos" aria-label="Name, Photos" aria-describedby="collection-name-error-photos" autocomplete="off" required>
                       &#32;
                       <span class="pill pill--small pill--info">Suggested</span>
-                      <span class="quick-amount">3.00 TB</span>
+                      <span class="quick-amount">3.00 TB so far</span>
                       <details id="setup-data-collections-photos-more" class="quick-more">
                         <summary class="btn btn--32" aria-label="More, Photos">More</summary>
                         <div class="quick-menu">
@@ -621,9 +652,9 @@
                           </label>
                         </div>
                       </div>
-                      <div id="setup-data-counts-_cGhvdG9zLnFsNXlqZQ-place" hx-morph-skip>
-                        <section id="setup-data-counts-_cGhvdG9zLnFsNXlqZQ" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_cGhvdG9zLnFsNXlqZQ" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
-                        <div id="setup-data-counts-_cGhvdG9zLnFsNXlqZQ-error" class="error action-error" role="alert"></div>
+                      <div id="setup-data-counts-_cGhvdG9zLjYwMzFncQ-place" hx-morph-skip>
+                        <section id="setup-data-counts-_cGhvdG9zLjYwMzFncQ" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_cGhvdG9zLjYwMzFncQ" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
+                        <div id="setup-data-counts-_cGhvdG9zLjYwMzFncQ-error" class="error action-error" role="alert"></div>
                       </div>
                     </div>
                     <div class="box box--inset">
@@ -754,7 +785,7 @@
                       <input class="collection-title" name="name" value="Family archive" aria-label="Name, Family archive" aria-describedby="collection-name-error-family-archive" autocomplete="off" required>
                       &#32;
                       <span class="pill pill--small pill--info">Made by you</span>
-                      <span class="quick-amount">474 GB</span>
+                      <span class="quick-amount">474 GB so far</span>
                       <details id="setup-data-collections-family-archive-more" class="quick-more">
                         <summary class="btn btn--32" aria-label="More, Family archive">More</summary>
                         <div class="quick-menu">
@@ -842,9 +873,9 @@
                           </label>
                         </div>
                       </div>
-                      <div id="setup-data-counts-_ZmFtaWx5LWFyY2hpdmUuMXl6eGtvag-place" hx-morph-skip>
-                        <section id="setup-data-counts-_ZmFtaWx5LWFyY2hpdmUuMXl6eGtvag" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_ZmFtaWx5LWFyY2hpdmUuMXl6eGtvag" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
-                        <div id="setup-data-counts-_ZmFtaWx5LWFyY2hpdmUuMXl6eGtvag-error" class="error action-error" role="alert"></div>
+                      <div id="setup-data-counts-_ZmFtaWx5LWFyY2hpdmUuMXRmMnZhOQ-place" hx-morph-skip>
+                        <section id="setup-data-counts-_ZmFtaWx5LWFyY2hpdmUuMXRmMnZhOQ" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_ZmFtaWx5LWFyY2hpdmUuMXRmMnZhOQ" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
+                        <div id="setup-data-counts-_ZmFtaWx5LWFyY2hpdmUuMXRmMnZhOQ-error" class="error action-error" role="alert"></div>
                       </div>
                     </div>
                     <div class="box box--inset">
@@ -934,7 +965,7 @@
                       <input class="collection-title" name="name" value="Projects &amp; docs" aria-label="Name, Projects &amp; docs" aria-describedby="collection-name-error-projects-docs" autocomplete="off" required>
                       &#32;
                       <span class="pill pill--small pill--info">Suggested</span>
-                      <span class="quick-amount">322 GB</span>
+                      <span class="quick-amount">322 GB so far</span>
                       <details id="setup-data-collections-projects-docs-more" class="quick-more">
                         <summary class="btn btn--32" aria-label="More, Projects &amp; docs">More</summary>
                         <div class="quick-menu">
@@ -1379,7 +1410,7 @@
                   </span>
                 </li>
               </ul>
-              <p class="small muted">3.2 GB left out this way, counted at 18:40.</p>
+              <p class="small muted">3.2 GB left out this way, counted at 20:12.</p>
             </div>
             <div id="left-out-patterns-error" class="error action-error" role="alert"></div>
             <form id="left-out-add" class="left-out-add" hx-put="/storage/exclusions" hx-target="#left-out-patterns" hx-swap="outerMorph" hx-sync="drop" data-reset>

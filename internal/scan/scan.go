@@ -146,6 +146,7 @@ type Scanner struct {
 	quiet    bool           // every file that can be read has been read since the last scan
 	counted  *Counted       // see Status.Counted
 	progress *events.Progress
+	spots    map[string]spot // where the scan that runs is, by the disk; see looking.go
 }
 
 // Options are what the user can choose for a scan.
@@ -190,6 +191,16 @@ type Status struct {
 	// with reading, or 0.
 	WaitsForJob int64
 	NextAt      *time.Time // the next scan by itself; nil if it is switched off
+	// Folder is the one that the scan looks into now, or in which it reads a file, and "" if it
+	// does neither. There is one for each disk, and this is where nothing new has come for the
+	// longest time.
+	Folder string // absolute
+	// QuietSince is when something came from that disk at last, or when the scan began to ask it.
+	// It is nil if that is less than QuietAfter ago.
+	QuietSince *time.Time
+	// Again says that the scan asks the places once more that did not answer, or looks into those
+	// that answer now; see again.go. So Found can have become smaller.
+	Again bool
 	Report
 	// Unread are the files in collections that nobody has read yet, so that their hash
 	// is not known. They are read between the scans, except those of cloud mounts.
@@ -329,6 +340,7 @@ func (s *Scanner) Status(ctx context.Context) (Status, error) {
 	status, last := s.status, s.last
 	status.Problems, status.NotRead = slices.Clone(status.Problems), slices.Clone(status.NotRead)
 	status.Counted = s.counted
+	s.where(&status)
 	s.mu.Unlock()
 	nightly, err := s.Nightly(ctx)
 	if err != nil {
@@ -357,6 +369,7 @@ func (s *Scanner) begin(o Options) {
 		Report: Report{Expected: expected, Problems: []Problem{}},
 	}
 	s.options, s.last, s.stopped, s.quiet, s.changed = o, now, nil, false, map[int64]bool{}
+	s.spots = map[string]spot{}
 	s.Bus.Publish(events.ScanProgress{})
 	s.progress = events.NewProgress(s.Bus, events.ScanProgress{})
 }
@@ -507,6 +520,7 @@ func (s *Scanner) scan(ctx context.Context) (again bool) {
 	}
 	options, started := s.options, *s.status.StartedAt
 	s.mu.Unlock()
+	go s.tellQuiet(scanCtx)
 
 	id, err := s.Catalog.StartScan(context.WithoutCancel(ctx), started)
 	var r *run
@@ -581,7 +595,7 @@ func (s *Scanner) scan(ctx context.Context) (again bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.stop = nil
-	s.status.State, s.status.FinishedAt, s.status.WaitsForJob, s.status.Report = Idle, &finished, 0, report
+	s.status.State, s.status.FinishedAt, s.status.WaitsForJob, s.status.Again, s.status.Report = Idle, &finished, 0, false, report
 	s.status.Unread = catalog.Amount{Files: files, Bytes: bytes}
 	if counts(report) {
 		s.counted = &Counted{At: started, Patterns: report.LeftOut}

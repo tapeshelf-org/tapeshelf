@@ -5313,7 +5313,7 @@ components:
 
     ScanStatus:
       type: object
-      required: [state, result, started_at, finished_at, found, expected_files, to_read, read, waits_for_job, changes, emptied, problems, more_problems, not_read, more_not_read, unread, next_at]
+      required: [state, result, started_at, finished_at, found, expected_files, to_read, read, waits_for_job, folder, quiet_since, changes, emptied, problems, more_problems, not_read, more_not_read, unread, next_at]
       properties:
         state:
           type: string
@@ -5340,6 +5340,20 @@ components:
         waits_for_job:
           type: [integer, "null"]
           description: The number of the job that has to end before the scan reads on, because both would slow each other.
+        folder:
+          type: [string, "null"]
+          examples: [/storage/photos/2024]
+          description: |
+            The folder that the scan looks into now, or in which it reads a file. There is one
+            for each disk, and this is where nothing has come for the longest time. null while
+            it does neither.
+        quiet_since:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            Since when nothing has come from the disk or share of `folder`. It is there after a
+            minute, and null before: a very large folder, or a share that is slow or does not
+            answer.
         changes:
           type: object
           required: [new, changed, returned, moved, deleted]

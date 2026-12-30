@@ -59,9 +59,9 @@ func putOff(p app.FirstPlan, ids ...string) app.FirstPlan {
 // What no scenario has.
 func TestPlan(t *testing.T) {
 	p, all, s := sample(t)
-	golden.Check(t, "plan-none", Plan(newPlan(app.FirstPlan{Generation: 5, Blank: 6}, nil, s)))
-	golden.Check(t, "plan-all-later", Plan(newPlan(putOff(p), all, s)))
-	golden.Check(t, "plan-some-later", Plan(newPlan(putOff(p, "ps5", "photos"), all, s)))
+	golden.Check(t, "plan-none", Plan(newPlan(app.FirstPlan{Generation: 5, Blank: 6}, nil, s, false)))
+	golden.Check(t, "plan-all-later", Plan(newPlan(putOff(p), all, s, false)))
+	golden.Check(t, "plan-some-later", Plan(newPlan(putOff(p, "ps5", "photos"), all, s, false)))
 
 	unknown := p
 	unknown.Generation, unknown.FullWrite, unknown.FullRead = 0, 0, 0
@@ -69,7 +69,7 @@ func TestPlan(t *testing.T) {
 	for i, r := range unknown.Order {
 		unknown.Order[i] = app.FirstPlanRow{Collection: r.Collection, Bytes: r.Bytes}
 	}
-	golden.Check(t, "plan-no-drive", Plan(newPlan(unknown, all, s)))
+	golden.Check(t, "plan-no-drive", Plan(newPlan(unknown, all, s, false)))
 }
 
 func TestTiles(t *testing.T) {
@@ -93,7 +93,7 @@ func TestTiles(t *testing.T) {
 		{"everything is for later", 0, nil, "None", "", "Nothing", "The plan needs none yet.", false},
 	} {
 		p := app.FirstPlan{Order: tt.order, Generation: 5, Blank: tt.blank, Later: []app.FirstPlanRow{row(30)}}
-		vm := newPlan(p, []collection.Collection{{ID: "ps5", Name: "PS5"}}, config.Settings{})
+		vm := newPlan(p, []collection.Collection{{ID: "ps5", Name: "PS5"}}, config.Settings{}, false)
 		if got := vm.Tiles[1]; got.Value != tt.tapes || got.Note != tt.spare {
 			t.Errorf("%s: tapes needed: %+v", tt.name, got)
 		}
@@ -113,7 +113,7 @@ func TestNobodyHasCounted(t *testing.T) {
 		want string
 	}{{true, ""}, {false, "0"}} {
 		p := app.FirstPlan{Order: []app.FirstPlanRow{{Collection: "ps5", Tapes: 2}}, Generation: 5, NotCounted: tt.not}
-		if vm := newPlan(p, []collection.Collection{{ID: "ps5", Name: "PS5"}}, config.Settings{}); vm.Blank.Count != tt.want || strings.Join(vm.Blank.Notes, " ") != "Buy 3 more: 2 to finish, 1 spare" {
+		if vm := newPlan(p, []collection.Collection{{ID: "ps5", Name: "PS5"}}, config.Settings{}, false); vm.Blank.Count != tt.want || strings.Join(vm.Blank.Notes, " ") != "Buy 3 more: 2 to finish, 1 spare" {
 			t.Errorf("not counted %v: %+v", tt.not, vm.Blank)
 		}
 	}
@@ -123,10 +123,10 @@ func TestNobodyHasCounted(t *testing.T) {
 // does not have it.
 func TestLaterIsNotCounted(t *testing.T) {
 	p, all, s := sample(t)
-	later := newPlan(putOff(p, "ps5"), all, s)
+	later := newPlan(putOff(p, "ps5"), all, s, false)
 	without := putOff(p, "ps5")
 	without.Later = nil
-	want := newPlan(without, all, s)
+	want := newPlan(without, all, s, false)
 	if !slices.Equal(later.Tiles, want.Tiles) || !reflect.DeepEqual(later.Blank, want.Blank) || !slices.Equal(later.Reminders, want.Reminders) {
 		t.Errorf("the numbers are %+v %+v, want %+v %+v", later.Tiles, later.Blank, want.Tiles, want.Blank)
 	}
@@ -144,11 +144,11 @@ func TestLaterIsNotCounted(t *testing.T) {
 // A screen reader reads out the sentences that have changed.
 func TestStatusAfterAMove(t *testing.T) {
 	p, all, s := sample(t)
-	before := newPlan(p, all, s)
+	before := newPlan(p, all, s, false)
 	p.Order = slices.Clone(p.Order)
 	p.Order[1], p.Order[2] = p.Order[2], p.Order[1]
 	var changed []string
-	for i, sentence := range newPlan(p, all, s).Status {
+	for i, sentence := range newPlan(p, all, s, false).Status {
 		if sentence != before.Status[i] {
 			changed = append(changed, sentence)
 		}
@@ -160,7 +160,7 @@ func TestStatusAfterAMove(t *testing.T) {
 
 func TestMoves(t *testing.T) {
 	p, all, s := sample(t)
-	rows := newPlan(p, all, s).Rows
+	rows := newPlan(p, all, s, false).Rows
 	for i, row := range rows {
 		if row.Up.Disabled != (i == 0) || row.Down.Disabled != (i == len(rows)-1) {
 			t.Errorf("%s is %d of %d: up %t, down %t", row.Name, i+1, len(rows), row.Up.Disabled, row.Down.Disabled)
@@ -296,15 +296,15 @@ func TestPlanItems(t *testing.T) {
 	p, all, s := sample(t)
 	p.Order = slices.Clone(p.Order)
 	i := slices.IndexFunc(p.Order, func(r app.FirstPlanRow) bool { return r.Collection == "ps5" })
-	if row := newPlan(p, all, s).Rows[i]; !strings.Contains(row.Facts, "each whole on one tape") {
+	if row := newPlan(p, all, s, false).Rows[i]; !strings.Contains(row.Facts, "each whole on one tape") {
 		t.Errorf("the row is %+v", row)
 	}
 	p.Order[i].Split = true
 	p.Order[i].TooLarge = 2
-	if row := newPlan(p, all, s).Rows[i]; row.Problem.Label != "2 items are too large for every tape and are left out." {
+	if row := newPlan(p, all, s, false).Rows[i]; row.Problem.Label != "2 items are too large for every tape and are left out." {
 		t.Errorf("with items that are too large, the problem is %+v", row.Problem)
 	}
-	if row := newPlan(p, all, s).Rows[i]; !strings.Contains(row.Facts, "split only where a file is bigger than a tape") || strings.Contains(row.Facts, "each whole") {
+	if row := newPlan(p, all, s, false).Rows[i]; !strings.Contains(row.Facts, "split only where a file is bigger than a tape") || strings.Contains(row.Facts, "each whole") {
 		t.Errorf("with a large file, the row is %+v", row)
 	}
 }
@@ -324,7 +324,7 @@ func TestPlanOfSnapshots(t *testing.T) {
 		{collection.SnapshotFull, 2, "322 GB full copy now, then one every 3 months"},
 	} {
 		all[i].Settings.Snapshot = &collection.SnapshotSettings{EveryMonths: 3, Mode: tt.mode, ChainTapes: tt.tapes}
-		if got := newPlan(p, all, s).Rows[row].Facts; got != tt.want {
+		if got := newPlan(p, all, s, false).Rows[row].Facts; got != tt.want {
 			t.Errorf("%s on %d tapes: %q, want %q", tt.mode, tt.tapes, got, tt.want)
 		}
 	}
@@ -335,7 +335,7 @@ func TestPlanWithoutAScan(t *testing.T) {
 	p, all, s := sample(t)
 	p.Order = slices.Clone(p.Order)
 	p.Order[0].Bytes = 0
-	if row := newPlan(p, all, s).Rows[0]; row.Facts != copy.PlanEmptyRow {
+	if row := newPlan(p, all, s, false).Rows[0]; row.Facts != copy.PlanEmptyRow {
 		t.Errorf("an empty collection says %q", row.Facts)
 	}
 	for i := range all {
@@ -343,8 +343,51 @@ func TestPlanWithoutAScan(t *testing.T) {
 			all[i].Folders = []collection.Folder{{Path: "/storage/new"}}
 		}
 	}
-	if row := newPlan(p, all, s).Rows[0]; row.Facts != copy.CollectionNewUnscanned {
+	if row := newPlan(p, all, s, false).Rows[0]; row.Facts != copy.CollectionNewUnscanned {
 		t.Errorf("a collection without a scan says %q", row.Facts)
+	}
+	if row := newPlan(p, all, s, true).Rows[0]; row.Facts != copy.FolderBeingScanned {
+		t.Errorf("during the scan it says %q", row.Facts)
+	}
+}
+
+// Before a scan has gone through all folders, no number may look like the answer, and least of all
+// "0 B", "None" or "Nothing".
+func TestPlanBeforeTheScanHasEnded(t *testing.T) {
+	for name, tt := range map[string]struct {
+		scanning, found bool
+		tiles           []string
+		row             string
+	}{
+		"nothing found yet": {true, false, []string{"Counting…", "Counting…", "Counting…"}, "being scanned"},
+		"something found":   {true, true, []string{"40 GB so far", "1 × LTO-5 so far", "about 10 min so far"}, "being scanned · 40 GB so far"},
+		"no scan runs":      {false, false, []string{"Not known yet", "Not known yet", "Not known yet"}, "not scanned yet"},
+	} {
+		all := []collection.Collection{{ID: "films", Name: "Films", Folders: []collection.Folder{{Path: "/storage/films"}}}}
+		p := app.FirstPlan{Generation: 5, Blank: 6, Order: []app.FirstPlanRow{{Collection: "films"}}}
+		if tt.found {
+			p.Order[0] = app.FirstPlanRow{Collection: "films", Bytes: 40e9, Tapes: 1, Write: 5 * time.Minute, Read: 5 * time.Minute}
+		}
+		vm := newPlan(p, all, config.Settings{}, tt.scanning)
+		for i, want := range tt.tiles {
+			if got := vm.Tiles[i].Value; got != want {
+				t.Errorf("%s: tile %d says %q, want %q", name, i, got, want)
+			}
+		}
+		if vm.Rows[0].Facts != tt.row || !slices.Equal(vm.Blank.Notes, []string{copy.PlanBuyLater}) {
+			t.Errorf("%s: the row says %q, and the blank tapes %q", name, vm.Rows[0].Facts, vm.Blank.Notes)
+		}
+		html := check(t, "plan-"+strings.ReplaceAll(name, " ", "-"), Plan(vm))
+		for _, wrong := range []string{">0 B<", ">None<", ">Nothing<", copy.PlanNoneNeeded} {
+			if strings.Contains(html, wrong) {
+				t.Errorf("%s: the plan says %q", name, wrong)
+			}
+		}
+	}
+	// Without a drive, only the amount can be counted.
+	vm := newPlan(app.FirstPlan{Order: []app.FirstPlanRow{{Collection: "a"}}}, []collection.Collection{{ID: "a", Folders: []collection.Folder{{}}}}, config.Settings{}, true)
+	if vm.Tiles[0].Value != copy.ScanCounting || vm.Tiles[1].Note != copy.PlanNoDrive {
+		t.Errorf("without a drive: %+v", vm.Tiles)
 	}
 }
 
@@ -374,7 +417,7 @@ func TestPlanWaits(t *testing.T) {
 	p, all, s := sample(t)
 	p.Order = slices.Clone(p.Order)
 	p.Order[1].Tapes, p.Order[1].Missing = 0, 30*gb
-	if row := newPlan(p, all, s).Rows[1]; row.Tapes != "" || !strings.Contains(row.Facts, "begins by itself when 30 GB more is there") {
+	if row := newPlan(p, all, s, false).Rows[1]; row.Tapes != "" || !strings.Contains(row.Facts, "begins by itself when 30 GB more is there") {
 		t.Errorf("the row is %+v", row)
 	}
 }

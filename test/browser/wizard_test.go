@@ -127,7 +127,7 @@ func TestTheWholeSetup(t *testing.T) {
 
 	// The first scan was before the collection, so it has not counted its files.
 	p.waitUntil("it says what is missing", shows("#setup-first-tape", "no scan has looked into their folders yet"))
-	p.click(`#setup-first-tape button[hx-action="/scan"]`)
+	p.click(`#collections-scan button[hx-action="/scan"]`)
 	p.waitUntil("it asks for a blank tape", shows("#setup-first-start", "when a blank tape is in the drive")+" && "+shows("#setup-first-tape", "Films Vol. 1")+` && document.querySelector('`+startTape1+`').ariaDisabled === "true"`)
 	if err := errors.Join(sim.AddTape(simulator.TapeBlank, 5, false), sim.Insert("tape-1")); err != nil {
 		t.Fatal(err)

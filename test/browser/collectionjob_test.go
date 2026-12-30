@@ -45,7 +45,7 @@ func TestTheJobOnCollections(t *testing.T) {
 
 	p := open(t, serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))+routes.Collections())
 	const card = "#collections-list-films"
-	p.waitUntil("the scan has found the film", shows(card, "20 MB"))
+	p.waitUntil("the scan has found the film", shows(card, "20 MB · ")+` && !document.querySelector("#collections-scan .meter")`)
 	_, err = n.app.ArchiveCollection(access.With(t.Context(), accesstest.Owner), "films", true)
 	must(err)
 	n.work()

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/chromedp/cdproto/cdp"
@@ -51,6 +52,38 @@ type nas struct {
 	root  string // the storage folder
 	jobs  *job.Engine
 	tapes *library.Library
+	reads *slowFolders
+}
+
+// slowFolders is the storage folder for the scanner. A folder in held is not listed before
+// something comes through its channel.
+type slowFolders struct {
+	*storage.Folders
+	mu   sync.Mutex
+	held map[string]chan struct{}
+}
+
+func (f *slowFolders) ReadFolder(ctx context.Context, at storage.Place, folder string) ([]storage.Entry, error) {
+	f.mu.Lock()
+	wait := f.held[folder]
+	f.mu.Unlock()
+	if wait != nil {
+		select {
+		case <-wait:
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		}
+	}
+	return f.Folders.ReadFolder(ctx, at, folder)
+}
+
+// hold makes the scanner wait in a folder until release.
+func (f *slowFolders) hold(folder string) (release func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	wait := make(chan struct{})
+	f.held = map[string]chan struct{}{folder: wait}
+	return func() { close(wait) }
 }
 
 // newNAS has no collection, and the folder "work".
@@ -109,8 +142,9 @@ func openNAS(t *testing.T, find drives.Source, begin func(testing.TB, *store.Sto
 	if err != nil {
 		t.Fatal(err)
 	}
+	reads := &slowFolders{Folders: files}
 	scanner := scan.New(scan.Config{
-		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: files, Root: root,
+		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: reads, Root: root,
 		Nightly: func(context.Context) (*schedule.Daily, error) { return nil, nil },
 		Busy:    func(context.Context) (int64, error) { return 0, nil },
 	})
@@ -142,7 +176,7 @@ func openNAS(t *testing.T, find drives.Source, begin func(testing.TB, *store.Sto
 		go func() { defer close(gone); registry.Run(ctx) }()
 		t.Cleanup(func() { stop(); receive(t, "the end of the drives", gone) })
 	}
-	return &nas{t, a, log, bus, root, jobs, tapes}
+	return &nas{t, a, log, bus, root, jobs, tapes, reads}
 }
 
 // work starts the jobs in the queue.

@@ -14,7 +14,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
-	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -24,6 +23,7 @@ import (
 // PlanPageVM is the step. Its fragment loads itself.
 type PlanPageVM struct {
 	Shell layout.SetupVM
+	Scan  templ.Component // collections.ScanID
 	Plan  templ.Component
 }
 
@@ -44,7 +44,6 @@ type PlanVM struct {
 	None      bool
 	Reminders []ReminderVM
 	Phone     PhoneVM
-	Unscanned collections.UnscannedVM
 }
 
 // PlanRowVM is a collection in the plan.
@@ -79,7 +78,7 @@ type PhoneVM struct {
 func countTapes(n int) string  { return format.CountOf(n, "tape", "tapes") }
 func countMonths(n int) string { return format.CountOf(n, "month", "months") }
 
-func newPlan(p app.FirstPlan, all []collection.Collection, s config.Settings) PlanVM {
+func newPlan(p app.FirstPlan, all []collection.Collection, s config.Settings, scanning bool) PlanVM {
 	vm := PlanVM{Version: p.Version, Tiles: []ui.TileProps{toWrite(p, len(all)), tapesNeeded(p), writingTime(p)}, Blank: newBlank(p), Phone: newPhone(s.Notify)}
 	var planned []collection.Collection
 	for i, r := range p.Order {
@@ -88,7 +87,7 @@ func newPlan(p app.FirstPlan, all []collection.Collection, s config.Settings) Pl
 			continue // it was deleted a moment ago
 		}
 		planned = append(planned, c)
-		row := newPlanRow(r, c)
+		row := newPlanRow(r, c, scanning)
 		row.Number = format.Count(i + 1)
 		if first, last := p.Tapes(i); first > 0 {
 			row.Tapes = copy.PlanTapeRange(format.Count(first), format.Count(last))
@@ -101,12 +100,18 @@ func newPlan(p app.FirstPlan, all []collection.Collection, s config.Settings) Pl
 	var later []string
 	for _, r := range p.Later {
 		if c, ok := find(all, r.Collection); ok {
-			vm.Later = append(vm.Later, newPlanRow(r, c))
+			vm.Later = append(vm.Later, newPlanRow(r, c, scanning))
 			later = append(later, c.Name)
 		}
 	}
 
-	if len(vm.Rows) > 0 && p.Generation > 0 {
+	counting := slices.ContainsFunc(planned, jobs.Unscanned)
+	if counting { // the places stay, and nobody wants to hear the numbers every second
+		vm.Status = nil
+		for i, row := range vm.Rows {
+			vm.Status = append(vm.Status, copy.PlanPlace(format.Ordinal(i+1), row.Name, ""))
+		}
+	} else if len(vm.Rows) > 0 && p.Generation > 0 {
 		vm.Status = append(vm.Status, copy.PlanTapesInAll(countTapes(p.Needed())))
 	}
 	if len(later) > 0 {
@@ -124,8 +129,35 @@ func newPlan(p app.FirstPlan, all []collection.Collection, s config.Settings) Pl
 	if p.Suggested {
 		vm.Guess = copy.PlanGuess
 	}
+	if counting {
+		vm.counting(p, scanning)
+	}
 	vm.Reminders = newReminders(planned, s.Checks.EveryMonths.Value)
 	return vm
+}
+
+// counting is for a plan with a collection that no scan has gone through. Its numbers are too
+// small, so they must not look like the answer.
+func (vm *PlanVM) counting(p app.FirstPlan, scanning bool) {
+	unknown, note := copy.PlanNotScanned, copy.PlanScanFirst
+	if scanning {
+		unknown, note = copy.ScanCounting, copy.PlanWhileScanning
+	}
+	for i := range vm.Tiles {
+		t := &vm.Tiles[i]
+		switch {
+		case p.Generation == 0 && i > 0: // nobody can say without a drive
+			continue
+		case p.Bytes() == 0 || i > 0 && p.Needed() == 0:
+			t.Value = unknown
+		default:
+			t.Value = copy.ScanSoFar(t.Value)
+		}
+		t.Note = note
+	}
+	if p.Generation != 0 {
+		vm.Blank.Notes, vm.Blank.Warn = []string{copy.PlanBuyLater}, false
+	}
 }
 
 func find(all []collection.Collection, id string) (collection.Collection, bool) {
@@ -220,7 +252,7 @@ func move(label, glyph, to string, c collection.Collection, disabled bool) ui.Ac
 	}
 }
 
-func newPlanRow(r app.FirstPlanRow, c collection.Collection) PlanRowVM {
+func newPlanRow(r app.FirstPlanRow, c collection.Collection, scanning bool) PlanRowVM {
 	row := PlanRowVM{ID: planID + "-" + c.ID, Collection: c.ID, Name: c.Name}
 	facts := []string{format.Bytes(r.Bytes)}
 	switch c.Kind {
@@ -265,11 +297,17 @@ func newPlanRow(r app.FirstPlanRow, c collection.Collection) PlanRowVM {
 	if n := r.TooLarge; n > 0 {
 		row.Problem = ui.Link{Label: copy.CollectionCountsTooBig(format.CountOf(n, "item", "items"), n == 1), Href: routes.CollectionSettings(c.ID)}
 	}
-	if r.Bytes == 0 {
+	switch unscanned := jobs.Unscanned(c); {
+	case unscanned && scanning && r.Bytes == 0:
+		row.Facts = copy.FolderBeingScanned
+	case unscanned && scanning:
+		row.Facts = copy.FolderBeingScanned + " · " + copy.ScanSoFar(format.Bytes(r.Bytes))
+	case unscanned && r.Bytes == 0:
+		row.Facts = copy.CollectionNewUnscanned
+	case unscanned:
+		row.Facts = copy.ScanSoFar(row.Facts)
+	case r.Bytes == 0:
 		row.Facts = copy.PlanEmptyRow
-		if collections.Unscanned(c) {
-			row.Facts = copy.CollectionNewUnscanned
-		}
 	}
 	return row
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -30,6 +31,7 @@ func newLive(a *fixture.App) (render.Renderer, *sse.Live) {
 	rd := render.New(slog.New(slog.DiscardHandler))
 	live := sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed))
 	AddRecovery(live, a)
+	collections.AddScan(live, a, func() time.Time { return now })
 	return rd, live
 }
 
@@ -106,8 +108,8 @@ func TestPlanPage(t *testing.T) {
 		rd, live := newLive(a)
 		rec := ask(New(rd, live, a, func() time.Time { return now }).PlanPage, "GET", "/setup/plan")
 		checkPage(t, "plan-page-"+string(s), rec, planID)
-		if strings.Count(rec.Body.String(), `class="visually-hidden" role="status"`) != 1 {
-			t.Errorf("%s: want one status line", s)
+		if strings.Count(rec.Body.String(), `class="visually-hidden" role="status"`) != 2 {
+			t.Errorf("%s: want one status line for the plan and one for the scan", s)
 		}
 	}
 }
@@ -134,7 +136,8 @@ func TestPlanHasTheTopicOnlyForAdministrators(t *testing.T) {
 func TestPlanForReaders(t *testing.T) {
 	ctx := ui.WithMay(t.Context(), func(string, string) bool { return false })
 	var html strings.Builder
-	if err := Plan(newPlan(sample(t))).Render(ctx, &html); err != nil {
+	p, all, current := sample(t)
+	if err := Plan(newPlan(p, all, current, false)).Render(ctx, &html); err != nil {
 		t.Fatal(err)
 	}
 	for _, control := range []string{"<button", "<form", `type="checkbox"`, `type="number"`, "data-sortable", "hx-"} {

@@ -92,7 +92,7 @@ There are three kinds of collection, and the box **Kinds of collection** on the 
 | Snapshot | folders in which you work, change and delete, such as documents | how the folders looked on each date |
 | Photos | photos and videos | the same as Archive, and a small picture of each photo, in tapeshelf and on each tape |
 
-At the top, a box says how many files tapeshelf has found in how many mounts, and when. tapeshelf scans `/storage` soon after it starts; on a large NAS, the first scan can take hours. The page works meanwhile, and the sizes grow until the scan has ended.
+At the top, a box says how many files tapeshelf has found in how many mounts, and when. tapeshelf scans `/storage` soon after it starts; on a large NAS, the first scan can take hours. The box shows how much it has found so far, and into which folder it looks. The page works meanwhile. The sizes grow and say "so far" until the scan has ended, and then the page fills in by itself. If nothing has come for a minute, the box says so and names the folder: look there if it stays that way.
 
 Then:
 
@@ -102,7 +102,7 @@ Then:
 2. **+ New collection** opens the dialog of [step 4](#4-add-folders) to make one of your own.
 3. **Not in a collection** lists the folders that belong to no collection, each with what tapeshelf knows about it. **Add to collection…** opens the same dialog for this folder. **Leave out** keeps it off tape; such folders are listed below, each with **Put back**.
 4. Each collection shows its most important settings: which level of folders is one item, whether small files are packed together, how many copies it keeps, and **Start a new volume when** a certain amount is waiting. Every change is saved at once. **More** opens the page of the collection with all its settings. An item is never split across tapes.
-5. A folder that you have just added has not been scanned yet, and the page says so, with **Scan now**. Press it, so that the plan can count its files.
+5. A folder that you have just added has not been scanned yet, and the page says so, with **Scan now**. Press it, so that the plan can count its files. You need not wait for the end: the plan says **Counting…** for what it does not know yet.
 6. **Always left out** has the names that no collection gets, such as `.DS_Store` and the bins of a NAS. Type another one and press **Add**.
 
 You do not have to decide about every folder. You should see each collection with its size and with how many tapes one copy takes, and at the bottom how many folders are still undecided.

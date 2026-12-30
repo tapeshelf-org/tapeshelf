@@ -9,6 +9,7 @@ import (
 // ChangesPage is the page What changed.
 templ ChangesPage(vm ChangesPageVM) {
 	@layout.Shell(vm.Shell) {
+		@vm.Scan
 		@vm.Numbers
 		@vm.Files
 	}
@@ -20,7 +21,6 @@ templ Numbers(vm NumbersVM) {
 		@ui.Header(ui.HeaderProps{Title: copy.Changes, Sub: vm.Intro}) {
 			@ui.Btn(ui.BtnProps{Label: copy.ChangesBack, Href: vm.BackURL, Size: ui.Size44})
 		}
-		@UnscannedNote(vm.Unscanned)
 		@ui.Tiles(copy.ChangesNumbers) {
 			@ui.Tile(vm.New)
 			@ui.Tile(vm.Moved)

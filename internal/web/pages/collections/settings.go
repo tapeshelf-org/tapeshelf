@@ -21,6 +21,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
+	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
@@ -31,6 +32,7 @@ import (
 
 // SettingsApp is what the page Collection settings needs.
 type SettingsApp interface {
+	Scan(ctx context.Context) (scan.Status, error)
 	Collection(ctx context.Context, id string) (*collection.Collection, error)
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
@@ -76,7 +78,7 @@ type SettingsHandler struct {
 func NewSettings(rd render.Renderer, live *sse.Live, a SettingsApp, choose *Chooser, now func() time.Time) *SettingsHandler {
 	h := &SettingsHandler{render: rd, live: live, app: a, choose: choose, now: now}
 	live.AddFor(headID, access.Read, h.head, events.CollectionUpdated{})
-	live.AddFor(foldersID, access.Read, h.folders, events.CollectionUpdated{}, events.ScanDone{})
+	live.AddFor(foldersID, access.Read, h.folders, events.CollectionUpdated{}, events.ScanProgress{}, events.ScanDone{})
 	live.AddFor(settingsID, access.Read, h.form) // a form, so without events
 	live.AddFor(countsID, access.Read, h.counts) // it can belong to settings that are not saved
 	live.AddFor(saidID, access.Read, h.said, events.CollectionUpdated{}, events.SummaryUpdated{})
@@ -99,6 +101,7 @@ func (h *SettingsHandler) Page(w http.ResponseWriter, r *http.Request) {
 	live.Inside(sse.ID(saidID, c.ID))
 	h.render.OK(w, r, SettingsPage(SettingsPageVM{
 		Head:    live.Fragment(sse.ID(headID, c.ID)),
+		Scan:    live.Fragment(ScanID),
 		Folders: live.Fragment(sse.ID(foldersID, c.ID)),
 		Form:    live.Fragment(sse.ID(settingsID, c.ID)),
 		Side:    live.Fragment(sse.ID(sideID, c.ID)),
@@ -122,7 +125,11 @@ func (h *SettingsHandler) folders(ctx context.Context, id string) (templ.Compone
 	if err != nil {
 		return nil, err
 	}
-	return Folders(newFolderList(*c)), nil
+	status, err := h.app.Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return Folders(newFolderList(*c, status.State != scan.Idle)), nil
 }
 
 // known is what the form needs besides its fields.

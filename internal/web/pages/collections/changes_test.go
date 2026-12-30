@@ -37,6 +37,7 @@ type changesApp interface {
 
 func changesHandler(a changesApp) *ChangesHandler {
 	rd, live := parts(a)
+	AddScan(live, a, now)
 	return NewChanges(rd, live, a, now)
 }
 

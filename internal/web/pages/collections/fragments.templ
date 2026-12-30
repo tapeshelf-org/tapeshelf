@@ -9,7 +9,6 @@ import (
 templ List(vm ListVM) {
 	<section id="collections-list" class="stack" aria-label={ copy.CollectionsList }>
 		<p class="visually-hidden" role="status">{ vm.Status }</p>
-		@UnscannedNote(vm.Unscanned)
 		for _, c := range vm.Cards {
 			@card(c)
 		}

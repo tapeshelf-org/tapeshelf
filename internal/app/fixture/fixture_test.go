@@ -151,7 +151,9 @@ func problems(ctx context.Context, a *App) (found []string) {
 
 func folderSizes(c collection.Collection) (sum int64) {
 	for _, f := range c.Folders {
-		sum += *f.Size
+		if f.Size != nil { // otherwise a scan looks into it now
+			sum += *f.Size
+		}
 	}
 	return sum
 }

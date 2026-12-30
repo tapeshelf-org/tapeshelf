@@ -57,6 +57,8 @@ type reader struct {
 	// failed is called for a file that cannot be read.
 	failed func(p *place, f catalog.Known, err error)
 	done   func(f catalog.Known)
+	// scans means that a scan waits for the files, which then says where it is.
+	scans bool
 }
 
 // read reads the files that are on the disk of the reader.
@@ -120,6 +122,9 @@ func (r *reader) hash(ctx context.Context, p *place, f catalog.Known) (catalog.F
 }
 
 func (r *reader) hashOnce(ctx context.Context, p *place, f catalog.Known) (catalog.Found, error) {
+	if r.scans {
+		r.enter(p.Disk, parent(f.Path))
+	}
 	file, err := r.Files.OpenFile(ctx, p.Place, f.Path)
 	if err != nil {
 		return catalog.Found{}, err
@@ -147,6 +152,9 @@ func (r *reader) hashOnce(ctx context.Context, p *place, f catalog.Known) (catal
 		if err != nil {
 			r.block = nil // a call that hangs may still write to it
 			return catalog.Found{}, err
+		}
+		if r.scans {
+			r.news(p.Disk)
 		}
 		hash.Write(r.block[:n])
 		if r.types && len(head) < filemeta.HeadSize {
@@ -192,7 +200,11 @@ func (r *reader) wait(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		waited = true
+		if waited = true; r.scans {
+			for _, p := range r.places { // the time until the job has ended is no silence of a disk
+				r.leave(p.Disk)
+			}
+		}
 		r.waits(job)
 		select {
 		case <-ctx.Done():
@@ -245,8 +257,9 @@ func (r *run) readNeeded(ctx context.Context) error {
 		s.ToRead.Add(total)
 	})
 	return eachDisk(ctx, r.places, func(ctx context.Context, places []*place) error {
+		defer r.leave(places[0].Disk)
 		reader := reader{
-			Scanner: r.Scanner, places: r.places, layout: &r.layout, writer: newWriter(r.Scanner, r.id), types: r.keep.Type,
+			scans: true, Scanner: r.Scanner, places: r.places, layout: &r.layout, writer: newWriter(r.Scanner, r.id), types: r.keep.Type,
 			waits: func(job int64) { r.update(func(s *Status) { s.WaitsForJob = job }) },
 			failed: func(p *place, f catalog.Known, err error) {
 				source, _ := r.layout.Owner(parent(f.Path))

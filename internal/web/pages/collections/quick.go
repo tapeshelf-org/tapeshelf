@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
@@ -31,6 +32,7 @@ type QuickVM struct {
 	Folders          []OwnFolderVM
 	FoldersURL       string
 	Counts           ui.LazyProps
+	Counting         string // in place of Counts, while nobody knows them
 	CountsID         string // of the element around Counts, which no update touches
 	CopiesNote       string
 	SuggestTwo       *SuggestVM
@@ -72,9 +74,13 @@ func NewQuick(c collection.Collection, with QuickContext) QuickVM {
 	// The amount is at the top of the card, and CopiesNote says where the tapes are.
 	vm.Settings.Fields.Start.After, vm.Settings.Fields.Copies.After = copy.CollectionFieldStartAfter, ""
 	vm.Form = ui.InstantProps{ID: vm.ID + "-form", URL: routes.Collection(c.ID), Method: "PATCH", Target: target}
-	vm.Folders = ownFolders(c, vm.ID, target)
+	vm.Folders = ownFolders(c, vm.ID, target, with.Scanning)
 	vm.Amount = quickAmount(c, with.Scanning)
-	if c.Kind != collection.Snapshot {
+	switch {
+	case c.Kind == collection.Snapshot:
+	case with.Scanning && Unscanned(c): // what they say would look like the answer
+		vm.Counting = copy.ScanCounting
+	default:
 		id := with.Counts(c)
 		vm.Counts, vm.CountsID = ui.LazyProps{ID: id, URL: routes.Fragment(id)}, id+"-place"
 	}
@@ -121,6 +127,8 @@ func quickAmount(c collection.Collection, scanning bool) string {
 	switch {
 	case len(c.Folders) == 0:
 		return copy.QuickNoFolder
+	case scanning && c.Statistics.Totals == (catalog.Totals{}):
+		return copy.ScanCounting
 	case scanning:
 		return copy.QuickSoFar(size)
 	case unseen == len(c.Folders):

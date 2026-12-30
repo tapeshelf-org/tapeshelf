@@ -155,7 +155,7 @@ func (h *DataHandler) collections(ctx context.Context) (templ.Component, error) 
 	if err != nil {
 		return nil, err
 	}
-	with.Scanning = status.State == scan.Walking
+	with.Scanning = status.State != scan.Idle
 	with.Counts = func(c collection.Collection) string { return sse.ID(countsID, countsKey(c, status)) }
 	s, err := h.app.Suggestions(ctx)
 	if err != nil {
@@ -243,8 +243,7 @@ type DataScanVM struct {
 	Title    string
 	Detail   string
 	Notes    []string
-	HasBar   bool
-	Pct      int
+	Running  *collections.RunningVM // while a scan runs
 	Problems []ProblemVM
 	More     string // of them
 	NoMount  bool
@@ -265,18 +264,14 @@ func newDataScan(s scan.Status, mounts []storage.Mount, now time.Time) DataScanV
 	files := format.CountOf(s.Found.Files, copy.CollectionFile, copy.CollectionFileMany)
 	switch {
 	case s.State != scan.Idle:
-		vm.Status, vm.Title = copy.DataScanning, copy.DataScanning
-		vm.Detail = copy.DataScanFound(files, format.Bytes(s.Found.Bytes))
-		if s.Expected > 0 && s.State == scan.Walking {
-			vm.HasBar, vm.Pct = true, format.Percent(s.Found.Files, s.Expected)
-			vm.Detail = copy.DataScanOf(files, format.Count(s.Expected))
-		}
-		vm.Notes = append(vm.Notes, copy.DataScanMore)
-		if s.State == scan.Reading {
-			vm.Notes[0] = copy.DataScanReading
-		}
-		if s.WaitsForJob > 0 {
-			vm.Notes = append(vm.Notes, copy.DataScanWaits(strconv.FormatInt(s.WaitsForJob, 10)))
+		running := collections.NewRunning(s, now)
+		vm.Status, vm.Title, vm.Detail, vm.Running = copy.DataScanning+". "+running.Quiet, copy.DataScanning, running.Since, &running
+		running.Note = copy.DataScanMore
+		switch {
+		case s.State == scan.Reading:
+			running.Note = copy.DataScanReading
+		case s.Again:
+			running.Note = "" // the number of files has just become smaller
 		}
 		vm.Stop = &ui.Action{Label: copy.DataScanStop, URL: routes.ScanCancel(), Target: target}
 		return vm
@@ -350,7 +345,11 @@ func newDataCollections(with collections.QuickContext, s *collection.Suggestions
 		vm.Summary = format.CountOf(len(vm.Cards), copy.DataCollectionOne, copy.DataCollectionMany)
 	}
 	if bytes > 0 { // not before a scan has looked into the folders
-		vm.Summary += " · " + format.Bytes(bytes)
+		size := format.Bytes(bytes)
+		if with.Scanning {
+			size = copy.ScanSoFar(size)
+		}
+		vm.Summary += " · " + size
 	}
 	guesses := collections.NewGuesses(s)
 	for _, one := range s.New {

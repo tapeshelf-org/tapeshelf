@@ -179,6 +179,7 @@ func handler(a pages) *Handler {
 func handlers(a pages) (*Handler, *SettingsHandler) {
 	rd, live := parts(a)
 	AddLeftOut(live, a, now)
+	AddScan(live, a, now)
 	choose := NewChooser(rd, live, a, now)
 	return New(rd, live, a, choose, now), NewSettings(rd, live, a, choose, now)
 }

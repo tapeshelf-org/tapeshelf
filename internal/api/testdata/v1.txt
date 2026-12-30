@@ -4920,6 +4920,9 @@ answer ScanStatus.finished_at: always there
 answer ScanStatus.finished_at: can be null !
 answer ScanStatus.finished_at: format date-time
 answer ScanStatus.finished_at: string
+answer ScanStatus.folder: always there
+answer ScanStatus.folder: can be null !
+answer ScanStatus.folder: string
 answer ScanStatus.found: Amount
 answer ScanStatus.found: always there
 answer ScanStatus.more_not_read: always there
@@ -4977,6 +4980,10 @@ answer ScanStatus.problems[].reason: value not_mounted
 answer ScanStatus.problems[].reason: value other_mount
 answer ScanStatus.problems[].reason: value unreachable
 answer ScanStatus.problems[]: object
+answer ScanStatus.quiet_since: always there
+answer ScanStatus.quiet_since: can be null !
+answer ScanStatus.quiet_since: format date-time
+answer ScanStatus.quiet_since: string
 answer ScanStatus.read: Amount
 answer ScanStatus.read: always there
 answer ScanStatus.result: always there

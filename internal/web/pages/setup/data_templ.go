@@ -691,8 +691,8 @@ func DataScan(vm DataScanVM) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if vm.HasBar {
-				templ_7745c5c3_Err = ui.Bar(vm.Pct, copy.DataScanBar, ui.FillBlue).Render(ctx, templ_7745c5c3_Buffer)
+			if vm.Running != nil {
+				templ_7745c5c3_Err = collections.Running(*vm.Running).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

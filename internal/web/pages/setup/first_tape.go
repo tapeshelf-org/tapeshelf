@@ -87,7 +87,7 @@ func NewFirstTape(rd render.Renderer, live *sse.Live, a FirstTapeApp, now func()
 			}
 			vm.unscanned(all, status)
 			return show(vm), nil
-		}, events.DriveUpdated{}, events.CollectionUpdated{}, events.SetupUpdated{}, events.ScanDone{}, events.QueueChanged{}, events.JobUpdated{}, events.TapeUpdated{}, events.ProblemOpened{}, events.ProblemResolved{})
+		}, events.DriveUpdated{}, events.CollectionUpdated{}, events.SetupUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.QueueChanged{}, events.JobUpdated{}, events.TapeUpdated{}, events.ProblemOpened{}, events.ProblemResolved{})
 	}
 	add(firstHeadID, FirstHead)
 	add(firstTapeID, FirstTape)
@@ -120,7 +120,7 @@ func (h *FirstTapeHandler) Page(w http.ResponseWriter, r *http.Request) {
 	if now, err := h.state(r.Context(), h.now()); err == nil { // else the fragments say what is wrong
 		title = now.Title
 	}
-	vm := FirstTapePageVM{Head: p.Fragment(firstHeadID), Tape: p.Fragment(firstTapeID), Label: p.Fragment(firstLabelID), Start: p.Fragment(firstStartID)}
+	vm := FirstTapePageVM{Scan: p.Fragment(collections.ScanID), Head: p.Fragment(firstHeadID), Tape: p.Fragment(firstTapeID), Label: p.Fragment(firstLabelID), Start: p.Fragment(firstStartID)}
 	vm.Shell = shell(p, title, layout.StepFirstTape)
 	h.render.OK(w, r, FirstTapePage(vm))
 }
@@ -143,6 +143,7 @@ func (h *FirstTapeHandler) Complete(w http.ResponseWriter, r *http.Request) {
 // FirstTapePageVM has the fragments, which load themselves.
 type FirstTapePageVM struct {
 	Shell                    layout.SetupVM
+	Scan                     templ.Component // collections.ScanID
 	Head, Tape, Label, Start templ.Component
 }
 
@@ -167,8 +168,6 @@ type FirstTapeVM struct {
 	Ready bool
 	Next  *NextTapeVM // nil if nothing is planned
 	Empty EmptyVM     // in its place
-	// Unscanned is above everything else.
-	Unscanned collections.UnscannedVM
 	// Over means that tape 1 is not waiting for the user any more. Then there is only Empty.
 	Over bool
 	Skip ui.Action // without a URL if the setup has ended already
@@ -227,10 +226,12 @@ func newFirstTape(f app.FirstTape, there settings.ComputerStates, now time.Time)
 // unscanned says that there may be more to write than anybody knows yet: the files of a new
 // collection are missing until the next scan has ended.
 func (vm *FirstTapeVM) unscanned(all []collection.Collection, status scan.Status) {
-	vm.Unscanned = collections.NewUnscanned(all, status, firstTapeID)
 	if vm.Next == nil && len(all) > 0 && vm.Empty.Text == copy.FirstTapeNoneYet {
 		vm.Empty = EmptyVM{Title: copy.FirstTapeNothing, Text: copy.FirstTapeNoFiles, Link: ui.Link{Label: copy.FirstTapeYourData, Href: routes.SetupData()}}
-		if vm.Unscanned.Text != "" {
+		switch missing := slices.ContainsFunc(all, func(c collection.Collection) bool { return c.State != collection.Stopped && collections.Unscanned(c) }); {
+		case missing && status.State != scan.Idle:
+			vm.Empty.Title, vm.Empty.Text = copy.ScanCounting, copy.FirstTapeScanning
+		case missing:
 			vm.Empty.Text = copy.FirstTapeNotScanned
 		}
 	}

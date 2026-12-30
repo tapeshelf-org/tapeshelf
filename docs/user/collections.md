@@ -47,7 +47,7 @@ If you are not sure, ask yourself whether you will ever want a folder back as it
 
 ![The dialog New collection, with the folders to tick on the left, and the name and the three kinds on the right](screenshots/11-NewCollection.png)
 
-You should see the new card on **Collections**, with **Not scanned yet**. Press **Scan now**, or wait for the scan of the next night. When the scan has ended, the card has the size of the collection. If the items wait until you tick them, the page **Choose items** opens instead.
+You should see the new card on **Collections**, with **Not scanned yet**. Press **Scan now**, or wait for the scan of the next night. During a scan, the card says **Being scanned**, and a box above the cards says how much was found so far and in which folder the scan is. When the scan has ended, the card has the size of the collection. If the items wait until you tick them, the page **Choose items** opens instead.
 
 For a folder without a collection there is a shorter way: next to it under **Not in a collection**, **Add to collection…** opens the dialog with this folder ticked, and you can tick more. To give a collection more folders later, press **+ Add folders** on its settings.
 

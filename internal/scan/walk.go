@@ -51,6 +51,7 @@ func eachDisk(ctx context.Context, places []*place, work func(context.Context, [
 // walkAll lists every folder of some places and records what is new or changed.
 func (r *run) walkAll(ctx context.Context, places []*place) error {
 	err := eachDisk(ctx, places, func(ctx context.Context, places []*place) error {
+		defer r.leave(places[0].Disk)
 		w := walker{run: r, writer: newWriter(r.Scanner, r.id)}
 		for _, p := range places {
 			if !r.wanted(p, p.Path) || r.skips(p, p.Path) {
@@ -99,6 +100,7 @@ type walker struct {
 // folder in the tree of a collection, if the caller has it.
 func (w *walker) folder(ctx context.Context, path string, known, collection int64) error {
 	source, owned := w.layout.Owner(path)
+	w.enter(w.place.Disk, path)
 	entries, err := w.Files.ReadFolder(ctx, w.place.Place, path)
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
@@ -108,6 +110,7 @@ func (w *walker) folder(ctx context.Context, path string, known, collection int6
 		return nil
 	}
 	w.failed = 0
+	w.news(w.place.Disk)
 	if path == w.place.Path {
 		w.place.read = true
 	}
@@ -139,6 +142,7 @@ func (w *walker) folder(ctx context.Context, path string, known, collection int6
 		if err := w.files(ctx, path, region, known, entries, attributes); err != nil {
 			return err
 		}
+		w.news(w.place.Disk)
 		if known != 0 {
 			if inside, err = w.Catalog.KnownFolders(ctx, known); err != nil {
 				return err

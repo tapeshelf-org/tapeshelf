@@ -27,8 +27,8 @@ import (
 
 // ChangesPageVM is the page What changed. Its fragments load themselves.
 type ChangesPageVM struct {
-	Shell          layout.ShellVM
-	Numbers, Files templ.Component
+	Shell                layout.ShellVM
+	Scan, Numbers, Files templ.Component
 }
 
 // NumbersVM is the top of the page: the sums, and the same for each collection.
@@ -39,7 +39,6 @@ type NumbersVM struct {
 	UndecidedNote       string
 	UndecidedURL        string
 	Rows                []ChangesRowVM
-	Unscanned           UnscannedVM
 }
 
 type ChangesRowVM struct {
@@ -81,7 +80,6 @@ func newNumbers(n *collection.NASChanges, last scan.Status, k jobspage.Known, ch
 		}
 		vm.Rows = append(vm.Rows, row)
 	}
-	vm.Unscanned = NewUnscanned(k.All, last, changesNumbersID)
 	vm.New = ui.TileProps{Label: copy.ChangesNew, Value: format.Bytes(n.NewOrChanged.Bytes), Note: copy.ChangesNewNone}
 	switch {
 	case len(n.Collections) == 0:

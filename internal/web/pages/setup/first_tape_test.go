@@ -289,16 +289,15 @@ func TestFirstTapeBeforeTheScan(t *testing.T) {
 		all   []collection.Collection
 		state scan.State
 		want  string
-		scan  bool // there is the button
 	}{
-		"none":      {nil, scan.Idle, copy.FirstTapeNoneYet, false},
-		"unscanned": {[]collection.Collection{empty, unscanned}, scan.Idle, copy.FirstTapeNotScanned, true},
-		"scanning":  {[]collection.Collection{unscanned}, scan.Walking, copy.FirstTapeNotScanned, false},
-		"empty":     {[]collection.Collection{empty}, scan.Idle, copy.FirstTapeNoFiles, false},
+		"none":      {nil, scan.Idle, copy.FirstTapeNoneYet},
+		"unscanned": {[]collection.Collection{empty, unscanned}, scan.Idle, copy.FirstTapeNotScanned},
+		"scanning":  {[]collection.Collection{unscanned}, scan.Walking, copy.FirstTapeScanning},
+		"empty":     {[]collection.Collection{empty}, scan.Idle, copy.FirstTapeNoFiles},
 	} {
 		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}}, settings.ComputerStates{}, now)
 		vm.unscanned(tt.all, scan.Status{State: tt.state})
-		if vm.Empty.Text != tt.want || (vm.Unscanned.Scan != nil) != tt.scan || startable(t, vm) {
+		if vm.Empty.Text != tt.want || startable(t, vm) {
 			t.Errorf("%s: %+v", name, vm)
 		}
 		if name == "unscanned" {

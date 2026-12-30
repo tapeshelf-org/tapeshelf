@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -24,6 +25,8 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/scan"
+	"github.com/tapeshelf-org/tapeshelf/internal/schedule"
 	"github.com/tapeshelf-org/tapeshelf/internal/server"
 	"github.com/tapeshelf-org/tapeshelf/internal/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/setup/setuptest"
@@ -73,6 +76,10 @@ func newInstance(t *testing.T, environ ...string) *instance {
 	i.app.UseStorage(folders, current.Get)
 	i.app.UseFlows(buffer.New(log, st, bus, nil))
 	i.app.UseCollections(collection.New(st, bus, folders))
+	i.app.UseScanner(scan.New(scan.Config{
+		Log: log, Bus: bus, Catalog: catalog.New(st), Files: folders,
+		Nightly: func(context.Context) (*schedule.Daily, error) { return nil, nil },
+	}))
 	i.app.UseLibrary(library.New(st, bus, current))
 	gate := access.NewGate(current.Get, i.app.CallerWithToken, cfg.Hosts.Value)
 	i.handler = server.Handler(gate, web.Routes(log, i.app, bus, sim), api.New(log, i.app, bus))
@@ -335,8 +342,8 @@ func TestLifeOfATokenThroughTheAPI(t *testing.T) {
 // TestAddressesForTokensBelowAdmin: on ntfy.sh the topic works as a password, and a token with
 // read is the kind that a dashboard gets. No way that such a token may go has the topic, the user
 // of the mail server or the mailbox: neither the API nor a page or a fragment, which a token may
-// open as well. Whoever may change the settings sees them. The plan of the setup, which has the
-// topic too, needs a scanner, which this instance has not; internal/web/pages/setup tests it.
+// open as well. Whoever may change the settings sees them. The plan of the setup has the topic
+// too; internal/web/pages/setup tests it.
 func TestAddressesForTokensBelowAdmin(t *testing.T) {
 	t.Parallel()
 	i := newInstance(t, "TAPESHELF_TRUSTED_PROXY="+proxyAddress, "TAPESHELF_NTFY_URL=https://ntfy.example.org/ts-7f3a",

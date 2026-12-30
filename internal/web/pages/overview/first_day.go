@@ -239,7 +239,7 @@ func newFirstCollections(o app.Overview, d rowData) CollectionsVM {
 		begun := slices.ContainsFunc(jobs, func(j job.Job) bool {
 			return j.Collection == c.ID && j.State != job.Queued && j.State != job.Scheduled
 		})
-		if !begun && r.Bytes > 0 {
+		if !begun && r.Bytes > 0 && !d.known.Scanning { // during a scan, nobody knows how much it is
 			row.StateVM = StateVM{State: copy.FirstDayToWrite(format.Bytes(r.Bytes)), Pill: copy.FirstDayPlace(format.Ordinal(i + 1)), Planned: true}
 			switch {
 			case r.Missing > 0:

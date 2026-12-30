@@ -68,15 +68,6 @@ func TestNumbers(t *testing.T) {
 	if row := numbers(func(n *collection.NASChanges) { n.Collections[0].ScannedAt = nil }).Rows[0]; row.ProblemsURL != "/problems" {
 		t.Errorf("with a problem, the row is %+v", row)
 	}
-	added := numbers(func(n *collection.NASChanges) {
-		c := *n.Collections[0].Collection
-		c.Folders = append(slices.Clone(c.Folders), collection.Folder{Path: "/storage/new"})
-		n.Collections[0].Collection = &c
-	})
-	if added.Unscanned.Scan == nil || added.Unscanned.Scan.Target != "#"+changesNumbersID {
-		t.Errorf("after a folder was added, the page says %+v", added.Unscanned)
-	}
-
 	// An item for later is no number of what is new.
 	n, err := fixture.Open(fixture.Everyday).Changes(t.Context())
 	if err != nil {

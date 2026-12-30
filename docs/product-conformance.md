@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 30, 2026: 1558 decisions; 1535 with a test, 23 not testable here; none waits for an issue.
+As of December 30, 2026: 1568 decisions; 1545 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1698,6 +1698,16 @@ As of December 30, 2026: 1558 decisions; 1535 with a test, 23 not testable here;
 | A scan runs every night at 03:00 by default, soon after the start if it was missed. | `internal/scan` `TestTheNightlyScan`, `TestRestart`; `internal/config` `TestPrecedenceOfEverySetting` (case `scan.at`) |
 | One scan at a time, and it can be cancelled. | `internal/scan` `TestOneScanAtATime`, `TestCancel`, `TestCancelWhileReading` |
 | A new folder starts no scan; pages name the collections that no scan has seen, with "Scan now", but not cloud folders. | `internal/web/pages/collections` `TestUnscanned`; `internal/web/pages/setup` `TestDataScanWithoutAFolder` |
+| A scan that runs says since when, how many files and bytes it has found, and in which folder it is, on every page with its numbers. | `internal/scan` `TestWhereAScanIs`; `internal/web/pages/collections` `TestRunningScan`; `test/browser` `TestARunningScan`, `TestARunningScanInTheDemo` |
+| When a scan ends, the pages fill in by themselves. | `test/browser` `TestARunningScan` |
+| A first scan shows no share, a later one "of about" the number of the last scan, and one that has found more says so. | `internal/web/pages/collections` `TestRunningScan` (cases "first", "later", "more than before") |
+| After 1 minute without news, the box says so and names the folder, that of the disk which has been silent for longest. | `internal/scan` `TestAQuietScanTellsThePages`, `TestTheDiskThatIsSilentCounts`; `internal/web/pages/collections` `TestRunningScan` (case "quiet") |
+| While a share is tried once more, the box says so and its bar does not go back; no file counts twice, and the silence begins when it is asked again. | `internal/scan` `TestWhereASecondTryIs`, `TestASecondTryInVain`; `internal/web/pages/collections` `TestRunningScan` (case "once more") |
+| During a scan, "Not in a collection" does not say that the last one found nothing. | `internal/web/pages/collections` `TestNotRead` |
+| A scan that waits for a job says that, and is not called silent. | `internal/scan` `TestAScanThatWaitsIsNotQuiet`; `internal/web/pages/collections` `TestRunningScan` (case "waits") |
+| During a scan a card says "Being scanned" with numbers "so far", never "Nothing new"; a job that runs or asks keeps its words. | `internal/web/pages/collections` `TestTheCardDuringAScan`; `test/browser` `TestARunningScan`, `TestARunningScanInTheDemo` |
+| Before a scan has ended, the plan says "Counting…" or "so far", never "0 B" or "None". | `internal/web/pages/setup` `TestPlanBeforeTheScanHasEnded`; `test/browser` `TestARunningScan` |
+| Without a scan that runs, a collection says "Not scanned yet", or "Not all scanned yet" if only a new folder is missing. | `internal/web/pages/collections` `TestTheCardDuringAScan` |
 | A file with known size and time is not opened; a touched file is read and needs no tape again. | `internal/scan` `TestAnUnchangedTreeIsNeitherReadNorWritten`; `internal/scan` `TestWhatChanged` (case "touched") |
 | A new file as large as a missing one is read; same content means moved; equal files follow name and renamed folder. | `internal/scan` `TestMoves`, `TestEqualFilesFollowTheirFolder`, `TestARenamedFolder` |
 | Deleted files stay marked in the catalog, and never on a share that is unmounted, silent or changed during the scan; then the scan is incomplete. Overview and the log count the problems. | `internal/scan` `TestAVanishedMount`, `TestAMountThatVanishesDuringTheScan`, `TestChangesSayWhatIsOutOfDate`, `TestTheLogCountsProblems`; `internal/web/pages/overview` `TestStatus` |

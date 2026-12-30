@@ -395,6 +395,11 @@ func TestNotRead(t *testing.T) {
 	if vm := list("/storage"); vm.NotReadLabel != "" || vm.Scan != nil || vm.None != copy.CollectionUndecidedNone {
 		t.Errorf("without such a folder: %+v", vm)
 	}
+	// A scan that runs has not found out yet what it cannot read.
+	last = scan.Status{State: scan.Walking}
+	if vm := list("/storage"); vm.None != copy.CollectionUndecidedScanning {
+		t.Errorf("during a scan: %q", vm.None)
+	}
 }
 
 // Every setting that a collection can have is in the form, also one that the API has set

@@ -58,7 +58,7 @@ func TestScan(t *testing.T) {
 	changes := bus.Subscribe()
 	defer changes.Close()
 	c.want(200, `{"state":"idle","result":null,"started_at":null,"finished_at":null,"found":{"files":0,"bytes":0},"expected_files":null,`+
-		`"to_read":{"files":0,"bytes":0},"read":{"files":0,"bytes":0},"waits_for_job":null,`+
+		`"to_read":{"files":0,"bytes":0},"read":{"files":0,"bytes":0},"waits_for_job":null,"folder":null,"quiet_since":null,`+
 		`"changes":{"new":0,"changed":0,"returned":0,"moved":0,"deleted":0},"emptied":[],"problems":[],"more_problems":0,"not_read":[],"more_not_read":0,"unread":{"files":0,"bytes":0},"next_at":null}`,
 		"GET", scanURL, "")
 
@@ -157,7 +157,7 @@ func TestScanInJSON(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 18, 3, 0, 0, 0, time.Local)
 	got, err := json.Marshal(toScanStatus(scan.Status{
-		State: scan.Reading, StartedAt: &at, WaitsForJob: 57, NextAt: &at, Unread: catalog.Amount{Files: 5, Bytes: 6},
+		State: scan.Reading, StartedAt: &at, WaitsForJob: 57, Folder: "/storage/photos", QuietSince: &at, NextAt: &at, Unread: catalog.Amount{Files: 5, Bytes: 6},
 		Report: scan.Report{
 			Found: catalog.Amount{Files: 10, Bytes: 20}, Expected: 11, ToRead: catalog.Amount{Files: 3, Bytes: 4}, Read: catalog.Amount{Files: 1, Bytes: 2},
 			Changes: catalog.Changes{New: 1, Changed: 2, Returned: 3, Moved: 4, Gone: 5, Unchanged: 6},
@@ -170,7 +170,7 @@ func TestScanInJSON(t *testing.T) {
 		},
 	}))
 	want := fmt.Sprintf(`{"state":"reading","result":null,"started_at":%[1]q,"finished_at":null,"found":{"files":10,"bytes":20},"expected_files":11,`+
-		`"to_read":{"files":3,"bytes":4},"read":{"files":1,"bytes":2},"waits_for_job":57,`+
+		`"to_read":{"files":3,"bytes":4},"read":{"files":1,"bytes":2},"waits_for_job":57,"folder":"/storage/photos","quiet_since":"2026-12-18T02:00:00Z",`+
 		`"changes":{"new":1,"changed":2,"returned":3,"moved":4,"deleted":5},"emptied":[{"path":"/storage/films","files":8,"bytes":9}],`+
 		`"problems":[{"path":"/storage/games","reason":"not_mounted","message":"It is not there.","at":null,"deletion":null},`+
 		`{"path":"/storage/retro","reason":"empty","message":"It is empty.","at":%[1]q,"deletion":{"files":5,"bytes":50,"not_on_tape":{"files":1,"bytes":10},"version":"9f3a"}}],"more_problems":7,`+

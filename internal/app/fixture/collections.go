@@ -47,9 +47,11 @@ func (h *household) folders() []storage.Node {
 	all := slices.Concat(h.unassigned(), []storage.Node{scans}, leftOut(), insideRecordings())
 	for _, c := range h.collections {
 		for _, f := range c.Folders {
-			all = append(all, storage.Node{Name: path.Base(f.Path), Path: f.Path, Facts: storage.Facts{
-				Totals: &storage.Totals{Bytes: *f.Size}, Collection: c.ID,
-			}})
+			n := storage.Node{Name: path.Base(f.Path), Path: f.Path, Facts: storage.Facts{Collection: c.ID}}
+			if f.Size != nil { // otherwise no scan has seen it
+				n.Totals = &storage.Totals{Bytes: *f.Size}
+			}
+			all = append(all, n)
 		}
 	}
 	return all

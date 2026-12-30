@@ -88,7 +88,11 @@ templ quickItems(vm QuickVM) {
 	} else {
 		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
 			@itemFields(vm.Settings.Fields)
-			@quickCountsPlace(vm)
+			if vm.Counting != "" {
+				<p class="hint">{ vm.Counting }</p>
+			} else {
+				@quickCountsPlace(vm)
+			}
 		}
 		if vm.Photos {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {

@@ -36,6 +36,7 @@ type settingsApp interface {
 
 func settingsHandler(a settingsApp) *SettingsHandler {
 	rd, live := parts(a)
+	AddScan(live, a, now)
 	return NewSettings(rd, live, a, NewChooser(rd, live, a, now), now)
 }
 

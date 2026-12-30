@@ -19,7 +19,6 @@ const (
 	DataScanning     = "Scanning"
 	DataScanMore     = "You can choose meanwhile. The numbers grow until the scan ends."
 	DataScanReading  = "Everything is listed. A few files are read, because their name, size and date don't say enough."
-	DataScanBar      = "Files found, compared with the scan before"
 	DataScanProblems = "The scan could not look at everything:"
 
 	DataCollections    = "Collections"
@@ -48,7 +47,6 @@ const (
 func DataMounts(mounts, files string) string  { return mounts + ", " + files }
 func DataScanned(at string) string            { return "scanned " + at }
 func DataScanFound(files, size string) string { return files + " so far, " + size }
-func DataScanOf(files, before string) string  { return files + " of about " + before }
 func DataScanWaits(job string) string {
 	return "The scan waits until job #" + job + " ends, because both would slow each other."
 }

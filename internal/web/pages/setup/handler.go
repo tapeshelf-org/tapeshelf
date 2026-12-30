@@ -58,7 +58,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	// Its only field is the number of blank tapes. An event does not touch what somebody is
 	// typing there; see app.js.
-	live.Add(planID, access.Read, h.plan, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{}, events.BlankTapesChanged{},
+	live.Add(planID, access.Read, h.plan, events.CollectionUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.SetupUpdated{}, events.BlankTapesChanged{},
 		events.DriveUpdated{}, events.TapeUpdated{}, events.SettingsUpdated{})
 	return h
 }
@@ -66,7 +66,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 // PlanPage is the step in which the user puts the collections into order.
 func (h *Handler) PlanPage(w http.ResponseWriter, r *http.Request) {
 	p := h.live.Page(r)
-	vm := PlanPageVM{Plan: p.Fragment(planID)}
+	vm := PlanPageVM{Scan: p.Fragment(collections.ScanID), Plan: p.Fragment(planID)}
 	vm.Shell = shell(p, copy.SetupPlan, layout.StepPlan)
 	h.render.OK(w, r, PlanPage(vm))
 }
@@ -93,11 +93,10 @@ func (h *Handler) plan(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := newPlan(p, all, current)
+	vm := newPlan(p, all, current, status.State != scan.Idle)
 	if vm.Phone.Topic != "" {
 		vm.Phone.Test = settings.PhoneTest(current.Notify, last, planID, h.now())
 	}
-	vm.Unscanned = collections.NewUnscanned(all, status, planID)
 	return Plan(vm), nil
 }
 

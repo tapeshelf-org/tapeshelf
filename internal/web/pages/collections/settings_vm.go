@@ -37,9 +37,9 @@ const (
 
 // SettingsPageVM is the page. Its fragments load themselves.
 type SettingsPageVM struct {
-	Shell                     layout.ShellVM
-	Head, Folders, Form, Side templ.Component
-	Dialog                    templ.Component // the Chooser, or nil
+	Shell                           layout.ShellVM
+	Head, Scan, Folders, Form, Side templ.Component
+	Dialog                          templ.Component // the Chooser, or nil
 }
 
 // HeadVM is the top of the page. Save belongs to the form below it.
@@ -66,17 +66,17 @@ type OwnFolderVM struct {
 	Remove         ui.Action
 }
 
-func newFolderList(c collection.Collection) FolderListVM {
+func newFolderList(c collection.Collection, scanning bool) FolderListVM {
 	id := sse.ID(foldersID, c.ID)
 	return FolderListVM{
-		ID: id, URL: routes.CollectionFoldersBatch(c.ID), Folders: ownFolders(c, id, "#"+id),
+		ID: id, URL: routes.CollectionFoldersBatch(c.ID), Folders: ownFolders(c, id, "#"+id, scanning),
 		Add: ChooseBtn(ui.DialogBtnProps{Label: copy.FoldersAddButton, Kind: ui.BtnDashed}, routes.CollectionSettings(c.ID), c.ID),
 	}
 }
 
 // ownFolders are the folders that a collection has. idPrefix begins the ids, and target is
 // the fragment that changes when one is removed.
-func ownFolders(c collection.Collection, idPrefix, target string) []OwnFolderVM {
+func ownFolders(c collection.Collection, idPrefix, target string, scanning bool) []OwnFolderVM {
 	var all []OwnFolderVM
 	for _, f := range c.Folders {
 		row := OwnFolderVM{
@@ -86,8 +86,11 @@ func ownFolders(c collection.Collection, idPrefix, target string) []OwnFolderVM 
 				URL: routes.CollectionFolder(c.ID, f.ID), Target: target, Confirm: copy.CollectionFoldersRemoveAsk(format.Path(f.Path), c.Name),
 			},
 		}
-		if f.Size != nil {
+		switch {
+		case f.Size != nil:
 			row.Note = format.Bytes(*f.Size)
+		case scanning:
+			row.Note = copy.FolderBeingScanned
 		}
 		if !f.IncludeSubfolders {
 			row.Note += " · " + copy.CollectionFoldersOnlyTop

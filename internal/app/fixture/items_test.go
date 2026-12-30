@@ -50,6 +50,9 @@ func TestItemsAddUpToTheirCollection(t *testing.T) {
 				}
 			}
 			for _, f := range c.Folders {
+				if f.Size == nil {
+					continue // a scan looks into it now
+				}
 				if _, sum := list(f.Path); sum.Bytes != *f.Size {
 					t.Errorf("%s: the items in %s have %d bytes, want %d", s, f.Path, sum.Bytes, *f.Size)
 				}

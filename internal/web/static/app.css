@@ -854,8 +854,14 @@ a.small { color: var(--info); }
 }
 
 /* Meter. Its numbers change every second and move nothing. */
-.meter { font-variant-numeric: tabular-nums; }
+.meter { align-self: stretch; font-variant-numeric: tabular-nums; }
 .meter + .meter { margin-top: var(--space-8); }
+.scan-folder {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 6px;
+	min-width: 0;
+}
 .meter-head {
 	display: flex;
 	flex-wrap: wrap;

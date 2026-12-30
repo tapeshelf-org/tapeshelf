@@ -1,0 +1,54 @@
+package collections
+
+import (
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
+)
+
+// Scan is the fragment ScanID. A screen reader hears that a scan runs and that it waits, and not
+// every number.
+templ Scan(vm ScanVM) {
+	<section id="collections-scan" aria-label={ copy.ScanBox }>
+		<div class="visually-hidden" role="status">
+			if vm.Running != nil {
+				{ copy.ScanRuns } { vm.Running.Quiet }
+			}
+		</div>
+		if vm.Running != nil {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+				<div>
+					<b>{ copy.ScanRuns }</b>
+					<span class="muted small">{ vm.Running.Since }</span>
+				</div>
+				@Running(*vm.Running)
+			}
+		} else {
+			@UnscannedNote(vm.Unscanned)
+		}
+	</section>
+}
+
+// Running is how far a scan is, for Scan and for the box about the scan in the setup.
+templ Running(vm RunningVM) {
+	<div class="stack stack--tight">
+		@ui.Meter(vm.Bar)
+		if vm.Folder != "" {
+			<div class="caption scan-folder">
+				{ vm.Doing }
+				@ui.Path(vm.Folder)
+			</div>
+		}
+		if vm.Quiet != "" {
+			<p class="small text-warn">{ vm.Quiet }</p>
+		}
+		if vm.Again != "" {
+			<p class="small">{ vm.Again }</p>
+		}
+		if vm.Waits != "" {
+			<p class="small">{ vm.Waits }</p>
+		}
+		if vm.First != "" || vm.Note != "" {
+			<p class="small">{ vm.First } { vm.Note }</p>
+		}
+	</div>
+}

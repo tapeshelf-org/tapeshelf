@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>
-  <body class="setup" hx-sse:connect="/events?show=setup-plan,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="setup" hx-sse:connect="/events?show=collections-scan,setup-plan,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="setup-header">
         <div class="brand">
@@ -41,6 +41,10 @@
           <p>One copy of everything you picked. That already puts you ahead of most people. Second copies can come later.&#32;</p>
         </div>
       </header>
+      <section id="collections-scan" aria-label="Scan of the storage folder">
+        <div class="visually-hidden" role="status"></div>
+      </section>
+      <div id="collections-scan-error" class="error action-error" role="alert"></div>
       <div id="setup-plan" class="stack">
         <div class="visually-hidden" role="status" aria-atomic="false">
           <p>1st: Family archive, tape 1.</p>

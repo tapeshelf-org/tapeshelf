@@ -4,7 +4,11 @@ import (
 	"slices"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/scan"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/blanktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
@@ -12,7 +16,7 @@ import (
 
 // usedTape is the household of the fresh install a few minutes earlier, with a tape from another
 // program in the drive. Job 1 asks about it and has written nothing. The tape that it was meant to
-// begin with is still on the shelf.
+// begin with is still on the shelf. A scan runs, because a folder was added to a collection.
 func usedTape() *household {
 	h := firstEvening()
 	h.tapes, h.blank = nil, h.blank+1
@@ -30,7 +34,21 @@ func usedTape() *household {
 		}
 	}
 	h.asks(j)
-	return h.finish()
+	h.finish()
+	h.scansAgain()
+	return h
+}
+
+// scansAgain is a scan that runs, after somebody has added a folder to Retro Games. Nobody knows yet
+// what is in it.
+func (h *household) scansAgain() {
+	c := h.collection(retro)
+	c.Folders = append(slices.Clone(c.Folders), collection.Folder{ID: 99, Path: "/storage/games/arcade", IncludeSubfolders: true, MountKind: storage.Network})
+	before := h.scan
+	h.scan = scan.Status{
+		State: scan.Walking, StartedAt: new(on(21, 12)), Folder: "/storage/games/arcade/mame",
+		Report: scan.Report{Expected: before.Found.Files, Found: catalog.Amount{Files: 318_204, Bytes: 12_100 * gb}},
+	}
 }
 
 // asks makes a job wait for an answer about a tape from another program in the first drive.

@@ -19,6 +19,8 @@ type ScanStatus struct {
 	ToRead        catalog.Amount `json:"to_read"`
 	Read          catalog.Amount `json:"read"`
 	WaitsForJob   *int64         `json:"waits_for_job"`
+	Folder        *string        `json:"folder"`
+	QuietSince    *time.Time     `json:"quiet_since"`
 	Changes       ScanChanges    `json:"changes"`
 	Emptied       []scan.Emptied `json:"emptied"`
 	Problems      []scan.Problem `json:"problems"`
@@ -57,8 +59,9 @@ func toScanNotRead(n scan.NotRead) ScanNotRead {
 func toScanStatus(s scan.Status) ScanStatus {
 	result := ScanStatus{
 		State: s.State, StartedAt: utc(s.StartedAt), FinishedAt: utc(s.FinishedAt), Found: s.Found, ToRead: s.ToRead, Read: s.Read,
-		Emptied:  each(s.Emptied, same[scan.Emptied]),
-		Problems: each(s.Problems, same[scan.Problem]), MoreProblems: s.MoreProblems, NotRead: each(s.NotRead, toScanNotRead), MoreNotRead: s.MoreNotRead, Unread: s.Unread, NextAt: utc(s.NextAt),
+		QuietSince: utc(s.QuietSince),
+		Emptied:    each(s.Emptied, same[scan.Emptied]),
+		Problems:   each(s.Problems, same[scan.Problem]), MoreProblems: s.MoreProblems, NotRead: each(s.NotRead, toScanNotRead), MoreNotRead: s.MoreNotRead, Unread: s.Unread, NextAt: utc(s.NextAt),
 		Changes: ScanChanges{
 			New: s.Changes.New, Changed: s.Changes.Changed, Returned: s.Changes.Returned, Moved: s.Changes.Moved, Deleted: s.Changes.Gone,
 		},
@@ -68,6 +71,9 @@ func toScanStatus(s scan.Status) ScanStatus {
 	}
 	if s.Expected != 0 {
 		result.ExpectedFiles = &s.Expected
+	}
+	if s.Folder != "" {
+		result.Folder = &s.Folder
 	}
 	if s.WaitsForJob != 0 {
 		result.WaitsForJob = &s.WaitsForJob

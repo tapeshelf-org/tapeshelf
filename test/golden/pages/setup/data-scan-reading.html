@@ -1,16 +1,36 @@
 <section id="setup-data-scan" class="stack" aria-label="Scan">
-  <p class="visually-hidden" role="status">Scanning</p>
+  <p class="visually-hidden" role="status">Scanning.&#32;</p>
   <div class="box">
     <div class="setup-line">
       <div class="grow">
         <div>
           <b>Scanning</b>&#32;
-          <span class="muted small">120,000 files so far, 4.00 TB</span>
+          <span class="muted small">started at 19:40</span>
         </div>
-        <p class="small">Everything is listed. A few files are read, because their name, size and date don&#39;t say enough.</p>
       </div>
       <button type="button" id="setup-data-scan:post:/scan/cancel" class="btn" hx-action="/scan/cancel" hx-method="post" hx-target="#setup-data-scan" hx-swap="outerMorph" hx-sync="drop">Stop the scan</button>
       <a class="btn" href="/setup/storage">Mounts &amp; speeds</a>
+    </div>
+    <div class="stack stack--tight">
+      <div class="meter">
+        <div class="meter-head">
+          <b>Files read</b>&#32;
+          <span>3 of 12 files</span>
+        </div>
+        <div class="meter-bar" role="progressbar" aria-label="Files read" aria-valuetext="3 of 12 files" aria-valuemin="0" aria-valuemax="100" aria-valuenow="44">
+          <svg class="meter-track" aria-hidden="true">
+            <rect class="fill--blue" x="0%" width="44%" height="100%"></rect>&#32;
+          </svg>&#32;
+        </div>
+      </div>
+      <div class="caption scan-folder">
+        Reading a file in
+        <code class="path" title="/storage/games/ps5">
+          <span class="path-above">/storage/games/</span>
+          <span class="path-name">ps5</span>
+        </code>
+      </div>
+      <p class="small">&#32;Everything is listed. A few files are read, because their name, size and date don&#39;t say enough.</p>
     </div>&#32;
   </div>
 </section>

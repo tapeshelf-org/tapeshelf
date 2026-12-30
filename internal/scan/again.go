@@ -40,8 +40,11 @@ func (r *run) again(ctx context.Context) ([]*place, error) {
 			all = append(all, tries[p.Path])
 		}
 	}
+	r.update(func(s *Status) { s.State, s.Again = Walking, true })
 	err = eachDisk(ctx, all, func(ctx context.Context, places []*place) error {
+		defer r.leave(places[0].Disk)
 		for _, p := range places {
+			r.enter(p.Disk, p.Path)
 			_, err := r.Files.ReadFolder(ctx, p.Place, p.Path)
 			if ctx.Err() != nil {
 				return context.Cause(ctx)
@@ -72,6 +75,7 @@ func (r *run) again(ctx context.Context) ([]*place, error) {
 			back = append(back, p)
 		}
 	}
+	r.update(func(s *Status) { s.Again = len(back) > 0 })
 	return back, nil
 }
 
@@ -93,7 +97,6 @@ func (r *run) sameMount(p *place, now []storage.Place) (at storage.Place, ok boo
 // stays, and is known when the files are seen again.
 func (r *run) reset(p *place, at storage.Place) {
 	r.update(func(s *Status) {
-		s.State = Walking
 		s.Found.Files -= p.found.Files
 		s.Found.Bytes -= p.found.Bytes
 	})

@@ -79,7 +79,7 @@ type Handler struct {
 // New registers the fragments of the page. now is time.Now, except in tests.
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now}
-	live.Add(statusID, access.Read, h.status, events.TapeUpdated{}, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{})
+	live.Add(statusID, access.Read, h.status, events.TapeUpdated{}, events.CollectionUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.SetupUpdated{})
 	live.Add(decisionID, access.Read, h.decisions, events.JobUpdated{}, events.DriveUpdated{}, events.ProblemOpened{}, events.ProblemResolved{})
 	live.Add(newDrivesID, access.Read, h.newDrives, events.DriveUpdated{}, events.TapeUpdated{})
 	live.Add(tilesID, access.Read, h.tiles, events.TapeUpdated{}, events.TripUpdated{}, events.CollectionUpdated{}, events.ScanDone{}, events.QueueChanged{}, events.JobUpdated{},
@@ -90,10 +90,10 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	elsewhere.Add(live, awayID, a, now)
 	live.Add(undecidedID, access.Read, h.undecided, events.CollectionUpdated{}, events.ScanDone{})
 
-	// These three show how far a job is, so they are loaded every second while one
-	// runs. They must not need anything that takes long.
+	// These three show how far a job is, and the first one what a scan has found, so they are
+	// loaded every second while one runs. They must not need anything that takes long.
 	live.Add(collectionsID, access.Read, h.collections, events.JobProgress{}, events.JobUpdated{}, events.QueueChanged{},
-		events.CollectionUpdated{}, events.ScanDone{}, events.TapeUpdated{}, events.DriveUpdated{}, events.SetupUpdated{}, events.BlankTapesChanged{},
+		events.CollectionUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.TapeUpdated{}, events.DriveUpdated{}, events.SetupUpdated{}, events.BlankTapesChanged{},
 		events.PreviewsProgress{})
 	live.Add(drivesID, access.Read, h.drives, events.JobProgress{}, events.JobUpdated{}, events.DriveUpdated{}, events.TapeUpdated{}, events.SetupUpdated{})
 	live.Add(nextID, access.Read, h.next, events.JobProgress{}, events.JobUpdated{}, events.QueueChanged{},
@@ -287,7 +287,11 @@ func (h *Handler) collections(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := rowData{known: jobs.Known{All: all, Jobs: queue, Waits: waits, Now: h.now()}, drives: h.app.Drives(), previews: previews}
+	last, err := h.app.Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d := rowData{known: jobs.Known{All: all, Jobs: queue, Waits: waits, Now: h.now(), Scanning: last.State != scan.Idle}, drives: h.app.Drives(), previews: previews}
 	if d.snapshots, err = h.snapshots(ctx, all); err != nil {
 		return nil, err
 	}

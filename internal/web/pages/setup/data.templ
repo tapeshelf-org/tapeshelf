@@ -98,8 +98,8 @@ templ DataScan(vm DataScanVM) {
 				}
 				@ui.Btn(ui.BtnProps{Label: copy.DataScanMounts, Href: routes.SetupStorage()})
 			</div>
-			if vm.HasBar {
-				@ui.Bar(vm.Pct, copy.DataScanBar, ui.FillBlue)
+			if vm.Running != nil {
+				@collections.Running(*vm.Running)
 			}
 			if len(vm.Problems) > 0 {
 				<div class="small">

@@ -156,7 +156,8 @@ func TestDataScan(t *testing.T) {
 		{"never", mounts, scan.Status{State: scan.Idle}},
 		{"first", mounts, scan.Status{State: scan.Walking, StartedAt: &begun, Report: scan.Report{Found: found}}},
 		{"again", mounts, scan.Status{State: scan.Walking, StartedAt: &begun, WaitsForJob: 57, Report: scan.Report{Found: found, Expected: 240_000}}},
-		{"reading", mounts, scan.Status{State: scan.Reading, StartedAt: &begun, Report: scan.Report{Found: found, Expected: 240_000}}},
+		{"quiet", mounts, scan.Status{State: scan.Walking, StartedAt: &begun, Folder: "/storage/games/retro", QuietSince: new(evening().Add(-3 * time.Minute)), Report: scan.Report{Found: found}}},
+		{"reading", mounts, scan.Status{State: scan.Reading, StartedAt: &begun, Folder: "/storage/games/ps5", Report: scan.Report{Found: found, Expected: 240_000, ToRead: catalog.Amount{Files: 12, Bytes: 9e9}, Read: catalog.Amount{Files: 3, Bytes: 4e9}}}},
 		{"stopped", mounts, scan.Status{State: scan.Idle, StartedAt: &begun, FinishedAt: &ended, Report: scan.Report{Result: scan.Cancelled, Found: found}}},
 		{"problems", mounts, scan.Status{State: scan.Idle, StartedAt: &begun, FinishedAt: &ended, Report: scan.Report{
 			Result: scan.Incomplete, Found: found, Problems: []scan.Problem{problem(1), problem(2), problem(3), problem(4), problem(5), problem(6)}, MoreProblems: 3,

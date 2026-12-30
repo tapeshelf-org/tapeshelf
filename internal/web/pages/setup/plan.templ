@@ -3,7 +3,6 @@ package setup
 import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
-	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -14,6 +13,7 @@ import (
 templ PlanPage(vm PlanPageVM) {
 	@layout.LiveSetupShell(vm.Shell) {
 		@ui.Header(ui.HeaderProps{Title: copy.SetupPlan, Sub: copy.PlanIntro})
+		@vm.Scan
 		@vm.Plan
 		@ui.Footer() {
 			@ui.Btn(ui.BtnProps{Label: copy.SetupBack, Href: routes.SetupData(), Size: ui.Size48})
@@ -32,7 +32,6 @@ templ Plan(vm PlanVM) {
 				<p>{ sentence }</p>
 			}
 		</div>
-		@collections.UnscannedNote(vm.Unscanned)
 		@ui.Tiles(copy.PlanSummary) {
 			for _, t := range vm.Tiles {
 				@ui.Tile(t)

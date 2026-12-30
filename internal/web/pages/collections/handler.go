@@ -63,9 +63,9 @@ type Handler struct {
 // New registers the fragments of the page. now is time.Now, except in tests.
 func New(rd render.Renderer, live *sse.Live, a App, choose *Chooser, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, choose: choose, now: now}
-	// The progress of a job comes every second, and this list is long. So only the job of
-	// each card is loaded again then.
-	live.Add(listID, access.Read, h.list, events.CollectionUpdated{}, events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.ScanDone{},
+	// The progress of a job comes every second, for days, and this list is long. So only the job
+	// of each card is loaded again then. A scan takes minutes and changes every card.
+	live.Add(listID, access.Read, h.list, events.CollectionUpdated{}, events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.ScanProgress{}, events.ScanDone{},
 		events.DriveUpdated{}, events.BlankTapesChanged{}, events.PlacesChanged{})
 	live.AddFor(jobID, access.Read, h.job, events.JobUpdated{}, events.JobProgress{})
 	live.Add(undecidedID, access.Read, h.undecided, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{})
@@ -80,7 +80,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	}
 	live := h.live.Page(r)
 	vm := PageVM{
-		List: live.Fragment(listID), Undecided: live.Fragment(undecidedID), Dialog: dialog,
+		Scan: live.Fragment(ScanID), List: live.Fragment(listID), Undecided: live.Fragment(undecidedID), Dialog: dialog,
 		New: ui.DialogBtnProps{Label: copy.CollectionNew, URL: routes.CollectionNew(), Place: ChooserPlaceID, Kind: ui.BtnPrimary, Size: ui.Size44},
 	}
 	// Without them, the list has the error.
@@ -122,12 +122,11 @@ func (h *Handler) list(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	k := jobspage.Known{All: all, Jobs: jobs.Items, Waits: waits, Now: h.now()}
+	k := jobspage.Known{All: all, Jobs: jobs.Items, Waits: waits, Now: h.now(), Scanning: last.State != scan.Idle}
 	if err := k.WhyNoCopies(ctx, h.app); err != nil {
 		return nil, err
 	}
 	vm := newList(k, choices, last.Problems, f)
-	vm.Unscanned = NewUnscanned(all, last, listID)
 	return List(vm), nil
 }
 

@@ -26,18 +26,16 @@ import (
 
 // PageVM is the list of collections. Its fragments load themselves.
 type PageVM struct {
-	Shell           layout.ShellVM
-	List, Undecided templ.Component
-	New             ui.DialogBtnProps
-	Dialog          templ.Component // the Chooser, or nil
+	Shell                 layout.ShellVM
+	Scan, List, Undecided templ.Component
+	New                   ui.DialogBtnProps
+	Dialog                templ.Component // the Chooser, or nil
 }
 
 // ListVM has a card for every collection, the oldest first.
 type ListVM struct {
 	Status string // of those that a job works for, read out when it changes
 	Cards  []CardVM
-	// Unscanned is above them.
-	Unscanned UnscannedVM
 }
 
 type CardVM struct {
@@ -137,6 +135,9 @@ func newCard(c collection.Collection, k jobspage.Known, choice app.ItemChoice, p
 	if n := len(c.Folders); n > 2 {
 		card.Folders, card.MoreFolders = card.Folders[:1], copy.CollectionMoreFolders(format.Count(n-1))
 	}
+	if k.Scanning {
+		card.Amounts = "" // the state has them
+	}
 	card.state(c, k)
 	if choice.Later > 0 {
 		card.Later, card.LaterAmount = laterItems(choice.Later), format.Bytes(choice.LaterBytes)
@@ -163,7 +164,11 @@ func amounts(c collection.Collection) string {
 	if c.Kind == collection.Photos {
 		parts = append(parts, format.CountOf(c.Statistics.Files, copy.CollectionFile, copy.CollectionFileMany))
 	}
-	return strings.Join(parts, " · ")
+	text := strings.Join(parts, " · ")
+	if jobspage.Unscanned(c) {
+		return copy.ScanSoFar(text)
+	}
+	return text
 }
 
 // settings has those that tell one collection from another. f has where the copies are and how
@@ -402,6 +407,9 @@ func (vm *UndecidedVM) AddNotRead(last scan.Status, all []collection.Collection,
 	if count := len(vm.NotRead) + last.MoreNotRead; count > 0 {
 		vm.NotReadLabel, vm.None = copy.CollectionNotRead(format.Count(count), count == 1), copy.CollectionNotReadNone
 		vm.Scan = &ui.Action{Label: copy.DataScanNow, URL: routes.Scan(), Target: "#" + vm.ID, Size: ui.Size32}
+	}
+	if last.State != scan.Idle && vm.None == copy.CollectionUndecidedNone {
+		vm.None = copy.CollectionUndecidedScanning // what could not be read is not known before the end
 	}
 	if last.MoreNotRead > 0 {
 		vm.NotReadMore = copy.CollectionNotReadMore(format.Count(last.MoreNotRead))

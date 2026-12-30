@@ -76,6 +76,7 @@ func (h *ChangesHandler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
 	query := strings.TrimPrefix(strings.TrimPrefix(routes.ChangesWith(changesView(r.URL.Query())), routes.Changes()), "?")
 	h.render.OK(w, r, ChangesPage(ChangesPageVM{
+		Scan:    live.Fragment(ScanID),
 		Numbers: live.Fragment(changesNumbersID),
 		Files:   live.Fragment(sse.ID(changesFilesID, query)),
 		Shell:   live.Shell(copy.Changes, layout.Overview),
@@ -111,7 +112,7 @@ func (h *ChangesHandler) numbers(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	k := jobspage.Known{All: collectionsOf(changes), Jobs: jobs.Items, Waits: waits, Now: h.now()}
+	k := jobspage.Known{All: collectionsOf(changes), Jobs: jobs.Items, Waits: waits, Now: h.now(), Scanning: last.State != scan.Idle}
 	if err := k.WhyNoCopies(ctx, h.app); err != nil {
 		return nil, err
 	}

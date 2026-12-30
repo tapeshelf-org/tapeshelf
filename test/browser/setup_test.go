@@ -388,11 +388,11 @@ func TestPlanInTwoTabs(t *testing.T) {
 	free := ` && !document.querySelector("#setup-plan .htmx-request")`
 
 	// Nobody has counted the files yet. The button is on the page.
-	first.waitUntil("the plan is there", order("films music photos")+" && "+shows("#setup-plan .box--info", "Films, Music and Photos"))
+	first.waitUntil("the plan is there", order("films music photos")+" && "+shows(scanBox, "Films, Music and Photos"))
 	second.run(`document.querySelector("#setup-plan [name=count]").select()`)
 	second.press("1")
-	first.click("#setup-plan .box--info button")
-	const scanned = `!document.querySelector("#setup-plan .box--info") && document.querySelector("#setup-plan-films .hint").textContent.startsWith("7 B")`
+	first.click(scanBox + " button")
+	const scanned = `!document.querySelector("#collections-scan .box") && document.querySelector("#setup-plan-films .hint").textContent.startsWith("7 B")`
 	first.waitUntil("the files are counted", scanned)
 	second.waitUntil("the second tab has the numbers too", scanned)
 	if got := value[string](second, `document.activeElement.name + document.activeElement.value`); got != "count1" {
