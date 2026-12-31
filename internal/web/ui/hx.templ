@@ -34,6 +34,9 @@ templ actionBtn(a Action) {
 		if a.Repeats {
 			data-repeats
 		}
+		if a.Asks {
+			data-asks
+		}
 		if a.Name != "" || a.Version != 0 {
 			hx-vals={ a.values() }
 		}

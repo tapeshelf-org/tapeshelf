@@ -647,9 +647,11 @@ type checkpoint struct {
 	Partly int64
 	// Taken is the snapshot, once everything that it needs is on the tape.
 	Taken *catalog.Snapshot `json:",omitempty"`
-	// Told are the files that the log says are not in the snapshot, by their numbers in the catalog, and Changed
-	// those that it does not name yet, because a scan has found them changed before the job came to them.
+	// The log names the files that are not in the snapshot when that is complete. Told are the ones that the job
+	// has tried in vain, by their numbers in the catalog, and Tried what the log is going to say of them.
+	// Changed are those that a scan has found changed before the job came to them.
 	Told    []int64   `json:",omitempty"`
+	Tried   []lacking `json:",omitempty"`
 	Changed []lacking `json:",omitempty"`
 
 	// DescribedFrom is when the job began to write the last description. It can have done that

@@ -660,7 +660,8 @@ func TestSnoozeAndSkip(t *testing.T) {
 		check := r.unchanged(tp)
 		_, err := r.engine.Snooze(t.Context(), id, time.Hour)
 		r.must(err)
-		if j := r.want(id, "waiting decision"); j.Wait.SnoozedUntil == nil || time.Until(*j.Wait.SnoozedUntil) != time.Hour || *j.Problem != p {
+		// A moment may have passed since then.
+		if j := r.want(id, "waiting decision"); j.Wait.SnoozedUntil == nil || time.Until(*j.Wait.SnoozedUntil).Round(time.Second) != time.Hour || *j.Problem != p {
 			t.Errorf("the job waits with %+v", j.Wait)
 		}
 		r.wait(time.Hour + time.Minute)

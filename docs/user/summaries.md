@@ -133,7 +133,7 @@ The page **Summary** says the same: why it failed, and from which day the summar
 | It says | Do this |
 | --- | --- |
 | nothing answers at this port | Look whether the container runs: `docker compose ps`. The port is 8080 |
-| there is no server with this name | Compare the name in **Address** with that of the service in `compose.yml` |
+| there is no server with this name | Compare the name in **Address** with that of the service in `compose.yml`. If tapeshelf runs with `network_mode: host`, it does not know such names: [the README of the exporter for RomM](https://github.com/tapeshelf-org/exporters/blob/main/romm/README.md) says under "Set it up" what to add |
 | `entries.csv` has no column with the name path | The first line of the table must have the names of the columns, and the file must have commas between them |
 | `entries.csv` cannot be read | Save the table as UTF-8, and let everybody read the file |
 | that it took too long | Choose more minutes in **Wait at most**, in the settings of the collection |

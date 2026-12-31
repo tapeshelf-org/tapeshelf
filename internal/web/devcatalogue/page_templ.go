@@ -3327,7 +3327,7 @@ func actions() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Refresh", URL: routes.DevUIAction("58", "refresh"), Target: "#" + jobID, Icon: ui.IconRefresh, Size: ui.Size32}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Refresh", URL: routes.DevUIAction("58", "refresh"), Target: "#" + jobID, Icon: ui.IconRefresh, Size: ui.Size32, Asks: true}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -3,6 +3,7 @@ package archiving
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
@@ -61,7 +62,7 @@ func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
 		w.stays = now.GoesOn
 	}
 	if w.c.Snapshot.Done { // otherwise the next tape gets another try
-		for _, f := range w.c.Changed {
+		for _, f := range slices.Concat(w.c.Tried, w.c.Changed) {
 			if err := w.logLacking(f); err != nil {
 				return job.Outcome{}, err
 			}

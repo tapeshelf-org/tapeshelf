@@ -106,6 +106,7 @@ type SettingsVM struct {
 	Was                  []ValueVM // see wasPrefix
 	Saved, Clash         string
 	Wrong                *ui.Link // to the field with the error
+	Unsaved              bool     // the form has something that was typed and is not stored
 
 	Fields    FieldsVM
 	LabelName FieldVM
@@ -294,6 +295,7 @@ func newSettings(k known, typed url.Values, wrong problem) SettingsVM {
 	}
 	vm.Fields.Start.After = copy.CollectionSettingsWaiting(format.Bytes(c.Statistics.WaitingBytes))
 	for _, f := range settingFields() {
+		vm.Unsaved = vm.Unsaved || valueOf(v, f.Href) != valueOf(stored, f.Href)
 		if stored.Has(f.Href) {
 			vm.Was = append(vm.Was, ValueVM{Name: wasPrefix + f.Href, Value: valueOf(stored, f.Href)})
 		}
@@ -449,7 +451,7 @@ func newCounts(id string, p *app.CollectionPreview, unsaved bool) CountsVM {
 	vm := CountsVM{ID: sse.ID(countsID, id), Unsaved: unsaved}
 	vm.Refresh = ui.Action{
 		Label: copy.CollectionCountsRefresh, Icon: ui.IconRefresh, Size: ui.Size32,
-		URL: routes.CollectionPreviewOf(id), Target: "#" + vm.ID,
+		URL: routes.CollectionPreviewOf(id), Target: "#" + vm.ID, Asks: true,
 	}
 	if p.Items == nil {
 		vm.Unknown = true

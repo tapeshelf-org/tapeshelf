@@ -744,14 +744,21 @@ func (t *writing) look(ctx context.Context, u *unit, i int, why error, source pi
 // giveUpOn leaves a file out for good and says why.
 func (t *writing) giveUpOn(f failed, reason string) error {
 	t.left = append(t.left, f.item)
-	if n := len(t.left); n > maxTold {
+	n := len(t.left)
+	if t.p.snapshot {
+		if slices.Contains(t.c.Told, f.ID) {
+			return nil // an earlier call has tried it too
+		}
+		n = len(t.c.Told) + 1
+	}
+	if n > maxTold {
 		return nil
 	} else if n == maxTold {
 		reason += ". There are more such files"
 	}
-	if t.p.snapshot {
-		t.c.Told = append(t.c.Told, f.ID)
-		return t.logLacking(lacking{f.Path, reason})
+	if t.p.snapshot { // the next tape can still get it, so the log says it when the snapshot is complete
+		t.c.Told, t.c.Tried = append(t.c.Told, f.ID), append(t.c.Tried, lacking{f.Path, reason})
+		return nil
 	}
 	return t.log("“%s” was not written and goes on waiting. %s.", shown(f.Path), reason)
 }

@@ -67,8 +67,9 @@ func TestRebuildATape(t *testing.T) {
 		w.caller = withScope(access.Read)
 		w.wantError(403, "forbidden_scope", "POST", url, "")
 		w.caller = withScope(access.Queue)
+		// The job may have started before the answer was read, and then has the tapes that it reads too.
 		j := w.job("POST", url, `{"wait_for_copy":true}`)
-		if j.Kind != "rebuild" || fmt.Sprint(j.Tapes) != "[T001 T002]" || j.Automatic || j.Title != "Rebuild PS5 Vol. 1" {
+		if j.Kind != "rebuild" || len(j.Tapes) < 2 || fmt.Sprint(j.Tapes[:2]) != "[T001 T002]" || j.Automatic || j.Title != "Rebuild PS5 Vol. 1" {
 			t.Errorf("the job is %+v", j)
 		}
 		if got := w.call("GET", tapesURL+"/T001/recovery-plan", "").Body.String(); !strings.Contains(got, fmt.Sprintf(`"successor":"T002","next_tape":"T003","rebuild_job":%d,"rebuild_refused":"",`, j.ID)) || !strings.HasSuffix(got, `"snapshots":null}`) {
@@ -81,7 +82,7 @@ func TestRebuildATape(t *testing.T) {
 		w.job("POST", jobURL(j.ID, "/cancel"), "")
 
 		// The same request gives a tape that counts what it lacks.
-		if j := w.job("POST", tapesURL+"/T101/rebuild", ""); j.Title != "Add what T101 lacks" || fmt.Sprint(j.Tapes) != "[T101]" {
+		if j := w.job("POST", tapesURL+"/T101/rebuild", ""); j.Title != "Add what T101 lacks" || len(j.Tapes) == 0 || j.Tapes[0] != "T101" {
 			t.Errorf("the job is %+v", j)
 		}
 		// The other way to say it.

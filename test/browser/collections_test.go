@@ -444,6 +444,84 @@ func TestTypedNumberOfTapes(t *testing.T) {
 	p.waitUntil("the number is shown as stored", row+`.startsWith("6 tapes") && `+row+`.endsWith("now")`)
 }
 
+// TestTypedAfterAConflict saves a form after somebody else has changed the same collection. The answer
+// has what was typed, and that stays when the page loads itself again.
+func TestTypedAfterAConflict(t *testing.T) {
+	t.Parallel()
+	n := newNAS(t)
+	name, kind := "Work", collection.Archive
+	c, err := n.app.CreateCollection(t.Context(), collection.Changes{Name: &name, Kind: &kind}, []collection.NewFolder{{Path: n.root + "/work", IncludeSubfolders: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := open(t, serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))+routes.CollectionSettings("work"))
+	const form, label = "#collections-settings-work", `#collections-settings-work [name="label_name"]`
+	const typed = `document.querySelector('` + label + `').value`
+	p.run(`window.loaded = 0; document.addEventListener("htmx:finally:request", (e) => { if (e.detail.ctx.sourceElement.id === "shell-main") loaded++ })`)
+	reload := func() {
+		t.Helper()
+		p.run(`loaded = 0; htmx.trigger(document.body, "stale")`)
+		p.waitUntil("the page has loaded itself again", `loaded > 0`)
+	}
+	copies := 2
+	if _, err := n.app.UpdateCollection(t.Context(), "work", c.Version, collection.Changes{Copies: &copies}); err != nil {
+		t.Fatal(err)
+	}
+
+	p.expect("/collections/work: status 409")
+	p.run(`document.querySelector('` + label + `').select()`)
+	p.press("Mine\r")
+	p.waitUntil("the page says what has changed", shows(form+" [role=alert]", "changed: Copies"))
+	p.run(`document.activeElement.blur()`)
+	reload()
+	if got := value[string](p, typed); got != "Mine" || !value[bool](p, shows(form+" [role=alert]", "changed: Copies")) {
+		t.Errorf("after the conflict, the page has loaded itself again and has %q", got)
+	}
+
+	// Once it is saved, the form follows again.
+	p.click(`button[form="collections-settings-work"]`)
+	p.waitUntil("the form is saved", shows(form+" [role=status]", "Saved at"))
+	c, err = n.app.Collection(t.Context(), "work")
+	if err != nil || c.LabelName != "Mine" {
+		t.Fatalf("stored %+v, %v", c, err)
+	}
+	theirs := "Theirs"
+	if _, err := n.app.UpdateCollection(t.Context(), "work", c.Version, collection.Changes{LabelName: &theirs}); err != nil {
+		t.Fatal(err)
+	}
+	reload()
+	p.waitUntil("the form follows", typed+` === "Theirs"`)
+}
+
+// TestLateCount asks what the settings would do, and the answer comes only after they are saved. It does not
+// take the place of the numbers for the saved settings.
+func TestLateCount(t *testing.T) {
+	t.Parallel()
+	n := newNAS(t)
+	n.write("work/a/1", "work/a/2", "work/b/3")
+	name, kind := "Work", collection.Archive
+	if _, err := n.app.CreateCollection(t.Context(), collection.Changes{Name: &name, Kind: &kind}, []collection.NewFolder{{Path: n.root + "/work", IncludeSubfolders: true}}); err != nil {
+		t.Fatal(err)
+	}
+	count := hold(web.Routes(n.log, n.app, n.bus, nil), "POST "+routes.CollectionPreview())
+	p := open(t, serve(t, behindGate(t, count))+routes.CollectionSettings("work"))
+	const counts = "#collections-counts-work"
+	const depth = `document.querySelector('#collections-settings-work [name="archive.item_depth"]')`
+	p.waitUntil("the items are counted", shows(counts, "2 items")+` && !document.querySelector("`+counts+`[hx-get]")`)
+	p.run(depth + `.value = "2"`)
+	p.click(counts + " button")
+	count.wait(t)
+	p.click(`button[form="collections-settings-work"]`)
+	p.waitUntil("the saved settings are counted", shows("#collections-settings-work [role=status]", "Saved at")+` && `+shows(counts, "3 items")+` && !document.querySelector("`+counts+`[hx-get]")`)
+	count.letOne(t)
+	if err := p.tab.Settle(); err != nil {
+		t.Fatal(err)
+	}
+	if value[bool](p, shows(counts, "not saved yet")) {
+		t.Error("a late answer says that the settings are not saved yet")
+	}
+}
+
 // TestPlaceFromAnotherTab adds a place while a form with something typed and chosen is open. The place
 // comes to the lists of the form, and nothing else in it changes.
 func TestPlaceFromAnotherTab(t *testing.T) {

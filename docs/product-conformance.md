@@ -236,7 +236,7 @@ As of December 31, 2026: 1600 decisions; 1576 with a test, 24 not testable here;
 | It waits for a missing or emptied folder, retrying for 6 hours; "Finish without a snapshot" ends it. | `internal/collection/archiving` `TestSnapshotWithoutOneFolder`, `TestSnapshotOfAShareThatIsGone`, `TestShareGoesAwayDuringTheWrite` (6 hours) |
 | After a catalog recovery it waits until a scan found half of each folder's files. | `internal/collection/archiving` `TestSnapshotAfterARecovery` |
 | A file changed since the scan or unreadable is not in the snapshot; the next one has it. | `internal/collection/archiving` `TestFileChangesDuringSnapshot`, `TestFilesThatChange` |
-| The log names the first 20 files that are not in the snapshot, each once and with its reason, also those that a scan has found changed, moved or deleted before the job came to them. | `internal/collection/archiving` `TestLogNamesWhatAScanHasFound`, `TestFilesThatChange`; `internal/catalog` `TestVersionThatOnlyADuplicateHas` |
+| The log names the first 20 files that are not in the snapshot, each once and with its reason, also those that a scan has found changed, moved or deleted before the job came to them, but not one that the next tape has got. | `internal/collection/archiving` `TestLogNamesWhatAScanHasFound`, `TestFilesThatChange`; `internal/catalog` `TestVersionThatOnlyADuplicateHas` |
 | If a duplicate of a changed file is on the chain, the snapshot has the file as it was; the list of the tape, its README and the catalog agree, also after a recovery. | `internal/collection/archiving` `TestFilesThatChange`; `internal/catalog` `TestVersionThatOnlyADuplicateHas`; `internal/recovery` `TestRecoverAVersionThatOnlyADuplicateHas` |
 | If the file that is read for several with the same content fails, the job reads the next one; only when all fail are they left out, each with its reason in the log, also in copy 2. | `internal/collection/archiving` `TestAnotherFileStandsIn`, `TestInterruptedWhileAnotherFileStandsIn`, `TestTapeEndsWhileAnotherFileStandsIn`, `TestContentChangesUnseenAndAnotherFileStandsIn` |
 | A job that waits for its tape freezes what a later scan found. | `internal/collection/archiving` `TestSnapshotWaitsForATape` |
@@ -793,7 +793,7 @@ As of December 31, 2026: 1600 decisions; 1576 with a test, 24 not testable here;
 | The page Drives has the five writing values, each with a sentence and its default. | `internal/web/pages/settings` `TestWritingForm`, `TestWritingTexts` |
 | Which folders use the buffer is a choice of three, not the numbers -1 and 0. | `internal/web/pages/settings` `TestWritingForm` |
 | A value from compose.yml is locked. | `internal/web/pages/settings` `TestWritingFromCompose` |
-| A settings page and the token list follow changes from elsewhere, and never lose what is typed. | `test/browser` `TestSettingsFollow` |
+| A settings page and the token list follow changes from elsewhere, and never lose what is typed. | `test/browser` `TestSettingsFollow`, `TestTypedAfterAConflict` |
 | Save is refused only if one of the form's own settings changed meanwhile. | `internal/web/pages/settings` `TestTwoPagesAtOnce`, `TestMarks` |
 
 ## Catalog and metadata

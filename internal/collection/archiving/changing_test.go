@@ -169,14 +169,14 @@ func TestFilesThatChange(t *testing.T) {
 // changed. All of them share the lines that the log has room for, and also those that a scan has found later.
 func TestLogNamesWhatAScanHasFound(t *testing.T) {
 	t.Parallel()
-	for _, what := range []string{"few", "many", "power cut", "no room"} {
+	for _, what := range []string{"few", "many", "power cut", "no room", "no room and in vain again"} {
 		t.Run(what, func(t *testing.T) {
 			with(t, 20, func(t *testing.T, r *rig) {
 				r.put("docs/first", 400_000)
 				r.docs(collection.SnapshotChanges{})
 				tp := r.blank()
 				r.insert(tp)
-				if what == "no room" {
+				if strings.HasPrefix(what, "no room") {
 					r.takes() // otherwise the tape is new, and another one would not help
 				}
 				r.wait(time.Hour)
@@ -211,7 +211,11 @@ func TestLogNamesWhatAScanHasFound(t *testing.T) {
 					r.must(os.Remove(r.path(fmt.Sprintf("docs/more/%02d", i))))
 				}
 				r.scan()
-				r.spoil(map[string]string{"docs/tried": "gone"})
+				how := "gone"
+				if what == "no room and in vain again" {
+					how = "forbidden"
+				}
+				r.spoil(map[string]string{"docs/tried": how})
 				must(r.engine.Resume(t.Context(), id))
 				r.until(id, job.StepVerify)
 				must(r.engine.Pause(t.Context(), id))
@@ -233,18 +237,23 @@ func TestLogNamesWhatAScanHasFound(t *testing.T) {
 					r.start(found)
 					r.until(id, "stopped")
 					r.answer(id, problem.Continue)
-				case "no room": // for the description, so the job takes another tape and a newer state of the folders
+				case "no room", "no room and in vain again": // for the description, so the job takes another tape and a newer state of the folders
 					r.must(tp.EndAt(1))
 					must(r.engine.Resume(t.Context(), id))
 				default:
 					must(r.engine.Resume(t.Context(), id))
 				}
 				r.finish(id)
-				if what == "no room" {
-					if s := r.snapshots()[1]; s.LeftOut != 0 || s.Volume != 2 {
+				if strings.HasPrefix(what, "no room") {
+					// The first tape did not get docs/tried. The log says so only if the second one does not either.
+					var want map[string]string
+					if how == "forbidden" {
+						want = map[string]string{"docs/tried": "is not in the snapshot. " + spoils[how].says + "."}
+					}
+					if s := r.snapshots()[1]; s.LeftOut != int64(len(want)) || s.Volume != 2 {
 						t.Errorf("the snapshot is %+v", s)
 					}
-					r.names(id, map[string]string{"docs/tried": want["docs/tried"]}) // from the first tape
+					r.names(id, want)
 					return
 				}
 				if s := r.snapshots()[0]; s.LeftOut != int64(len(want)+more) {

@@ -247,12 +247,19 @@ document.addEventListener("htmx:finally:swap", (e) => {
 // went into the attribute, the field would look as if nobody had typed anything, and the next page
 // from the server would take the number away. So the attributes stay. And an answer that was made
 // before the form was saved does not know what is stored now, so the part asks again.
+//
+// The button that counts the files is such a part too, but its answer has no fields. If the button is
+// gone, the form was saved or loaded again meanwhile, and its numbers are the newer ones.
 const answeredAt = new WeakMap(); // for each form, how many requests were made when it got its last answer
 document.addEventListener("htmx:before:swap", (e) => {
 	const { ctx, tasks } = e.detail;
 	const part = ctx.sourceElement;
 	if (part.matches("form")) answeredAt.set(part, steps);
 	if (!part.matches("[data-asks]")) return;
+	if (part.matches("button")) {
+		if (!part.isConnected) e.preventDefault();
+		return;
+	}
 	if (madeAt.get(ctx) <= answeredAt.get(part.closest("form"))) {
 		e.preventDefault();
 		setTimeout(() => part.dispatchEvent(new Event("change")));
@@ -268,9 +275,10 @@ document.addEventListener("htmx:before:swap", (e) => {
 
 // The forms of the settings follow what somebody changes in another tab. One in which something
 // was typed or is wrong holds still until it is sent: htmx would put the new value over what was
-// typed. The server then still refuses a change that would take back the one of the other tab.
-// What was just saved here, such as "Saved 21:02.", stays too, because the stream knows nothing
-// of it.
+// typed. After a conflict, what was typed comes back as the values of the fields, and data-unsaved
+// says that it is not stored. The server then still refuses a change that would take back the one of
+// the other tab. What was just saved here, such as "Saved 21:02.", stays too, because the stream
+// knows nothing of it.
 const typed = (control) => {
 	if (control.matches("[aria-invalid]")) return true;
 	if (control.matches("select")) return [...control.options].some((option) => option.selected !== option.defaultSelected);
@@ -281,7 +289,7 @@ let held = [];
 document.addEventListener("htmx:before:swap", (e) => {
 	const from = e.detail.ctx.sourceElement;
 	if (from !== document.body && from.id !== "shell-main") return; // the answer to an action here
-	held = [...document.querySelectorAll("[data-own], form[data-holds]")].filter((part) => !part.matches("form") || [...part.elements].some(typed));
+	held = [...document.querySelectorAll("[data-own], form[data-holds]")].filter((part) => !part.matches("form") || part.matches("[data-unsaved]") || [...part.elements].some(typed));
 	for (const part of held) part.setAttribute("hx-morph-skip", "");
 });
 document.addEventListener("htmx:finally:swap", () => {

@@ -141,7 +141,11 @@ func TestJobs(t *testing.T) {
 		}
 
 		j, err = a.ResumeJob(ctx, running)
-		want("resume", j, err, job.Queued, job.Running)
+		resumed := job.Queued
+		if err == nil && j.State == job.Running {
+			resumed = job.Running // the drive is free for it, so it may have started before the answer was read
+		}
+		want("resume", j, err, resumed, job.Running)
 		j, err = a.CancelJob(ctx, running)
 		want("cancel", j, err, j.State, job.Cancelled) // the step may have ended already
 		if j, err = a.SnoozeJob(ctx, first, time.Hour, nil); err != nil || j.Wait.SnoozedUntil == nil {

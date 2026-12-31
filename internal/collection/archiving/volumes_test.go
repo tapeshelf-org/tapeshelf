@@ -310,8 +310,8 @@ func TestUnstorableNameLargerThanATape(t *testing.T) {
 		planned("before the job", fmt.Sprintf("too_little 153700, too large [%q]", odd))
 		r.setThreshold(g, 150_000)
 		planned("with a lower threshold", fmt.Sprintf("enough 153700, too large [%q]", odd))
+		r.insert(r.blank()) // before the job, or it may ask for a tape already, and finish gives it another one
 		id := r.queue(g)
-		r.insert(r.blank())
 		j := r.finish(id)
 		if len(j.Tapes) != 1 || !strings.Contains(r.lines(id), "1 item of g cannot be written, because no tape has room for it as a whole.") {
 			t.Errorf("the job has written %v:\n%s", j.Tapes, r.lines(id))

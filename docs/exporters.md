@@ -453,6 +453,7 @@ secrets:
 ```
 
 - In the same Docker network, its address is `http://films:8080`. It has no `ports`, so nothing else can reach it.
+- If tapeshelf runs with `network_mode: host`, it does not know that name. Give the exporter a fixed address, and tapeshelf the name for it with `extra_hosts`; "Set it up" in [the README of the exporter for RomM](https://github.com/tapeshelf-org/exporters/blob/main/romm/README.md) has an example.
 - Give it only what it needs: a folder read-only, or none; and a secret as a file and not as a variable, because `docker inspect` shows variables. It runs as the user 65534, who must be able to read the file. The sample exporter needs no secret; a program reads it with `open(os.environ["LIBRARY_TOKEN_FILE"]).read().strip()`.
 - An exporter is a program of somebody. It can be wrong about a title, and a view can show wrong things. Neither can touch a tape, the catalog or the files if you do not give them to it. But a view can open a page of another server when somebody clicks in it, with what it shows in the address. It also could send them away without a click, with WebRTC, which is made for video calls: no browser lets a page forbid that to a frame. So use only a view that you trust with the titles and paths of the collection. Everything else in "What a view can use" is refused by the browser, and tapeshelf tests that.
 

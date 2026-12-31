@@ -146,7 +146,7 @@ func TestRemoveExporter(t *testing.T) {
 	if set := a.set; a.version != 7 || set.Exporter == nil || !set.Exporter.Remove || set.LabelName != nil || set.Name != nil {
 		t.Errorf("with version %d, the changes are %+v", a.version, set)
 	}
-	if rec.Code != 200 || !strings.Contains(body, copy.ExporterRemoved) || !strings.Contains(body, `value="Mine"`) ||
+	if rec.Code != 200 || !strings.Contains(body, copy.ExporterRemoved) || !strings.Contains(body, `value="Mine"`) || !strings.Contains(body, " data-unsaved") ||
 		!strings.Contains(body, `name="exporter.address" value=""`) || strings.Contains(body, copy.ExporterRemove) {
 		t.Errorf("%d %s", rec.Code, body)
 	}

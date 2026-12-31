@@ -39,6 +39,9 @@ type Action struct {
 	// that save every change at once: the button waits for their requests, and then sends
 	// the form as it is at that time.
 	Form string
+	// Asks is for a button that asks what its form would do as it is now, and stores nothing. If the
+	// button has been replaced when the answer comes, there are newer numbers, and app.js drops it.
+	Asks bool
 }
 
 // sync is the attribute hx-sync.

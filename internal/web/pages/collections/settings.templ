@@ -70,7 +70,7 @@ templ Folders(vm FolderListVM) {
 // SettingsForm has every setting that Save stores. Who may not change them sees the same.
 templ SettingsForm(vm SettingsVM) {
 	if ui.May(ctx, "PATCH", vm.SaveURL) {
-		<form id={ vm.ID } class="collection-settings" aria-label={ copy.CollectionSettingsForm } data-holds hx-patch={ vm.SaveURL } hx-target={ "#" + vm.ID } hx-swap="outerMorph" hx-sync="drop">
+		<form id={ vm.ID } class="collection-settings" aria-label={ copy.CollectionSettingsForm } data-holds data-unsaved?={ vm.Unsaved } hx-patch={ vm.SaveURL } hx-target={ "#" + vm.ID } hx-swap="outerMorph" hx-sync="drop">
 			<input type="hidden" name="version" value={ vm.Version }/>
 			for _, was := range vm.Was {
 				<input type="hidden" name={ was.Name } value={ was.Value }/>

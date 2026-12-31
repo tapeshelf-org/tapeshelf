@@ -253,11 +253,14 @@ func TestSaveAfterSomebodyElse(t *testing.T) {
 	if rec.Code != http.StatusConflict || a.version != 7 || !strings.Contains(body, "changed: Name, Copies. Nothing of yours is lost") {
 		t.Errorf("%d with version %d: %s", rec.Code, a.version, body)
 	}
+	if !strings.Contains(body, " data-unsaved") {
+		t.Error("the form does not say that something in it is not saved")
+	}
 	// The answer has both changes, and the second attempt stores them.
 	form = fieldsOf(t, body, retroForm)
 	a.err = nil
 	rec = save(h, "retro-games", form)
-	if rec.Code != 200 || a.version != 9 || *a.set.Name != "Classics" || *a.set.Copies != 2 || *a.set.LabelName != "Mine" {
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), " data-unsaved") || a.version != 9 || *a.set.Name != "Classics" || *a.set.Copies != 2 || *a.set.LabelName != "Mine" {
 		t.Errorf("%d with version %d: %s, %d, %s", rec.Code, a.version, *a.set.Name, *a.set.Copies, *a.set.LabelName)
 	}
 }
