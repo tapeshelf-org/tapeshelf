@@ -87,6 +87,7 @@ func (h *DataHandler) Page(w http.ResponseWriter, r *http.Request) {
 		Kinds: collections.KindsShort(),
 		Scan:  p.Fragment(scanID), Collections: p.Fragment(collectionsID), Undecided: p.Fragment(dataUndecidedID), Left: p.Fragment(leftID),
 		LeftOut: p.Fragment(collections.LeftOutID),
+		Places:  p.Fragment(collections.PlacesID),
 		Dialog:  dialog,
 	}
 	vm.Shell = shell(p, copy.SetupData, layout.StepData)
@@ -214,6 +215,7 @@ type DataPageVM struct {
 	Kinds                              []collections.KindVM
 	Scan, Collections, Undecided, Left templ.Component
 	LeftOut                            templ.Component // collections.LeftOutID
+	Places                             templ.Component // collections.PlacesID
 	Dialog                             templ.Component // what Chooser.Over returns
 }
 

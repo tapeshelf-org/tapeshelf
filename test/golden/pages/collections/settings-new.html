@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=collections-exporter-photos,collections-head-photos,collections-scan,collections-folders-photos,collections-settings-photos,collections-side-photos,shell-job-badge,shell-drive-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=collections-exporter-photos,collections-head-photos,collections-scan,collections-folders-photos,collections-settings-photos,collections-side-photos,collections-places,shell-job-badge,shell-drive-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -86,7 +86,7 @@
             </div>
           </section>
           <div id="collections-folders-photos-error" class="error action-error" role="alert"></div>
-          <form id="collections-settings-photos" class="collection-settings" aria-label="Settings" hx-patch="/collections/photos" hx-target="#collections-settings-photos" hx-swap="outerMorph" hx-sync="drop">
+          <form id="collections-settings-photos" class="collection-settings" aria-label="Settings" data-holds hx-patch="/collections/photos" hx-target="#collections-settings-photos" hx-swap="outerMorph" hx-sync="drop">
             <input type="hidden" name="version" value="7">
             &#32;
             <input type="hidden" name="was.name" value="Photos">
@@ -336,7 +336,7 @@
                     <span class="hint">Such as a database dump. Empty for none</span>
                   </label>
                 </div>
-                <div id="collections-chain-photos" class="chain" hx-get="/collections/photos/chain" hx-include="#collections-settings-photos-snapshot-every_months, #collections-settings-photos-snapshot-mode, #collections-settings-photos-copies, #collections-settings-photos-snapshot-chain_tapes" hx-trigger="change, input delay:500ms, change from:#collections-settings-photos-snapshot-every_months, change from:#collections-settings-photos-snapshot-mode, change from:#collections-settings-photos-copies" hx-target="this" hx-swap="outerMorph" hx-sync="replace">
+                <div id="collections-chain-photos" class="chain" data-asks hx-get="/collections/photos/chain" hx-include="#collections-settings-photos-snapshot-every_months, #collections-settings-photos-snapshot-mode, #collections-settings-photos-copies, #collections-settings-photos-snapshot-chain_tapes" hx-trigger="change, input delay:500ms, change from:#collections-settings-photos-snapshot-every_months, change from:#collections-settings-photos-snapshot-mode, change from:#collections-settings-photos-copies" hx-target="this" hx-swap="outerMorph" hx-sync="replace">
                   <div class="chain-field">
                     <label class="field field--inline">
                       A chain may take
@@ -375,7 +375,7 @@
                       </select>
                     </label>
                   </div>
-                  <div class="collection-second">
+                  <div class="collection-second" data-adds="collections-places">
                     <div>
                       <label class="field field--inline">
                         Copy 2 belongs at
@@ -672,6 +672,11 @@
           <div id="collections-side-photos-error" class="error action-error" role="alert"></div>
         </aside>
       </div>
+      <datalist id="collections-places">
+        <option value="home">Home</option>
+        <option value="family-house">Family house</option>
+      </datalist>
+      <div id="collections-places-error" class="error action-error" role="alert"></div>
       <div id="collections-chooser-place" hx-morph-skip></div>
     </main>
     <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>

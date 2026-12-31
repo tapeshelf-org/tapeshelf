@@ -231,6 +231,28 @@ func TestCleaning(t *testing.T) {
 	})
 }
 
+// With two drives of the same model, the title of the job says which one.
+func TestTitleNamesTheDrive(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		d := r.get()
+		title := func() string {
+			about, err := cleaning.New(r.registry).Describe(t.Context(), cleaning.Spec(serial).Params)
+			r.must(err)
+			return about.Title
+		}
+		if got, want := title(), "Cleaning of the drive "+d.Vendor+" "+d.Model; got != want {
+			t.Errorf("one drive: %q, want %q", got, want)
+		}
+		next, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "HU2", Generation: 5})
+		r.must(err)
+		r.next.Store(next)
+		r.wait(time.Minute)
+		if got, want := title(), "Cleaning of the drive "+d.Vendor+" "+d.Model+" "+serial; got != want {
+			t.Errorf("two drives: %q, want %q", got, want)
+		}
+	})
+}
+
 // A cartridge can be used about 50 times. A used up one comes out, and cleans nothing.
 func TestUsedUpCartridge(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {

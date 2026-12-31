@@ -868,6 +868,8 @@ func (d oneDrive) Get(string) (drives.Drive, error) {
 	return drives.Drive{DriveInfo: d.info, Role: d.role}, nil
 }
 
+func (d oneDrive) List() []drives.Drive { return []drives.Drive{{DriveInfo: d.info, Role: d.role}} }
+
 func TestRefuse(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

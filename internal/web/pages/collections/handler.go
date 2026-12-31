@@ -81,7 +81,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	}
 	live := h.live.Page(r)
 	vm := PageVM{
-		Scan: live.Fragment(ScanID), List: live.Fragment(listID), Undecided: live.Fragment(undecidedID), Dialog: dialog,
+		Scan: live.Fragment(ScanID), List: live.Fragment(listID), Undecided: live.Fragment(undecidedID), Places: live.Fragment(PlacesID), Dialog: dialog,
 		New: ui.DialogBtnProps{Label: copy.CollectionNew, URL: routes.CollectionNew(), Place: ChooserPlaceID, Kind: ui.BtnPrimary, Size: ui.Size44},
 	}
 	// Without them, the list has the error.

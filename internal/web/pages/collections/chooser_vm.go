@@ -123,6 +123,19 @@ type knownFolders struct {
 	places    []library.Place
 	tapeBytes int64
 	now       time.Time
+	unread    map[string]bool // the folders of which withoutUnread has taken the size away
+}
+
+// withoutUnread takes the size away from folders in which the last scan has counted nothing, but
+// could not read everything. unread is from unreadFolders.
+func (k *knownFolders) withoutUnread(unread map[string]string) {
+	k.unread = map[string]bool{}
+	for i := range k.info.Folders {
+		f := &k.info.Folders[i]
+		if f.Amount != nil && *f.Amount == (catalog.Amount{}) && unreadIn(unread, f.Path) {
+			f.Amount, k.unread[f.Path] = nil, true
+		}
+	}
 }
 
 // shownChosen is how many chosen folders have a line of their own.
@@ -151,7 +164,7 @@ func newChosen(v url.Values, k knownFolders, wrong problem) ChosenVM {
 		vm.Wrong = wrong.message
 	}
 	for _, f := range folders[:min(len(folders), shownChosen)] {
-		vm.Folders = append(vm.Folders, newChosenFolder(f, to, k.all))
+		vm.Folders = append(vm.Folders, newChosenFolder(f, to, k.all, k.unread[f.Path]))
 	}
 	if more := len(folders) - len(vm.Folders); more > 0 {
 		vm.More = copy.FoldersNotShown(format.Count(more))
@@ -219,8 +232,8 @@ func (vm *ChosenVM) sum(folders []collection.FolderInfo, now time.Time) {
 func countFolders(n int) string { return format.CountOf(n, copy.FoldersFolder, copy.FoldersFolders) }
 
 // newChosenFolder says what is special about a folder. to is who gets it, or "" if nobody has
-// decided.
-func newChosenFolder(f collection.FolderInfo, to string, all []collection.Collection) ChosenFolderVM {
+// decided. unread says that it has no size because the last scan could not read everything.
+func newChosenFolder(f collection.FolderInfo, to string, all []collection.Collection, unread bool) ChosenFolderVM {
 	vm := ChosenFolderVM{ID: treeID(f.Path) + "-chosen", Path: format.Path(f.Path), Value: f.Path}
 	if reason, ok := strings.CutPrefix(f.Gone, "path "); ok {
 		vm.Wrong = copy.CollectionNewFolderWord + " " + reason // which names the field of the API
@@ -251,6 +264,8 @@ func newChosenFolder(f collection.FolderInfo, to string, all []collection.Collec
 		note(copy.FoldersCloud)
 	}
 	switch {
+	case unread:
+		note(copy.FoldersUnread)
 	case f.Amount == nil && f.Deep:
 		note(copy.FoldersDeep)
 	case f.Amount == nil:

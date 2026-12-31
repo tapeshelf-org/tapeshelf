@@ -6,14 +6,15 @@ import (
 )
 
 // Chain is the number of tapes for a chain with what it means. In the settings, it asks again when somebody
-// changes one of the fields that the numbers follow from. Nothing else in the form changes then.
+// changes one of the fields that the numbers follow from. Nothing else in the form changes then. app.js
+// knows by data-asks that the answer is about what was typed and not about what is stored.
 templ Chain(vm ChainVM) {
 	if vm.URL == "" {
 		<div id={ vm.ID } class="chain">
 			@chain(vm)
 		</div>
 	} else {
-		<div id={ vm.ID } class="chain" hx-get={ vm.URL } hx-include={ vm.Include } hx-trigger={ vm.Trigger } hx-target="this" hx-swap="outerMorph" hx-sync="replace">
+		<div id={ vm.ID } class="chain" data-asks hx-get={ vm.URL } hx-include={ vm.Include } hx-trigger={ vm.Trigger } hx-target="this" hx-swap="outerMorph" hx-sync="replace">
 			@chain(vm)
 		</div>
 	}

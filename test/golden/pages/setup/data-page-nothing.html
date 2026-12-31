@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>
-  <body class="setup" hx-sse:connect="/events?show=setup-data-scan,setup-data-collections,setup-data-undecided,setup-data-left,left-out-patterns,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="setup" hx-sse:connect="/events?show=setup-data-scan,setup-data-collections,setup-data-undecided,setup-data-left,left-out-patterns,collections-places,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="setup-header">
         <div class="brand">
@@ -261,6 +261,11 @@
           <a class="btn btn--primary btn--48" href="/setup/plan">Next: plan</a>
         </div>
       </footer>
+      <datalist id="collections-places">
+        <option value="home">Home</option>
+        <option value="family-house">Family house</option>
+      </datalist>
+      <div id="collections-places-error" class="error action-error" role="alert"></div>
       <div id="collections-chooser-place" hx-morph-skip></div>
     </main>
     <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>

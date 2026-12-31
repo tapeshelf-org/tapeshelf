@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -387,6 +388,101 @@ func TestCollectionSettings(t *testing.T) {
 	again := open(t, base+routes.CollectionSettings("work"))
 	if got := value[string](again, `document.querySelector('`+tapes+`').value`); got != "5" {
 		t.Errorf("after loading the page again, the number is %q", got)
+	}
+}
+
+// TestTypedNumberOfTapes types a number and presses Enter, while something else changes the page at
+// that moment: the page that loads itself again, and an answer that was made before the number was stored.
+func TestTypedNumberOfTapes(t *testing.T) {
+	t.Parallel()
+	n := newNAS(t)
+	name, kind := "Work", collection.Snapshot
+	if _, err := n.app.CreateCollection(t.Context(), collection.Changes{Name: &name, Kind: &kind}, []collection.NewFolder{{Path: n.root + "/work", IncludeSubfolders: true}}); err != nil {
+		t.Fatal(err)
+	}
+	n.write("work/a/1")
+	chain := hold(web.Routes(n.log, n.app, n.bus, nil), "GET "+routes.CollectionChain("work"))
+	p := open(t, serve(t, behindGate(t, chain))+routes.CollectionSettings("work"))
+	const row = `document.querySelector('#collections-chain-work tr[aria-current="true"] th')?.textContent.trim()`
+	const tapes = `document.querySelector('#collections-settings-work [name="snapshot.chain_tapes"]')`
+	p.waitUntil("one tape is stored", row+`.startsWith("1 tape") && `+row+`.endsWith("now")`)
+	p.run(tapes + `.select()`)
+	p.press("5")
+	chain.wait(t)
+	chain.letOne(t)
+	p.waitUntil("the table has five tapes", row+` === "5 tapes"`)
+
+	// The page loads itself again before Enter. The number stays, with and without the focus.
+	p.run(`window.loaded = 0; document.addEventListener("htmx:finally:request", (e) => { if (e.detail.ctx.sourceElement.id === "shell-main") loaded++ })`)
+	for _, focus := range []string{"", tapes + `.blur()`} {
+		p.run(focus)
+		if focus != "" { // leaving the field asks again
+			chain.wait(t)
+			chain.letOne(t)
+		}
+		p.run(`loaded = 0; htmx.trigger(document.body, "stale")`)
+		p.waitUntil("the page has loaded itself again", `loaded > 0`)
+		if got := value[string](p, tapes+`.value`); got != "5" {
+			t.Errorf("after the page has loaded itself again, the number is %q", got)
+		}
+	}
+
+	// Enter is a change of the field too. What the page asks because of that knows nothing of what is
+	// saved, and its answer comes last.
+	p.run(tapes + `.select()`)
+	p.press("6\r")
+	chain.wait(t)
+	p.waitUntil("the number is saved", `document.querySelector("#collections-settings-work [role=status]").textContent.startsWith("Saved at")`)
+	c, err := n.app.Collection(t.Context(), "work")
+	if err != nil || c.Settings.Snapshot.ChainTapes != 6 {
+		t.Errorf("stored %+v, %v", c.Settings.Snapshot, err)
+	}
+	close(chain.release)
+	if err := p.tab.Settle(); err != nil {
+		t.Fatal(err)
+	}
+	p.waitUntil("the number is shown as stored", row+`.startsWith("6 tapes") && `+row+`.endsWith("now")`)
+}
+
+// TestPlaceFromAnotherTab adds a place while a form with something typed and chosen is open. The place
+// comes to the lists of the form, and nothing else in it changes.
+func TestPlaceFromAnotherTab(t *testing.T) {
+	t.Parallel()
+	n := newNAS(t)
+	n.write("work/a/1")
+	add := func(name string) {
+		if _, err := n.app.AddPlace(t.Context(), library.PlaceChanges{Name: &name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("Office")
+	name, kind := "Work", collection.Archive
+	if _, err := n.app.CreateCollection(t.Context(), collection.Changes{Name: &name, Kind: &kind}, []collection.NewFolder{{Path: n.root + "/work", IncludeSubfolders: true}}); err != nil {
+		t.Fatal(err)
+	}
+	url := serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))
+	for i, tt := range []struct{ page, form string }{
+		{routes.CollectionSettings("work"), "#collections-settings-work"},
+		{routes.CollectionNew(), "#collections-chooser-form"},
+	} {
+		p := open(t, url+tt.page)
+		if tt.form == "#collections-chooser-form" {
+			p.click(entry(n.root + "/work"))
+		}
+		field := func(name string) string { return `document.querySelector('` + tt.form + ` [name="` + name + `"]')` }
+		list := field("copy_places")
+		p.waitUntil("the form has the list of places", list+` !== null && [...`+list+`.options].some((option) => option.value === "office")`)
+		p.run(list + `.value = "office"; ` + list + `.dispatchEvent(new Event("change", { bubbles: true }))`)
+		p.run(field("name") + `.value = "Typed"`)
+		if err := p.tab.Settle(); err != nil {
+			t.Fatal(err)
+		}
+		place := "Family house " + strconv.Itoa(i)
+		add(place)
+		p.waitUntil("the new place is on the list", `[...`+list+`.options].filter((option) => option.label === "`+place+`").length === 1`)
+		if got := value[string](p, list+`.value + " " + `+field("name")+`.value`); got != "office Typed" {
+			t.Errorf("%s: after the new place, the form has %q", tt.page, got)
+		}
 	}
 }
 

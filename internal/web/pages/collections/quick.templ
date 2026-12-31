@@ -35,6 +35,9 @@ templ Quick(vm QuickVM) {
 								}
 							</div>
 						}
+						if vm.MoreFolders != "" {
+							<a class="caption" href={ vm.SettingsURL }>{ vm.MoreFolders }</a>
+						}
 						if ui.May(ctx, "POST", vm.FoldersURL) {
 							@ui.DialogBtn(vm.AddFolder)
 						}

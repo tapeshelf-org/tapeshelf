@@ -1,6 +1,8 @@
 package collections
 
 import (
+	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -29,7 +31,8 @@ type QuickVM struct {
 	Stripe           ui.Fill
 	Name             string
 	Amount           string
-	Folders          []OwnFolderVM
+	Folders          []OwnFolderVM // the largest ones, if there are many
+	MoreFolders      string        // "and 7 more", or ""
 	FoldersURL       string
 	Counts           ui.LazyProps
 	Counting         string // in place of Counts, while nobody knows them
@@ -74,7 +77,12 @@ func NewQuick(c collection.Collection, with QuickContext) QuickVM {
 	// The amount is at the top of the card, and CopiesNote says where the tapes are.
 	vm.Settings.Fields.Start.After, vm.Settings.Fields.Copies.After = copy.CollectionFieldStartAfter, ""
 	vm.Form = ui.InstantProps{ID: vm.ID + "-form", URL: routes.Collection(c.ID), Method: "PATCH", Target: target}
-	vm.Folders = ownFolders(c, vm.ID, target, with.Scanning)
+	shown := c
+	if more := len(c.Folders) - shownFolders; more > 0 {
+		shown.Folders = largest(c.Folders)
+		vm.MoreFolders = copy.FoldersNotShown(format.Count(more))
+	}
+	vm.Folders = ownFolders(shown, vm.ID, target, with.Scanning)
 	vm.Amount = quickAmount(c, with.Scanning)
 	switch {
 	case c.Kind == collection.Snapshot:
@@ -100,6 +108,18 @@ func NewQuick(c collection.Collection, with QuickContext) QuickVM {
 	}
 	vm.Grows = copy.QuickGrows(string(c.Kind), strconv.Itoa(this), strconv.Itoa(this+1), tapes)
 	return vm
+}
+
+// largest returns as many of the largest folders as a card shows. One that no scan has counted comes
+// last. The page Collection settings has them all.
+func largest(folders []collection.Folder) []collection.Folder {
+	size := func(f collection.Folder) int64 {
+		if f.Size == nil {
+			return -1
+		}
+		return *f.Size
+	}
+	return slices.SortedStableFunc(slices.Values(folders), func(a, b collection.Folder) int { return cmp.Compare(size(b), size(a)) })[:shownFolders]
 }
 
 // currentVolume is the number of the volume that new files go to: the last one that is not

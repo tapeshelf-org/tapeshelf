@@ -242,6 +242,30 @@ document.addEventListener("htmx:finally:swap", (e) => {
 	replacedBy.delete(e.detail.ctx);
 });
 
+// A part of a form that asks what the form would do as it is now, and stores nothing, such as the
+// tapes for a chain of snapshots. Its answer has what was typed, which is not what is stored: if it
+// went into the attribute, the field would look as if nobody had typed anything, and the next page
+// from the server would take the number away. So the attributes stay. And an answer that was made
+// before the form was saved does not know what is stored now, so the part asks again.
+const answeredAt = new WeakMap(); // for each form, how many requests were made when it got its last answer
+document.addEventListener("htmx:before:swap", (e) => {
+	const { ctx, tasks } = e.detail;
+	const part = ctx.sourceElement;
+	if (part.matches("form")) answeredAt.set(part, steps);
+	if (!part.matches("[data-asks]")) return;
+	if (madeAt.get(ctx) <= answeredAt.get(part.closest("form"))) {
+		e.preventDefault();
+		setTimeout(() => part.dispatchEvent(new Event("change")));
+		return;
+	}
+	for (const { fragment } of tasks) {
+		for (const field of fragment.querySelectorAll("input[id]")) {
+			const here = document.getElementById(field.id);
+			if (here) field.setAttribute("value", here.getAttribute("value") ?? "");
+		}
+	}
+});
+
 // The forms of the settings follow what somebody changes in another tab. One in which something
 // was typed or is wrong holds still until it is sent: htmx would put the new value over what was
 // typed. The server then still refuses a change that would take back the one of the other tab.
@@ -286,6 +310,18 @@ document.addEventListener("htmx:after:swap", () => {
 		if (list.value !== value && [...list.options].some((option) => option.value === value)) list.value = value;
 	}
 	shownChoices.clear();
+});
+
+// The lists of places for a copy get the choices that the list named in data-adds has and they do
+// not have yet, such as a place that was just added in another tab. What is chosen stays.
+document.addEventListener("htmx:after:swap", () => {
+	for (const part of document.querySelectorAll("[data-adds]")) {
+		for (const { value, label } of document.getElementById(part.dataset.adds)?.children ?? []) {
+			for (const list of part.querySelectorAll("select")) {
+				if (![...list.options].some((option) => option.value === value)) list.add(new Option(label, value));
+			}
+		}
+	}
 });
 
 // The event stream. A proxy can answer it with its login page, too, and htmx then

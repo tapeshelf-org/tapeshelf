@@ -132,7 +132,7 @@ func newDataHandler(a *dataApp) *DataHandler {
 }
 
 func TestDataPage(t *testing.T) {
-	all := []string{scanID, collectionsID, dataUndecidedID, leftID, collections.ChooserPlaceID}
+	all := []string{scanID, collectionsID, dataUndecidedID, leftID, collections.PlacesID, collections.ChooserPlaceID}
 	for _, s := range fixture.Scenarios {
 		h := newDataHandler(&dataApp{App: fixture.Open(s)})
 		checkPage(t, "data-page-"+string(s), ask(h.Page, "GET", routes.SetupData()), all...)

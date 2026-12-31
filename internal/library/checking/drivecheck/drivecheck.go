@@ -58,6 +58,7 @@ type Config struct {
 	Checking *checking.Kind
 	Drives   interface {
 		Get(serial string) (drives.Drive, error)
+		List() []drives.Drive
 	}
 }
 
@@ -160,7 +161,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 		}
 	}
 	return job.Description{
-		Title: strings.TrimSpace("Check the tapes in the drive " + d.Vendor + " " + d.Model), Access: job.ReadTape, Drive: d.Serial,
+		Title: "Check the tapes in the drive " + drives.Model(d, k.Drives.List()), Access: job.ReadTape, Drive: d.Serial,
 		Tapes: tapes, TapeIndex: 1, TapeCount: len(tapes), Steps: []string{job.StepVerify}, Total: total(len(tapes)),
 		Refuse: func(unfinished []job.Job) error {
 			for _, j := range unfinished {

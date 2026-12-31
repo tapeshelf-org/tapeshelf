@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=collections-scan,collections-list,collections-undecided,collections-job-ps5,collections-job-ps4,collections-job-_cmV0cm8tZ2FtZXM,collections-job-photos,collections-job-_ZmFtaWx5LWFyY2hpdmU,collections-job-_cHJvamVjdHMtZG9jcw,shell-job-badge,shell-drive-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=collections-scan,collections-list,collections-undecided,collections-places,collections-job-ps5,collections-job-ps4,collections-job-_cmV0cm8tZ2FtZXM,collections-job-photos,collections-job-_ZmFtaWx5LWFyY2hpdmU,collections-job-_cHJvamVjdHMtZG9jcw,shell-job-badge,shell-drive-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -548,6 +548,11 @@
           </div>
         </aside>
       </div>
+      <datalist id="collections-places">
+        <option value="home">Home</option>
+        <option value="family-house">Family house</option>
+      </datalist>
+      <div id="collections-places-error" class="error action-error" role="alert"></div>
       <div id="collections-chooser-place" hx-morph-skip></div>
     </main>
     <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>

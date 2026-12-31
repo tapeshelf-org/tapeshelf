@@ -107,6 +107,7 @@ func (h *SettingsHandler) Page(w http.ResponseWriter, r *http.Request) {
 		Folders: live.Fragment(sse.ID(foldersID, c.ID)),
 		Form:    live.Fragment(sse.ID(settingsID, c.ID)),
 		Side:    live.Fragment(sse.ID(sideID, c.ID)),
+		Places:  live.Fragment(PlacesID),
 		Shell:   live.Shell(c.Name, layout.Collections),
 		Dialog:  dialog,
 	}))

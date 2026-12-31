@@ -35,12 +35,23 @@ templ snapshotFields(f FieldsVM) {
 	</div>
 }
 
+// Places has the choices for the place of a copy, and nobody sees it. app.js gives its lists those
+// that they do not have yet, so that a place which was just added in another tab is there at once,
+// and nothing changes that somebody has typed or chosen.
+templ Places(choices []OptionVM) {
+	<datalist id="collections-places">
+		for _, o := range choices {
+			<option value={ o.Value }>{ o.Label }</option>
+		}
+	</datalist>
+}
+
 // copyFields leads to another tab, so that nothing is lost that somebody has typed.
 templ copyFields(f FieldsVM) {
 	<div class="row">
 		@sentence(f.Copies)
 		for _, place := range f.Places {
-			<div class="collection-second">
+			<div class="collection-second" data-adds="collections-places">
 				@sentence(place)
 			</div>
 		}

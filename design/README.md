@@ -27,7 +27,7 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | 8 | `Home.html` | Overview | tiles, one row per collection with its volumes, drive, next up |
 | 9 | `Collections.html` | Collections | every collection, volumes and copies, items kept for later (PS4), folders not in a collection; the link “Summary” where there is an exporter |
 | 10 | `CollectionEdit.html` | Collection settings | items depth, packs, new items by themselves or by choice, fill thresholds, copies, previews, the exporter, label name |
-| 11 | `NewCollection.html` | New collection | kind (Archive / Snapshot / Photos), folders, preview size, "Let me choose the items first" |
+| 11 | `NewCollection.html` | New collection | kind (Archive / Snapshot / Photos), folders, preview size, "New items" |
 | 12 | `TapesSimple.html` | Tapes | all tapes, copies, place, status; side panel for one tape, with the link “Summary” |
 | 44 | `JobsBuffer.html` | Jobs · a buffer would help | the first job stops the tape again and again: how often, what that does, what a buffer changes and how long it takes; below the line, the note after the next job |
 | 45 | `Buffer.html` | A buffer for slow folders | what happens now and what would, the steps for this case with the lines for compose.yml, and what is known about the folder; below the line, the folder after the new start |

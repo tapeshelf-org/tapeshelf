@@ -360,7 +360,9 @@ func TestATapeBegins(t *testing.T) {
 	l.wantPlan("read back", "docs 1, ps5 3, films 2 | suggested")
 }
 
-// The tapes are kept in memory, and follow everything on which they depend.
+// The tapes are kept in memory, and follow everything on which they depend. Each scan ends before the
+// next question: while one runs, a plan that took long is kept on purpose, and on a busy computer
+// every plan can take long.
 func TestThePlanIsCurrent(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t, "g")
@@ -377,13 +379,14 @@ func TestThePlanIsCurrent(t *testing.T) {
 	}
 	want("empty", lto5, 0, 0, 0)
 	l.find("games", "g/a/x", 30)
+	l.complete("games")
 	want("too little", lto5, 0, 20, 30)
 	l.find("games", "g/b/x", 900, "g/c/x", 900)
+	l.complete("games")
 	want("two tapes", lto5, 2, 0, 930)
 	want("larger tapes", lto6, 1, 0, 1830)
 	want("no drive", collection.Tapes{}, 0, 0, 0)
 	want("two tapes again", lto5, 2, 0, 930)
-	l.complete("games")
 	l.choose(l.later("g/b"))
 	want("an item for later", lto5, 1, 0, 930)
 	l.choose(l.now("g/b"))

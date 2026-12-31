@@ -17,6 +17,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 )
 
 func quickContext(all []collection.Collection) QuickContext {
@@ -110,6 +111,28 @@ func TestQuickAfterSomebodyElse(t *testing.T) {
 	rec = send(form(url.Values{fieldDepth: {"4"}}))
 	if rec.Code != http.StatusConflict || len(a.did) != 0 || !strings.Contains(rec.Body.String(), "in the meantime: Kind.") {
 		t.Errorf("another kind: %d, did %q: %s", rec.Code, a.did, rec.Body)
+	}
+}
+
+// Thousands of folders would make the page of the setup several megabytes long.
+func TestQuickOfManyFolders(t *testing.T) {
+	c := collection.Collection{ID: "x", Name: "X", Kind: collection.Archive, Copies: 1, Settings: collection.Defaults(collection.Archive)}
+	for i := range shownFolders {
+		c.Folders = append(c.Folders, collection.Folder{ID: int64(i), Path: "/storage/" + strconv.Itoa(i), Size: new(int64(1000))})
+	}
+	if vm := NewQuick(c, quickContext(nil)); len(vm.Folders) != shownFolders || vm.MoreFolders != "" || vm.Folders[0].Path != format.Path("/storage/0") {
+		t.Errorf("of %d folders, the card shows %d and %q", len(c.Folders), len(vm.Folders), vm.MoreFolders)
+	}
+	c.Folders = append(slices.Insert(c.Folders, 0, collection.Folder{ID: 500, Path: "/storage/unseen"}), collection.Folder{ID: 501, Path: "/storage/large", Size: new(int64(2000))})
+	vm := NewQuick(c, quickContext(nil))
+	if len(vm.Folders) != shownFolders || vm.MoreFolders != "and 2 more" || vm.Folders[0].Path != format.Path("/storage/large") || slices.ContainsFunc(vm.Folders, func(f OwnFolderVM) bool { return f.Path == format.Path("/storage/unseen") }) {
+		t.Errorf("of %d folders, the card shows %d, first %+v, and %q", len(c.Folders), len(vm.Folders), vm.Folders[0].Path, vm.MoreFolders)
+	}
+	if !strings.HasPrefix(vm.Amount, format.Bytes(0)+" without 1 folder") {
+		t.Errorf("the amount is about the shown folders only: %q", vm.Amount)
+	}
+	if n := len(newFolderList(c, false).Folders); n != len(c.Folders) {
+		t.Errorf("Collection settings shows %d of %d folders", n, len(c.Folders))
 	}
 }
 

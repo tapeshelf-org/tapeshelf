@@ -32,6 +32,7 @@ const Name = "clean"
 // Drives is what the kind needs from *drives.Registry.
 type Drives interface {
 	Get(serial string) (drives.Drive, error)
+	List() []drives.Drive
 }
 
 // Kind implements job.Kind.
@@ -75,7 +76,7 @@ func (k *Kind) Describe(_ context.Context, raw json.RawMessage) (job.Description
 		return job.Description{}, fault.New(fault.Conflict, "The drive %s gets no jobs. Choose it first, then clean it.", d.Serial)
 	}
 	return job.Description{
-		Title:  strings.TrimSpace("Cleaning of the drive " + d.Vendor + " " + d.Model),
+		Title:  "Cleaning of the drive " + drives.Model(d, k.drives.List()),
 		Access: job.ReadTape,
 		Drive:  d.Serial,
 		Steps:  []string{job.StepClean},

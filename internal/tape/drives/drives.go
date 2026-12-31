@@ -45,6 +45,7 @@ package drives
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -168,6 +169,16 @@ func (d Drive) Replaced() bool { return !d.Chosen() && d.Version > 1 }
 // Forgotten says that the drive is gone and gets no jobs, such as a broken one that was
 // replaced. Nobody has to do anything about it.
 func (d Drive) Forgotten() bool { return !d.Chosen() && d.State == StateGone }
+
+// Model names a drive in a sentence: "HP Ultrium 3000". It has the serial number if among has
+// another drive of the same model that is not forgotten.
+func Model(d Drive, among []Drive) string {
+	model := func(d Drive) string { return strings.TrimSpace(d.Vendor + " " + d.Model) }
+	if slices.ContainsFunc(among, func(o Drive) bool { return o.Serial != d.Serial && model(o) == model(d) && !o.Forgotten() }) {
+		return strings.TrimSpace(model(d) + " " + d.Serial)
+	}
+	return model(d)
+}
 
 // Around returns the drives that are not forgotten.
 func Around(all []Drive) (some []Drive) {

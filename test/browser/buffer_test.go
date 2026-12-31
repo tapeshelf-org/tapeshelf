@@ -81,13 +81,16 @@ func TestSetUpABuffer(t *testing.T) {
 		t.Errorf("the setting is %q", got)
 	}
 
-	// The folder is there. What its disk can do depends on the computer.
-	s.must(os.Mkdir(s.staging, 0o700))
 	if !value[bool](p, shows(box, "nothing is mounted yet")) {
 		t.Error("the box does not say that there is no folder")
 	}
+
+	// The folder is there. What its disk can do depends on the computer. The event of the setting can
+	// come only now, and then the box knows the folder before the check.
+	s.must(os.Mkdir(s.staging, 0o700))
 	p.run(`document.querySelector("` + box + ` button").focus()`)
 	p.press(kb.Enter)
+	s.must(p.tab.Settle())
 	p.waitUntil("the folder is checked", `!(`+shows(box, "nothing is mounted yet")+`) && `+shows(box+" button", "Check again"))
 	if left, err := os.ReadDir(s.staging); err != nil || len(left) > 0 {
 		t.Errorf("the check has left %v, %v", left, err)

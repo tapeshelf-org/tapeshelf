@@ -29,6 +29,7 @@ type PageVM struct {
 	Shell                 layout.ShellVM
 	Scan, List, Undecided templ.Component
 	New                   ui.DialogBtnProps
+	Places                templ.Component // PlacesID
 	Dialog                templ.Component // the Chooser, or nil
 }
 

@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 31, 2026: 1597 decisions; 1573 with a test, 24 not testable here; none waits for an issue.
+As of December 31, 2026: 1600 decisions; 1576 with a test, 24 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -124,6 +124,7 @@ As of December 31, 2026: 1597 decisions; 1573 with a test, 24 not testable here;
 | Fill gaps is on by default. | `internal/collection` `TestCreateWithDefaults` |
 | A setting has the same words in the dialog for a new collection, on the settings page and on the card in the setup, and the dialog lacks only the name on the labels and the exporter. | `internal/web` `TestSettingsOfACollectionHaveTheSameWords` |
 | The places of the copies can be chosen for a new collection, and "Add a place" is there for whoever may add one. | `internal/web/pages/collections` `TestPlaceOfANewCollection`, `TestLinkToAddAPlace` |
+| A place that is added in another tab is on the list at once, and what is typed and chosen stays. | `test/browser` `TestPlaceFromAnotherTab` |
 | Snapshots every 1, 3 or 6 months, changes or everything; default 3 months, only changes. | `internal/collection` `TestSettingsAreChecked`, `TestKind`; `internal/web/pages/collections` `TestOptions` |
 | Tapes of a snapshot chain: 1 to 32, default 1, on the settings page and in the dialog for a new collection. | `internal/collection` `TestSettingsAreChecked`, `TestChainTapesOfStoredSettings`; `internal/api` `TestChainTapesInJSON`; `internal/web/pages/collections` `TestSettingsWithTheRealApplication`; `test/browser` `TestCollectionSettings` |
 | Previews only in Photos: 96 to 400 px, kept all, 10, 5, 1 years or none; default 256 px, all. | `internal/collection` `TestSettingsAreChecked`; `internal/web/pages/collections` `TestOptions` |
@@ -1353,6 +1354,7 @@ As of December 31, 2026: 1597 decisions; 1573 with a test, 24 not testable here;
 | Decision | Proved by |
 | --- | --- |
 | With `TAPESHELF_DRIVE_DEVICE=auto`, tapeshelf looks for drives every five seconds, so a drive connected later is found. | `internal/tape/drives` `TestLaterDriveIsNew` |
+| The title of a job about a drive has its serial number if there are two of the model. | `internal/tape/cleaning` `TestTitleNamesTheDrive` |
 | A drive has one name on every page, and Overview, Jobs and Drives say the same about its state, its tape and its job, with the same buttons. | `internal/web` `TestEveryPageSaysTheSameAboutADrive`, `TestEveryPageHasTheSameWordsForAJob` |
 | The page Drives shows each computer with a drive: address, connected since, versions, and how much was sent at which speed. | `internal/web/pages/settings` `TestComputers` (golden `computers-writing`) |
 | The version of tapeshelf on the computer stands next to the one of this tapeshelf. | `internal/web/pages/settings` `TestComputerTexts` |
@@ -1645,6 +1647,7 @@ As of December 31, 2026: 1597 decisions; 1573 with a test, 24 not testable here;
 | An installation from before this rule has its setup behind it if it has a collection or a tape. | `internal/store` `TestOldCatalogsHaveTheSetupBehindThem` |
 | The page Your data works while the first scan runs; sizes grow and say "so far". | `internal/web/pages/setup` `TestCollectionsDuringAScan`, `TestDataScan` |
 | "Scan now" starts the first scan; a scan can include cloud mounts when asked. | `internal/web/pages/setup` `TestDataActions` |
+| A collection card names the 100 largest folders and says how many more there are. | `internal/web/pages/collections` `TestQuickOfManyFolders` |
 | Each collection card saves every change at once; a change of another field is kept, the same field is refused, showing what is stored and what was typed. | `internal/web/pages/collections` `TestQuickAfterSomebodyElse`; `internal/collection` `TestUpdatesAtTheSameTime` |
 | One dialog chooses the folders of a collection, wherever somebody opens it, and no other page has a field for them. | `internal/web` `TestOneWayToChooseFolders`; `internal/web/pages/collections` `TestChooserDialog`; `internal/web/pages/setup` `TestDialogOverTheStep`, `TestGuessesLeadToTheDialog` |
 | Each folder in the dialog's tree says to whom it belongs, or that it is left out or not scanned, and why it cannot be ticked. | `internal/web/pages/collections` `TestTreeNotes`; `test/browser` `TestTreeChoosesSeveral` |

@@ -24,6 +24,7 @@ const (
 	FoldersNotScanned   = "not scanned"
 	FoldersNoCollection = "no collection"
 	FoldersLeftOut      = "left out"
+	FoldersNoSize       = "size not known" // the scan has counted nothing and could not read everything
 
 	FoldersChosenTitle = "Chosen folders"
 	FoldersNone        = "No folder is ticked"
@@ -50,6 +51,7 @@ const (
 
 	FoldersEmpty     = "Empty. Files that appear in it later go on tape."
 	FoldersUnseen    = "Not scanned yet. The next scan counts it."
+	FoldersUnread    = "The last scan could not read everything in it, so its size is not known."
 	FoldersCloud     = "On a cloud mount. Everything has to be downloaded to write it on tape, which is slow and can cost money."
 	FoldersDeep      = "Counted together with the folder around it."
 	FoldersFitsOn    = "It fits without another tape."

@@ -38,6 +38,7 @@ const (
 type SettingsPageVM struct {
 	Shell                           layout.ShellVM
 	Head, Scan, Folders, Form, Side templ.Component
+	Places                          templ.Component // PlacesID
 	Dialog                          templ.Component // the Chooser, or nil
 }
 

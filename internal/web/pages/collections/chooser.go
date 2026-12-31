@@ -15,6 +15,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
@@ -62,8 +63,10 @@ type Chooser struct {
 const (
 	// ChooserPlaceID is the ui.DialogPlace of a page with the dialog.
 	ChooserPlaceID = "collections-chooser-place"
-	chooserID      = "collections-chooser"
-	chooserTreeID  = "collections-chooser-tree"
+	// PlacesID is the fragment with the places for a copy, which a page with the dialog has too.
+	PlacesID      = "collections-places"
+	chooserID     = "collections-chooser"
+	chooserTreeID = "collections-chooser-tree"
 	// chosenID is a fragment without an event: nothing touches what somebody chooses there.
 	chosenID     = "collections-chooser-chosen"
 	newPreviewID = "collections-chooser-preview"
@@ -86,7 +89,7 @@ const (
 	fieldSuggestedKind = "suggested_kind"
 )
 
-// NewChooser registers the fragment of the dialog. now is time.Now, except in tests.
+// NewChooser registers the fragments of the dialog. now is time.Now, except in tests.
 func NewChooser(rd render.Renderer, live *sse.Live, a ChooserApp, now func() time.Time) *Chooser {
 	h := &Chooser{render: rd, live: live, app: a, now: now}
 	live.Add(chosenID, access.Read, func(ctx context.Context) (templ.Component, error) {
@@ -97,6 +100,10 @@ func NewChooser(rd render.Renderer, live *sse.Live, a ChooserApp, now func() tim
 		last, err := h.app.Scan(ctx)
 		return ChooserScan(newChooserScan(last, h.now())), err
 	})
+	live.Add(PlacesID, access.Read, func(ctx context.Context) (templ.Component, error) {
+		all, err := h.app.Places(ctx)
+		return Places(placeOptions(all, "")), err
+	}, events.PlacesChanged{})
 	return h
 }
 
@@ -240,6 +247,11 @@ func (h *Chooser) chosen(ctx context.Context, v url.Values, wrong problem) (vm C
 		return vm, err
 	}
 	if len(k.info.Folders) > 0 { // otherwise there is nothing to guess about
+		last, err := h.app.Scan(ctx)
+		if err != nil {
+			return vm, err
+		}
+		k.withoutUnread(unreadFolders(last, k.now))
 		s, err := h.app.Suggestions(ctx)
 		if err != nil {
 			return vm, err

@@ -80,6 +80,7 @@ const (
 // Drives is what the kind needs from *drives.Registry.
 type Drives interface {
 	Get(serial string) (drives.Drive, error)
+	List() []drives.Drive
 }
 
 // Kind implements job.Kind.
@@ -128,7 +129,7 @@ func (k *Kind) Describe(_ context.Context, raw json.RawMessage) (job.Description
 		return job.Description{}, fault.New(fault.Conflict, "The drive %s is only for reading, and the test writes to a tape. Change its role first.", d.Serial)
 	}
 	return job.Description{
-		Title:  strings.TrimSpace("Test of the drive " + d.Vendor + " " + d.Model),
+		Title:  "Test of the drive " + drives.Model(d, k.drives.List()),
 		Access: job.WriteNewTape,
 		Drive:  d.Serial,
 		Steps:  []string{job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize},

@@ -386,10 +386,7 @@ func newFields(idPrefix string, v url.Values, k around, wrong problem) FieldsVM 
 			f.Value = at[number-2]
 		}
 		f.Error = wrong.in(fieldCopyPlaces, f.Label)
-		f.Options = []OptionVM{{Label: copy.CollectionFieldPlaceOpen, Selected: f.Value == ""}}
-		for _, p := range k.places {
-			f.Options = append(f.Options, OptionVM{p.ID, p.Name, p.ID == f.Value})
-		}
+		f.Options = append([]OptionVM{{Label: copy.CollectionFieldPlaceOpen, Selected: f.Value == ""}}, placeOptions(k.places, f.Value)...)
 		vm.Places = append(vm.Places, f)
 	}
 	chosen, _ := last(v, fieldColour)
@@ -469,4 +466,12 @@ func newFolders(paths []string, includeSubfolders bool) []collection.NewFolder {
 func withSubfolders(v url.Values) bool {
 	include := truth(v, fieldInclude)
 	return include == nil || *include
+}
+
+// placeOptions are the places for a copy. chosen is the id of one, or "".
+func placeOptions(places []library.Place, chosen string) (all []OptionVM) {
+	for _, p := range places {
+		all = append(all, OptionVM{p.ID, p.Name, p.ID == chosen})
+	}
+	return all
 }

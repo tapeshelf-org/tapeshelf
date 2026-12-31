@@ -144,7 +144,7 @@ A Snapshot collection goes by dates and not by amounts; see [Snapshots](snapshot
 A collection keeps 1 copy at first: each file is on one tape. If that tape breaks, and the file is not on your NAS any more, it is gone. So tapeshelf suggests 2 copies for Archive and Photos.
 
 1. Open **Settings** on the card, and go to **Copies**.
-2. Choose "2 copies", and in "Copy 2 belongs at" the place for it. The best one is another house. If it is not on the list, **Add a place** opens **Places & trips** in another tab, where you type its name. It is on the list here after you have pressed **Save**.
+2. Choose "2 copies", and in "Copy 2 belongs at" the place for it. The best one is another house. If it is not on the list, **Add a place** opens **Places & trips** in another tab, where you type its name. It is on the list here at once.
 3. Press **Save**.
 
 You should see what is missing on the card, such as "copy 2 queued", or "copy 2 needs a blank tape". A full volume is copied from tape to tape, and an open one as soon as it is full. So each volume needs a second blank tape, and `/staging` needs room for everything that is on the tape if you have one drive ([Install](../install.md#3-make-the-folders), step 3). For Snapshot, the second copy works in [another way](snapshots.md#a-second-copy).

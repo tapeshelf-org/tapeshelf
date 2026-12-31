@@ -167,7 +167,7 @@ type ApartVM struct {
 	LeaveOut *ui.Action
 }
 
-// shownFolders is how many folders of a suggestion have a name on the page. There can be
+// shownFolders is how many folders of a suggestion or of a card have a name on the page. There can be
 // thousands of small ones.
 const shownFolders = 100
 

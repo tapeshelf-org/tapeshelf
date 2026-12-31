@@ -85,6 +85,17 @@ func unreadFolders(last scan.Status, now time.Time) map[string]string {
 	return all
 }
 
+// unreadIn says whether the last scan could not read a folder or something in it. If it has counted
+// nothing there, that is not the size. unread is from unreadFolders.
+func unreadIn(unread map[string]string, folder string) bool {
+	for path := range unread {
+		if within(folder, path) {
+			return true
+		}
+	}
+	return false
+}
+
 // ChooserScanVM leads to a new scan if the last one could not read something.
 type ChooserScanVM struct {
 	Text string // or "" if there is nothing to say
@@ -322,7 +333,11 @@ func (t *tree) item(n storage.Node) ui.TreeItemProps {
 		URL: routes.ChooserLevel(t.to, n.Path, "", 0), Loading: copy.FoldersReading,
 	}
 	vm.Apart, vm.Why = t.whyNot(n)
-	if n.Totals != nil {
+	switch {
+	case n.Totals == nil:
+	case *n.Totals == storage.Totals{} && unreadIn(t.unread, n.Path):
+		vm.Aside = copy.FoldersNoSize
+	default:
 		vm.Aside = format.Bytes(n.Totals.Bytes)
 	}
 	out := slices.ContainsFunc(t.excluded, func(e string) bool { return n.Path == e || strings.HasPrefix(n.Path, e+"/") })

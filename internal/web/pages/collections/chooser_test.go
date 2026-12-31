@@ -497,6 +497,41 @@ func TestTreeNotes(t *testing.T) {
 	}
 }
 
+// What the last scan could not read is not 0 B: neither in the tree nor among the chosen folders.
+func TestNoSizeOfWhatWasNotRead(t *testing.T) {
+	unread := map[string]string{"/storage/backups/host": "could not be read at 03:13, no permission"}
+	tr := &tree{excluded: []string{"/storage/backups"}, unread: unread, root: "/storage"}
+	for _, tt := range []struct {
+		path string
+		seen *storage.Totals
+		want string
+	}{
+		{"/storage/backups", &storage.Totals{}, "size not known"},
+		{"/storage/backups/host", &storage.Totals{}, "size not known"},
+		{"/storage/backups", &storage.Totals{Bytes: 1000, Files: 1}, "1.0 KB"},
+		{"/storage/backups/other", &storage.Totals{}, "0 B"},
+		{"/storage/back", &storage.Totals{}, "0 B"},
+		{"/storage/backups/host", nil, ""},
+	} {
+		if got := tr.item(storage.Node{Path: tt.path, Facts: storage.Facts{Totals: tt.seen}}).Aside; got != tt.want {
+			t.Errorf("%s with %+v has the size %q, want %q", tt.path, tt.seen, got, tt.want)
+		}
+	}
+
+	k := knownFolders{now: golden.Now, info: &collection.FoldersInfo{Folders: []collection.FolderInfo{
+		{Path: "/storage/backups", Amount: &catalog.Amount{}}, {Path: "/storage/empty", Amount: &catalog.Amount{}}, {Path: "/storage/films", Amount: &catalog.Amount{Files: 1, Bytes: 1000}},
+	}}}
+	k.withoutUnread(unread)
+	vm := newChosen(url.Values{}, k, problem{})
+	var got []string
+	for _, f := range vm.Folders {
+		got = append(got, f.Size+strings.Join(f.Notes, " "))
+	}
+	if want := []string{copy.FoldersUnread, copy.FoldersEmpty, "1.0 KB"}; !slices.Equal(got, want) || vm.Sum != "3 folders · 1.0 KB, without 1 folder that no scan has counted" {
+		t.Errorf("the chosen folders say %q and %q, want %q", got, vm.Sum, want)
+	}
+}
+
 // The notes say when the scan tried a folder, because it can be otherwise since then, and tell a
 // share that was away from a missing right.
 func TestUnreadFolders(t *testing.T) {
