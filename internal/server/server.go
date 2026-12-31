@@ -426,5 +426,5 @@ func Handler(gate *access.Gate, ui *web.Mux, api *api.API) http.Handler {
 	mux.Handle("/", ui)
 	mux.Handle("/api/", api)
 	mux.Handle("/healthz", api)
-	return requestid.Middleware(gate.Middleware(mux))
+	return web.EndSilentBodies(requestid.Middleware(gate.Middleware(mux)))
 }

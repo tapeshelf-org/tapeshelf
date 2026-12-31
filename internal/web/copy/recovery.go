@@ -805,6 +805,7 @@ const (
 	RecoverySetNotify      = "Notifications"
 	RecoverySetNoNotify    = "The addresses are on no tape, so nobody gets a message. Set them again and send a test message."
 	RecoverySetCommandNote = "A command that runs before the snapshot is on no tape. If there was one, type it again."
+	RecoverySetNoSignIn    = "There is none, so everybody who can reach this address can do everything, also erase tapes. What the tapes say about the sign-in does not count here. If there was one, set it again."
 	RecoverySetTokens      = "API tokens"
 	RecoverySetTokensNote  = "The old tokens do not work any more. Make new ones for your scripts."
 	RecoverySetTokensLink  = "Access"

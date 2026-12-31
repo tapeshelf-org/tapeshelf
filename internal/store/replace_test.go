@@ -235,16 +235,53 @@ func TestOpenCopy(t *testing.T) {
 		})
 	}
 
-	t.Run("with a token", func(t *testing.T) {
-		dir := copied(t)
-		change(t, dir, "INSERT INTO tokens VALUES ('tok_1', 'theirs', 'admin', x'00', 1, 1)")
-		got, err := OpenCopy(context.Background(), dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer got.Close()
-		if n := query[int](t, got.readers, "SELECT count(*) FROM tokens"); n != 0 {
-			t.Errorf("the copy brings %d tokens", n)
-		}
-	})
+	// Whatever somebody writes into a copy, it brings nothing that belongs on no tape. want is what
+	// becomes of it.
+	for name, test := range map[string]struct{ change, query, want string }{
+		"with a token": {"INSERT INTO tokens VALUES ('tok_1', 'theirs', 'admin', x'00', 1, 1)", "SELECT count(*) || '' FROM tokens", "0"},
+		"with an address for messages": {
+			`INSERT INTO settings VALUES ('notify.ntfy_url', '"https://ntfy.example/theirs"'), ('numbering.digits', '4')`,
+			"SELECT group_concat(key) FROM settings", "numbering.digits",
+		},
+		"with the log of a snapshot": {
+			`INSERT INTO jobs (id, kind, title, collection, tapes, params, added_by, automatic, state, rank, access, only_drive, created_at, finished_at)
+				VALUES (901, 'snapshot', '', '', '[]', '{}', '', 0, 'done', 1, 'new', '', 1, 1);
+			INSERT INTO job_log VALUES (901, 1, 1, 'theirs')`,
+			"SELECT count(*) || '' FROM job_log WHERE job = 901", "0",
+		},
+		"with the place of a photo": {
+			"INSERT INTO photo_details (content_id, version, taken, taken_from, latitude, longitude, with_gps) SELECT min(id), 1, 1, 0, 50.5, 19.5, 1 FROM contents",
+			"SELECT ifnull(latitude, 'none') || ' ' || ifnull(longitude, 'none') || ' ' || with_gps FROM photo_details", "none none 0",
+		},
+		"with a snapshot on no tape": {
+			"INSERT INTO snapshots (collection_id, job_id, taken_at) SELECT min(id), 901, 1 FROM collections",
+			"SELECT count(*) || '' FROM snapshots", "0",
+		},
+		"with a command":                    {theirs(`{"snapshot":{"every_months":6,"pre_command":"theirs"}}`), settingsOf, `{"snapshot":{"every_months":6}}`},
+		"with a command in capital letters": {theirs(`{"Snapshot":{"every_months":6,"PRE_command":"theirs"}}`), settingsOf, "{}"},
+		"with two commands":                 {theirs(`{"snapshot":{"pre_command":"","pre_command":"theirs"}}`), settingsOf, "{}"},
+		"with a command in two places":      {theirs(`{"snapshot":{"pre_command":""},"snapshot":{"pre_command":"theirs"}}`), settingsOf, "{}"},
+		"with a command that is escaped":    {theirs(`{"snapshot":{"pre\u005fcommand":"theirs"}}`), settingsOf, `{"snapshot":{}}`},
+		"with an escaped capital letter":    {theirs(`{"snapshot":{"pre\u005f\u0043ommand":"theirs"}}`), settingsOf, "{}"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := copied(t)
+			change(t, dir, test.change)
+			got, err := OpenCopy(context.Background(), dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer got.Close()
+			if is := query[string](t, got.readers, test.query); is != test.want {
+				t.Errorf("the copy brings %s, want %s", is, test.want)
+			}
+		})
+	}
+}
+
+const settingsOf = "SELECT settings FROM collections WHERE slug = 'theirs'"
+
+// theirs adds a snapshot collection with these settings.
+func theirs(settings string) string {
+	return "INSERT INTO collections (slug, name, kind, label_name, created_at, settings) VALUES ('theirs', 'Theirs', 'snapshot', 'Theirs', 1, '" + settings + "')"
 }

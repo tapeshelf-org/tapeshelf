@@ -194,6 +194,9 @@ func (r *Recovery) make(ctx context.Context, p plan) (_ *prepared, err error) {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, st.Close()) }()
+	if err := r.ownSignIn(ctx, st); err != nil {
+		return nil, err
+	}
 	current, err := settings.Open(ctx, r.Env, st)
 	if err != nil {
 		return nil, err

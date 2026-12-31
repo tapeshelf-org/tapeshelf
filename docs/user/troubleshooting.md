@@ -142,7 +142,7 @@ Every tape has a copy of the whole catalog from the day on which it was written.
 3. Press **Read this tape**. Reading the copy is short, but winding the tape is not. <!-- hardware: how long it takes to read the catalog from a full tape -->
 4. The page now has a list of your tapes. If one of them may have something newer, it asks for it. Insert it and press the button that begins with "I inserted". If you do not have it here, press the one that begins with "Skip". On any later day, choose the tape on **Tapes** and press **Add a check to the queue**.
 5. When no tape is asked for any more, tapeshelf starts again by itself, with your catalog. It then compares the catalog with the files on the NAS. You do not have to wait for that.
-6. Go through **Check the settings**. The addresses for messages, the commands before a snapshot and the API tokens are on no tape, because a tape can come into other hands. Set them again.
+6. Go through **Check the settings**. The addresses for messages, the commands before a snapshot and the API tokens are on no tape, because a tape can come into other hands. Set them again. The sign-in does not come from the tapes either: it is as this installation has it. If the page says **not set** beside **Sign-in**, everybody who can open tapeshelf can do everything, so [set it](../install.md#sign-in-through-a-reverse-proxy).
 7. Press **Finish**. Nothing is written to a tape by itself before that.
 
 You should see your collections on **Overview** and your tapes on **Tapes**, and [Find and restore](restore.md) finds your files again.

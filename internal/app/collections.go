@@ -68,7 +68,8 @@ func (a *App) UpdateCollection(ctx context.Context, id string, version int64, se
 		return nil, err
 	}
 	if set.Exporter != nil || set.Kind != nil {
-		err = a.exporterChanged(ctx, id)
+		// The change is stored, so what follows from it must not end when the client goes away.
+		err = a.exporterChanged(context.WithoutCancel(ctx), id)
 	}
 	return c, err
 }
@@ -123,6 +124,7 @@ func (a *App) ChooseItems(ctx context.Context, id string, request collection.Cho
 	if err != nil {
 		return nil, err
 	}
+	ctx = context.WithoutCancel(ctx) // the choice is stored, and the jobs follow also if the client goes away
 	following := slices.Concat(choice.Jobs, choice.RemovedJobs)
 	choice.Jobs, choice.RemovedJobs = nil, nil
 	for _, id := range following {

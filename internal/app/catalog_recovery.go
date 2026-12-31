@@ -121,6 +121,11 @@ func (a *App) compared(ctx context.Context, r *CatalogRecovery, begun bool) (err
 	if r.Again.Messages, err = a.Messages(ctx); err != nil {
 		return err
 	}
+	set, err := a.settings.Get(ctx)
+	if err != nil {
+		return err
+	}
+	r.Again.NoSignIn = set.Access.TrustedProxy.Value == ""
 	tokens, err := a.Tokens(ctx)
 	r.Again.Tokens = len(tokens)
 	return err

@@ -496,11 +496,12 @@ type CatalogRecovery struct {
 	Example bool
 }
 
-// SetAgain is what no tape has, with what there is of it by now.
+// SetAgain is what does not come back from a tape, with what there is of it by now.
 type SetAgain struct {
 	Writers  []drives.Drive          // the drives that write new tapes
 	Messages []Messages              // the ways on which messages go
 	Tokens   int                     // how many there are
+	NoSignIn bool                    // everybody who can reach this instance can do everything
 	Commands []collection.Collection // the snapshots without a command that runs before them
 	Photos   []collection.Collection // whose previews are made again
 }

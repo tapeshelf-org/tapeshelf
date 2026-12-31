@@ -48,6 +48,7 @@ var notInCopies = []string{
 
 // notOnTapes has what is removed in addition from a copy for a tape, because other people
 // keep tapes at other places. A backup on the NAS has it. TestCopyForTape looks for it.
+// OpenCopy removes it too: a tape can be from before a rule, or somebody has changed it.
 var notOnTapes = []string{
 	// Whoever knows the topic of ntfy reads every message and can send some. The address
 	// for mail is nobody's business either.
@@ -55,6 +56,9 @@ var notOnTapes = []string{
 	// A command can have a password in it. And a recovery must not run a command because a
 	// tape says so.
 	"UPDATE collections SET settings = json_remove(settings, '$.snapshot.pre_command') WHERE json_type(settings, '$.snapshot.pre_command') IS NOT NULL",
+	// encoding/json also finds the command under Pre_Command, and the last one of two. tapeshelf writes
+	// neither, so nothing is lost with the other settings.
+	"UPDATE collections SET settings = '{}' WHERE EXISTS (SELECT 1 FROM json_tree(collections.settings) WHERE lower(key) = 'pre_command')",
 	// The log of these jobs has what the command has written, and that can be a secret too.
 	"DELETE FROM job_log WHERE job IN (SELECT id FROM jobs WHERE kind = 'snapshot')",
 	// The job that describes a tape has read its snapshot back already. Whoever recovers the
@@ -156,19 +160,22 @@ func strip(ctx context.Context, path string, also []string) (err error) {
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
 	db.SetMaxOpenConns(1)
-	return inTx(ctx, db, "BEGIN", func(c *sql.Conn) error {
-		for _, table := range notInCopies {
-			if _, err := c.ExecContext(ctx, "DELETE FROM "+table); err != nil {
-				return err
-			}
+	return inTx(ctx, db, "BEGIN", func(c *sql.Conn) error { return remove(ctx, c, also) })
+}
+
+// remove empties the tables of notInCopies and carries out the statements, in the transaction of c.
+func remove(ctx context.Context, c *sql.Conn, also []string) error {
+	for _, table := range notInCopies {
+		if _, err := c.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+			return err
 		}
-		for _, statement := range also {
-			if _, err := c.ExecContext(ctx, statement); err != nil {
-				return err
-			}
+	}
+	for _, statement := range also {
+		if _, err := c.ExecContext(ctx, statement); err != nil {
+			return err
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // Size returns how many bytes the database takes, without its log.

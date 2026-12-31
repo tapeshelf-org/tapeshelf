@@ -183,3 +183,68 @@ func TestNotificationsStay(t *testing.T) {
 		}
 	})
 }
+
+// Who may enter is decided here, whatever the tape says about it, and also if nobody has decided it yet.
+func TestTheSignInStays(t *testing.T) {
+	t.Parallel()
+	const (
+		none  = ""
+		old   = `access.proxy_only=false access.trusted_proxy="192.0.2.1" access.user_header="X-Old"`
+		other = `access.trusted_proxy="192.0.2.2"`
+	)
+	for name, test := range map[string]struct {
+		tape, here string
+		env        []string // of the new instance
+	}{
+		"other values on the tape": {tape: old, here: other},
+		"none on the tape":         {tape: none, here: other},
+		"none here":                {tape: old, here: none},
+		"none at all":              {tape: none, here: none},
+		// Without the proxy of this instance, nobody could sign in, and tapeshelf would not start.
+		"together with a variable": {tape: none, here: other, env: []string{"TAPESHELF_PROXY_ONLY=true"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			with(t, func(r *rig) {
+				set := func(all string) {
+					r.must(r.store.WriteTx(r.Context(), func(q *gen.Queries) error {
+						for one := range strings.FieldsSeq(all) {
+							key, value, _ := strings.Cut(one, "=")
+							if err := q.SetSetting(r.Context(), gen.SetSettingParams{Key: key, Value: value}); err != nil {
+								return err
+							}
+						}
+						return nil
+					}))
+				}
+				is := func(when string) {
+					r.Helper()
+					rows, err := r.store.Read().ListSettings(r.Context())
+					r.must(err)
+					var all []string
+					for _, s := range rows {
+						if strings.HasPrefix(s.Key, "access.") {
+							all = append(all, s.Key+"="+s.Value)
+						}
+					}
+					if got := strings.Join(all, " "); got != test.here {
+						r.Errorf("%s, the sign-in is %s, want %s", when, got, test.here)
+					}
+				}
+				set(test.tape)
+				tp := r.one()
+				r.lose()
+				set(test.here)
+				r.env = test.env
+				r.restart()
+				r.read(tp)
+				if s := r.has(true, "T001 source"); !s.InUse {
+					r.Errorf("the recovered catalog is not in use: %+v", s)
+				}
+				is("after the recovery")
+				r.must(r.recovery.StartFresh(r.Context(), Word))
+				r.wait(time.Second)
+				is("after FRESH")
+			})
+		})
+	}
+}

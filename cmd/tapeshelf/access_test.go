@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/api"
@@ -419,5 +420,26 @@ func TestLifeOfATokenOnThePage(t *testing.T) {
 	}
 	if got := use("GET", "/api/v1/me"); got != http.StatusUnauthorized {
 		t.Errorf("with the revoked token: %d, want 401", got)
+	}
+}
+
+// limited is an answer of a server whose reading can have a deadline.
+type limited struct {
+	*httptest.ResponseRecorder
+	until time.Time
+}
+
+func (l *limited) SetReadDeadline(until time.Time) error { l.until = until; return nil }
+
+// The server waits for the body of a request that is refused too, so its limit is outside the gate.
+func TestARefusedBodyHasALimit(t *testing.T) {
+	t.Parallel()
+	i := newInstance(t, "TAPESHELF_TRUSTED_PROXY="+proxyAddress)
+	r := httptest.NewRequest("POST", "http://nas.lan:8420/api/v1/scan", strings.NewReader("{}"))
+	r.RemoteAddr = otherAddress + ":4000"
+	rec := &limited{ResponseRecorder: httptest.NewRecorder()}
+	i.handler.ServeHTTP(rec, r)
+	if rec.Code != http.StatusUnauthorized || rec.until.IsZero() {
+		t.Errorf("the status is %d, and the body may come until %s", rec.Code, rec.until)
 	}
 }

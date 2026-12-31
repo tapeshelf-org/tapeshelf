@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 31, 2026: 1600 decisions; 1576 with a test, 24 not testable here; none waits for an issue.
+As of December 31, 2026: 1602 decisions; 1578 with a test, 24 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -261,7 +261,7 @@ As of December 31, 2026: 1600 decisions; 1576 with a test, 24 not testable here;
 | A cancelled job leaves no snapshot. | `internal/collection/archiving` `TestInterruptedSnapshot` (case "cancel"), `TestEverythingIsThereAlready` |
 | The command is one line, killed after an hour with all it started; a failure stops before any tape. | `internal/collection/archiving` `TestCommandEndsWithItsGroup`, `TestCommandBeforeSnapshot`; `internal/collection` `TestSettingsAreChecked` |
 | The log keeps the last 20 output lines; neither command nor log is ever on a tape. | `internal/collection/archiving` `TestOutputOfCommandIsLimited`; `internal/store` `TestCopyForTape` |
-| The command comes only from the collection's settings, never from a scan or a tape. | `internal/store` `TestCopyForTape` |
+| The command comes only from the collection's settings, never from a scan or a tape. | `internal/store` `TestCopyForTape`, `TestOpenCopy` |
 | The next snapshot is on the same day 1, 3 or 6 months on at 02:00, last day of short months, 03:00 on DST. | `internal/schedule` `TestMonthly`; `internal/collection/snapshotting` `TestEndOfTheMonth` |
 | The last complete snapshot counts, however it began; nothing is made up. | `internal/collection/snapshotting` `TestByHand`, `TestOneAfterTheOther` |
 | The scheduled job is queued from the start, follows scans and settings, and is promised no tape. | `internal/collection/snapshotting` `TestTheJobFollows`, `TestWithoutATape` |
@@ -1012,10 +1012,12 @@ As of December 31, 2026: 1600 decisions; 1576 with a test, 24 not testable here;
 | Meanwhile nothing goes on tape by itself; Jobs says "waits for the NAS"; by hand it goes. | `internal/collection/archiving` `TestSnapshotAfterARecovery`; `internal/web/pages/jobs` `TestNewNotQueued`; `test/e2e` `TestRecoverTheCatalog` |
 | Another share or NAS at the same place is accepted per folder, and restores go there. | `internal/scan` `TestAnotherNASAfterARecovery`, `TestSomeFoldersAreNotThereAfterARecovery`; `internal/collection/restoring` `TestToAnotherNASAfterARecovery` |
 | A folder now at another path is recognised as moved once that path is added. | `internal/scan` `TestAnotherPathAfterARecovery` |
-| The page lists what to set again; addresses, tokens and drive roles set meanwhile stay. | `internal/recovery` `TestNotificationsStay`, `TestTokensAndDrives`; `internal/web/pages/recovery` `TestSteps` |
+| The page lists what to set again, also a missing sign-in; addresses, the sign-in, tokens and drive roles set meanwhile stay. | `internal/recovery` `TestNotificationsStay`, `TestTheSignInStays`, `TestTokensAndDrives`; `internal/web/pages/recovery` `TestSteps` (case "not there") |
 | "Finish" works once the catalog is in place, also during the comparison; nothing starts by itself before. | `test/browser` `TestTheWholeRecovery`; `internal/collection` `TestNothingIsDueDuringTheSetup` |
 | After a restart the page is at the same step, and an interrupted comparison begins again. | `internal/recovery` `TestComparesAfterARestart`, `TestGoesOnAfterAPowerCut` |
 | Tokens, addresses and snapshot commands do not come back. | `internal/store` `TestCopyForTape`; `internal/recovery` `TestTokensAndDrives` |
+| None of them is taken from a tape that has them all the same; a backup keeps addresses and commands. | `internal/store` `TestOpenCopy`, `TestCopyForTape` |
+| After a recovery or FRESH, the sign-in is as this instance had it, also if it had none, whatever the tape says. | `internal/recovery` `TestTheSignInStays` |
 | Previews are made again from the NAS or loaded from a tape. | `test/e2e` `TestPreviewsAfterARecovery` |
 | From a list alone come files, tapes and the collection with its kind, nothing more; the page names collections without folders. | `internal/recovery` `TestRecoverWithoutCopies`, `TestRecoverPartsAndVersions`; `internal/web/pages/recovery` `TestSteps` (case "lists") |
 | After the setup there is no FRESH; a left-out or unknown tape still adds its own files. | `internal/recovery` `TestStartFresh`, `TestUnknownTapesAfterTheSetup` |

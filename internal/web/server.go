@@ -23,6 +23,10 @@ import (
 // waits before it kills a container.
 var stopLimits = limits{spare: 250 * time.Millisecond, requests: 5 * time.Second, cutOff: 2 * time.Second}
 
+// idleTime is how long a connection may stay open without a request. Reverse proxies keep theirs for up to
+// two minutes, and one that uses a connection at the moment when it is closed here gets an error.
+const idleTime = 3 * time.Minute
+
 type limits struct {
 	spare    time.Duration // for a connection whose first request is not there yet
 	requests time.Duration // for the requests that run
@@ -45,10 +49,12 @@ func serve(ctx context.Context, log *slog.Logger, ln net.Listener, h http.Handle
 	requests, cancelRequests := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelRequests()
 	conns := connections{state: map[net.Conn]http.ConnState{}, changed: make(chan struct{}, 1)}
-	// There is no write timeout because SSE responses stay open.
+	// There is no write timeout because SSE responses stay open, and no read timeout because an upload
+	// may be slow. EndSilentBodies has the limit for one that does not come.
 	srv := &http.Server{
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       idleTime,
 		// Event streams never finish, so they end as soon as ctx does.
 		BaseContext: func(net.Listener) context.Context { return eventstream.WithStop(requests, ctx) },
 		ConnState:   conns.note,

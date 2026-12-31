@@ -1,7 +1,9 @@
 package remote
 
 import (
+	"bytes"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -169,6 +171,37 @@ func TestARevokedKnock(t *testing.T) {
 		wantCode(t, err, fault.Conflict, "was revoked")
 		if hash != (access.TokenHash{}) {
 			t.Error("the hash of a revoked token is there")
+		}
+	})
+}
+
+// A computer that has a line already can fill neither the log nor the pages either, whatever it says about
+// itself and also with a token that was revoked.
+func TestAFloodWithOneToken(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		h := newHubRig(t)
+		var log bytes.Buffer
+		h.hub.o.Log = slog.New(slog.NewTextHandler(&log, nil))
+		told := 0
+		h.hub.Tell(func() { told++ })
+		flood := func(minutes int) {
+			for i := range minutes * 60 {
+				_ = h.knock("unknown", fmt.Sprint("a", i), fmt.Sprintf("192.0.2.%d", i%4))
+				_ = h.hub.Knock(Arrival{From: "198.51.100.7:50112"}, Stranger{Hash: access.HashOf("revoked"), Revoked: time.Now().Add(-time.Hour), Token: "old"})
+				time.Sleep(time.Second)
+			}
+		}
+		flood(1)
+		if lines := strings.Count(log.String(), "was refused"); told != 2 || lines != 2 {
+			t.Errorf("in the first minute, the pages were told %d times, and the log has %d lines", told, lines)
+		}
+		if k := h.hub.State().Knocks; len(k) != 2 || k[0].Name != "a59" || k[0].From != "192.0.2.3" || time.Since(k[0].Last) != time.Second {
+			t.Errorf("the list does not have the last try: %+v", k)
+		}
+		flood(3)
+		if lines := strings.Count(log.String(), "was refused"); told != 8 || lines != 8 {
+			t.Errorf("after four minutes, the pages were told %d times, and the log has %d lines", told, lines)
 		}
 	})
 }

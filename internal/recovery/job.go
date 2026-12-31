@@ -429,6 +429,9 @@ func (w *work) withoutCopy(ctx context.Context, c *collected, path string, err e
 
 // describe fills in what c says about the copy of the catalog.
 func (w *work) describe(ctx context.Context, st *store.Store, c *collected) error {
+	if err := w.ownSignIn(ctx, st); err != nil {
+		return err
+	}
 	// What is stored on the tape must be acceptable here, or the instance could not start.
 	current, err := settings.Open(ctx, w.Env, st)
 	if err != nil {

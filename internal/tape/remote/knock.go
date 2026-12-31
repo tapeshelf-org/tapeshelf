@@ -63,6 +63,7 @@ func (k Knock) CanBeAccepted() bool { return k.Revoked.IsZero() && k.Accepted.Is
 type knocking struct {
 	Knock
 	hash access.TokenHash
+	told time.Time // when the log and the pages have heard of a refusal the last time
 }
 
 // Stranger is what is known of a token that is not valid.
@@ -89,13 +90,16 @@ func (h *Hub) Knock(a Arrival, s Stranger) error {
 		}
 	}
 	h.mu.Lock()
-	listed := h.note(k, s.Hash)
-	quiet := false
-	if !listed { // a flood fills neither the log nor the pages
-		quiet = now.Sub(h.crowded) < time.Minute
-		if !quiet {
-			h.crowded = now
-		}
+	told := h.note(k, s.Hash)
+	listed := told != nil
+	if !listed {
+		told = &h.crowded
+	}
+	// A flood fills neither the log nor the pages, also one with a token that has a line. If something about
+	// that changes within the minute, an open page has the old ID, with which nobody accepts anything.
+	quiet := now.Sub(*told) < time.Minute
+	if !quiet {
+		*told = now
 	}
 	h.mu.Unlock()
 
@@ -127,13 +131,14 @@ func claim(text string) string {
 	return strings.TrimSpace(string(runes[:min(len(runes), longestClaim)]))
 }
 
-// note puts a knock into the list, or renews its line. It is false if there is no room. It needs mu.
-func (h *Hub) note(k Knock, hash access.TokenHash) bool {
+// note puts a knock into the list, or renews its line. It returns knocking.told of the line, or nil if there
+// is no room. It needs mu, and so does the use of what it returns.
+func (h *Hub) note(k Knock, hash access.TokenHash) (told *time.Time) {
 	h.forget(k.Last)
 	if i := slices.IndexFunc(h.knocks, func(o knocking) bool { return o.hash == hash }); i >= 0 {
 		old := &h.knocks[i]
 		if !old.Accepted.IsZero() && k.Revoked.IsZero() {
-			return true // this request was judged a moment before somebody accepted the computer
+			return &old.told // this request was judged a moment before somebody accepted the computer
 		}
 		k.ID, k.First, k.Before = old.ID, old.First, old.Before
 		if where(old.Knock) != where(k) {
@@ -143,7 +148,7 @@ func (h *Hub) note(k Knock, hash access.TokenHash) bool {
 			k.ID = newKnockID()
 		}
 		old.Knock = k
-		return true
+		return &old.told
 	}
 	same := 0
 	for _, o := range h.knocks {
@@ -152,14 +157,14 @@ func (h *Hub) note(k Knock, hash access.TokenHash) bool {
 		}
 	}
 	if len(h.knocks) >= mostKnocks || same >= mostFrom {
-		return false
+		return nil
 	}
 	k.ID = newKnockID()
-	h.knocks = append(h.knocks, knocking{k, hash})
+	h.knocks = append(h.knocks, knocking{Knock: k, hash: hash})
 	if h.fading == nil && h.ctx.Err() == nil {
 		h.fading = time.AfterFunc(knockLife, h.fade)
 	}
-	return true
+	return &h.knocks[len(h.knocks)-1].told
 }
 
 func newKnockID() string { return "knock_" + strings.ToLower(rand.Text()[:12]) }

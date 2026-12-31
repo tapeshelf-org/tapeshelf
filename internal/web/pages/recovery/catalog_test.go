@@ -76,7 +76,7 @@ func missed(folders ...string) func(*progress) {
 		matched(p)
 		p.NotFound, p.Waiting = folders, catalog.Amount{Files: 12, Bytes: 34_000_000_000}
 		p.Again = app.SetAgain{
-			Messages: []app.Messages{{Channel: "ntfy"}, {Channel: "email"}}, Tokens: 1,
+			Messages: []app.Messages{{Channel: "ntfy"}, {Channel: "email"}}, Tokens: 1, NoSignIn: true,
 			Commands: []collection.Collection{{ID: "projects-docs", Name: "Projects & docs"}}, Photos: []collection.Collection{{ID: "photos", Name: "Photos"}},
 		}
 	}

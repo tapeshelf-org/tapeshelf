@@ -815,7 +815,7 @@ If the drive is in another computer, that one goes on to connect with the token 
 
 [product.md](product.md#recovering-the-catalog), "Recovering the catalog", says what comes back and what does not.
 
-When no tape is asked for any more, tapeshelf compares the catalog with the files in `/storage`. It opens none that has the known size and time. The last step on the page lists what is on no tape, with links: the addresses for notifications, the commands before a snapshot, and the API tokens. Then press Finish. Nothing is written to a tape by itself before that. You do not have to wait for the comparison.
+When no tape is asked for any more, tapeshelf compares the catalog with the files in `/storage`. It opens none that has the known size and time. The last step on the page lists what does not come back from a tape, with links: the addresses for notifications, the commands before a snapshot, the sign-in if there is none, and the API tokens. Then press Finish. Nothing is written to a tape by itself before that. You do not have to wait for the comparison.
 
 On the page Jobs, the job that wrote the tape is done if it had nothing left to write, and its log says that the catalog comes from its copy. To be certain of the tape, add a check of it to the queue later: the button is on the page of the tape. Jobs that were not finished when that copy was made are cancelled. What they were to write waits again.
 

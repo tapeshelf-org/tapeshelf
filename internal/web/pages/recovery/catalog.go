@@ -470,6 +470,10 @@ func newCheckStep(p progress, now time.Time) StepVM {
 		add(SettingVM{copy.RecoverySetCommand(c.Name), copy.RecoverySetCommandNote, copy.RecoverySetLook, ui.Muted, ui.Link{Label: copy.RecoverySetOpen, Href: routes.CollectionSettings(c.ID)}})
 	}
 
+	if p.Again.NoSignIn {
+		add(SettingVM{copy.SettingsSignIn, copy.RecoverySetNoSignIn, copy.RecoverySetMissing, ui.Warn, ui.Link{Label: copy.RecoverySetTokensLink, Href: routes.SettingsAccess()}})
+	}
+
 	tokens := SettingVM{copy.RecoverySetTokens, copy.RecoverySetTokensNote, copy.RecoverySetLook, ui.Muted, ui.Link{Label: copy.RecoverySetTokensLink, Href: routes.SettingsAccess()}}
 	if n := p.Again.Tokens; n > 0 {
 		tokens.Text, tokens.Pill, tokens.Tone = copy.RecoverySetTokensMade(format.CountOf(n, "token", "tokens")), copy.RecoverySetOK, ui.Ok

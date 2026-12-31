@@ -23,8 +23,8 @@ var ErrForeign = errors.New("the database is not from tapeshelf")
 // OpenCopy opens a copy of a catalog that lies under the name FileName in dir, where nothing
 // else is. The copy comes from a tape, so anybody can have written it: it is read once from
 // the beginning to the end before anything uses it, and it may have no table, trigger or
-// index that the migrations do not make. Then it gets the migrations that it lacks. The
-// tables that are in no copy are emptied, or a tape could bring a token with it.
+// index that the migrations do not make. Then it gets the migrations that it lacks, and
+// loses everything that CopyForTape leaves out, or a tape could bring a token or a command with it.
 //
 // The error can be ErrDamaged, ErrNewerDatabase or ErrForeign. The files in dir are of no use
 // after an error.
@@ -38,14 +38,7 @@ func OpenCopy(ctx context.Context, dir string) (*Store, error) {
 	}
 	err = s.sameSchema(ctx, dir)
 	if err == nil {
-		err = inTx(ctx, s.writer, "BEGIN IMMEDIATE", func(c *sql.Conn) error {
-			for _, table := range notInCopies {
-				if _, err := c.ExecContext(ctx, "DELETE FROM "+table); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
+		err = inTx(ctx, s.writer, "BEGIN IMMEDIATE", func(c *sql.Conn) error { return remove(ctx, c, notOnTapes) })
 	}
 	if err != nil {
 		return nil, errors.Join(reasonOf(err), s.Close())

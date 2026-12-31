@@ -198,7 +198,8 @@ func TestCopyForTape(t *testing.T) {
 		copy     func(context.Context, string) error
 		secrets  int
 		position string
-	}{"backup": {s.CopyTo, 4, "50.5"}, "tape": {s.CopyForTape, 0, "none"}} {
+		private  string // the addresses and commands that a recovery with this copy finds
+	}{"backup": {s.CopyTo, 4, "50.5", "2 1"}, "tape": {s.CopyForTape, 0, "none", "0 0"}} {
 		dir := t.TempDir()
 		path := filepath.Join(dir, FileName)
 		if err := test.copy(t.Context(), path); err != nil {
@@ -219,6 +220,8 @@ func TestCopyForTape(t *testing.T) {
 			"SELECT settings FROM collections WHERE id = 1":                               "{}",
 			"SELECT text FROM job_log WHERE job = 902":                                    "Done.",
 			"SELECT ifnull(latitude, 'none') FROM photo_details":                          test.position,
+			`SELECT (SELECT count(*) FROM settings WHERE key GLOB 'notify.*') || ' ' ||
+				(SELECT count(settings ->> '$.snapshot.pre_command') FROM collections)`: test.private,
 		} {
 			if got := query[string](t, copied.readers, q); got != want {
 				t.Errorf("%s: %s = %q, want %q", name, q, got, want)

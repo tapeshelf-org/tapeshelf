@@ -74,6 +74,9 @@ func (r *Recovery) complete(ctx context.Context, dir string, p *prepared) (err e
 		return err
 	}
 	defer func() { err = errors.Join(err, st.Close()) }()
+	if err := r.ownSignIn(ctx, st); err != nil {
+		return err
+	}
 	if err := r.carryOver(ctx, st); err != nil {
 		return err
 	}
@@ -118,11 +121,44 @@ func (r *Recovery) complete(ctx context.Context, dir string, p *prepared) (err e
 	return nil
 }
 
+// ownSignIn gives a catalog from a tape the settings of the sign-in that this instance has, and no
+// others, also if it has none. Who may enter belongs to the instance: the proxy of the lost one may be
+// gone, and an instance that has a sign-in must not lose it because the lost one had none.
+//
+// Call it before settings.Open: a value from the environment can be valid only together with these.
+func (r *Recovery) ownSignIn(ctx context.Context, st *store.Store) error {
+	here, err := r.Store.Read().ListSettings(ctx)
+	if err != nil {
+		return err
+	}
+	return st.WriteTx(ctx, func(q *gen.Queries) error {
+		there, err := q.ListSettings(ctx)
+		if err != nil {
+			return err
+		}
+		for _, s := range there {
+			if strings.HasPrefix(s.Key, "access.") {
+				if err := q.DeleteSetting(ctx, s.Key); err != nil {
+					return err
+				}
+			}
+		}
+		for _, s := range here {
+			if strings.HasPrefix(s.Key, "access.") {
+				if err := q.SetSetting(ctx, gen.SetSettingParams(s)); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
 // carryOver keeps what belongs to this instance and not to the catalog: the tokens, also those that
 // were revoked and those that somebody has accepted from a computer that had them already, and the
 // addresses for notifications, which are on no tape, so that a script that recovers the catalog
 // can go on and nobody sets them twice; and which drive gets the jobs, because the one of the
-// lost instance may be gone.
+// lost instance may be gone. The sign-in is a matter of ownSignIn.
 func (r *Recovery) carryOver(ctx context.Context, st *store.Store) error {
 	tokens, err := r.Store.Read().ListTokens(ctx)
 	if err != nil {
