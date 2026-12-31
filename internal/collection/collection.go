@@ -62,6 +62,13 @@ type Collection struct {
 	NextSnapshot time.Time
 }
 
+// Unscanned says whether a folder has no size, because no scan has gone through it since somebody has
+// added it. Then the Statistics lack its files, and the next scan counts them: every scan looks into the
+// folders of collections, also on a cloud mount.
+func (c Collection) Unscanned() bool {
+	return slices.ContainsFunc(c.Folders, func(f Folder) bool { return f.Size == nil })
+}
+
 // State says whether tapeshelf archives a collection.
 type State string
 

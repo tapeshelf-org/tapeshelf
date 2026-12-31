@@ -66,8 +66,11 @@ const (
 	OverviewOnTapeNone     = "Nothing yet"
 	OverviewOnTapeBegun    = "the first tape has begun"
 	OverviewOnTapeNoTape   = "the first tape is still to come"
+	OverviewOnTapeNoneLeft = "Nothing left"
+	OverviewNoneLeft       = "the earlier tapes are lost or do not count any more"
 	OverviewWaiting        = "Waiting to be written"
 	OverviewWaitingNone    = "Nothing"
+	OverviewWaitingUnknown = "Not known"
 	OverviewWaitingAllDone = "everything in your collections is on tape"
 	OverviewWaitingNowhere = "there are no collections yet"
 	OverviewOneCopy        = "Only one copy"
@@ -100,8 +103,6 @@ func OverviewShouldHaveMore(n string) string {
 
 func OverviewOnePlace(size string) string { return size + " has every copy in one place" }
 
-// OverviewPlanned says how many of the blank tapes the queue needs. all means that no
-// tape is left over.
 // OverviewBlankInDrive stands beside a number of blank tapes that has too few.
 func OverviewBlankInDrive(n string, one bool) string {
 	if one {
@@ -110,6 +111,8 @@ func OverviewBlankInDrive(n string, one bool) string {
 	return n + " are in drives"
 }
 
+// OverviewPlanned says how many of the blank tapes the queue needs. all means that no
+// tape is left over.
 func OverviewPlanned(n string, all bool) string {
 	if all {
 		return "all " + n + " planned"
@@ -221,6 +224,7 @@ const (
 const (
 	OverviewNextUp     = "Next up"
 	OverviewNextNone   = "No tape is needed, and nothing has to be bought."
+	OverviewNextUnseen = "No tape is needed for what was scanned. Some folders were not scanned yet."
 	OverviewNotified   = "You'll get a notification."
 	OverviewAdvice     = "Tape is your long-term layer. Files you change every day also need a daily backup on a disk or in the cloud: tape is too slow for that."
 	OverviewAllInJobs  = "Open Jobs"

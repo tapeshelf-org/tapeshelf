@@ -125,6 +125,15 @@ type DrivesVM struct {
 type NextVM struct {
 	Entries []EntryVM
 	More    string // how many more tapes the queue needs, or ""
+	None    string // in place of Entries
+}
+
+// noneNext is what to say if nobody has to do anything.
+func noneNext(o app.Overview) string {
+	if o.Unscanned > 0 {
+		return copy.OverviewNextUnseen
+	}
+	return copy.OverviewNextNone
 }
 
 type EntryVM struct {
@@ -232,6 +241,9 @@ func onTape(o app.Overview) ui.TileProps {
 		if o.Volumes+o.Begun > 0 {
 			t.Note = copy.OverviewOnTapeBegun
 		}
+		if o.NoneLeft {
+			t.Value, t.Note = copy.OverviewOnTapeNoneLeft, copy.OverviewNoneLeft
+		}
 	}
 	return t
 }
@@ -241,6 +253,11 @@ func waiting(o app.Overview) ui.TileProps {
 	if o.Waiting == 0 {
 		t.Value, t.Note = copy.OverviewWaitingNone, copy.OverviewWaitingAllDone
 		switch {
+		case o.Unscanned > 0:
+			t.Value, t.Note = copy.OverviewWaitingUnknown, copy.SomeUnscanned
+			if o.Later > 0 {
+				t.Note = format.Dots(t.Note, copy.OverviewWaitingLater(copy.AtLeast(format.Bytes(o.Later))))
+			}
 		case o.Later > 0:
 			t.Note = copy.OverviewWaitingLater(format.Bytes(o.Later))
 		case o.Collections == 0:
@@ -253,6 +270,14 @@ func waiting(o app.Overview) ui.TileProps {
 	if o.NewVolumes > 0 {
 		t.Note = format.Dots(t.Note, copy.OverviewNewVolumes(format.CountOf(o.NewVolumes, "new volume", "new volumes")))
 	}
+	return partly(t, o)
+}
+
+// partly is for the amount of what waits. While a folder was not scanned, it is only what is known.
+func partly(t ui.TileProps, o app.Overview) ui.TileProps {
+	if o.Unscanned > 0 {
+		t.Value, t.Note = copy.AtLeast(t.Value), format.Dots(t.Note, copy.SomeUnscanned)
+	}
 	return t
 }
 
@@ -263,6 +288,9 @@ func oneCopy(o app.Overview) ui.TileProps {
 		t.Value, t.Note = copy.OverviewOneCopyEmpty, copy.OverviewOnTapeNoTape
 		if o.Volumes+o.Begun > 0 {
 			t.Note = copy.OverviewOnTapeBegun
+		}
+		if o.NoneLeft {
+			t.Note = copy.OverviewNoneLeft
 		}
 		return t
 	case o.OneCopy == 0:
@@ -391,7 +419,7 @@ func newRow(c collection.Collection, d rowData) RowVM {
 	}
 	switch size := format.Bytes(c.Statistics.Bytes); {
 	case d.known.Scanning || jobs.NeverScanned(c): // the state has it, or nobody knows it
-	case jobs.Unscanned(c):
+	case c.Unscanned():
 		facts = append(facts, copy.ScanSoFar(size))
 	default:
 		facts = append(facts, size)
@@ -536,7 +564,7 @@ func newDrives(list []drives.Drive, hub remote.HubState, under []job.Job, now ti
 const shownEntries = 3
 
 func newNext(o app.Overview, now time.Time) NextVM {
-	var vm NextVM
+	vm := NextVM{None: noneNext(o)}
 	add := func(id string, e EntryVM) {
 		e.ID = nextID + "-" + id
 		vm.Entries = append(vm.Entries, e)

@@ -43,6 +43,22 @@ const loadTimeout = 10 * time.Second
 // for each of two million files of a tape can take more than ten seconds.
 const ownTimeout = time.Minute
 
+// failures has when the fragments of a stream could not be loaded, for those whose last update failed.
+type failures map[string]time.Time
+
+// failsAgain is how long after a failure another one says that it was not over at once. A page that is told
+// to load itself again keeps its stream if it is in the background, and may be good again since.
+const failsAgain = time.Minute
+
+// first notes how an update of a fragment went, and says whether it is the first one that failed.
+func (l failures) first(id string, failed bool, now time.Time) bool {
+	last, again := l[id]
+	if delete(l, id); failed {
+		l[id] = now
+	}
+	return failed && (!again || now.Sub(last) > failsAgain)
+}
+
 // maxShown is far more than any page has. Arguments can be made up, and every event
 // loads all fragments of a stream again.
 const maxShown = 50
@@ -446,7 +462,7 @@ func (l *Live) Events(w http.ResponseWriter, r *http.Request) {
 		}
 		shown = append(shown, f)
 	}
-	failed := map[string]bool{} // the fragments that could not be loaded the last time
+	failed := failures{}
 	l.streams.Serve(w, r, func(waiting []events.Message) []eventstream.Message {
 		var html strings.Builder
 		for _, f := range shown {
@@ -460,8 +476,7 @@ func (l *Live) Events(w http.ResponseWriter, r *http.Request) {
 			part := l.current(r, f, newest)
 			// What the page has is better than a message about something that can be over at once. So the
 			// page loads itself again, and shows the message only if that fails too.
-			again := failed[f.id]
-			if failed[f.id] = part.failed; part.failed && !again {
+			if failed.first(f.id, part.failed, time.Now()) {
 				return []eventstream.Message{eventstream.StaleMessage}
 			}
 			// It writes to memory, and neither part of it can fail.
@@ -494,17 +509,18 @@ func (l *Live) current(r *http.Request, f *fragment, needed uint64) rendering {
 	defer f.mu.Unlock()
 	if f.newest[caller.Scope].state < needed {
 		// The others still need it when this page is closed.
-		ctx, limit := context.WithoutCancel(r.Context()), loadTimeout
+		asked, limit := context.WithoutCancel(r.Context()), loadTimeout
 		if f.own {
-			ctx, limit = r.Context(), ownTimeout
+			asked, limit = r.Context(), ownTimeout
 		}
-		ctx, cancel := context.WithTimeout(ctx, limit)
+		ctx, cancel := context.WithTimeout(asked, limit)
 		defer cancel()
 		state := l.streams.LastID() // before loading, as for a page
 		html, err := f.make(ctx)
 		if err != nil {
 			var b strings.Builder
-			l.render.LoadFailed(r.WithContext(ctx), f.id, err).Render(context.WithoutCancel(ctx), &b)
+			// Without the limit: a load that has run into it is in the log, and only a page that is gone is not.
+			l.render.LoadFailed(r.WithContext(asked), f.id, err).Render(context.WithoutCancel(ctx), &b)
 			html = b.String()
 		}
 		f.newest[caller.Scope] = rendering{html, state, err != nil && app.Explain(err).Code == fault.Internal}

@@ -25,3 +25,13 @@ func (l *Library) WrittenSince(ctx context.Context, since time.Time) ([]Written,
 	}
 	return all, nil
 }
+
+// HadTapes says whether something was read back on a tape that does not count any more: it is lost, damaged,
+// destroyed, replaced or retired. It also says so after a recovery of the catalog.
+func (l *Library) HadTapes(ctx context.Context) (bool, error) {
+	had, err := l.store.Read().WasReadBackOnGoneTape(ctx)
+	if err != nil {
+		return false, fmt.Errorf("look whether an earlier tape was read back: %w", err)
+	}
+	return had, nil
+}

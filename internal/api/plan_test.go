@@ -190,3 +190,34 @@ func TestFirstDay(t *testing.T) {
 		jobtest.Settle()
 	})
 }
+
+// The first day is over for good when the first tape was read back, whatever becomes of that tape.
+func TestTheFirstDayDoesNotComeBack(t *testing.T) {
+	t.Parallel()
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		ctx := access.With(t.Context(), accesstest.Owner)
+		w.waiting(1, "films", "archive", 1300, 1300)
+		is := func(when string, first, noneLeft bool) {
+			t.Helper()
+			d, err := w.app.FirstDay(ctx)
+			w.must(err)
+			o, err := w.app.Overview(ctx)
+			w.must(err)
+			if d != nil != first || o.FirstDay != nil != first || o.NoneLeft != noneLeft {
+				t.Errorf("%s: the first day is %+v, and none is left %t", when, d, o.NoneLeft)
+			}
+		}
+		one := w.addTape(1, library.Target{Collection: "films", Copy: 1}, tape.VolumeInfo{UUID: "1"})
+		w.put(1, "films", one, false, 0)
+		w.change(func(tx *library.Tx) error { return tx.Lose(one) })
+		is("a tape is lost that was never read back", true, false)
+		if d, err := w.app.FirstDay(ctx); err != nil || d.Plan.Begun != 0 {
+			t.Errorf("the lost tape has begun: %+v, %v", d, err)
+		}
+		two := w.addTape(2, library.Target{Collection: "films", Volume: 1, Copy: 1}, tape.VolumeInfo{UUID: "2"})
+		w.put(1, "films", two, true, 0)
+		is("read back", false, false)
+		w.change(func(tx *library.Tx) error { return tx.Lose(two) })
+		is("all tapes are lost", false, true)
+	})
+}

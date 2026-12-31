@@ -881,3 +881,24 @@ func TestReplaceAndMarks(t *testing.T) {
 		t.Errorf("Replace sends %+v", a)
 	}
 }
+
+// While a folder was not scanned, nobody knows whether something waits that would come along.
+func TestNothingWaitsOnlyIfScanned(t *testing.T) {
+	d := of(t, fixture.Migration, "")
+	i := slices.IndexFunc(d.plan.Moves, func(m app.Move) bool { return m.Collection == "ps4" })
+	m := d.plan.Moves[i]
+	m.Added = 0
+	last := m.New[len(m.New)-1]
+	last.Parts = slices.DeleteFunc(slices.Clone(last.Parts), func(p app.TapePart) bool { return p.Tape == "" })
+	c := d.collections["ps4"]
+	c.Statistics.WaitingBytes = 0
+	d.collections["ps4"] = c
+	if notes := newTape(d, m, last).Notes; !slices.Contains(notes, "Nothing waits, so nothing new is added") {
+		t.Errorf("everything was scanned: %q", notes)
+	}
+	c.Folders = []collection.Folder{{Path: "/storage/new"}}
+	d.collections["ps4"] = c
+	if notes := newTape(d, m, last).Notes; slices.Contains(notes, "Nothing waits, so nothing new is added") {
+		t.Errorf("a folder was not scanned: %q", notes)
+	}
+}

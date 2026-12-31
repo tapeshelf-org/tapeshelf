@@ -628,6 +628,20 @@ func (a *App) weeklyNotices(_ context.Context, m notices.Moment) ([]notices.Noti
 	}}, nil
 }
 
+// weeklyWaiting says what waits, as far as anybody knows.
+func weeklyWaiting(t Totals) string {
+	in := format.CountOf(t.WaitingIn, "collection", "collections")
+	switch {
+	case t.Waiting > 0 && t.Unscanned > 0:
+		return copy.NoticeWaiting(copy.AtLeast(format.Bytes(t.Waiting)), in) + " " + copy.NoticeUnscanned
+	case t.Waiting > 0:
+		return copy.NoticeWaiting(format.Bytes(t.Waiting), in)
+	case t.Unscanned > 0:
+		return copy.NoticeWaitingUnknown
+	}
+	return copy.NoticeWaitingNone
+}
+
 // weeklySummary writes what was done since a time, and what there is to do now.
 func (a *App) weeklySummary(ctx context.Context, since, now time.Time) (string, error) {
 	o, err := a.Overview(ctx)
@@ -662,11 +676,7 @@ func (a *App) weeklySummary(ctx context.Context, since, now time.Time) (string, 
 	}
 	text := []string{copy.NoticeWritten(format.Date(since, now), size, copy.And(tapes...))}
 
-	if o.Waiting > 0 {
-		text = append(text, copy.NoticeWaiting(format.Bytes(o.Waiting), format.CountOf(o.WaitingIn, "collection", "collections")))
-	} else {
-		text = append(text, copy.NoticeWaitingNone)
-	}
+	text = append(text, weeklyWaiting(o.Totals))
 	for _, c := range collections {
 		s := c.Statistics
 		if c.State == collection.Active && c.Settings.Archive != nil && c.Settings.Archive.NewItems == collection.ItemsLater && s.LaterItems > 0 {

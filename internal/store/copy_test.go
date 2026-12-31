@@ -181,7 +181,7 @@ func TestCopyForTape(t *testing.T) {
 	s := smallCatalog(t)
 	long := strings.Repeat("x", 10_000) // so that it has pages of its own
 	for _, q := range []string{
-		"INSERT INTO settings VALUES ('notify.ntfy_url', 'SECRET-TOPIC" + long + "'), ('notify.added_later', 'SECRET-ADDRESS'), ('numbering.digits', '4')",
+		"INSERT INTO settings VALUES ('notify.ntfy_url', 'SECRET-TOPIC" + long + "'), ('notify.added_later', 'SECRET-ADDRESS'), ('access.trusted_proxy', 'SECRET-PROXY'), ('numbering.digits', '4')",
 		"INSERT INTO tokens VALUES ('tok_1', 'SECRET-TOKEN', 'admin', CAST('HASH' AS BLOB), 1, 1)",
 		`INSERT INTO collections (slug, name, kind, label_name, created_at, settings)
 			VALUES ('docs', 'Docs', 'snapshot', 'Docs', 1, '{"snapshot":{"every_months":3,"pre_command":"dump --password=SECRET-COMMAND"}}')`,
@@ -199,7 +199,7 @@ func TestCopyForTape(t *testing.T) {
 		secrets  int
 		position string
 		private  string // the addresses and commands that a recovery with this copy finds
-	}{"backup": {s.CopyTo, 4, "50.5", "2 1"}, "tape": {s.CopyForTape, 0, "none", "0 0"}} {
+	}{"backup": {s.CopyTo, 5, "50.5", "3 1"}, "tape": {s.CopyForTape, 0, "none", "0 0"}} {
 		dir := t.TempDir()
 		path := filepath.Join(dir, FileName)
 		if err := test.copy(t.Context(), path); err != nil {
@@ -220,7 +220,7 @@ func TestCopyForTape(t *testing.T) {
 			"SELECT settings FROM collections WHERE id = 1":                               "{}",
 			"SELECT text FROM job_log WHERE job = 902":                                    "Done.",
 			"SELECT ifnull(latitude, 'none') FROM photo_details":                          test.position,
-			`SELECT (SELECT count(*) FROM settings WHERE key GLOB 'notify.*') || ' ' ||
+			`SELECT (SELECT count(*) FROM settings WHERE key GLOB 'notify.*' OR key GLOB 'access.*') || ' ' ||
 				(SELECT count(settings ->> '$.snapshot.pre_command') FROM collections)`: test.private,
 		} {
 			if got := query[string](t, copied.readers, q); got != want {

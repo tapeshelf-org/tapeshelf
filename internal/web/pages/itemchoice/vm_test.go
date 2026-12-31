@@ -161,6 +161,16 @@ func TestSummary(t *testing.T) {
 		}, func(vm *SummaryVM) {
 			*vm = SummaryVM{Nothing: copy.ChooseEverythingOnTape, Status: copy.ChooseEverythingOnTape, Now: AmountVM{"0 items", "0 B"}, Late: AmountVM{"0 items", "0 B"}}
 		}},
+		{"nothing waits, but a folder was not scanned", func(d *data) {
+			d.jobs, d.choice = nil, collection.Choice{TapesNeeded: new(int64(0))}
+			d.collection.Folders = []collection.Folder{{Path: "/s/a"}}
+		}, func(vm *SummaryVM) {
+			*vm = SummaryVM{Nothing: copy.ChooseUnscanned, Status: copy.ChooseUnscanned, Now: AmountVM{"0 items", "0 B"}, Late: AmountVM{"0 items", "0 B"}}
+		}},
+		{"a folder was not scanned", func(d *data) { d.collection.Folders = []collection.Folder{{Path: "/s/a"}} }, func(vm *SummaryVM) {
+			vm.Now.Bytes, vm.Notes = "at least 378 GB", []string{copy.ChooseUnscanned}
+			vm.Status = copy.ChooseUnscanned + " " + vm.Status
+		}},
 		{"no drive", func(d *data) { d.choice.Shares, d.choice.TapesNeeded, d.choice.TapesWere, d.rate = nil, nil, nil, 0 }, func(vm *SummaryVM) {
 			vm.Volumes, vm.Notes = nil, []string{copy.ChooseNoDrive}
 			vm.Job.After = " has not begun, so it follows the choice: 378 GB."
@@ -212,7 +222,10 @@ func TestSummary(t *testing.T) {
 }
 
 func TestEmptyList(t *testing.T) {
-	folder := []collection.Folder{{Path: "/s/a"}}
+	folder := []collection.Folder{{Path: "/s/a", Size: new(int64(9))}}
+	partly := append(slices.Clone(folder), collection.Folder{Path: "/s/b"})
+	three := catalog.Statistics{ItemCounts: catalog.ItemCounts{Items: 3}}
+	other := catalog.Statistics{ItemCounts: catalog.ItemCounts{Items: 3, LaterItems: 1}}
 	for _, tt := range []struct {
 		name string
 		d    data
@@ -223,6 +236,9 @@ func TestEmptyList(t *testing.T) {
 		{"nothing waits", data{state: state{Show: catalog.ShowOpen}, collection: collection.Collection{Folders: folder, Statistics: catalog.Statistics{ItemCounts: catalog.ItemCounts{Items: 3}}}},
 			[]string{"Everything in this collection is on tape.", "New items appear here after the next scan."}},
 		{"nothing waits here", data{state: state{Show: catalog.ShowOpen}, collection: collection.Collection{Folders: folder, Statistics: catalog.Statistics{ItemCounts: catalog.ItemCounts{Items: 3, LaterItems: 1}}}}, []string{copy.ChooseFolderOnTape}},
+		{"a folder that was not scanned", data{state: state{Show: catalog.ShowOpen}, collection: collection.Collection{Folders: partly, Statistics: three}}, []string{copy.ChooseUnscanned, copy.ChooseNewAppear}},
+		{"in that folder", data{state: state{Show: catalog.ShowOpen, Folder: "/s/b/x"}, collection: collection.Collection{Folders: partly, Statistics: other}}, []string{copy.ChooseFolderUnscanned, copy.ChooseNewAppear}},
+		{"in the folder beside it", data{state: state{Show: catalog.ShowOpen, Folder: "/s/a"}, collection: collection.Collection{Folders: partly, Statistics: other}}, []string{copy.ChooseFolderOnTape}},
 		{"later", data{state: state{Show: catalog.ShowLater}, collection: collection.Collection{Folders: folder, Statistics: catalog.Statistics{ItemCounts: catalog.ItemCounts{Items: 3}}}}, []string{copy.ChooseNoneLater}},
 		{"on tape", data{state: state{Show: catalog.ShowOnTape}, collection: collection.Collection{Folders: folder, Statistics: catalog.Statistics{ItemCounts: catalog.ItemCounts{Items: 3}}}}, []string{copy.ChooseNoneOnTape}},
 		{"everything", data{state: state{Show: catalog.ShowAll}, collection: collection.Collection{Folders: folder, Statistics: catalog.Statistics{ItemCounts: catalog.ItemCounts{Items: 3}}}}, []string{copy.ChooseEmpty}},
@@ -258,5 +274,21 @@ func TestTickAll(t *testing.T) {
 		if a, n := label(list.All), label(list.None); a != tt.all || n != tt.none {
 			t.Errorf("%s: %q and %q", tt.name, a, n)
 		}
+	}
+}
+
+// A name can have a line break or a mark that turns the text around it. The page shows that, and the form
+// keeps the name as it is.
+func TestOddNames(t *testing.T) {
+	d := data{root: "/s", state: state{Folder: "/s/a\nb"}}
+	if a := d.openFolder("tree", d.Folder, 0); strings.Contains(a.Label, "\n") || !strings.Contains(a.Label, "a␊b") {
+		t.Errorf("the button is %q", a.Label)
+	}
+	if got := listTitle(d); got != "a␊b /" {
+		t.Errorf("the title is %q", got)
+	}
+	box := folderBox("tree", treeKey(d.Folder), collection.ItemEntry{Path: d.Folder, Folder: &catalog.Folder{Totals: catalog.Totals{WaitingBytes: 5}, ItemCounts: catalog.ItemCounts{Items: 1, WaitingItems: 1}}})
+	if strings.Contains(box.Label, "\n") || box.Key != treeKey(d.Folder) {
+		t.Errorf("the box is %+v", box)
 	}
 }

@@ -50,6 +50,11 @@ func ScanCompletes(names string) string {
 	return "It looks into folders of " + names + " for the first time."
 }
 
+// SomeUnscanned stands beside a sum, or in its place, that lacks the files of a folder. AtLeast is that sum.
+const SomeUnscanned = "some folders were not scanned yet"
+
+func AtLeast(amount string) string { return "at least " + amount }
+
 // ScanSoFar is an amount that still grows.
 func ScanSoFar(amount string) string { return amount + " so far" }
 

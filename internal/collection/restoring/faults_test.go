@@ -296,7 +296,7 @@ func TestNoRoom(t *testing.T) {
 		r.free = func() int64 { return free }
 		r.resume(id)
 		r.until(id, job.Stopped)
-		r.says(id, "Only 1 kB are free")
+		r.says(id, "Only 1 KB are free")
 		r.free = nil
 		r.resume(id)
 		r.until(id, job.Done)

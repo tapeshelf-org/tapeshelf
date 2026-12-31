@@ -86,7 +86,7 @@ func NewQuick(c collection.Collection, with QuickContext) QuickVM {
 	vm.Amount = quickAmount(c, with.Scanning)
 	switch {
 	case c.Kind == collection.Snapshot:
-	case with.Scanning && Unscanned(c): // what they say would look like the answer
+	case with.Scanning && c.Unscanned(): // what they say would look like the answer
 		vm.Counting = copy.ScanCounting
 	default:
 		id := with.Counts(c)

@@ -114,7 +114,7 @@ func TestNewDriveWithSmallTapes(t *testing.T) {
 		if j := r.until(id, func(j *job.Job) bool { return j.State.Finished() }); j.State != job.Failed || blank.State().Content != tape.ContentBlank {
 			t.Errorf("the job is %s, and the tape %s", j.State, blank.State().Content)
 		}
-		r.wantSays(id, "a tape that this drive writes has room for 100 kB.")
+		r.wantSays(id, "a tape that this drive writes has room for 100 KB.")
 		r.wantEmpty()
 	})
 }

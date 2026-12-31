@@ -359,7 +359,7 @@ func newTape(d data, m app.Move, t app.NewTape) TapeVM {
 		vm.Notes = append(vm.Notes, copy.MoveInstead(format.Bytes(added), volume(last+1)))
 	case added > 0:
 		vm.Notes = append(vm.Notes, copy.MoveComesAlong(format.Bytes(added)))
-	case isLast && m.Added == 0 && c.Kind != collection.Snapshot && c.Statistics.WaitingBytes == 0:
+	case isLast && m.Added == 0 && c.Kind != collection.Snapshot && c.Statistics.WaitingBytes == 0 && !c.Unscanned():
 		vm.Notes = append(vm.Notes, copy.MoveUpToDate)
 	}
 	if isLast && m.Gone > 0 {

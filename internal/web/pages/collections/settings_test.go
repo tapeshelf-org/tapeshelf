@@ -388,7 +388,7 @@ func TestSettingsWithTheRealApplication(t *testing.T) {
 		return c
 	}
 	page := settingsPage(t, s, "games")
-	if !strings.Contains(page, "no item waits now") || !strings.Contains(page, `href="/collections/games/items"`) || !strings.Contains(page, "Delete Games") {
+	if !strings.Contains(page, "some folders were not scanned yet") || strings.Contains(page, "no item waits now") || !strings.Contains(page, `href="/collections/games/items"`) || !strings.Contains(page, "Delete Games") {
 		t.Errorf("the page is\n%s", page)
 	}
 

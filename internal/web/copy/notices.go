@@ -218,6 +218,13 @@ const (
 	NoticeWeeklyNothing = "nothing"
 )
 
+// NoticeWaitingUnknown takes the place of NoticeWaitingNone while a folder was not scanned, and
+// NoticeUnscanned stands behind an amount.
+const (
+	NoticeWaitingUnknown = "Some folders were not scanned yet, so nobody knows whether anything waits to be written."
+	NoticeUnscanned      = "Some folders were not scanned yet."
+)
+
 // NoticeWritten is "Written since Dec 7: 1.2 TB on T007 and T008."
 func NoticeWritten(day, size, tapes string) string {
 	text := "Written since " + day + ": " + size

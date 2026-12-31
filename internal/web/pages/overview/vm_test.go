@@ -18,6 +18,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
@@ -200,6 +201,26 @@ func TestTiles(t *testing.T) {
 			"a blank tape in the drive that nobody has counted", app.Overview{Collections: 1, Totals: app.Totals{Volumes: 1, OnTape: gb, OneCopy: 1, BlankTapes: app.BlankTapes{InDrives: 1}}},
 			[4]string{"1.0 GB / 1 volume", "Nothing / everything in your collections is on tape", "1 of 1 volume / ", "0 / 1 is in a drive · none planned"}, false,
 		},
+		{
+			"a folder that no scan has seen", app.Overview{Collections: 1, Totals: app.Totals{Volumes: 1, OnTape: gb, OneCopy: 1, Unscanned: 1}},
+			[4]string{"1.0 GB / 1 volume", "Not known / some folders were not scanned yet", "1 of 1 volume / ", "0 / none planned"}, false,
+		},
+		{
+			"the same, and something for later", app.Overview{Collections: 1, Totals: app.Totals{Volumes: 1, OnTape: gb, OneCopy: 1, Unscanned: 1, Later: 38 * gb}},
+			[4]string{"1.0 GB / 1 volume", "Not known / some folders were not scanned yet · at least 38 GB stays off tape for now", "1 of 1 volume / ", "0 / none planned"}, false,
+		},
+		{
+			"the same, and something waits", app.Overview{Collections: 2, Totals: app.Totals{Volumes: 1, OnTape: gb, OneCopy: 1, Unscanned: 1, Waiting: gb, WaitingIn: 1}},
+			[4]string{"1.0 GB / 1 volume", "at least 1.0 GB / in 1 collection · some folders were not scanned yet", "1 of 1 volume / ", "0 / none planned"}, true,
+		},
+		{
+			"all tapes are lost", app.Overview{Collections: 1, Totals: app.Totals{NoneLeft: true, Waiting: gb, WaitingIn: 1, BlankTapes: app.BlankTapes{Blank: 1, ForWaiting: 1}}},
+			[4]string{"Nothing left / the earlier tapes are lost or do not count any more", "1.0 GB / in 1 collection", "– / the earlier tapes are lost or do not count any more", "1 / none planned"}, true,
+		},
+		{
+			"and the next one has begun", app.Overview{Collections: 1, Totals: app.Totals{NoneLeft: true, Begun: 1, Waiting: gb, WaitingIn: 1}},
+			[4]string{"Nothing left / the earlier tapes are lost or do not count any more", "1.0 GB / in 1 collection", "– / the earlier tapes are lost or do not count any more", "0 / none planned"}, true,
+		},
 	} {
 		tiles := newTiles(tt.o).Tiles
 		for i, want := range tt.want {
@@ -210,6 +231,16 @@ func TestTiles(t *testing.T) {
 		if tiles[1].Warn != tt.warn {
 			t.Errorf("%s: the tile of what waits has Warn %t", tt.name, tiles[1].Warn)
 		}
+	}
+}
+
+// Nobody can say that no tape is needed while a folder was not scanned.
+func TestNothingToDo(t *testing.T) {
+	if got := noneNext(app.Overview{}); got != copy.OverviewNextNone {
+		t.Errorf("%q", got)
+	}
+	if got := noneNext(app.Overview{Totals: app.Totals{Unscanned: 1}}); got != copy.OverviewNextUnseen {
+		t.Errorf("with a folder that was not scanned: %q", got)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -247,4 +248,23 @@ func TestTheSignInStays(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A recovered catalog knows that its tapes were read back, also when they are lost later. So it has no first day.
+func TestReadBackBeforeTheRecovery(t *testing.T) {
+	with(t, func(r *rig) {
+		ever := func(when string, want bool) {
+			r.Helper()
+			if got, err := r.library.HadTapes(r.Context()); err != nil || got != want {
+				r.Errorf("%s: %t, %v", when, got, err)
+			}
+		}
+		tp := r.one()
+		r.lose()
+		ever("before", false)
+		r.read(tp)
+		ever("while the tape is there", false)
+		r.must(r.library.Change(r.Context(), func(tx *library.Tx) error { return tx.Lose("T001") }))
+		ever("after it was lost", true)
+	})
 }

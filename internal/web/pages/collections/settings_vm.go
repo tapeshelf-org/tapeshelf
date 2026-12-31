@@ -307,7 +307,7 @@ func newSettings(k known, typed url.Values, wrong problem) SettingsVM {
 	}
 	vm.kind(c, kindOf(v))
 	vm.Chain = k.newChain(vm.Fields)
-	vm.choice(k)
+	vm.choice(c, k)
 	vm.copies(k)
 	vm.next(c)
 	vm.Exporter = newExporter(id, v, k.summary, wrong, k.now)
@@ -330,7 +330,7 @@ func (vm *SettingsVM) kind(c collection.Collection, chosen collection.Kind) {
 }
 
 // choice fills in what the page says about items that are kept for later.
-func (vm *SettingsVM) choice(k known) {
+func (vm *SettingsVM) choice(c collection.Collection, k known) {
 	if k.choice == nil {
 		vm.Fields.NewItems = FieldVM{}
 		return
@@ -344,6 +344,8 @@ func (vm *SettingsVM) choice(k known) {
 		vm.ItemsNote = copy.CollectionSettingsLater(waiting, format.Count(k.choice.Later), format.Bytes(k.choice.LaterBytes))
 	case k.choice.Waiting > 0:
 		vm.ItemsNote = copy.CollectionSettingsTicked(waiting, k.choice.Waiting == 1)
+	case c.Unscanned():
+		vm.ItemsNote = copy.SomeUnscanned
 	default:
 		vm.ItemsNote = copy.CollectionSettingsNoneWaits()
 	}

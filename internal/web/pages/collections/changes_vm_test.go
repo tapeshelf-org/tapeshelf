@@ -38,6 +38,16 @@ func TestNumbers(t *testing.T) {
 	}{
 		{"all on tape", func(n *collection.NASChanges) { n.NewOrChanged = catalog.Amount{} }, func(vm NumbersVM) string { return vm.New.Note }, "everything is on tape"},
 		{"nothing seen", func(n *collection.NASChanges) { n.NewOrChanged, n.ScannedAt = catalog.Amount{}, nil }, func(vm NumbersVM) string { return vm.New.Note }, "nobody knows before the first scan"},
+		{"a folder that was not scanned", func(n *collection.NASChanges) {
+			n.NewOrChanged, n.Collections[0].NewOrChanged, n.Collections[0].ScannedAt = catalog.Amount{}, catalog.Amount{}, nil
+		}, func(vm NumbersVM) string {
+			return strings.Join([]string{vm.New.Value, vm.New.Note, vm.Rows[0].New, vm.Rows[0].Waits, string(vm.Rows[0].WaitsTone)}, " | ")
+		}, "Not known | some folders were not scanned yet | not known | not known | " + string(ui.Muted)},
+		{"a part was scanned", func(n *collection.NASChanges) {
+			n.NewOrChanged, n.Collections[0].NewOrChanged, n.Collections[0].Items, n.Collections[0].ScannedAt = catalog.Amount{Files: 2, Bytes: 5e9}, catalog.Amount{Files: 2, Bytes: 5e9}, 0, nil
+		}, func(vm NumbersVM) string {
+			return strings.Join([]string{vm.New.Value, vm.New.Note, vm.Rows[0].New, vm.Rows[0].Waits}, " | ")
+		}, "some folders were not scanned yet | at least 2 files · 5.0 GB | at least 5.0 GB"},
 		{"no collection", func(n *collection.NASChanges) { n.NewOrChanged, n.Collections = catalog.Amount{}, nil }, func(vm NumbersVM) string { return vm.New.Note }, "there is no collection yet"},
 		{"only a snapshot", func(n *collection.NASChanges) {
 			n.Collections = slices.DeleteFunc(n.Collections, func(c collection.CollectionChanges) bool { return c.Collection.Kind != collection.Snapshot })
@@ -168,6 +178,8 @@ func changedFile(kind catalog.ChangeKind, path string, n int64, state collection
 func TestChangedRow(t *testing.T) {
 	moved := changedFile(catalog.MovedAway, "/s/a/x", 1, collection.Saved, 1)
 	moved.MovedTo = "/s/b/x"
+	odd := changedFile(catalog.MovedAway, "/s/a/x\ny", 1, collection.Saved, 1)
+	odd.MovedTo = "/s/b/x\ny"
 	movedUnsaved := changedFile(catalog.MovedAway, "/s/a/x", 1, collection.Never)
 	movedUnsaved.MovedTo = "/s/b/x"
 	lost := changedFile(catalog.Gone, "/s/a/x", 1, collection.Lost, 1)
@@ -199,6 +211,8 @@ func TestChangedRow(t *testing.T) {
 		{files: []collection.ChangedFile{
 			changedFile(catalog.Gone, "/s/a/x", 1, collection.Saved, 1), changedFile(catalog.Gone, "/s/a/y", 1, collection.Never),
 		}, want: "/s/a/|Deleted from NAS · 2 files|2.0 GB|not the same for all; open the folder to see each"},
+		{files: []collection.ChangedFile{odd}, want: "/s/a/x␊y|Moved|1.0 GB|now /s/b/x␊y · already on T001 · catalog only"},
+		{files: []collection.ChangedFile{odd, odd}, want: "/s/a/|Moved · 2 files|2.0 GB|now /s/b/ · already on T001 · catalog only"},
 		{files: []collection.ChangedFile{moved, moved}, want: "/s/a/|Moved · 2 files|2.0 GB|now /s/b/ · already on T001 · catalog only"},
 	} {
 		waits := waiting{text: "soon"}

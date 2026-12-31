@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
@@ -120,7 +121,7 @@ func (p FirstPlan) Spare() int { return p.ToBuy() - p.Missing() }
 func (p FirstPlan) ToBuy() int { return TapesToBuy(p.Needed(), p.Have(), spareTapes) }
 
 // FirstDay is for Overview between the end of the setup and the first tape that is
-// complete. docs/product.md, "Setup and first day", has the rule.
+// complete, whatever becomes of that tape later. docs/product.md, "Setup and first day", has the rule.
 type FirstDay struct {
 	Plan FirstPlan
 	// Left is how long the drive still works for the plan.
@@ -239,10 +240,12 @@ func (a *App) firstDay(ctx context.Context) (*FirstDay, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, c := range all {
-		if c.Statistics.OnTapeBytes > 0 {
-			return nil, nil
-		}
+	if anyComplete(all) || slices.ContainsFunc(all, func(c collection.Collection) bool { return c.Statistics.OnTapeBytes > 0 }) {
+		return nil, nil
+	}
+	// It does not come back when all tapes are lost.
+	if had, err := a.library.HadTapes(ctx); err != nil || had {
+		return nil, err
 	}
 	p, err := a.FirstPlan(ctx)
 	if err != nil {

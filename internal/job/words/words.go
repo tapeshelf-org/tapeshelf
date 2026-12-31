@@ -26,7 +26,7 @@ func Count[N int | int64](n N, what string) string {
 // Size is such as "96 GB".
 func Size(bytes int64) string {
 	unit, name := int64(1), "bytes"
-	for _, next := range []string{"kB", "MB", "GB", "TB"} {
+	for _, next := range []string{"KB", "MB", "GB", "TB"} {
 		if bytes < 1000*unit {
 			break
 		}

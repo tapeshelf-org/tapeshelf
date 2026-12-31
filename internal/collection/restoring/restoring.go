@@ -606,7 +606,7 @@ func count[N int | int64](n N, one, many string) string {
 // size is such as "96.4 GB".
 func size(bytes int64) string {
 	value, name := float64(bytes), "bytes"
-	for _, next := range []string{"kB", "MB", "GB", "TB"} {
+	for _, next := range []string{"KB", "MB", "GB", "TB"} {
 		if value < 1000 {
 			break
 		}

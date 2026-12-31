@@ -105,7 +105,7 @@ func newPlan(p app.FirstPlan, all []collection.Collection, s config.Settings, sc
 		}
 	}
 
-	counting := slices.ContainsFunc(planned, jobs.Unscanned)
+	counting := slices.ContainsFunc(planned, collection.Collection.Unscanned)
 	if counting { // the places stay, and nobody wants to hear the numbers every second
 		vm.Status = nil
 		for i, row := range vm.Rows {
@@ -297,7 +297,7 @@ func newPlanRow(r app.FirstPlanRow, c collection.Collection, scanning bool) Plan
 	if n := r.TooLarge; n > 0 {
 		row.Problem = ui.Link{Label: copy.CollectionCountsTooBig(format.CountOf(n, "item", "items"), n == 1), Href: routes.CollectionSettings(c.ID)}
 	}
-	switch unscanned := jobs.Unscanned(c); {
+	switch unscanned := c.Unscanned(); {
 	case unscanned && scanning && r.Bytes == 0:
 		row.Facts = copy.FolderBeingScanned
 	case unscanned && scanning:

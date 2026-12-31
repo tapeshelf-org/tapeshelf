@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 31, 2026: 1609 decisions; 1585 with a test, 24 not testable here; none waits for an issue.
+As of December 31, 2026: 1612 decisions; 1588 with a test, 24 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -412,6 +412,8 @@ As of December 31, 2026: 1609 decisions; 1585 with a test, 24 not testable here;
 | --- | --- |
 | "On tape" counts every content once, also files deleted from the NAS since. | `internal/api` `TestOverviewAgrees` (case "moved and deleted") |
 | "Waiting to be written" has active collections; items kept for later and stopped collections "stay off tape for now". | `internal/web/pages/overview` `TestTiles`; `internal/api` `TestOverviewAgrees` (cases "with an item for later", "stopped") |
+| While a folder of a collection that is not stopped was not scanned, no page and no notice says that everything is on tape or that nothing waits; a known amount is "at least". | `internal/app` `TestUnscannedFolders`, `TestWeeklyWaiting`; `internal/web/pages/overview` `TestTiles`, `TestNothingToDo`; `internal/web/pages/collections` `TestNumbers`, `TestSettingsWithTheRealApplication`; `internal/web/pages/itemchoice` `TestSummary`, `TestEmptyList` |
+| If all tapes with something on them are lost, the tiles say so, and not that the first tape is still to come. | `internal/web/pages/overview` `TestTiles` (case "all tapes are lost"); `internal/api` `TestTheFirstDayDoesNotComeBack` |
 | "Only one copy" counts read-back copies; a volume with all tapes lost is in no number and its files wait; replaced volumes do not count. | `internal/api` `TestOverviewAgrees` (cases "both are gone", "replaced"); `internal/app` `TestReplacedVolumesDoNotCount` |
 | Blank tapes needed: promised, waiting and missing copies; to buy is what is missing plus one spare, nothing if none is needed. | `internal/app` `TestBuyingAdvice`; `internal/api` `TestOverviewAgrees` |
 | Uncounted blank tapes are not 0 and get no advice; blank tapes in drives are certain. | `internal/app` `TestBuyingAdvice` (cases "nobody has counted", "more than somebody has counted") |
@@ -587,7 +589,7 @@ As of December 31, 2026: 1609 decisions; 1585 with a test, 24 not testable here;
 | --- | --- |
 | `README.txt` says how to get files back without tapeshelf, with commands for this tape. | `internal/ontape` `TestReadme` |
 | `manifest.csv.zst` has one line per file with path, size, date, sha256, item and place. | `internal/ontape` `TestManifest`, `TestTheSpecificationIsComplete` |
-| `catalog.db.zst` is the whole catalog without tokens, notification addresses and snapshot commands with their output. | `internal/store` `TestCopyForTape`; `internal/ontape` `TestCatalog` |
+| `catalog.db.zst` is the whole catalog without tokens, notification addresses, the settings of the sign-in and snapshot commands with their output. | `internal/store` `TestCopyForTape`; `internal/ontape` `TestCatalog` |
 | The catalog has the size of the folder from the job that wrote it, from a recovery, or from a check; Files by tape shows it. | `internal/collection/archiving` and `internal/collection/copying`: `described` and `wantCopy` in `rig_test.go`, for every tape; `internal/recovery` `TestRecoverInAnyOrder`; `internal/library/checking` `TestTheSizeOfTheDescription`; `internal/web/pages/files` `TestSizeOfTheOwnFolder` |
 | `tape.json` says which tape this is and the format version. | `internal/ontape` `TestManifest` (tape.json fields), `TestANewerFormatIsRefused` |
 | A tape with snapshots names the tapes of its chain up to itself and what each snapshot needs, and never one of another copy. | `internal/ontape` `TestATapeNamesItsChain`, `TestReadmeNamesTheOtherTapes`, `TestAChainOfOthers`, `TestTheCatalogOnATapeHasTheChain` |
@@ -840,7 +842,7 @@ As of December 31, 2026: 1609 decisions; 1585 with a test, 24 not testable here;
 | The job names the tape that has the number and says whether the refused one is of this library; for a tape with only its list, nothing says where it belongs, and another tape can speak for it only before the end of the setup; its files can be read without tapeshelf. | `internal/recovery` `TestTheNumberIsTaken`, `TestOnlyItsList`; `test/e2e` `TestATapeWhoseNumberIsTaken` |
 | After the setup, the page `/recovery` reads the tape in the drive with the job and the evidence of the API, says what is new or why nothing was added, and names a job that keeps the drive or the number. The question with ERASE leads there for a tape of tapeshelf. | `internal/web/pages/recovery` `TestAdd`, `TestAddOnThePage`; `internal/web/pages/jobs` `TestWrongTapes`; `internal/recovery` `TestAJobKeepsTheNumber`, `TestOnlyItsList`; `test/e2e` `TestReadATapeInsteadOfErasingIt`; `test/browser` `TestTheWholeRecovery` |
 | Reading never changes a tape; an empty catalog instead needs FRESH typed. | `internal/recovery` `TestRecoverInAnyOrder`, `TestStartFresh` |
-| Notification addresses, snapshot commands and API tokens are on no tape. | `internal/store` `TestCopyForTape`; `internal/ontape` `TestCatalog` |
+| Notification addresses, the settings of the sign-in, snapshot commands and API tokens are on no tape. | `internal/store` `TestCopyForTape`, `TestOpenCopy` (case "with the sign-in of its instance"); `internal/ontape` `TestCatalog` |
 
 ### Looking at the catalog
 
@@ -1705,6 +1707,7 @@ As of December 31, 2026: 1609 decisions; 1585 with a test, 24 not testable here;
 | To buy is what the whole plan lacks plus one spare; a plan that needs no tape needs no spare. | `internal/app` `TestTapesToBuy`; `internal/web/pages/setup` `TestTiles` |
 | Every plan change counts at once; "Reset to our order" restores the suggested order with nothing kept for later. | `internal/collection` `TestFirstArchive` (after a reset) |
 | The first day ends when the first tape is read back; a library with something on tape has no first day. | `internal/api` `TestOverviewAgrees`; `internal/api` `TestFirstDay` |
+| The first day does not come back when that tape is lost, also after a recovery. | `internal/api` `TestTheFirstDayDoesNotComeBack`; `internal/recovery` `TestReadBackBeforeTheRecovery` |
 | The first day shows the plan in order with tape numbers, and collections kept for later last with a button. | `internal/web/pages/overview` `TestFirstCollections` |
 | "Hide this" closes only the card, for good, also after a restart. | `test/e2e` `TestSkipTheFirstTape`; `internal/api` `TestFirstDay`; `internal/web/pages/overview` `TestTextOfTheCard` |
 | The card asks for what is missing (collection, drive, blank tape), leads to First tape after Skip, and to Jobs if tape 1 has begun but nothing writes. | `internal/web/pages/overview` `TestTextOfTheCard` |
@@ -1743,7 +1746,7 @@ As of December 31, 2026: 1609 decisions; 1585 with a test, 24 not testable here;
 | A scan runs every night at 03:00 by default, soon after the start if it was missed. | `internal/scan` `TestTheNightlyScan`, `TestRestart`; `internal/config` `TestPrecedenceOfEverySetting` (case `scan.at`) |
 | A scan that a restart has interrupted is repeated once at the start, also if no scan runs at night. | `internal/scan` `TestAnInterruptionWithoutANightlyScan`, `TestARepeatedInterruption` |
 | One scan at a time, and it can be cancelled. | `internal/scan` `TestOneScanAtATime`, `TestCancel`, `TestCancelWhileReading` |
-| A new folder starts no scan; pages name the collections that no scan has seen, with "Scan now", but not cloud folders. | `internal/web/pages/collections` `TestUnscanned`; `internal/web/pages/setup` `TestDataScanWithoutAFolder` |
+| A new folder starts no scan; pages name the collections that no scan has seen, with "Scan now", also cloud folders. | `internal/web/pages/collections` `TestUnscanned`; `internal/web/pages/setup` `TestDataScanWithoutAFolder` |
 | A scan that runs says since when, how many files and bytes it has found, and in which folder it is, on every page with its numbers. | `internal/scan` `TestWhereAScanIs`; `internal/web/pages/collections` `TestRunningScan`; `test/browser` `TestARunningScan`, `TestARunningScanInTheDemo` |
 | When a scan ends, the pages fill in by themselves. | `test/browser` `TestARunningScan` |
 | A first scan shows no share, a later one "of about" the number of the last scan, and one that has found more says so. | `internal/web/pages/collections` `TestRunningScan` (cases "first", "later", "more than before") |

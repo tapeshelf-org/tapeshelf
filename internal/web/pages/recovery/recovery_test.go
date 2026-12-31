@@ -219,6 +219,22 @@ func TestList(t *testing.T) {
 	}
 }
 
+// Each line is one file, also if its name has a line break.
+func TestListWithAnOddName(t *testing.T) {
+	h := handler(&fake{App: fixture.Open(fixture.Everyday)})
+	h.app = oddName{h.app}
+	rec := send(h.Files, "GET", routes.TapeLostFiles("T005"), "T005", "")
+	if got, want := rec.Body.String(), "7\t/storage/a␊9␉␊b\n"; got != want {
+		t.Errorf("the list is %q, want %q", got, want)
+	}
+}
+
+type oddName struct{ App }
+
+func (oddName) OnlyOnTape(context.Context, string) ([]catalog.NowhereElse, error) {
+	return []catalog.NowhereElse{{Size: 7, Path: "/storage/a\n9\t\nb"}}, nil
+}
+
 func TestActions(t *testing.T) {
 	tests := []struct {
 		name, url, form string

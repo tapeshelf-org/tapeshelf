@@ -243,6 +243,10 @@ func TestOpenCopy(t *testing.T) {
 			`INSERT INTO settings VALUES ('notify.ntfy_url', '"https://ntfy.example/theirs"'), ('numbering.digits', '4')`,
 			"SELECT group_concat(key) FROM settings", "numbering.digits",
 		},
+		"with the sign-in of its instance": { // as on tapes from before it stayed away from them
+			`INSERT INTO settings VALUES ('access.trusted_proxy', '"192.0.2.1"'), ('access.user_header', '"X-Theirs"'), ('numbering.digits', '4')`,
+			"SELECT group_concat(key) FROM settings", "numbering.digits",
+		},
 		"with the log of a snapshot": {
 			`INSERT INTO jobs (id, kind, title, collection, tapes, params, added_by, automatic, state, rank, access, only_drive, created_at, finished_at)
 				VALUES (901, 'snapshot', '', '', '[]', '{}', '', 0, 'done', 1, 'new', '', 1, 1);

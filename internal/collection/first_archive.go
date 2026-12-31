@@ -244,7 +244,7 @@ func (c *Collections) FirstArchive(ctx context.Context, tapes Tapes) (*FirstArch
 			inputs = append(inputs, in)
 		}
 		for _, v := range s.volumes {
-			if i := slices.IndexFunc(inputs, func(in firstInput) bool { return in.key.row.Slug == v.Collection }); i >= 0 && written(v) {
+			if i := slices.IndexFunc(inputs, func(in firstInput) bool { return in.key.row.Slug == v.Collection }); i >= 0 && hasTape(v) {
 				inputs[i].begun++
 			}
 		}
@@ -269,6 +269,11 @@ func (c *Collections) FirstArchive(ctx context.Context, tapes Tapes) (*FirstArch
 		})
 	}
 	return result, nil
+}
+
+// hasTape says whether a volume has a tape that counts. One that is lost is not there for the plan.
+func hasTape(v library.Volume) bool {
+	return slices.ContainsFunc(v.Copies, func(c library.Copy) bool { return c.State == library.CopyWritten })
 }
 
 // firstKey is everything on which the tapes of a collection depend. The items are not in

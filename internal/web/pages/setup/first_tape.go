@@ -226,7 +226,7 @@ func newFirstTape(f app.FirstTape, there settings.ComputerStates, now time.Time)
 func (vm *FirstTapeVM) unscanned(all []collection.Collection, status scan.Status) {
 	if vm.Next == nil && len(all) > 0 && vm.Empty.Text == copy.FirstTapeNoneYet {
 		vm.Empty = EmptyVM{Title: copy.FirstTapeNothing, Text: copy.FirstTapeNoFiles, Link: ui.Link{Label: copy.FirstTapeYourData, Href: routes.SetupData()}}
-		switch missing := slices.ContainsFunc(all, func(c collection.Collection) bool { return c.State != collection.Stopped && collections.Unscanned(c) }); {
+		switch missing := slices.ContainsFunc(all, func(c collection.Collection) bool { return c.State != collection.Stopped && c.Unscanned() }); {
 		case missing && status.State != scan.Idle:
 			vm.Empty.Title, vm.Empty.Text = copy.ScanCounting, copy.FirstTapeScanning
 		case missing:

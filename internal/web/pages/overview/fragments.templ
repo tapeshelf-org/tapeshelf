@@ -223,7 +223,7 @@ templ Next(vm NextVM) {
 		@ui.Box(ui.BoxProps{}) {
 			@ui.H2(copy.OverviewNextUp, "")
 			if len(vm.Entries) == 0 {
-				<p>{ copy.OverviewNextNone }</p>
+				<p>{ vm.None }</p>
 			} else {
 				<ol class="list">
 					for _, e := range vm.Entries {

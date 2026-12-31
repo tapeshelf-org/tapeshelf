@@ -33,7 +33,8 @@ func TestUnscanned(t *testing.T) {
 	}{
 		{"nothing", nil, scan.Idle, "", false},
 		{"all scanned", []collection.Collection{one("A", scanned), one("B")}, scan.Idle, "", false},
-		{"a stopped one and the cloud", []collection.Collection{stopped, one("C", collection.Folder{MountKind: storage.Cloud})}, scan.Idle, "", false},
+		{"a stopped one", []collection.Collection{stopped}, scan.Idle, "", false},
+		{"the cloud, which the scan lists for a collection", []collection.Collection{one("C", collection.Folder{MountKind: storage.Cloud})}, scan.Idle, "No scan has gone through all folders of C yet", true},
 		{"one of two folders", []collection.Collection{one("A", scanned, missing), one("B", scanned)}, scan.Idle, "No scan has gone through all folders of A yet", true},
 		{"a scan runs", []collection.Collection{one("A", missing)}, scan.Walking, "", false},
 		{"many", []collection.Collection{one("A", missing), one("B", missing), one("C", missing), one("D", missing), one("E", missing)}, scan.Idle, "of A, B, C, D and 1 other yet", true},

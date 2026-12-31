@@ -80,6 +80,8 @@ const (
 	ChooseNotSaved  = "not saved yet"
 
 	ChooseEverythingOnTape = "Everything in this collection is on tape."
+	ChooseUnscanned        = "Not all folders of this collection were scanned yet."
+	ChooseFolderUnscanned  = "Not all of this folder was scanned yet."
 	ChooseNewAppear        = "New items appear here after the next scan."
 	ChooseFolderOnTape     = "Everything in this folder is on tape."
 	ChooseNoneLater        = "Nothing in this folder was kept for later when you opened the page or saved it last."

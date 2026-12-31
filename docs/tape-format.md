@@ -230,7 +230,7 @@ A file that was deleted on the NAS still has its line. A path has a line for eac
 
 The database of tapeshelf at that moment, so every tape lists all others. tapeshelf of the same version or a newer one can work with it. Its tables are not part of this promise, because they change with the versions of tapeshelf. The README has queries that work with the copy beside it.
 
-Tapes are kept by other people at other places, so this is not in it: API tokens, the addresses for notifications, the commands that run before a snapshot and what they have printed, and the keys of repeated requests. Passwords are never in the catalog. Paths, names of places and hashes are in it.
+Tapes are kept by other people at other places, so this is not in it: API tokens, the addresses for notifications, the settings of the sign-in, the commands that run before a snapshot and what they have printed, and the keys of repeated requests. Passwords are never in the catalog. Paths, names of places and hashes are in it.
 
 ## Tapes with snapshots
 

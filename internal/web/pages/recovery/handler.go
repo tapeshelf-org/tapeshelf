@@ -27,6 +27,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
@@ -223,7 +224,7 @@ func (h *Handler) Rebuild(w http.ResponseWriter, r *http.Request) {
 }
 
 // Files answers with the files that only one tape has, as text: one in each line, with its
-// size in bytes and a tab before the path. There can be hundreds of thousands.
+// size in bytes and a tab before the path, which format.Path keeps on its line. There can be hundreds of thousands.
 func (h *Handler) Files(w http.ResponseWriter, r *http.Request) {
 	files, err := h.app.OnlyOnTape(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -235,7 +236,7 @@ func (h *Handler) Files(w http.ResponseWriter, r *http.Request) {
 	for _, f := range files {
 		text.WriteString(strconv.FormatInt(f.Size, 10))
 		text.WriteByte('\t')
-		text.WriteString(f.Path)
+		text.WriteString(format.Path(f.Path))
 		text.WriteByte('\n')
 	}
 	text.Flush() // fails only when the browser is gone

@@ -180,9 +180,9 @@ func (d data) action(label, do, where string) ui.Action {
 }
 
 func (d data) openFolder(where, at string, depth int) ui.Action {
-	label := strings.ReplaceAll(at, "/", "/\u200b") // a long path can break after a slash
+	label := strings.ReplaceAll(format.Path(at), "/", "/\u200b") // a long path can break after a slash
 	if depth > 0 {
-		label = path.Base(at) + "/"
+		label = format.Path(path.Base(at)) + "/"
 	}
 	return d.action(label, doOpen+at, where)
 }
@@ -198,7 +198,7 @@ func folderBox(where, key string, e collection.ItemEntry) BoxVM {
 		return BoxVM{}
 	}
 	return BoxVM{
-		ID: formID + "-" + where + "-" + url.QueryEscape(e.Path), Key: key, Label: copy.ChooseEverythingIn(e.Path),
+		ID: formID + "-" + where + "-" + url.QueryEscape(e.Path), Key: key, Label: copy.ChooseEverythingIn(format.Path(e.Path)),
 		Ticked: f.LaterItems == 0, Mixed: f.WaitingItems > 0 && f.LaterItems > 0,
 	}
 }
@@ -226,7 +226,7 @@ func folderAmounts(f *catalog.Folder) string {
 
 func newList(d data, now time.Time) ListVM {
 	name := path.Base(d.Folder)
-	vm := ListVM{Title: listTitle(d), Names: d.Names, Hint: copy.ChooseFilterIn(name), Filter: formID + "-filter-" + url.QueryEscape(d.Folder)}
+	vm := ListVM{Title: listTitle(d), Names: d.Names, Hint: copy.ChooseFilterIn(format.Path(name)), Filter: formID + "-filter-" + url.QueryEscape(d.Folder)}
 	for _, show := range []struct {
 		value catalog.Show
 		label string
@@ -299,7 +299,7 @@ func newList(d data, now time.Time) ListVM {
 // the folder is not in it.
 func listTitle(d data) string {
 	below, _ := strings.CutPrefix(d.Folder, strings.TrimSuffix(d.root, "/")+"/")
-	return strings.ReplaceAll(strings.Trim(below, "/"), "/", " / ") + " /"
+	return strings.ReplaceAll(format.Path(strings.Trim(below, "/")), "/", " / ") + " /"
 }
 
 func whyEmpty(d data) []string {
@@ -309,8 +309,12 @@ func whyEmpty(d data) []string {
 		return []string{copy.ChooseNoneNamed(d.Names)}
 	case len(d.collection.Folders) == 0:
 		return []string{copy.ChooseNoFolders}
+	case d.Show == catalog.ShowOpen && s.WaitingItems+s.LaterItems == 0 && d.collection.Unscanned():
+		return []string{copy.ChooseUnscanned, copy.ChooseNewAppear}
 	case d.Show == catalog.ShowOpen && s.WaitingItems+s.LaterItems == 0:
 		return []string{copy.ChooseEverythingOnTape, copy.ChooseNewAppear}
+	case d.Show == catalog.ShowOpen && slices.ContainsFunc(d.collection.Folders, func(f collection.Folder) bool { return f.Size == nil && within(d.Folder, f.Path) }):
+		return []string{copy.ChooseFolderUnscanned, copy.ChooseNewAppear}
 	case d.Show == catalog.ShowOpen:
 		return []string{copy.ChooseFolderOnTape}
 	case d.Show == catalog.ShowLater:
@@ -332,7 +336,7 @@ func (d data) row(e collection.ItemEntry, now time.Time) RowVM {
 	}
 	i := e.Item
 	row := RowVM{
-		Name: strings.TrimPrefix(e.Path, d.Folder+"/"), Folder: !i.Single, Later: i.Later && i.Open(), Unsaved: e.Changed,
+		Name: format.Path(strings.TrimPrefix(e.Path, d.Folder+"/")), Folder: !i.Single, Later: i.Later && i.Open(), Unsaved: e.Changed,
 		Size: format.Bytes(i.Bytes), Changed: format.Date(i.ChangedAt, now),
 	}
 	if row.Folder {
@@ -412,7 +416,16 @@ func newSummary(d data) SummaryVM {
 		vm.Now.Items += " · " + copy.ChooseWas(format.Bytes(c.WasNow))
 	}
 	vm.Status = copy.ChooseStatus(vm.Now.Bytes, vm.Late.Bytes)
+	unscanned := d.collection.Unscanned()
+	if unscanned {
+		vm.Status = copy.ChooseUnscanned + " " + vm.Status
+	}
+	if unscanned && c.Now.Items > 0 {
+		vm.Now.Bytes = copy.AtLeast(vm.Now.Bytes)
+	}
 	switch {
+	case c.Now.Items+c.Later.Items == 0 && unscanned:
+		vm.Nothing = copy.ChooseUnscanned
 	case c.Now.Items+c.Later.Items == 0 && s.Items > 0:
 		vm.Nothing = copy.ChooseEverythingOnTape
 	case c.Now.Items == 0:
@@ -422,6 +435,9 @@ func newSummary(d data) SummaryVM {
 		vm.Status = vm.Nothing
 	}
 
+	if unscanned && vm.Nothing != copy.ChooseUnscanned {
+		vm.Notes = append(vm.Notes, copy.ChooseUnscanned)
+	}
 	planned := d.collection.State == collection.Active
 	if !planned && c.Now.Items > 0 {
 		vm.Notes = append(vm.Notes, copy.ChooseNoPlan)

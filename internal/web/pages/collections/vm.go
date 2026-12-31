@@ -126,7 +126,7 @@ func newCard(c collection.Collection, k jobspage.Known, choice app.ItemChoice, p
 		card.ItemsURL = routes.CollectionItems(c.ID)
 	}
 	for _, f := range c.Folders {
-		card.Folders = append(card.Folders, f.Path)
+		card.Folders = append(card.Folders, format.Path(f.Path))
 		for _, p := range problems {
 			if p.Path == f.Path || strings.HasPrefix(p.Path, f.Path+"/") {
 				card.Problems = append(card.Problems, p.Message)
@@ -166,7 +166,7 @@ func amounts(c collection.Collection) string {
 		parts = append(parts, format.CountOf(c.Statistics.Files, copy.CollectionFile, copy.CollectionFileMany))
 	}
 	text := strings.Join(parts, " · ")
-	if jobspage.Unscanned(c) {
+	if c.Unscanned() {
 		return copy.ScanSoFar(text)
 	}
 	return text

@@ -53,6 +53,9 @@ var notOnTapes = []string{
 	// Whoever knows the topic of ntfy reads every message and can send some. The address
 	// for mail is nobody's business either.
 	"DELETE FROM settings WHERE key GLOB 'notify.*'",
+	// The address of the proxy and the header with the user say how to get in here. A recovery takes none of
+	// them from a tape: the sign-in is that of the new instance.
+	"DELETE FROM settings WHERE key GLOB 'access.*'",
 	// A command can have a password in it. And a recovery must not run a command because a
 	// tape says so.
 	"UPDATE collections SET settings = json_remove(settings, '$.snapshot.pre_command') WHERE json_type(settings, '$.snapshot.pre_command') IS NOT NULL",

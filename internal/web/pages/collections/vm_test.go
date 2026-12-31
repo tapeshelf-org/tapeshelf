@@ -102,6 +102,14 @@ func TestSettingsLine(t *testing.T) {
 	}
 }
 
+// A line break in the name of a folder does not hide a part of it.
+func TestCardWithAnOddFolder(t *testing.T) {
+	c := collection.Collection{ID: "a", Folders: []collection.Folder{{Path: "/s/a\nb"}}}
+	if got := newCard(c, jobspage.Known{Now: golden.Now}, app.ItemChoice{}, nil, listFacts{}).Folders; len(got) != 1 || got[0] != "/s/a␊b" {
+		t.Errorf("the folders are %q", got)
+	}
+}
+
 // What is kept for later has a line of its own, whatever else the card says.
 func TestCardWithLaterItems(t *testing.T) {
 	since := golden.Now.AddDate(0, 0, -16)

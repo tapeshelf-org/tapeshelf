@@ -58,6 +58,7 @@ type Hub struct {
 	told     func()               // see Tell
 	knocks   []knocking           // see Knock
 	fading   *time.Timer          // nil without knocks
+	nobody   time.Time            // when the last refusal without a token was told
 	crowded  time.Time            // when the last refusal without room for a knock was told
 }
 
@@ -420,11 +421,26 @@ func (h *Hub) watch(c *connected, conn *Connection) error {
 }
 
 // Refuse notes a request for a connection that was refused, here or because of its token. name is
-// that of the token, or "".
+// that of the token, or "". Everybody can ask without a token, also many times a second, so that is told
+// at most once a minute. State always has the last one.
 func (h *Hub) Refuse(name, from string, err error) {
 	e := Event{Name: name, From: from, Code: fault.Internal, Reason: err.Error()}
 	if f, ok := errors.AsType[*fault.Error](err); ok {
 		e.Code, e.Reason = f.Code, f.Message
+	}
+	if name == "" {
+		h.mu.Lock()
+		now := time.Now()
+		quiet := now.Sub(h.nobody) < time.Minute
+		if e.At = now; quiet {
+			h.refused = &e
+		} else {
+			h.nobody = now
+		}
+		h.mu.Unlock()
+		if quiet {
+			return
+		}
 	}
 	h.refuse(e, err)
 }

@@ -608,7 +608,7 @@ func TestDryRun(t *testing.T) {
 		r.scan()
 		changes := r.bus.Subscribe()
 		defer changes.Close()
-		if _, err := r.engine.DryRun(t.Context(), Spec(g, false)); err == nil || !strings.Contains(err.Error(), "Only 307 kB wait in g.") {
+		if _, err := r.engine.DryRun(t.Context(), Spec(g, false)); err == nil || !strings.Contains(err.Error(), "Only 307 KB wait in g.") {
 			t.Errorf("too little: %v", err)
 		}
 		d := must(r.engine.DryRun(t.Context(), Spec(g, true)))

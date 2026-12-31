@@ -9,7 +9,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
-	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -100,12 +99,6 @@ func NeverScanned(c collection.Collection) bool {
 	return c.Statistics.Files == 0 && slices.ContainsFunc(c.Folders, func(f collection.Folder) bool { return f.Size == nil })
 }
 
-// Unscanned says whether the next scan will count files of a collection for the first time.
-// A cloud mount is not among them, because only a scan that asks for it looks there.
-func Unscanned(c collection.Collection) bool {
-	return slices.ContainsFunc(c.Folders, func(f collection.Folder) bool { return f.Size == nil && f.MountKind != storage.Cloud })
-}
-
 // SoFar is what a scan that runs knows of a collection: "1.2 TB · 2,046 items so far".
 func SoFar(c collection.Collection) string {
 	if c.Statistics.Files == 0 {
@@ -131,7 +124,7 @@ func (k Known) waiting(c collection.Collection, fragment string) CollectionState
 		s.State = copy.CollectionNothingWaits // something is new, but nobody has ticked it
 	}
 	scanning := k.Scanning && len(c.Folders) > 0
-	if bytes == 0 && Unscanned(c) {
+	if bytes == 0 && c.Unscanned() {
 		s.State, s.Tone = copy.CollectionPartlyUnscanned, ui.Muted
 	}
 
@@ -194,7 +187,7 @@ func (k Known) waiting(c collection.Collection, fragment string) CollectionState
 		s.Action, s.Note, s.Short = ui.Action{}, copy.CollectionInTurn, copy.ChangesQueued
 	case bytes == 0:
 		s.Action = ui.Action{}
-		if Unscanned(c) {
+		if c.Unscanned() {
 			s.Note, s.Short = copy.CollectionUnscannedNote, copy.CollectionUnscannedNote
 		}
 	case n.Reason == "": // a job for it has come or gone a moment ago

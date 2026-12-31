@@ -11,6 +11,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/copying"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 )
@@ -234,6 +235,35 @@ func TestBuyingAdvice(t *testing.T) {
 		b.advise()
 		if b.ToBuy != tt.buy || b.Spare != tt.spare {
 			t.Errorf("%s: buy %d, %d to spare, want %d and %d", tt.name, b.ToBuy, b.Spare, tt.buy, tt.spare)
+		}
+	}
+}
+
+// Nobody knows what is in a folder that no scan has gone through, also on a cloud mount, which every scan of
+// a collection lists. A collection that is stopped writes nothing whatever is in there.
+func TestUnscannedFolders(t *testing.T) {
+	known := collection.Folder{Size: new(int64(0))}
+	one := func(state collection.State, folders ...collection.Folder) collection.Collection {
+		return collection.Collection{State: state, Folders: folders}
+	}
+	got := totalsOf([]collection.Collection{
+		one(collection.Active, known), one(collection.Active), one(collection.Stopped, collection.Folder{}),
+		one(collection.Active, known, collection.Folder{}), one(collection.Later, collection.Folder{MountKind: storage.Cloud}),
+	})
+	if got != (Totals{Unscanned: 2}) {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestWeeklyWaiting(t *testing.T) {
+	for want, totals := range map[string]Totals{
+		"Nothing waits to be written.": {},
+		"Some folders were not scanned yet, so nobody knows whether anything waits to be written.":   {Unscanned: 1},
+		"Waiting to be written: 5.0 GB in 1 collection.":                                             {Waiting: 5e9, WaitingIn: 1},
+		"Waiting to be written: at least 5.0 GB in 1 collection. Some folders were not scanned yet.": {Waiting: 5e9, WaitingIn: 1, Unscanned: 1},
+	} {
+		if got := weeklyWaiting(totals); got != want {
+			t.Errorf("%q, want %q", got, want)
 		}
 	}
 }

@@ -175,6 +175,34 @@ func TestARevokedKnock(t *testing.T) {
 	})
 }
 
+// Everybody can ask without a token. That fills neither the log nor the pages.
+func TestAFloodWithoutAToken(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		h := newHubRig(t)
+		var log bytes.Buffer
+		h.hub.o.Log = slog.New(slog.NewTextHandler(&log, nil))
+		told := 0
+		h.hub.Tell(func() { told++ })
+		for i := range 4 * 60 {
+			h.hub.Refuse("", fmt.Sprint("192.0.2.", i), fault.New(fault.Unauthorized, "No token."))
+			time.Sleep(time.Second)
+		}
+		if lines := strings.Count(log.String(), "was refused"); told != 4 || lines != 4 {
+			t.Errorf("in four minutes, the pages were told %d times, and the log has %d lines", told, lines)
+		}
+		if r := h.hub.State().Refused; r == nil || r.From != "192.0.2.239" || time.Since(r.At) != time.Second {
+			t.Errorf("the last one is not there: %+v", r)
+		}
+		// Whoever has a token is told each time.
+		h.hub.Refuse("pc", "192.0.2.1", fault.New(fault.Conflict, "Another scope."))
+		h.hub.Refuse("pc", "192.0.2.1", fault.New(fault.Conflict, "Another scope."))
+		if told != 6 {
+			t.Errorf("with a token, the pages were told %d times", told-4)
+		}
+	})
+}
+
 // A computer that has a line already can fill neither the log nor the pages either, whatever it says about
 // itself and also with a token that was revoked.
 func TestAFloodWithOneToken(t *testing.T) {

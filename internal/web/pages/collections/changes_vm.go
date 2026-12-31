@@ -68,7 +68,9 @@ func newNumbers(n *collection.NASChanges, last scan.Status, k jobspage.Known, ch
 	vm := NumbersVM{Intro: copy.ChangesIntro + " · " + scanned + ". " + copy.ChangesIntroEnd, BackURL: routes.Overview(), UndecidedURL: routes.Collections()}
 
 	var items, files int64
+	unscanned := false
 	for _, c := range n.Collections {
+		unscanned = unscanned || isUnscanned(c)
 		if c.Collection.Kind == collection.Snapshot {
 			files += c.NewOrChanged.Files
 		} else {
@@ -88,6 +90,14 @@ func newNumbers(n *collection.NASChanges, last scan.Status, k jobspage.Known, ch
 		vm.New.Note = copy.ChangesWhat(some(items, copy.CollectionItem, copy.CollectionItems), some(files, copy.CollectionFile, copy.CollectionFileMany))
 	case n.ScannedAt == nil:
 		vm.New.Note = copy.ChangesNewUnseen
+	case unscanned:
+		vm.New.Note = copy.SomeUnscanned
+	}
+	switch {
+	case unscanned && n.NewOrChanged.Files > 0:
+		vm.New.Value, vm.New.Note = copy.AtLeast(vm.New.Value), format.Dots(vm.New.Note, copy.SomeUnscanned)
+	case unscanned:
+		vm.New.Value = copy.ChangesUnknown
 	}
 	vm.Moved = ui.TileProps{Label: copy.ChangesMoved, Value: countFiles(n.Moved.Files), Note: copy.ChangesMovedNone}
 	if n.Moved.Files > 0 {
@@ -106,6 +116,11 @@ func newNumbers(n *collection.NASChanges, last scan.Status, k jobspage.Known, ch
 	vm.Undecided = newUndecidedTile(n.NotInCollection)
 	vm.UndecidedNote, vm.Undecided.Note = vm.Undecided.Note, ""
 	return vm
+}
+
+// isUnscanned says that nobody knows yet what is in a folder of the collection.
+func isUnscanned(c collection.CollectionChanges) bool {
+	return len(c.Collection.Folders) > 0 && c.ScannedAt == nil
 }
 
 func collectionsOf(n *collection.NASChanges) (all []collection.Collection) {
@@ -161,7 +176,7 @@ func newChangesRow(n *collection.NASChanges, c collection.CollectionChanges, k j
 	row := ChangesRowVM{Name: col.Name, URL: routes.ChangesWith(routes.ChangesView{Collection: col.ID}), New: format.Count(c.NewOrChanged.Files), Moved: format.Count(c.Moved.Files), Deleted: format.Count(c.Deleted.Files)}
 	switch {
 	case len(col.Folders) == 0:
-	case c.ScannedAt == nil:
+	case isUnscanned(c):
 		row.Seen = copy.ChangesNotScanned
 	case n.ScannedAt != nil && c.ScannedAt.Before(*n.ScannedAt):
 		row.Seen = copy.ChangesLastSeen(format.RelDate(*c.ScannedAt, k.Now))
@@ -187,6 +202,12 @@ func newChangesRow(n *collection.NASChanges, c collection.CollectionChanges, k j
 		row.Waits, row.WaitsTone = format.Bytes(c.NewOrChanged.Bytes), ui.Warn
 		// The card on the page Collections has the whole reason, and the buttons.
 		row.Why = ui.Link{Label: k.GoesOnTape(col), Href: routes.Collections() + "#" + listID + "-" + col.ID}
+	}
+	switch unscanned := isUnscanned(c); {
+	case unscanned && c.NewOrChanged.Files > 0:
+		row.New, row.Waits = copy.AtLeast(row.New), copy.AtLeast(row.Waits)
+	case unscanned:
+		row.New, row.Waits, row.WaitsTone = copy.ChangesNotKnown, copy.ChangesNotKnown, ui.Muted
 	}
 	if choice.Later > 0 {
 		row.Later = laterItems(choice.Later)
@@ -298,7 +319,7 @@ func newChangedFiles(d changesData) ChangedFilesVM {
 	}
 	for _, f := range d.folders.Folders {
 		vm.Folders = append(vm.Folders, ChangedFolderVM{
-			Path: f.Path, Of: names[f.Collection], Files: countFiles(f.Files), Size: format.Bytes(f.Bytes),
+			Path: format.Path(f.Path), Of: names[f.Collection], Files: countFiles(f.Files), Size: format.Bytes(f.Bytes),
 			URL: routes.ChangesWith(routes.ChangesView{Change: v.Change, Collection: f.Collection, Path: f.Path}),
 		})
 	}
@@ -397,7 +418,7 @@ func restoreURL(files []collection.ChangedFile, goesOn bool) string {
 // has are written.
 func newChangedRow(files []collection.ChangedFile, goesOn bool, v routes.ChangesView, waits waiting) ChangedRowVM {
 	first := files[0]
-	row := ChangedRowVM{Path: first.Path, Change: changeOf(first), Size: format.Bytes(first.Size), OnTape: onTape(first, waits)}
+	row := ChangedRowVM{Path: format.Path(first.Path), Change: changeOf(first), Size: format.Bytes(first.Size), OnTape: onTape(first, waits)}
 	if first.Kind == catalog.Gone && restorable(files) {
 		row.RestoreURL = restoreURL(files, goesOn)
 	}
@@ -405,7 +426,7 @@ func newChangedRow(files []collection.ChangedFile, goesOn bool, v routes.Changes
 		return row
 	}
 	folder := path.Dir(first.Path)
-	row.Path = strings.TrimSuffix(folder, "/") + "/"
+	row.Path = format.Path(strings.TrimSuffix(folder, "/")) + "/"
 	row.URL = routes.ChangesWith(routes.ChangesView{Change: cmp.Or(v.Change, string(first.Kind)), Collection: first.Collection, Path: folder})
 	var bytes int64
 	versions, states := false, false
@@ -501,7 +522,7 @@ func tapeText(f collection.ChangedFile, waits waiting, older string) string {
 	case catalog.MovedAway:
 		parts := []string{}
 		if f.MovedTo != "" {
-			parts = append(parts, copy.ChangesMovedTo(f.MovedTo))
+			parts = append(parts, copy.ChangesMovedTo(format.Path(f.MovedTo)))
 		}
 		if saved {
 			parts = append(parts, copy.ChangesAlreadyOn(on), copy.ChangesMovedSaved)

@@ -163,7 +163,7 @@ func TestWrongTapes(t *testing.T) {
 		small := r.blank()
 		r.insert(small)
 		r.until(id, func(j *job.Job) bool { return j.State == job.Waiting && small.State().Ejected })
-		r.wantSays(id, "The tape has room for 100 kB, and T001 has ")
+		r.wantSays(id, "The tape has room for 100 KB, and T001 has ")
 		if small.State().Content != tape.ContentBlank {
 			t.Error("a tape that is too small was formatted")
 		}

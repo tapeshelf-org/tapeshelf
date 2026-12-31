@@ -13,6 +13,7 @@ const (
 
 	ChangesNew            = "New or changed"
 	ChangesNewNone        = "everything is on tape"
+	ChangesUnknown        = "Not known"
 	ChangesNewNobody      = "there is no collection yet"
 	ChangesNewUnseen      = "nobody knows before the first scan"
 	ChangesMoved          = "Moved or renamed"
@@ -38,6 +39,7 @@ const (
 	ChangesColumnCopy       = "Copies"
 
 	ChangesNoneWaits  = "none"
+	ChangesNotKnown   = "not known"
 	ChangesKeepsOne   = "keeps 1 copy"
 	ChangesNoVolume   = "no volume yet"
 	ChangesQueued     = "queued"

@@ -49,7 +49,7 @@ func TestDescribe(t *testing.T) {
 			{`{"collection":"g"}`, ""},
 			{`{"collection":"later","force":true}`, ""},
 			{`{"collection":"little","force":true}`, ""},
-			{`{"collection":"little"}`, "Only 154 kB wait in little. A tape is written when 1000 MB more have piled up. Send force to write now anyway."},
+			{`{"collection":"little"}`, "Only 154 KB wait in little. A tape is written when 1000 MB more have piled up. Send force to write now anyway."},
 			{`{"collection":"later"}`, "later waits until the other collections are done."},
 			{`{"collection":"docs","force":true}`, "docs is a collection of snapshots"},
 			{`{}`, "must be the id of a collection"},

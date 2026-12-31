@@ -796,3 +796,18 @@ func (q *Queries) TakeBlankTape(ctx context.Context) (int64, error) {
 	}
 	return result.RowsAffected()
 }
+
+const wasReadBackOnGoneTape = `-- name: WasReadBackOnGoneTape :one
+SELECT EXISTS (SELECT 1 FROM tapes WHERE condition NOT IN ('ok', 'standby') AND EXISTS (
+    SELECT 1 FROM (SELECT t.verified_at, t.size FROM tape_files t WHERE t.tape_id = tapes.id ORDER BY t.partition, t.start_block LIMIT 1000) AS first
+    WHERE first.verified_at IS NOT NULL AND first.size > 0))
+`
+
+// Whether anything was read back on a tape that does not count any more, such as a lost one. Jobs read back in
+// the order of the tape, so the beginning says it. Empty files do not count, as in what is on tape.
+func (q *Queries) WasReadBackOnGoneTape(ctx context.Context) (bool, error) {
+	row := q.db.QueryRowContext(ctx, wasReadBackOnGoneTape)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}

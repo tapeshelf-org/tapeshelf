@@ -190,7 +190,7 @@ func newFirstTiles(o app.Overview) TilesVM {
 		blank.Note = format.Dots(copy.FirstDayAfterThis(p.Begun == 1), blank.Note)
 	}
 	blank.Note = format.Dots(notCounted(p.Blank, p.InDrives), blank.Note)
-	return TilesVM{[]ui.TileProps{onTape(o), write, left, blank}}
+	return TilesVM{[]ui.TileProps{onTape(o), partly(write, o), left, blank}}
 }
 
 // inDays says how long one tape a day takes, and is no more exact than that.
@@ -330,7 +330,7 @@ func insertTape(d *app.FirstDay, connected []drives.Drive, under []job.Job) stri
 // newFirstNext has what happens to the tape in the drive, the next blank one, and when the
 // shelf is empty.
 func newFirstNext(o app.Overview, under []job.Job) NextVM {
-	var vm NextVM
+	vm := NextVM{None: noneNext(o)}
 	add := func(id, title, text string) {
 		vm.Entries = append(vm.Entries, EntryVM{ID: nextID + "-" + id, Title: title, Text: text})
 	}

@@ -5,7 +5,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
-	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
@@ -34,7 +33,7 @@ func NewUnscanned(all []collection.Collection, status scan.Status, target string
 func unscannedNames(all []collection.Collection) string {
 	var names []string
 	for _, c := range all {
-		if c.State != collection.Stopped && Unscanned(c) {
+		if c.State != collection.Stopped && c.Unscanned() {
 			names = append(names, c.Name)
 		}
 	}
@@ -46,7 +45,3 @@ func unscannedNames(all []collection.Collection) string {
 	}
 	return copy.And(names...)
 }
-
-// Unscanned says whether the next scan will count files of a collection for the first time.
-// A cloud mount is not among them, because only a scan that asks for it looks there.
-func Unscanned(c collection.Collection) bool { return jobspage.Unscanned(c) }

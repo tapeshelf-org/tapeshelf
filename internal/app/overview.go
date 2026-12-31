@@ -21,7 +21,7 @@ import (
 // own way.
 type Overview struct {
 	Totals
-	// FirstDay is nil, except from the end of the setup until something counts as on tape.
+	// FirstDay is nil, except from the end of the setup until something counts as on tape for the first time.
 	FirstDay *FirstDay
 	// Collections is how many there are.
 	Collections int
@@ -54,6 +54,8 @@ type Totals struct {
 	Volumes, Copies int   // tapes with the first copy of a volume, and with another one
 	Begun           int   // tapes on which nothing counts yet, and which are in none of the others
 	OnTape          int64 // bytes, every content once
+	// NoneLeft means that something was on tape, and that none of the tapes from then counts any more.
+	NoneLeft bool
 	// Waiting are the bytes that are going on tape, also what a job is writing now, and
 	// WaitingIn how many collections have them. Later are those that are not: what is kept
 	// for later, and everything in a collection that is stopped or for later.
@@ -61,6 +63,9 @@ type Totals struct {
 	WaitingIn  int
 	Later      int64
 	NewVolumes int // that are in the queue
+	// Unscanned is how many collections, without those that are stopped, have a folder that no scan has gone
+	// through. Nobody knows what is in it, so Waiting and Later can be more, also if they are 0.
+	Unscanned int
 	// OneCopy are the volumes with a single tape, and ShouldHaveMore those of them
 	// whose collection keeps more copies.
 	// A copy that was not read back completely is none; see library.Volume.GoodCopies.
@@ -210,6 +215,11 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 		return Overview{}, err
 	}
 	o := Overview{Collections: len(all), Totals: totalsOf(all), MakesCopies: a.copies != nil}
+	if o.OnTape == 0 && !anyComplete(all) {
+		if o.NoneLeft, err = a.library.HadTapes(ctx); err != nil {
+			return Overview{}, err
+		}
+	}
 	chains, err := a.ChainsNotQueued(ctx)
 	if err != nil {
 		return Overview{}, err
@@ -354,6 +364,9 @@ func totalsOf(all []collection.Collection) (t Totals) {
 		s := c.Statistics
 		t.OnTape += s.OnTapeBytes
 		t.Later += s.LaterBytes
+		if c.State != collection.Stopped && c.Unscanned() {
+			t.Unscanned++
+		}
 		switch {
 		case c.State != collection.Active:
 			t.Later += s.WaitingBytes
@@ -400,6 +413,14 @@ func totalsOf(all []collection.Collection) (t Totals) {
 		}
 	}
 	return t
+}
+
+// anyComplete says whether there is a tape with everything that it should have, all of it read back. The bytes on
+// tape can be 0 all the same, if the tape has only a part of a large file.
+func anyComplete(all []collection.Collection) bool {
+	return slices.ContainsFunc(all, func(c collection.Collection) bool {
+		return slices.ContainsFunc(c.Volumes, func(v library.Volume) bool { return slices.ContainsFunc(v.Good(), library.Copy.Complete) })
+	})
 }
 
 // tapeWith returns the tape of the first copy of a volume that counts, or "".

@@ -451,7 +451,8 @@ Its numbers are those of the other pages. What those do not explain:
 
 - **On tape** has every content once, also a file that was deleted from the NAS since, because a tape has it.
 - **Waiting to be written** has the active collections, with what a job is writing at the moment. What stays off tape stands below it as "stays off tape for now": the items that are kept for later, and everything in a collection that is stopped or kept for later.
-- **Only one copy** counts copies that are written and read back completely, as the number on the volume does. A volume whose tapes are all lost, damaged or destroyed is in none of these numbers: its files wait again. A volume that was replaced is not there either.
+- **Nobody knows what is in a folder that no scan has gone through.** While a collection that is not stopped has one, no page and no notice says that everything is on tape, that nothing waits or that no tape is needed. They say that some folders were not scanned yet, and put "at least" before an amount that is known.
+- **Only one copy** counts copies that are written and read back completely, as the number on the volume does. A volume whose tapes are all lost, damaged or destroyed is in none of these numbers: its files wait again. A volume that was replaced is not there either. If there was something on tape and nothing is left, the tiles say that the earlier tapes are lost or do not count any more, and not that the first tape is still to come.
 - **Blank tapes.** Needed are those that jobs in the queue were promised, those for everything else that waits, and the missing copies of active collections. Space on an open tape counts before a blank one does. A collection below the threshold of a new volume needs none. To buy is what is missing, and one to spare for new data. If no tape is needed, there is nothing to buy, also without a spare one.
 - **If nobody has counted the blank tapes**, that is not 0. The page says so, gives no advice, and leads to where they can be counted. A blank tape in a drive is certain: if more are there than somebody has counted, the tile says so, and the advice goes by the drives.
 - **Overview, Collections and What changed say the same about a collection**, with the same words:
@@ -627,7 +628,7 @@ So the pages say which snapshots are safe, and offer what helps:
 
 - `README.txt` — what this is and how to get files back without tapeshelf, with commands for this very tape;
 - `manifest.csv.zst` — one line per file: path, size, date, sha256, item, block or pack and offset;
-- `catalog.db.zst` — a copy of the whole catalog as of that write, without what is nobody's business: API tokens, the addresses for notifications, and the commands that run before a snapshot with what they have printed;
+- `catalog.db.zst` — a copy of the whole catalog as of that write, without what is nobody's business: API tokens, the addresses for notifications, who may sign in and through which proxy, and the commands that run before a snapshot with what they have printed;
 - `tape.json` — which tape this is and the version of the format, for programs;
 - only on tapes with Photos: `previews.zip` and a standalone `index.html` (the same month grid, by file name). See "Previews on tape";
 - only on tapes of a collection with an exporter: `summary.jsonl.zst`, which says what the files are, and `summary/index.html`, a page that shows it in any browser, with the pictures. See "Summaries".
@@ -859,7 +860,7 @@ Three switches in the settings decide what else tapeshelf keeps about a file.
 - A tape of another tapeshelf can have the same number as one of this library. It is recognised by its id, and nothing is read from it into the catalog.
 - **A tape that is not added** gets the reason, on the page and in the job. "Which tapes belong together" below has the reasons. Only a tape whose own catalog says so is called one of another tapeshelf.
 - Reading never changes a tape. To start with an empty catalog instead, somebody has to type FRESH, because the numbers of the tapes begin again.
-- Three things are on no tape and must be set again: the addresses for notifications, the commands before a snapshot, and the API tokens. The computer with the drive needs no new token for that: it can be accepted with the one that it has ("Tape drives").
+- Four things are on no tape and must be set again: the addresses for notifications, the commands before a snapshot, the sign-in if it was set in the settings, and the API tokens. The computer with the drive needs no new token for that: it can be accepted with the one that it has ("Tape drives").
 - None of these is taken from a tape either, even if one has it: a tape from before a rule, or one that somebody has changed. Above all, no command ever runs because a tape says so. A backup on the NAS keeps the addresses and the commands.
 - **The sign-in belongs to the instance and not to the catalog.** After a recovery, it is exactly as this instance had it before, also if it had none, whatever the tape says. Otherwise a tape could open an instance to everybody, or lock its owner out with the address of an old proxy. The same goes for starting afresh with FRESH.
 
@@ -1729,7 +1730,7 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 
 **The first day**
 
-- It begins when the setup ends, and ends when the first tape is complete: read back, so that something counts as on tape. From then on, Overview is the everyday one, and the rest of the plan is in it as queued volumes. A library that already has something on tape, for example after recovery, has no first day.
+- It begins when the setup ends, and ends when the first tape is complete: read back, so that something counts as on tape. From then on, Overview is the everyday one, and the rest of the plan is in it as queued volumes. It does not come back, whatever becomes of that tape later: a tape that is lost was still the first one. A library that already has something on tape, for example after recovery, has no first day.
 - The first day shows the plan in its order, the numbers of its tapes, the time that is left in place of the copies, and what comes next. Collections that are kept for later come last, each with a button to start it.
 - A Photos collection that waits says how far its previews are, as "previews are being made now, 31%", or "the rest after job #1" while a job needs the disk; see "What Overview says".
 - "Hide this" closes only the card, for good. Labels and blank tapes are still on their own pages.
@@ -1760,7 +1761,7 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 
 A scan compares the files in `/storage` with the catalog. It runs every night at 03:00 (`TAPESHELF_SCAN_AT`), soon after the start if it was missed, and with "Scan now". One that a restart has interrupted is repeated once at the start, also if no scan runs at night. There is one at a time, and it can be cancelled.
 
-- **A new folder starts no scan.** Somebody often adds several one after the other, and on a large NAS each scan takes hours. Until the next one has ended, the files of the folder are missing in all numbers. So Collections, What changed, the settings of the collection, Your data, the plan and First tape name the collections that this concerns, with the button "Scan now". A folder on a cloud mount is not among them.
+- **A new folder starts no scan.** Somebody often adds several one after the other, and on a large NAS each scan takes hours. Until the next one has ended, the files of the folder are missing in all numbers. So Collections, What changed, the settings of the collection, Your data, the plan and First tape name the collections that this concerns, with the button "Scan now". A folder on a cloud mount is among them, because every scan lists the folders of collections.
 - **A scan that runs is seen on every page with numbers from it.** One box says since when it runs, how many files and bytes it has found so far, and into which folder it looks. When it ends, the page fills in by itself.
   - Nobody knows how many files a first scan will find, so its bar only moves. After an earlier scan it says "of about", with the number of files of that one, and the bar shows a share. If there are more than before, it says that and only moves again.
   - If nothing has come from a disk or a share for 1 minute, the box says since when, and names the folder. So a slow scan and one that hangs can be told apart. With several disks at once, the folder is that of the disk that has been silent for longest. A scan that waits on purpose, for a job, says that instead.

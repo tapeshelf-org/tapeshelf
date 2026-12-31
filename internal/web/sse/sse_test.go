@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -335,6 +337,45 @@ func TestErrors(t *testing.T) {
 	s.Add("tapes-nameless", access.Read, func(context.Context) (templ.Component, error) { return templ.Raw(`<p id="tapes">`), nil })
 	if got := s.get(reader, "tapes-nameless"); got.Code != http.StatusInternalServerError {
 		t.Errorf("a fragment whose element has another id answers with %d, want 500", got.Code)
+	}
+}
+
+// A fragment that takes too long is in the log with its reason, because its message sends people there.
+func TestTooSlowIsInTheLog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newSite(t)
+		s.Add("tapes-slow", access.Read, func(ctx context.Context) (templ.Component, error) {
+			<-ctx.Done()
+			return nil, fmt.Errorf("count the tapes: %w", ctx.Err())
+		}, events.QueueChanged{})
+		ask(reader, func(_ http.ResponseWriter, r *http.Request) {
+			if got := s.current(r, s.mustFind("tapes-slow"), 1); !got.failed {
+				t.Errorf("the fragment is %+v", got)
+			}
+		})
+		if n := strings.Count(s.log.String(), "count the tapes: context deadline exceeded"); n != 1 {
+			t.Errorf("the log has the reason %d times, want once:\n%s", n, s.log.String())
+		}
+	})
+}
+
+// Two failures with a long time between them are two blips, and each one makes the page load itself again.
+func TestFailures(t *testing.T) {
+	l, at := failures{}, time.Unix(0, 0)
+	for i, step := range []struct {
+		after         time.Duration
+		failed, first bool
+	}{
+		{0, true, true}, {time.Second, true, false}, {50 * time.Second, true, false}, {50 * time.Second, true, false}, // it goes on
+		{time.Hour, true, true}, {time.Second, false, false}, {time.Second, true, true},
+	} {
+		at = at.Add(step.after)
+		if got := l.first("a", step.failed, at); got != step.first {
+			t.Errorf("step %d: first is %t", i, got)
+		}
+		if l.first("b", false, at) {
+			t.Error("another fragment has failed")
+		}
 	}
 }
 
