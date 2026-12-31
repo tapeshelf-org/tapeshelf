@@ -2,7 +2,7 @@
 
 What is new in each version, for people who use tapeshelf. From version 1.0.0 on, an upgrade keeps your database; [Upgrade, and go back](https://github.com/tapeshelf-org/tapeshelf/blob/main/docs/install.md#upgrade-and-go-back) has the steps.
 
-## 1.0.0-rc1 (to come)
+## 1.0.0-rc1 (2026-12-31)
 
 The first version that anybody can download, a release candidate for 1.0.0. Use it to try tapeshelf, and keep your originals. A database or a tape of this version may not fit 1.0.0 without a new start.
 
