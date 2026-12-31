@@ -337,24 +337,36 @@ func (w *Work) there(ctx context.Context, v *worktape.Mounted, expected func(nam
 	for _, f := range at.Empty {
 		there[f.Path] = f
 	}
-	removed := false
+	var remove, others []string
 	for name, f := range there {
 		size, mine := expected(name)
 		switch {
 		case recorded[name] > 0, mine && size == f.Size, !mine && w.Adds:
-			continue // a tape that counted before can have files that nobody knows
-		case !mine && w.left(ctx, name):
-			w.Log.WarnContext(ctx, "a file that was written before an interruption is removed, because the catalog does not know it", "job", w.Run.ID, "tape", w.State.Tape)
-		case !mine:
+			// A tape that counted before can have files that nobody knows.
+		case mine:
+			remove = append(remove, name)
+		default:
+			others = append(others, name)
+		}
+	}
+	left, err := w.left(ctx, others)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, name := range others {
+		if !left[name] {
 			return nil, nil, Failure(nil, "%s has files that are not on %s, such as “%s”. Nothing more was written to it. Mark it as lost if it must not become %s; then the next job takes a blank tape.", w.State.Tape, w.From, ontape.Original(name), w.Becomes)
 		}
+		w.Log.WarnContext(ctx, "a file that was written before an interruption is removed, because the catalog does not know it", "job", w.Run.ID, "tape", w.State.Tape)
+		remove = append(remove, name)
+	}
+	for _, name := range remove {
 		if err := v.Remove(name); err != nil {
 			return nil, nil, err
 		}
 		delete(there, name)
-		removed = true
 	}
-	if removed {
+	if len(remove) > 0 {
 		if err := v.Sync(); err != nil {
 			return nil, nil, err
 		}

@@ -130,7 +130,7 @@ func (s *Folder) add(f *File) {
 	}
 	// It was read again: after an interruption, or for another entry of the catalog.
 	for _, id := range before.IDs {
-		if id != f.IDs[0] {
+		if !slices.Contains(f.IDs, id) { // a line of the index has the numbers of the ones before it
 			f.IDs = append(f.IDs, id)
 		}
 	}

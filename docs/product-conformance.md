@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 31, 2026: 1604 decisions; 1580 with a test, 24 not testable here; none waits for an issue.
+As of December 31, 2026: 1605 decisions; 1581 with a test, 24 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -626,6 +626,7 @@ As of December 31, 2026: 1604 decisions; 1580 with a test, 24 not testable here;
 | A tape that ends early is closed with what is whole; the item that did not fit goes whole on the next tape. | `test/e2e` `TestTapeEndsEarly`; `internal/collection/archiving` `TestTapeEndsInAnItem` |
 | After a drive error the tape is suspect and the job stops before another blank tape, also across a pause. | `internal/collection/archiving` `TestWriteErrorAsks`, `TestWriteErrorDuringAPause` |
 | A tape that refuses to let go of a file is handled like a write error. | `internal/collection/archiving` `TestTapeThatLetsGoOfNothing` |
+| After an error of the last unmount, everything on the tape counts, also a snapshot; the tape takes nothing more and is suspect. | `internal/collection/archiving` `TestSnapshotStaysAfterTheLastUnmountFails`, `TestLastUnmountFailsAndTheJobEnds`, `TestArchiveAfterTheLastUnmountFails`; `internal/collection/rebuilding` `TestLastUnmountFailsAfterCopyComesLater` |
 | A suspect tape still counts, its check is due at once, and only a clean check makes it normal. | `internal/library` `TestSuspect` |
 | A restore reads another copy before a suspect tape. | `internal/collection/restoring` `TestWhichCopy` |
 | An open suspect tape gets nothing, not even a snapshot, until a check. | `internal/collection/archiving` `TestGoesOnWithoutTheTape`, `TestUnreadableChain` |

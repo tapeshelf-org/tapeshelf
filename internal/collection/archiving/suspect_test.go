@@ -1,6 +1,7 @@
 package archiving
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"slices"
@@ -319,4 +320,44 @@ func TestWriteAgainWhatIsWrong(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A pack is one file on the tape, and all files in it wait again. So each of them counts, also when what is
+// written the second time is wrong too.
+func TestWrongPackCountsItsFiles(t *testing.T) {
+	t.Parallel()
+	with(t, 1000, func(t *testing.T, r *rig) {
+		r.put("g/one/large", 150_000)
+		for n := range 5 {
+			r.put(fmt.Sprintf("g/one/%d", n), 1000)
+		}
+		g := r.collect("g")
+		r.scan()
+		tp := r.blank()
+		r.insert(tp)
+		id := r.queue(g)
+		corrupt := func() {
+			r.until(id, "verify")
+			files := must(tp.Files())
+			i := slices.IndexFunc(files, func(f tape.File) bool { return strings.HasSuffix(f.Path, ".tar") })
+			content := must(tp.ReadFile(files[i].Path))
+			r.must(tp.Corrupt(files[i].Path, int64(bytes.Index(content, must(os.ReadFile(r.path("g/one/3")))))))
+		}
+		corrupt()
+		r.until(id, "write")
+		corrupt()
+		r.until(id, "stopped")
+		log := r.lines(id)
+		for _, says := range []string{
+			"5 files of T001 will be written to it once more.", "5 files had to be written a second time.",
+			"5 files on the tape were not right, so they do not count and go on waiting.",
+		} {
+			if !strings.Contains(log, says) {
+				t.Errorf("the log does not say %q:\n%s", says, log)
+			}
+		}
+		if w := r.waiting(g); len(w) != 5 {
+			t.Errorf("%v wait", w)
+		}
+	})
 }

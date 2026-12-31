@@ -77,7 +77,9 @@ type guard struct {
 	uuid string
 	// mountError gives the answer to every Mount, if it is set.
 	mountError func(tape.MountMode) error
-	formats    int
+	// unmountError is asked after every volume was unmounted, if it is set.
+	unmountError func() error
+	formats      int
 	// allowed is the cartridge for which the test has typed ERASE, until it was erased.
 	allowed string
 }
@@ -186,6 +188,15 @@ func (v *guardedVolume) Create(ctx context.Context, name string, modTime time.Ti
 	return v.Volume.Create(ctx, name, modTime)
 }
 
+func (v *guardedVolume) Unmount() error {
+	err := v.Volume.Unmount()
+	var fails func() error
+	if v.g.set(func() { fails = v.g.unmountError }); fails != nil {
+		err = errors.Join(err, fails())
+	}
+	return err
+}
+
 func (v *guardedVolume) List(ctx context.Context) ([]tape.File, error) {
 	files, err := v.Volume.List(ctx)
 	v.g.mu.Lock()
@@ -234,6 +245,8 @@ type rig struct {
 	capacity int64
 	// mounts changes what is mounted on the NAS, if it is set.
 	mounts func([]storage.Place) []storage.Place
+	// readFolder is asked before a folder on the NAS is read, if it is set.
+	readFolder func(ctx context.Context, folder string) error
 	// automatic lets the next server add jobs by itself.
 	automatic bool
 	// previews are those of the next server, or nil.
@@ -379,6 +392,15 @@ func (f nasFolders) Places(ctx context.Context) ([]storage.Place, error) {
 		places = f.r.mounts(slices.Clone(places))
 	}
 	return places, err
+}
+
+func (f nasFolders) ReadFolder(ctx context.Context, at storage.Place, folder string) ([]storage.Entry, error) {
+	if f.r.readFolder != nil {
+		if err := f.r.readFolder(ctx, folder); err != nil {
+			return nil, err
+		}
+	}
+	return f.Folders.ReadFolder(ctx, at, folder)
 }
 
 // catalogCopy stands for the copy of the catalog on a tape, which would take a fifth of the time

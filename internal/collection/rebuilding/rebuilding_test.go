@@ -18,11 +18,13 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
@@ -256,6 +258,39 @@ func TestCopyComesLater(t *testing.T) {
 		r.wantEmpty()
 		same()
 		r.adds("")
+	})
+}
+
+// The tape has what it lacked, and says so, and only then the drive reports an error. The job does not say
+// that the files are still missing.
+func TestLastUnmountFailsAfterCopyComesLater(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.damaged()
+		id, err := r.queue(Request{Tape: "T001"})
+		r.must(err)
+		r.insert(r.tape("T001"))
+		r.done(id)
+		r.insert(r.tape("T101"))
+		r.wait(time.Second)
+		later := r.adds("Add what T002 lacks")
+		r.waitsFor(later, "T002")
+		r.allow("T002")
+		failed := false
+		r.unmounts = func(mode tape.MountMode) error {
+			if failed || mode == tape.ReadOnly || r.tapeOf("T002").Missing > 0 {
+				return nil
+			}
+			failed = true
+			return tape.ErrMedia
+		}
+		r.insert(r.tape("T002"))
+		r.until(later, func(j *job.Job) bool { return j.State.Finished() })
+		if says := jobtest.Says(t, r.engine, later); !failed || strings.Contains(says, "still lacks") || !strings.Contains(says, "it should be checked as a whole") {
+			t.Errorf("an unmount has failed: %v. The job says %s", failed, says)
+		}
+		if got := r.tapeOf("T002"); got.Missing != 0 || !got.Suspect || !got.Full {
+			t.Errorf("T002 is %+v", got)
+		}
 	})
 }
 

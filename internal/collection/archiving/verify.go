@@ -37,6 +37,9 @@ func (w *work) unverified(ctx context.Context, each func(u catalog.Unverified, m
 	})
 }
 
+// filesIn is how many files of the user something on the tape is. members are those of a pack.
+func filesIn(members []catalog.PackedFile) int { return max(1, len(members)) }
+
 func (w *work) unverifiedPages(ctx context.Context, each func([]catalog.Unverified) error) error {
 	var after catalog.Recorded
 	for {

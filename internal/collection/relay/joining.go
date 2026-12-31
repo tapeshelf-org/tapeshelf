@@ -149,33 +149,53 @@ func (w *Work) NextTape() {
 	w.State.Direct, w.State.Named, w.State.Names, w.State.Files = true, false, nil, 0
 }
 
-// left says whether a file on the new tape is one of the old tape that came before an interruption, so
-// that nobody needs it in this place: it comes again. Everything on this tape is from the job. But if
+// left says which files on the new tape are of the old tape and came before an interruption, so
+// that nobody needs them in this place: they come again. Everything on this tape is from the job. But if
 // somebody else has written something there, it stays.
-func (w *Work) left(ctx context.Context, name string) bool {
+func (w *Work) left(ctx context.Context, names []string) (map[string]bool, error) {
+	left := map[string]bool{}
 	if w.Joins == nil {
-		return false
+		return left, nil
 	}
-	was := ontape.Original(name)
-	if pack.IsName(path.Base(was)) {
-		return true
+	// The others by the path that the catalog has for them, and the parts of large files by that of the file.
+	whole, parts := map[string][]string{}, map[string][]string{}
+	for _, name := range names {
+		was := ontape.Original(name)
+		if pack.IsName(path.Base(was)) {
+			left[name] = true
+			continue
+		}
+		whole[was] = append(whole[was], name)
+		if file, _, part := ontape.CutPart(was); part {
+			parts[file] = append(parts[file], name)
+		}
+	}
+	if len(whole) == 0 {
+		return left, nil
 	}
 	from, err := w.Library.Tape(ctx, w.From)
 	if err != nil {
-		return false
+		return nil, StoreError{err}
 	}
-	for after := (catalog.Recorded{}); ; {
+	for after := (catalog.Recorded{}); len(left) < len(names); {
 		page, err := w.Catalog.ToCheck(ctx, from.Row, after, atOnce)
-		if err != nil || len(page) == 0 {
-			return false
+		if err != nil {
+			return nil, StoreError{err}
+		}
+		if len(page) == 0 {
+			break
 		}
 		for _, f := range page {
-			if after = f.Recorded; f.Path == was {
-				return true
+			after = f.Recorded
+			for _, name := range whole[f.Path] {
+				left[name] = true
 			}
-			if file, _, part := ontape.CutPart(was); part && f.Part() && file == f.Path {
-				return true
+			if f.Part() {
+				for _, name := range parts[f.Path] {
+					left[name] = true
+				}
 			}
 		}
 	}
+	return left, nil
 }

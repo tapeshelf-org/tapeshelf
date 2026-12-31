@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
@@ -56,19 +55,18 @@ func (w *work) wrong(r *reading) (job.Outcome, error) {
 func (w *work) relist(ctx context.Context, v *mounted) error {
 	var ids, items []int64
 	var names []string
+	files, listed := 0, map[int64]bool{}
 	at, err := worktape.PlacesOf(ctx, v)
 	if err != nil {
 		return err
 	}
-	err = w.unverifiedPages(ctx, func(page []catalog.Unverified) error {
-		for _, u := range page {
-			ids = append(ids, u.ID)
-			if !slices.Contains(items, u.Item) {
-				items = append(items, u.Item)
-			}
-			if f, ok := at.Find(u.Recorded, u.Path); ok {
-				names = append(names, f.Path)
-			}
+	err = w.unverified(ctx, func(u catalog.Unverified, members []catalog.PackedFile) error {
+		ids, files = append(ids, u.ID), files+filesIn(members)
+		if !listed[u.Item] {
+			listed[u.Item], items = true, append(items, u.Item)
+		}
+		if f, ok := at.Find(u.Recorded, u.Path); ok {
+			names = append(names, f.Path)
 		}
 		return nil
 	})
@@ -81,11 +79,11 @@ func (w *work) relist(ctx context.Context, v *mounted) error {
 		}
 	}
 	if len(ids) > 0 {
-		if err := w.log("%s of %s will be written to it once more.", words.Count(len(ids), "file"), w.c.Tape); err != nil {
+		if err := w.log("%s of %s will be written to it once more.", words.Count(files, "file"), w.c.Tape); err != nil {
 			return err
 		}
 	}
-	w.c.Rewrite, w.c.Again, w.c.Part = rewriting, w.c.Again+len(ids), nil
+	w.c.Rewrite, w.c.Again, w.c.Part = rewriting, w.c.Again+files, nil
 	w.c.Items, w.c.Next, w.c.Done, w.c.Total = len(items), 0, job.Amount{}, job.Amount{}
 	return w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 		if err := catalog.In(ctx, q).Forget(ids); err != nil {
@@ -105,9 +103,10 @@ func (w *work) relist(ctx context.Context, v *mounted) error {
 }
 
 // dealt says whether the user has answered the problem with which the last call has stopped
-// the job, or has resumed it all the same. After an interruption nobody has.
+// the job, or has resumed it all the same. After an interruption nobody has. A job whose snapshot is on the
+// tape has nothing more to write, so it has not asked, and the answer was to something else.
 func (w *work) dealt() bool {
-	return w.c.Described && w.c.End.suspect() && w.run.Wait != nil && w.run.Wait.Reason == job.ReasonDecision && w.run.Wait.Problem != 0
+	return w.c.Described && !w.c.Snapshot.Done && w.c.End.suspect() && w.run.Wait != nil && w.run.Wait.Reason == job.ReasonDecision && w.run.Wait.Problem != 0
 }
 
 // suspect ends the work on a tape that is closed because of an error. The job does not use up
@@ -138,6 +137,8 @@ func (w *work) failed() problem.New {
 	facts := problem.WrittenFacts{Volume: w.c.Volume, Files: w.c.Read.Files, Bytes: w.c.Read.Bytes + w.c.Partly}
 	var safe string
 	switch {
+	case w.c.Snapshot.Done:
+		safe = "The snapshot is on it, and what the job has written for it was read back."
 	case w.c.Read != (job.Amount{}) || w.c.Partly > 0:
 		safe = "What was read back is fine: " + words.Size(facts.Bytes) + " of this job."
 	case w.c.New:

@@ -59,23 +59,34 @@ func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 		g.r.t.Error("the job mounts an old tape so that it can change")
 	}
 	v, err := g.Drive.Mount(ctx, mode)
-	if err != nil || g.r.opens == nil {
+	if err != nil || g.r.opens == nil && g.r.unmounts == nil {
 		return v, err
 	}
-	return opening{v, g.r}, nil
+	return opening{v, g.r, mode}, nil
 }
 
-// opening is a volume that calls rig.opens.
+// opening is a volume that calls rig.opens and rig.unmounts.
 type opening struct {
 	tape.Volume
-	r *rig
+	r    *rig
+	mode tape.MountMode
+}
+
+func (v opening) Unmount() error {
+	err := v.Volume.Unmount()
+	if v.r.unmounts != nil {
+		err = errors.Join(err, v.r.unmounts(v.mode))
+	}
+	return err
 }
 
 // Unwrap lets tape.As find what is inside.
 func (v opening) Unwrap() tape.Volume { return v.Volume }
 
 func (v opening) Open(ctx context.Context, name string, offset, length int64) (io.ReadCloser, error) {
-	v.r.opens(name)
+	if v.r.opens != nil {
+		v.r.opens(name)
+	}
 	return v.Volume.Open(ctx, name, offset, length)
 }
 
@@ -109,6 +120,8 @@ type rig struct {
 	calls   *jobtest.InUse        // looks at the job around every call of Step, if it is not nil
 	after   func(step string)     // is called after every call of Step without an error, if it is not nil
 	opens   func(name string)     // is called before a file of a tape is opened, if it is not nil at the mount
+	// unmounts is asked after a volume was unmounted, if it is not nil at the mount.
+	unmounts func(tape.MountMode) error
 	*server
 }
 

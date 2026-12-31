@@ -5,9 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
@@ -17,6 +16,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/pack"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
@@ -133,6 +133,7 @@ func (w *work) adopt(ctx context.Context, v *mounted, known []announced) error {
 	for _, a := range known {
 		byName[a.Name] = a
 	}
+	nas := &listings{work: w, folders: map[string]map[string]storage.Entry{}}
 	var found []catalog.Written
 	var again []string
 	for _, f := range v.unknown {
@@ -141,7 +142,7 @@ func (w *work) adopt(ctx context.Context, v *mounted, known []announced) error {
 			found = append(found, a.Written)
 			continue
 		}
-		same, err := w.waits(ctx, v, f)
+		same, err := nas.waits(ctx, v, f)
 		if err != nil {
 			return err
 		}
@@ -187,19 +188,22 @@ func (w *work) adopt(ctx context.Context, v *mounted, known []announced) error {
 
 // waits says whether a file on the tape is a copy of one that still waits on the NAS, or a pack
 // in which all are.
-func (w *work) waits(ctx context.Context, v *mounted, f tape.File) (bool, error) {
+func (l *listings) waits(ctx context.Context, v *mounted, f tape.File) (bool, error) {
 	name := ontape.Original(f.Path)
 	if !pack.IsName(path.Base(name)) {
 		whole, offset, part := ontape.CutPart(name)
-		files, err := w.Catalog.FilesAt(ctx, w.p.Collection, []string{name, whole})
+		files, err := l.Catalog.FilesAt(ctx, l.p.Collection, []string{name, whole})
 		if err != nil {
 			return false, storeError{err}
 		}
 		if at, ok := files[name]; ok {
-			return w.isWaiting(at, f.Size, f.ModTime), nil
+			return l.isWaiting(ctx, at, f.Size, f.ModTime)
 		}
 		at, ok := files[whole]
-		return part && ok && offset+f.Size <= at.Size && w.isWaiting(at, at.Size, f.ModTime), nil
+		if !part || !ok || offset+f.Size > at.Size {
+			return false, nil
+		}
+		return l.isWaiting(ctx, at, at.Size, f.ModTime)
 	}
 	members, err := pack.Members(ctx, v, f.Path)
 	if tape.IsFinal(err) || ctx.Err() != nil {
@@ -212,13 +216,17 @@ func (w *work) waits(ctx context.Context, v *mounted, f tape.File) (bool, error)
 	for i, m := range members {
 		names[i] = m.Name
 	}
-	files, err := w.Catalog.FilesAt(ctx, w.p.Collection, names)
+	files, err := l.Catalog.FilesAt(ctx, l.p.Collection, names)
 	if err != nil {
 		return false, storeError{err}
 	}
 	for _, m := range members {
-		if at, ok := files[m.Name]; !ok || !w.isWaiting(at, m.Size, m.ModTime) {
+		at, ok := files[m.Name]
+		if !ok {
 			return false, nil
+		}
+		if same, err := l.isWaiting(ctx, at, m.Size, m.ModTime); !same || err != nil {
+			return false, err
 		}
 	}
 	return true, nil
@@ -226,11 +234,44 @@ func (w *work) waits(ctx context.Context, v *mounted, f tape.File) (bool, error)
 
 // isWaiting says whether a file is going to be written that has this size and time in the
 // catalog and on the NAS. Not every tape keeps parts of a second.
-func (w *work) isWaiting(f catalog.File, size int64, modTime time.Time) bool {
-	if needed, held := w.needs(f); f.NAS != catalog.Present || !needed || held ||
+func (l *listings) isWaiting(ctx context.Context, f catalog.File, size int64, modTime time.Time) (bool, error) {
+	if needed, held := l.needs(f); f.NAS != catalog.Present || !needed || held ||
 		f.Size != size || f.ModTime.Unix() != modTime.Unix() {
-		return false
+		return false, nil
 	}
-	now, err := os.Stat(filepath.Join(w.StorageDir, filepath.FromSlash(f.Path))) // since the last scan
-	return err == nil && now.Size() == size && now.ModTime().Unix() == modTime.Unix()
+	folder, name := path.Split(f.Path)
+	files, err := l.in(ctx, strings.TrimSuffix(folder, "/")) // since the last scan
+	now, ok := files[name]
+	return ok && now.Type == storage.File && now.Size == size && now.ModTime.Unix() == modTime.Unix(), err
+}
+
+// listings are the folders on the NAS in which adopt has looked. A pack can have thousands of files, and a
+// share that hangs must not hold up the job, so it reads each folder once, with the time limit of Folders.
+type listings struct {
+	*work
+	folders map[string]map[string]storage.Entry
+}
+
+// in returns what is in a folder, by name. It is empty if the folder cannot be read. The step finds out why
+// when it needs the files.
+func (l *listings) in(ctx context.Context, folder string) (map[string]storage.Entry, error) {
+	if files, ok := l.folders[folder]; ok {
+		return files, nil
+	}
+	places, _ := l.places(ctx)
+	files := map[string]storage.Entry{}
+	if at := placeOf(places, folder); at != nil {
+		all, err := l.Folders.ReadFolder(ctx, *at, folder)
+		if err != nil {
+			l.Log.WarnContext(ctx, "cannot look which files on the tape are still on the NAS", "job", l.run.ID, "err", err)
+		}
+		for _, e := range all {
+			files[e.Name] = e
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	l.folders[folder] = files
+	return files, nil
 }

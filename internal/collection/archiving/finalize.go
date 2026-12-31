@@ -73,7 +73,7 @@ func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
 		return job.Outcome{}, err
 	}
 	w.Writer.Backups.StartAfterTape()
-	if w.c.End == damaged || w.c.Undescribed {
+	if w.c.Undescribed {
 		result += " The catalog has everything that is on the tape, and its backup is on the NAS. The tape did not take a new manifest."
 	}
 	w.run.Detail(result) // the history shows it
@@ -96,6 +96,10 @@ func (w *work) settle(ctx context.Context) (out job.Outcome, done bool, err erro
 		return job.Outcome{}, true, w.closeDamaged(ctx)
 	}
 	out, mounted, err := w.describeAll(ctx)
+	if w.c.Described && errors.Is(err, tape.ErrMedia) {
+		w.Log.WarnContext(ctx, "a tape that is described could not be unmounted properly", "job", w.run.ID, "tape", w.c.Tape, "err", err)
+		return job.Outcome{}, true, w.closeDescribed(ctx)
+	}
 	if mounted && errors.Is(err, tape.ErrMedia) && ctx.Err() == nil {
 		w.Log.WarnContext(ctx, "a tape cannot be written any more", "job", w.run.ID, "tape", w.c.Tape, "err", err)
 		w.c.End = damaged
@@ -107,14 +111,33 @@ func (w *work) settle(ctx context.Context) (out job.Outcome, done bool, err erro
 	return out, mounted, err
 }
 
+// closeDescribed is for an error of the last unmount. What counts is decided by then: everything was read
+// back, the description is on the tape, and other jobs can know of the snapshot already. So the tape
+// only takes nothing more, and has to be checked.
+func (w *work) closeDescribed(ctx context.Context) error {
+	w.c.End = damaged
+	err := w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+		return w.in(ctx, q, func(tx *library.Tx) error {
+			known, err := tx.Tape(w.c.Tape)
+			if err != nil || known.Condition != library.OK {
+				return err // somebody has said already what is wrong with it
+			}
+			return errors.Join(tx.Fill(w.c.Tape), tx.Suspect(w.c.Tape))
+		})
+	})
+	if err != nil {
+		return err
+	}
+	return w.log("The drive reported an error when it unmounted %s. Everything that counts on it was read back before that. Nothing more is written to it, and it needs a check.", w.c.Tape)
+}
+
 // closeDamaged is for a tape on which every change fails. What was read back counts, and
 // the rest is forgotten.
 func (w *work) closeDamaged(ctx context.Context) error {
 	var ids []int64
-	err := w.unverifiedPages(ctx, func(page []catalog.Unverified) error {
-		for _, u := range page {
-			ids = append(ids, u.ID)
-		}
+	files := 0
+	err := w.unverified(ctx, func(u catalog.Unverified, members []catalog.PackedFile) error {
+		ids, files = append(ids, u.ID), files+filesIn(members)
 		return nil
 	})
 	if err != nil {
@@ -124,7 +147,8 @@ func (w *work) closeDamaged(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	w.c.Wrong += len(ids)
+	w.c.Wrong += files
+	w.c.Undescribed = true
 	return w.close(ids, known.Usage, true)
 }
 
@@ -215,16 +239,15 @@ func (w *work) closes(ctx context.Context, v *mounted) (bool, error) {
 func (w *work) dropWrong(ctx context.Context, v *mounted) error {
 	var ids []int64
 	var names []string
+	files := 0
 	at, err := worktape.PlacesOf(ctx, v)
 	if err != nil {
 		return err
 	}
-	err = w.unverifiedPages(ctx, func(page []catalog.Unverified) error {
-		for _, u := range page {
-			ids = append(ids, u.ID)
-			if f, ok := at.Find(u.Recorded, u.Path); ok {
-				names = append(names, f.Path)
-			}
+	err = w.unverified(ctx, func(u catalog.Unverified, members []catalog.PackedFile) error {
+		ids, files = append(ids, u.ID), files+filesIn(members)
+		if f, ok := at.Find(u.Recorded, u.Path); ok {
+			names = append(names, f.Path)
 		}
 		return nil
 	})
@@ -234,12 +257,13 @@ func (w *work) dropWrong(ctx context.Context, v *mounted) error {
 	if err := w.takeOff(v, names); err != nil {
 		return err
 	}
-	w.c.Wrong += len(ids)
+	w.c.Wrong += files
 	return w.forget(ids)
 }
 
 // close stores the state of the tape. The volume is done then, also if the job ends now.
 func (w *work) close(forget []int64, usage tape.Usage, full bool) error {
+	before := w.c
 	w.c.Described = true
 	w.c.Before = append(w.c.Before, done{Volume: w.c.Volume, Tape: w.c.Tape, Cartridge: w.c.Cartridge, Empty: w.c.Read == (job.Amount{}) && w.c.Partly == 0})
 	err := w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
@@ -265,10 +289,14 @@ func (w *work) close(forget []int64, usage tape.Usage, full bool) error {
 			return err
 		})
 	})
-	if err == nil && w.c.Snapshot.Done {
+	if err != nil {
+		w.c = before // nothing of it is stored
+		return err
+	}
+	if w.c.Snapshot.Done {
 		w.Collections.SnapshotTaken(w.p.Collection)
 	}
-	return err
+	return nil
 }
 
 // checkDescription reads the description back.

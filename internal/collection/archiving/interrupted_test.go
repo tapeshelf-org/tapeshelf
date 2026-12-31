@@ -1,14 +1,17 @@
 package archiving
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	nas "github.com/tapeshelf-org/tapeshelf/internal/guard"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
@@ -220,4 +223,60 @@ func TestQuestionSurvivesARestart(t *testing.T) {
 		r.finish(id)
 		r.wantAll(g)
 	})
+}
+
+// The share hangs when the job looks whether files that nobody has recorded are still on the NAS. The job can be
+// cancelled then. If the share does not answer in time, the files stay on the tape, and the job goes on.
+func TestShareHangsAfterAnInterruption(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{"cancel", "no answer"} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			with(t, 1000, func(t *testing.T, r *rig) {
+				r.item("g/one")
+				r.item("g/two")
+				r.item("g/three")
+				g := r.collect("g")
+				r.scan()
+				r.insert(r.blank())
+				id, found := r.cutAtSync(4, g)
+				r.forgetAnnounced(id, found)
+				before := r.compare(g)["T001"].unknown
+				if len(before) != 2 {
+					t.Fatalf("the catalog does not know %v", before)
+				}
+				asked := make(chan struct{})
+				var once sync.Once
+				r.readFolder = func(ctx context.Context, folder string) error {
+					if folder != "g/two" {
+						return nil
+					}
+					once.Do(func() { close(asked) })
+					if how == "cancel" {
+						<-ctx.Done()
+						return ctx.Err()
+					}
+					return nas.ErrNoAnswer
+				}
+				r.start(found)
+				r.until(id, "stopped")
+				r.answer(id, problem.Continue)
+				select {
+				case <-asked:
+				case <-time.After(time.Hour):
+					t.Fatalf("the job has not asked the NAS with a limit: %s", summary(r.get(id)))
+				}
+				if how == "cancel" {
+					must(r.engine.Cancel(t.Context(), id))
+					r.until(id, "cancelled")
+					return
+				}
+				r.finish(id)
+				if after := r.compare(g)["T001"].unknown; !slices.Equal(after, before) {
+					t.Errorf("the catalog does not know %v, want %v", after, before)
+				}
+				r.nothingLeft(g)
+			})
+		})
+	}
 }

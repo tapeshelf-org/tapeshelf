@@ -659,7 +659,7 @@ type checkpoint struct {
 	DescribedFrom time.Time `json:",omitzero"`
 	// Described means that the registry has the final state of the tape, and the tape a
 	// description with everything. Then the volume is the last one of Before. Undescribed
-	// means that the tape had no room for that.
+	// means that the tape had no room for that, or could not be written any more.
 	Described, Undescribed bool
 	// Unchecked means that nobody could read the last description back.
 	Unchecked bool `json:",omitempty"`
@@ -836,10 +836,11 @@ func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 		return w.onTape().Wait("The tape left the drive.", nil), nil
 	case w.c.Cartridge != "" && (errors.Is(err, tape.ErrMedia) && formatting || errors.Is(err, tape.ErrNoSpace) && w.run.Step() == job.StepFormat):
 		// A new tape without room for its own description is of no use either.
-		if out, err := w.unformatted(ctx, err); err == nil {
-			return out, nil
+		out, err := w.unformatted(ctx, err)
+		if err != nil {
+			return w.explain(ctx, job.Outcome{}, err)
 		}
-		fallthrough
+		return out, nil
 	case errors.Is(err, tape.ErrMedia) && w.c.UUID != "":
 		w.Log.WarnContext(ctx, "a tape cannot be read", "job", w.run.ID, "tape", w.c.Tape, "err", err)
 		out, err := w.unreadable()

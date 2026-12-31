@@ -399,7 +399,7 @@ func (w *work) goesOn(ctx context.Context) (bool, error) {
 // otherwise a part of what the job was for would wait for months.
 func (w *work) waitsStill(ctx context.Context) (bool, error) {
 	if w.c.Without || w.p.snapshot {
-		return !w.c.Without, nil
+		return !w.c.Without && !w.c.Snapshot.Done, nil
 	}
 	c := w.c.again()
 	_, v, err := w.next(ctx, w.p, &c, w.tapesHere(nil))

@@ -324,15 +324,15 @@ func (w *Work) Explain(ctx context.Context, out job.Outcome, err error) (job.Out
 // be what is wrong.
 func (w *Work) giveUp(ctx context.Context, kind problem.Kind, mark func(*library.Tx, string) error, why string, cause error) (job.Outcome, error) {
 	w.Log.WarnContext(ctx, "a tape cannot become what a job makes", "job", w.Run.ID, "tape", w.State.Tape, "err", cause)
-	if w.Adds {
-		return w.leaveAlone(kind, why, cause)
-	}
 	if w.State.Closed {
 		// Everything on it was read back by then, so it counts. But somebody has to look at it.
 		if err := w.suspect(); err != nil {
 			return job.Outcome{}, err
 		}
 		return job.Outcome{}, Failure(cause, "%s All files on it were read back, so it counts. But it should be checked as a whole.", why)
+	}
+	if w.Adds {
+		return w.leaveAlone(kind, why, cause)
 	}
 	bad, cartridge := w.State.Tape, w.State.Cartridge
 	rest := w.Fine + " still in the staging folder. They go on the next blank tape."
