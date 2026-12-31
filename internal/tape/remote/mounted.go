@@ -390,6 +390,10 @@ func (s *session) handleVolumes(handle func(string, func(*call) error)) {
 		defer hold(v.holds)()
 		v.say(volumeChange{Renamed: &args})
 		if f, err := v.volume.Stat(args.To); err == nil { // the queue knows it by its old name
+			if f.Position != (tape.Position{}) {
+				// A spool has written it for that, and the main program may not know where.
+				v.say(volumeChange{Files: []wireFile{wireFileOf(f)}})
+			}
 			v.expect(f)
 		}
 		return nil

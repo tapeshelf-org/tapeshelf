@@ -95,10 +95,14 @@ func (f *flow) room(i *item, size, limit int64, files int) (at int64, err error)
 	}
 }
 
-// keep puts a chunk into the spool, whose content is there already.
-func (f *flow) keep(c chunk) {
+// keep puts a chunk into the spool, whose content is there already. It returns errGone if the spool
+// was abandoned since: nobody would take the chunk out again, and the hasher would wait for that.
+func (f *flow) keep(c chunk) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.fill.left || f.ended {
+		return errGone
+	}
 	f.spool.push(c)
 	f.got += c.size
 	f.collected += c.size
@@ -110,6 +114,7 @@ func (f *flow) keep(c chunk) {
 		f.startPouring()
 	}
 	f.changed.Broadcast()
+	return nil
 }
 
 // enough says whether the rest of all files will come faster than the tape can take what is in the
@@ -233,8 +238,7 @@ func (r *reader) put(i *item, data []byte, first, last bool) (why, err error) {
 			return nil, err
 		}
 	}
-	f.keep(c)
-	return nil, nil
+	return nil, f.keep(c)
 }
 
 // limit returns how large the spool may get now.

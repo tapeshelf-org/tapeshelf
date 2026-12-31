@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/guard"
@@ -43,6 +44,10 @@ type store struct {
 	// closed means that the journal is not written any more: a step of it has failed, and what comes
 	// later must not look as if it had not.
 	closed bool
+
+	// lost means that a line may be missing, also because the disk did not answer and the line did not
+	// get its turn. The next call with the turn ends the journal then.
+	lost atomic.Bool
 }
 
 const (
@@ -109,6 +114,9 @@ func (s *store) note(l line) {
 			return nil
 		}
 		text, err := json.Marshal(l)
+		if s.lost.Load() {
+			err = errors.New("a line before this one is missing")
+		}
 		if err == nil {
 			text = fmt.Appendf(nil, "%08x %s\n", checksum(text), text)
 			_, err = s.journal.WriteAt(text, s.end)
@@ -122,6 +130,7 @@ func (s *store) note(l line) {
 		return nil
 	})
 	if err != nil {
+		s.lost.Store(true)
 		s.log.Warn("the journal of the spool cannot be written; what is in it will not be used after an interruption", "err", err)
 	}
 }
@@ -227,6 +236,7 @@ func (s *store) begin(volume, key string) error {
 			return err
 		}
 		s.id, s.journal, s.end, s.closed = id, f, 0, false
+		s.lost.Store(false)
 		return nil
 	})
 	if err != nil {
@@ -252,12 +262,15 @@ func (s *store) clear() error {
 	return nil
 }
 
-// release closes the journal, which stays for the next mount.
+// release closes the journal, which stays for the next mount if it is whole.
 func (s *store) release() {
 	_ = call(s, onJournal, func() error {
 		if s.journal != nil {
 			s.journal.Close()
 			s.journal = nil
+			if s.lost.Load() && !s.closed {
+				_ = s.files.Remove(journalName)
+			}
 		}
 		return nil
 	})

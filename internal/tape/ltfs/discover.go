@@ -40,6 +40,12 @@ import (
 // is not there any more, so whoever uses it gives it back soon. Until then, another drive
 // that has this name now has to wait. So there are never two Drives for one device or for
 // one serial number.
+//
+// # What an earlier tapeshelf has left behind
+//
+// An LTFS that still runs keeps its device for itself, and nobody knows how long it needs to end. Only its
+// own drive waits for that. If sysfs has the serial number, the Drive ends the old LTFS before it does
+// anything else, and is busy so long. Otherwise the finder does it, and the drive is left out until then.
 func Discover(device, stateDir string, log *slog.Logger) func(context.Context) ([]tape.Drive, error) {
 	f := newFinder(device, stateDir, log)
 	return f.find
@@ -57,12 +63,21 @@ type finder struct {
 	finishLeftover func(ctx context.Context, stateDir string) error
 
 	mu     sync.Mutex
-	tidied bool
-	drives map[string]*Drive // by serial number
+	tidied bool // leftovers is complete
+	// leftovers are the ends of what an earlier tapeshelf has left behind for drives that no Drive
+	// looks after, by serial number. An entry goes when it has ended.
+	leftovers map[string]*leftover
+	drives    map[string]*Drive // by serial number
 	// refused are the drives that the last look has left out because of their kind.
 	refused []tape.Drive
 	probes  map[string]probe  // by path: what INQUIRY has said
 	said    map[string]string // by path, or "" for all: what the log has already
+}
+
+// leftover is an LTFS that an earlier tapeshelf may have left behind.
+type leftover struct {
+	ended chan error // gets the result of finishLeftover
+	said  string     // the last error in the log
 }
 
 // probe is the answer of a device.
@@ -75,7 +90,7 @@ type probe struct {
 
 func newFinder(device, stateDir string, log *slog.Logger) *finder {
 	f := &finder{device: device, stateDir: stateDir, log: log, kernel: linux, open: openDevice,
-		drives: map[string]*Drive{}, probes: map[string]probe{}, said: map[string]string{}}
+		leftovers: map[string]*leftover{}, drives: map[string]*Drive{}, probes: map[string]probe{}, said: map[string]string{}}
 	f.programs = func(c Config) (programs, error) {
 		d, err := New(c)
 		if err != nil {
@@ -110,11 +125,11 @@ func attach(d tapeDevice, path string) attached {
 func (f *finder) find(ctx context.Context) ([]tape.Drive, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.tidy(ctx); err != nil {
-		return nil, err
-	}
 	devices, err := f.devices()
 	if err != nil {
+		return nil, err
+	}
+	if err := f.tidy(ctx, devices); err != nil {
 		return nil, err
 	}
 	// Whoever comes back under an old name has to say again who it is.
@@ -124,6 +139,12 @@ func (f *finder) find(ctx context.Context) ([]tape.Drive, error) {
 	here := f.bySerial(ctx, devices)
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	for serial := range f.leftovers {
+		if a, ok := here[serial]; ok {
+			f.leaveOut(a, "a tape is still mounted from before the start", "")
+			delete(here, serial)
+		}
 	}
 
 	// First all that have to go, so that two drives can swap their names.
@@ -396,27 +417,59 @@ func (f *finder) leaveOut(a attached, reason, advice string) {
 	f.log.Warn("a tape drive is not used", args...)
 }
 
-// tidy ends what an earlier tapeshelf left behind, before anything opens a device. An
-// LTFS that still runs keeps the device for itself.
-func (f *finder) tidy(ctx context.Context) error {
-	if f.tidied {
-		return nil
+// tidy ends what an earlier tapeshelf left behind for drives that are not attached, or whose serial number
+// the kernel does not know. Every other Drive does it by itself; see Drive.tidy. What is left is decided
+// once, at the first look: later, an LTFS in one of the folders can be one of this process.
+func (f *finder) tidy(ctx context.Context, devices []attached) error {
+	if !f.tidied {
+		entries, err := os.ReadDir(f.stateDir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		for _, e := range entries {
+			if e.IsDir() && !slices.ContainsFunc(devices, func(a attached) bool { return a.info.Serial == e.Name() }) {
+				l := &leftover{ended: make(chan error, 1)}
+				f.leftovers[e.Name()] = l
+				f.finish(ctx, e.Name(), l)
+			}
+		}
+		f.tidied = true
+		// Nearly always, nothing is left, and that is quick.
+		wait := time.After(leftoverWait)
+	waiting:
+		for _, l := range f.leftovers {
+			select {
+			case err := <-l.ended:
+				l.ended <- err // for below
+			case <-wait:
+				break waiting
+			}
+		}
 	}
-	entries, err := os.ReadDir(f.stateDir)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	for _, e := range entries {
-		if !e.IsDir() {
+	for serial, l := range f.leftovers {
+		var err error
+		select {
+		case err = <-l.ended:
+		default:
 			continue
 		}
-		err := f.finishLeftover(ctx, filepath.Join(f.stateDir, e.Name()))
-		if errors.Is(err, ErrIndexNotWritten) {
-			f.log.Error("the last index of an earlier mount is not on the tape", "drive", e.Name(), "err", err)
-		} else if err != nil {
-			return fmt.Errorf("a tape is still mounted from before the start: %w", err)
+		if err != nil && !errors.Is(err, ErrIndexNotWritten) {
+			if l.said != err.Error() {
+				l.said = err.Error()
+				f.log.Warn("a tape is still mounted from before the start; trying again", "drive", serial, "err", err)
+			}
+			f.finish(ctx, serial, l)
+			continue
 		}
+		if err != nil {
+			f.log.Error("the last index of an earlier mount is not on the tape", "drive", serial, "err", err)
+		}
+		delete(f.leftovers, serial)
 	}
-	f.tidied = true
-	return nil
+	return ctx.Err()
+}
+
+// finish calls finishLeftover for the drive with a serial number, without waiting for it.
+func (f *finder) finish(ctx context.Context, serial string, l *leftover) {
+	go func() { l.ended <- f.finishLeftover(ctx, filepath.Join(f.stateDir, serial)) }()
 }

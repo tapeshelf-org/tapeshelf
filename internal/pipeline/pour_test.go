@@ -585,3 +585,42 @@ func TestStagingLeavesOneGBFree(t *testing.T) {
 		})
 	}
 }
+
+// A chunk was written while the spool was abandoned, because the other goroutine at its disk hangs. It
+// comes too late, and nobody would ever take it out of the spool, so the hasher must not wait for that.
+func TestAChunkForAnAbandonedSpool(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		f := newFlow(r.p, staging(t))
+		f.spool, f.spooling, f.pouring = &spool{}, true, true
+		old, late := &item{File: File{Name: "old"}}, &item{File: File{Name: "late"}}
+		r.ok(f.keep(chunk{item: old, size: 1, files: 1, first: true, last: true}))
+		f.begin(&f.empty, onStaging)
+		f.setCurrent(late)
+
+		f.mu.Lock()
+		f.leave(&f.empty)
+		f.mu.Unlock()
+		if err := f.keep(chunk{item: late, at: 1, size: 1, files: 1, first: true, last: true}); err != errGone {
+			t.Errorf("keep = %v", err)
+		}
+		done := make(chan struct{})
+		go func() { f.hash(); close(done) }()
+		synctest.Wait()
+		select {
+		case <-done:
+		default:
+			t.Error("the hasher waits for ever")
+			f.mu.Lock()
+			f.ended = true
+			f.changed.Broadcast()
+			f.mu.Unlock()
+			<-done
+		}
+		p, ok, err := f.tryNext(false)
+		if !ok || err != nil || p.item != old || !p.failed || !errors.Is(p.err, ErrStaging) {
+			t.Errorf("the file that has waited: %+v, %t, %v", p, ok, err)
+		}
+		r.ok(r.volume.Unmount())
+	})
+}

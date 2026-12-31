@@ -758,6 +758,10 @@ func testRename(t *testing.T, b Bench) {
 	if after, err := v.Stat("other/folder/2"); err != nil || after.Position != before.Position || !after.ModTime.Equal(before.ModTime) {
 		t.Errorf("the file was %+v and is %+v, %v", before, after, err)
 	}
+	// Also of a file that got its name before the first sync.
+	if f, err := v.Stat("_tapeshelf/manifest"); err != nil || f.Position == (tape.Position{}) {
+		t.Errorf("a renamed file has no position after Sync: %+v, %v", f, err)
+	}
 	// Another name alone is a change too.
 	if err := v.Rename("empty", "renamed"); err != nil {
 		t.Fatal(err)

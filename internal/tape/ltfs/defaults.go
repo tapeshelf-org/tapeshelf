@@ -77,6 +77,10 @@ const (
 	// cleaning they are read at once (tapeshelf-ebk.5).
 	refreshEvery = 5 * time.Minute
 
+	// leftoverWait is how long the first look for drives waits for LTFS programs that an earlier
+	// tapeshelf has left behind, if nobody knows which drive they belong to.
+	leftoverWait = 5 * time.Second
+
 	// probeEvery is how long Discover leaves a device alone that did not let itself be
 	// opened or identified. A drive that hangs needs two minutes for that.
 	probeEvery = time.Minute

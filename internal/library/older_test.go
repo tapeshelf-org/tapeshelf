@@ -382,9 +382,17 @@ func TestMarksOfOldTapes(t *testing.T) {
 	if one == nil || again {
 		t.Fatalf("it begins with %v, again %v", one, again)
 	}
-	// Tapeshelf was stopped in the middle.
-	if one, again = begin("c"); one == nil || !again {
-		t.Fatalf("after an interruption, it begins with %v, again %v", one, again)
+	// Tapeshelf was stopped before it changed anything on the tape, and that is no part that is missing.
+	s.want("while it is written", state(), "writing")
+	if one, again = begin("b"); one == nil || again {
+		t.Fatalf("after an interruption of the first look, it begins with %v, again %v", one, again)
+	}
+	// Then in the middle, and once more during the next attempt.
+	s.do(func(t *library.Tx) error { return t.MarkFileBegins(*one, "b") })
+	for range 2 {
+		if one, again = begin("c"); one == nil || !again {
+			t.Fatalf("after an interruption, it begins with %v, again %v", one, again)
+		}
 	}
 	end(one, "c", library.MarkFile)
 	s.want("with the tab set", state(), "partly file")

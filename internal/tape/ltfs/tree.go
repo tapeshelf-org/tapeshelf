@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -26,7 +27,8 @@ type tree interface {
 	setTime(path string, t time.Time) error
 	// walk lists everything below the root, a folder before what is in it.
 	walk(ctx context.Context, f func(path string, info fs.FileInfo) error) error
-	// position returns where the data of a file begins.
+	// position returns where the data of a file begins. It is the zero Position if the file has a size
+	// but nothing on the tape, as another program can make it with truncate: it reads as zeros.
 	position(path string) (tape.Position, error)
 	close() error
 }
@@ -116,6 +118,12 @@ func (t mountedTree) walk(ctx context.Context, f func(string, fs.FileInfo) error
 func (t mountedTree) position(path string) (tape.Position, error) {
 	full := filepath.Join(t.dir, path)
 	partition, err := t.kernel.getxattr(full, attributePrefix+"partition")
+	if errors.Is(err, syscall.ENODATA) {
+		// After the end of the mount, the folder on the disk says the same, but has no volume.
+		if _, gone := t.kernel.getxattr(full, attributePrefix+"volumeUUID"); gone == nil {
+			return tape.Position{}, nil
+		}
+	}
 	if err != nil {
 		return tape.Position{}, err
 	}

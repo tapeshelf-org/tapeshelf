@@ -685,6 +685,45 @@ func TestFullTapeThatDoesNotMountAgain(t *testing.T) {
 	r.wantPaths(r.mountTape(tape.ReadOnly), "a")
 }
 
+// TestFullTapeThatTakesLong gives the unmount within a Sync as much time as any other unmount.
+func TestFullTapeThatTakesLong(t *testing.T) {
+	for _, takes := range []time.Duration{callLimit + time.Hour, unmountLimit + time.Hour} {
+		t.Run(takes.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r, v := mountedRig(t)
+				r.write(v, "a", "x")
+				first := r.ltfs.session
+				r.ltfs.on(func(what string) error {
+					switch what {
+					case "sync":
+						return tape.ErrNoSpace
+					case "unmount", "stop":
+						select {
+						case <-time.After(takes):
+						case <-first.end:
+						}
+					}
+					return nil
+				})
+				begun := time.Now()
+				err := v.Sync()
+				if takes < unmountLimit {
+					r.must(err)
+				} else {
+					r.want("Sync", err, tape.ErrDriveGone)
+				}
+				if took, want := time.Since(begun), min(takes, unmountLimit); took != want {
+					t.Errorf("Sync took %v, want %v", took, want)
+				}
+				r.ltfs.on(nil)
+				if err := v.Unmount(); (err == nil) != (takes < unmountLimit) {
+					t.Errorf("Unmount = %v", err)
+				}
+			})
+		})
+	}
+}
+
 // TestUnmountWithVisitors has somebody in a shell in the folder of the tape.
 func TestUnmountWithVisitors(t *testing.T) {
 	r, v := mountedRig(t)

@@ -56,6 +56,12 @@ func (d *device) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, e
 	return d.Drive.Mount(ctx, mode)
 }
 
+func (d *device) on(mount func(tape.MountMode)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.onMount = mount
+}
+
 func (d *device) WriteChip(ctx context.Context, cartridge, text string) error {
 	d.mu.Lock()
 	d.chips++
@@ -349,6 +355,33 @@ func TestMarkOfAFullTape(t *testing.T) {
 		r.wait(enough)
 		r.is("a tape without room", "partly file", "Games Vol. 1 · replaced by T002", false)
 		if got, want := r.drive.used(), fmt.Sprint([]tape.MountMode{tape.ReadOnly}, " chip 1"); got != want {
+			t.Errorf("the drive did %s, want %s", got, want)
+		}
+	})
+}
+
+// An attempt that ends before the tape was mounted for writing is no reason to do that without a look:
+// the next one finds out that the tape is full, and leaves it alone.
+func TestMarkOfAFullTapeAfterABreak(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.insert()
+		v, err := r.drive.Mount(t.Context(), tape.ReadOnly)
+		r.must(err)
+		usage, err := v.Usage()
+		r.must(errors.Join(err, v.Unmount(), r.old.Shrink(usage.Used()+100)))
+		r.drive.used()
+		r.drive.on(func(tape.MountMode) { r.drive.PowerOff() })
+		r.replace()
+		r.wait(enough)
+		if m := r.tape().Mark; m.State != library.MarkWriting {
+			t.Fatalf("after the break, the note is %+v", m)
+		}
+		r.stop()
+		r.drive.on(nil)
+		r.drive.PowerOn()
+		r.start()
+		r.is("after the break", "partly file", "Games Vol. 1 · replaced by T002", false)
+		if got, want := r.drive.used(), fmt.Sprint([]tape.MountMode{tape.ReadOnly, tape.ReadOnly}, " chip 1"); got != want {
 			t.Errorf("the drive did %s, want %s", got, want)
 		}
 	})

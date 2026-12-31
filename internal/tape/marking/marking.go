@@ -20,7 +20,9 @@
 // again when the tape is inserted the next time.
 //
 // After a power cut in the middle, the volume needs the same repair as after any other one. The record
-// says that the note was being written, so this package does it as soon as the tape is there.
+// says that the tape was going to be written, so this package does it as soon as the tape is there. An
+// attempt that was interrupted before that is no reason for a repair: the next one looks at the tape
+// first, like the first one.
 package marking
 
 import (
@@ -159,7 +161,10 @@ func (m *Marker) mark(ctx context.Context, d drives.Drive, drive tape.Drive) err
 		return err
 	}
 	log := m.Log.With("tape", of.ID, "serial", d.Serial)
-	missing, err := write(ctx, log, drive, *of, again)
+	begins := func() error {
+		return m.change(ctx, func(_ *gen.Queries, tx *library.Tx) error { return tx.MarkFileBegins(*of, d.Loaded.Stay) })
+	}
+	missing, err := write(ctx, log, drive, *of, again, begins)
 	if err != nil {
 		// Nobody knows what is on the tape, and the record says so.
 		m.failed[d.Serial] = attempt{d.Loaded.Stay, of.MarkText()}
@@ -190,8 +195,9 @@ func (m *Marker) change(ctx context.Context, f func(*gen.Queries, *library.Tx) e
 }
 
 // write returns the parts of the note that could not be written. An error means that it was
-// interrupted, so that nobody knows what is there.
-func write(ctx context.Context, log *slog.Logger, drive tape.Drive, of library.Tape, again bool) (missing []string, err error) {
+// interrupted, so that nobody knows what is there. begins is called before the tape is changed for the
+// first time, unless again says that it was already.
+func write(ctx context.Context, log *slog.Logger, drive tape.Drive, of library.Tape, again bool, begins func() error) (missing []string, err error) {
 	status, err := drive.Status(ctx)
 	if err != nil {
 		return nil, err
@@ -206,7 +212,7 @@ func write(ctx context.Context, log *slog.Logger, drive tape.Drive, of library.T
 	if why := spare(drive.Info(), in, of); why != "" {
 		log.InfoContext(ctx, "an old tape gets no file with a note", "because", why)
 		missing = append(missing, library.MarkFile)
-	} else if err := writeFile(ctx, drive, of, again, []byte(Text(of))); interrupted(ctx, err) {
+	} else if err := writeFile(ctx, drive, of, again, begins, []byte(Text(of))); interrupted(ctx, err) {
 		return nil, err
 	} else if err != nil {
 		log.WarnContext(ctx, "the file with the note is not on the old tape", "err", err)
@@ -233,11 +239,11 @@ func spare(d tape.DriveInfo, in *tape.Tape, of library.Tape) string {
 }
 
 func interrupted(ctx context.Context, err error) bool {
-	return err != nil && (ctx.Err() != nil || errors.Is(err, errNotRepaired) || errors.Is(err, tape.ErrDriveGone) || errors.Is(err, tape.ErrNoTape) || errors.Is(err, tape.ErrWrongTape) || errors.Is(err, tape.ErrBusy))
+	return err != nil && (ctx.Err() != nil || errors.Is(err, errNotRepaired) || errors.Is(err, errNotRecorded) || errors.Is(err, tape.ErrDriveGone) || errors.Is(err, tape.ErrNoTape) || errors.Is(err, tape.ErrWrongTape) || errors.Is(err, tape.ErrBusy))
 }
 
 // writeFile puts the file on the tape, if it is not there already.
-func writeFile(ctx context.Context, drive tape.Drive, of library.Tape, again bool, text []byte) error {
+func writeFile(ctx context.Context, drive tape.Drive, of library.Tape, again bool, begins func() error, text []byte) error {
 	if !again {
 		// Mounting for writing would repair the volume, and this package does not begin with that on a
 		// tape of which it does not know why it needs it.
@@ -254,6 +260,9 @@ func writeFile(ctx context.Context, drive tape.Drive, of library.Tape, again boo
 		})
 		if done || err != nil {
 			return err
+		}
+		if err := begins(); err != nil {
+			return fmt.Errorf("%w: %w", errNotRecorded, err)
 		}
 	}
 	err := with(ctx, drive, tape.ReadWrite, of, func(v tape.Volume) error {
@@ -293,6 +302,9 @@ func writeFile(ctx context.Context, drive tape.Drive, of library.Tape, again boo
 
 // errNotRepaired means that the next one who has the tape has to repair it.
 var errNotRepaired = errors.New("the old tape is not as it was before")
+
+// errNotRecorded means that the catalog does not know that the tape is going to be written, so it is not.
+var errNotRecorded = errors.New("the catalog cannot be written")
 
 // with mounts the volume of the old tape.
 func with(ctx context.Context, drive tape.Drive, mode tape.MountMode, of library.Tape, f func(tape.Volume) error) error {

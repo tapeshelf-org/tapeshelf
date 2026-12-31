@@ -1226,3 +1226,45 @@ func TestLeft(t *testing.T) {
 		left(0) // the disk is not there, so the drive works without a spool
 	})
 }
+
+// The disk does not answer while the journal gets a line, and the next line is lost without being tried:
+// that a file is removed. Later there is another one with its name. The old one must not pass for it, so
+// nothing may be used of a journal with such a gap.
+func TestALineOfTheJournalIsLost(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		r := fast(t, Options{})
+		r.begin("key")
+		r.write("x", 1000)
+		r.marked()
+		r.ok(r.volume.Sync())
+
+		once := false
+		r.disk.failing(func(op, name string) error {
+			if op == "write" && name == journalName && !once {
+				once = true
+				time.Sleep(3 * stallAfter)
+			}
+			return nil
+		})
+		r.write("y", 1000)
+		r.ok(r.volume.Remove("x"))
+		time.Sleep(3 * stallAfter)
+
+		r.write("x", 2000)
+		r.write("z", 1000)
+		r.marked()
+		r.crash()
+		r.begin("key")
+		r.lists("x", "y") // the old one, from the last index, and nothing that came after it
+		if f, err := r.volume.Stat("x"); err != nil || f.Size != 1000 {
+			t.Errorf("%+v, %v", f, err)
+		}
+		r.write("x2", 1000) // the next journal is a new one
+		r.marked()
+		r.crash()
+		r.begin("key")
+		r.lists("x", "y", "x2")
+		r.ok(r.volume.Unmount())
+	})
+}

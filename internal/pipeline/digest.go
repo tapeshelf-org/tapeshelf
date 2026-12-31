@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"errors"
 	"iter"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -15,6 +16,10 @@ type digestReader struct {
 	ctx    context.Context
 	volume tape.Digester
 }
+
+// errNoAnswer means that a volume does not keep to the contract of tape.Digester. Nobody may take a file
+// for checked then.
+var errNoAnswer = errors.New("the volume does not say what it has read of the file")
 
 // digestAtOnce is how many files the volume gets in one call. Between two calls, the tape has only
 // what the drive itself reads ahead.
@@ -52,9 +57,12 @@ func (r *digestReader) files(files []Expected) error {
 		if r.need() == nil {
 			push(size, false)
 		}
-	}, func(_ tape.Range, d tape.Digest) error {
+	}, func(of tape.Range, d tape.Digest) error {
 		if err := r.need(); err != nil {
 			return err
+		}
+		if next == len(files) || of.Path != files[next].Name {
+			return errNoAnswer
 		}
 		e := files[next]
 		switch {
@@ -71,6 +79,9 @@ func (r *digestReader) files(files []Expected) error {
 		}
 		return nil
 	})
+	if err == nil && next < len(files) {
+		err = errNoAnswer
+	}
 	if err != nil {
 		r.f.endWith(&TapeError{Name: i.Name, Err: err})
 		return errGone

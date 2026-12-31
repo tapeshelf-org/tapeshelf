@@ -183,3 +183,37 @@ func TestReadGetsTheContent(t *testing.T) {
 		}
 	})
 }
+
+// forgetful is a volume that leaves out the answer for a file and says nothing about it.
+type forgetful struct {
+	tape.Digester
+	leaveOut string
+}
+
+func (v forgetful) Digest(ctx context.Context, ranges []tape.Range, read func(int64), done func(tape.Range, tape.Digest) error) error {
+	return v.Digester.Digest(ctx, ranges, read, func(r tape.Range, d tape.Digest) error {
+		if r.Path == v.leaveOut {
+			return nil
+		}
+		return done(r, d)
+	})
+}
+
+// No file counts as checked, and none is mixed up with another one, if an answer is missing.
+func TestVerifyWithoutAnAnswer(t *testing.T) {
+	t.Parallel()
+	for missing := range 3 {
+		in(t, fmt.Sprint(missing), func(t *testing.T) {
+			r := newRig(t)
+			files := r.written(5, 5, 5)
+			r.away()
+			d, _ := tape.As[tape.Digester](r.volume)
+			r.volume.Volume = forgetful{d, files[missing].Name}
+			lines, err := r.verify(t.Context(), small(), files...)
+			var of *TapeError
+			if !errors.As(err, &of) || of.Name != files[missing].Name || !errors.Is(err, errNoAnswer) || len(lines) != missing {
+				t.Errorf("%q, and then %v", lines, err)
+			}
+		})
+	}
+}

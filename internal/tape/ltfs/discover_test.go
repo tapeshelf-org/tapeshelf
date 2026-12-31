@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -690,31 +691,106 @@ func TestHangingDrive(t *testing.T) {
 	})
 }
 
-func TestLeftoversEndFirst(t *testing.T) {
-	c := newComputer(t, config.AnyDrive)
-	c.plug("sg1", newUnit("HU1", "1:0:0:0"))
-	for _, name := range []string{"HU1", "HU0"} {
-		c.must(os.MkdirAll(filepath.Join(c.stateDir, name), 0o755))
+// TestLeftoverOfOneDrive has an LTFS that does not end, and another drive that must not wait for it.
+func TestLeftoverOfOneDrive(t *testing.T) {
+	for _, silent := range []bool{false, true} {
+		t.Run(fmt.Sprint("silent ", silent), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c := newComputer(t, config.AnyDrive)
+				stuck := newUnit("HU1", "1:0:0:0")
+				stuck.silent = silent
+				c.plug("sg1", stuck)
+				c.plug("sg2", newUnit("HU2", "2:0:0:0"))
+				for _, name := range []string{"HU1", "HU2"} {
+					c.must(os.MkdirAll(filepath.Join(c.stateDir, name), 0o755))
+				}
+				stuck.set(func() { stuck.busy = true }) // the old LTFS has the device
+				ended := make(chan struct{})
+				var byFinder atomic.Int32
+				c.finishLeftover = func(_ context.Context, dir string) error {
+					if filepath.Base(dir) != "HU1" {
+						t.Errorf("the finder ends what is left of %s, which has a Drive", dir)
+					}
+					byFinder.Add(1)
+					<-ended
+					return nil
+				}
+				stuck.ltfs.on(func(what string) error {
+					if what == "leftover" {
+						<-ended
+					}
+					return nil
+				})
+
+				begun := time.Now()
+				var found map[string]*Drive
+				if silent {
+					found = c.want("while the old LTFS runs", "HU2 sg2")
+				} else {
+					found = c.want("while the old LTFS runs", "HU1 sg1", "HU2 sg2")
+				}
+				if took := time.Since(begun); took > leftoverWait {
+					t.Errorf("the first look took %v", took)
+				}
+				if _, err := found["HU2"].Status(t.Context()); err != nil {
+					t.Errorf("the other drive: %v", err)
+				}
+				if !silent {
+					// It waits for its own LTFS, and for nothing else.
+					ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+					defer cancel()
+					if _, err := found["HU1"].Status(ctx); !errors.Is(err, context.DeadlineExceeded) {
+						t.Errorf("the drive with the old LTFS: %v", err)
+					}
+				}
+				stuck.set(func() { stuck.busy = false })
+				close(ended)
+				time.Sleep(probeEvery)
+				synctest.Wait()
+				found = c.want("after its end", "HU1 sg1", "HU2 sg2")
+				if _, err := found["HU1"].Status(t.Context()); err != nil {
+					t.Errorf("after its end: %v", err)
+				}
+				if n := byFinder.Load(); n != 0 && !silent || n != 1 && silent {
+					t.Errorf("the finder has ended the old LTFS %d times", n)
+				}
+			})
+		})
 	}
-	var finished []string
-	c.finishLeftover = func(_ context.Context, dir string) error {
-		finished = append(finished, filepath.Base(dir))
-		if len(finished) == 1 {
-			return tape.ErrBusy
+}
+
+// TestLeftoverOfADriveThatIsNotThere is tried again until it has ended, and never after that: an LTFS
+// in that folder is one of this process then.
+func TestLeftoverOfADriveThatIsNotThere(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := newComputer(t, config.AnyDrive)
+		c.plug("sg1", newUnit("HU1", "1:0:0:0"))
+		for _, name := range []string{"HU1", "HU0"} {
+			c.must(os.MkdirAll(filepath.Join(c.stateDir, name), 0o755))
 		}
-		return ErrIndexNotWritten
-	}
-	if _, err := c.find(t.Context()); !errors.Is(err, tape.ErrBusy) {
-		t.Errorf("find = %v", err)
-	}
-	if opened, _ := c.history(); len(opened) != 0 {
-		t.Errorf("%q was opened before the old LTFS had ended", opened)
-	}
-	c.want("after that", "HU1 sg1")
-	c.want("again", "HU1 sg1")
-	if want := []string{"HU0", "HU0", "HU1"}; !slices.Equal(finished, want) {
-		t.Errorf("finished %q, want %q", finished, want)
-	}
+		var mu sync.Mutex
+		var finished []string
+		c.finishLeftover = func(_ context.Context, dir string) error {
+			mu.Lock()
+			defer mu.Unlock()
+			finished = append(finished, filepath.Base(dir))
+			if len(finished) == 1 {
+				return tape.ErrBusy
+			}
+			return ErrIndexNotWritten
+		}
+		c.want("at once", "HU1 sg1")
+		synctest.Wait()
+		c.plug("sg0", newUnit("HU0", "2:0:0:0"))
+		c.want("when it has ended", "HU0 sg0", "HU1 sg1")
+		c.unplug("sg0")
+		c.unplug("sg1")
+		c.want("without them")
+		synctest.Wait()
+		if want := []string{"HU0", "HU0"}; !slices.Equal(finished, want) {
+			t.Errorf("finished %q, want %q", finished, want)
+		}
+	})
 }
 
 // TestUnreadableKernel: an error says nothing about the drives.

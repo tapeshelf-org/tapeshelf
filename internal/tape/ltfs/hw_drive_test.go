@@ -46,6 +46,7 @@ func TestRealDrive(t *testing.T) {
 		t.Run("past the last index", testPastTheLastIndex)
 		t.Run("killed while it writes a file", testKilledInFile)
 		t.Run("visitor", testVisitor)
+		t.Run("a file without data", testSparse)
 		t.Run("asked during an unmount", func(t *testing.T) { testAskedDuringUnmount(t, newDirRig(t, 220).Drive) })
 		return
 	}
@@ -377,6 +378,32 @@ func testKilledInFile(t *testing.T) {
 	}
 	if err := v.Unmount(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// testSparse has a file of another program with a size and nothing on the tape. The volume can be used
+// nevertheless.
+func testSparse(t *testing.T) {
+	r := newDirRig(t, 220)
+	if err := r.Format(t.Context(), options); err != nil {
+		t.Fatal(err)
+	}
+	v, err := r.Mount(t.Context(), tape.ReadWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(r.mountpoint, "sparse")
+	if err := errors.Join(os.WriteFile(name, nil, 0o644), os.Truncate(name, 100_000), v.Unmount()); err != nil {
+		t.Fatal(err)
+	}
+	if v, err = r.Mount(t.Context(), tape.ReadOnly); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := v.Stat("sparse"); err != nil || f.Size != 100_000 || f.Position != (tape.Position{}) {
+		t.Errorf("%+v, %v", f, err)
+	}
+	if err := v.Unmount(); err != nil {
+		t.Error(err)
 	}
 }
 

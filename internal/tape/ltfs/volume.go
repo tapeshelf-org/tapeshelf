@@ -240,8 +240,13 @@ func (v *mountedVolume) lost() error {
 // When LTFS does not answer within callLimit, the volume is lost, and LTFS is killed, so
 // that the calls end at last. After such a loss f is not called any more.
 func (v *mountedVolume) do(ctx context.Context, f func() error) error {
+	return v.within(ctx, callLimit, f)
+}
+
+// within is do with another limit.
+func (v *mountedVolume) within(ctx context.Context, most time.Duration, f func() error) error {
 	done := v.start(f)
-	limit := time.NewTimer(callLimit)
+	limit := time.NewTimer(most)
 	defer limit.Stop()
 	select {
 	case err := <-done:
@@ -249,7 +254,7 @@ func (v *mountedVolume) do(ctx context.Context, f func() error) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-limit.C:
-		err := fmt.Errorf("LTFS did not answer for %v: %w", callLimit, tape.ErrDriveGone)
+		err := fmt.Errorf("LTFS did not answer for %v: %w", most, tape.ErrDriveGone)
 		v.fail(err)
 		v.mu.Lock()
 		s := v.s
@@ -262,12 +267,16 @@ func (v *mountedVolume) do(ctx context.Context, f func() error) error {
 // change is do for calls that change the tape. They must not follow a failure, which can
 // also come from a call that nobody waited for.
 func (v *mountedVolume) change(ctx context.Context, f func() error) error {
-	return v.do(ctx, func() error {
+	return v.do(ctx, v.unlessFailed(f))
+}
+
+func (v *mountedVolume) unlessFailed(f func() error) func() error {
+	return func() error {
 		if err := v.failure(); err != nil {
 			return err
 		}
 		return f()
-	})
+	}
 }
 
 // later does the same without waiting.
@@ -678,17 +687,25 @@ func (v *mountedVolume) Sync() error {
 	if !changed {
 		return nil
 	}
-	var positions map[*entry]tape.Position
+	noRoom := false // for an index next to the data
 	err := v.change(context.Background(), func() error {
 		_, err := v.s.Sync(context.Background())
-		if errors.Is(err, tape.ErrNoSpace) {
-			err = v.syncByRemount()
-		}
-		if err == nil {
-			positions, err = v.newPositions()
+		if noRoom = errors.Is(err, tape.ErrNoSpace); noRoom {
+			return nil
 		}
 		return err
 	})
+	if err == nil && noRoom {
+		// syncByRemount keeps to unmountLimit by itself, and may need callLimit after that to end LTFS.
+		err = v.within(context.Background(), unmountLimit+callLimit, v.unlessFailed(v.syncByRemount))
+	}
+	var positions map[*entry]tape.Position
+	if err == nil {
+		err = v.change(context.Background(), func() (err error) {
+			positions, err = v.newPositions()
+			return err
+		})
+	}
 	if err != nil {
 		// Whatever it was: nobody knows what is on the tape now.
 		v.fail(asFinal(err))
@@ -732,6 +749,9 @@ func (v *mountedVolume) newPositions() (map[*entry]tape.Position, error) {
 		at, err := v.t.position(e.Path)
 		if err != nil {
 			return nil, fmt.Errorf("where is %s: %w", e.Path, err)
+		}
+		if at == (tape.Position{}) { // it was written, so it must be somewhere
+			return nil, fmt.Errorf("LTFS has nothing of %s on the tape", e.Path)
 		}
 		positions[e] = at
 	}

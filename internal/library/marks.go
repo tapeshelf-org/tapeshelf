@@ -105,7 +105,7 @@ func (t *Tx) viewMark(row *gen.Tape) *Mark {
 			break
 		}
 	}
-	if m.Missing != "" {
+	if m.Missing != "" && result.State == MarkPartly {
 		result.Missing = strings.Split(m.Missing, ",")
 	}
 	return result
@@ -134,18 +134,38 @@ func (t *Tx) dropMark(row *gen.Tape) error {
 }
 
 // BeginMark records that the note is being written to a tape now, and returns the tape. It is nil if
-// that is not wanted any more. again says that an earlier attempt has ended in the middle, so it is
-// possible that the tape was not unmounted.
+// that is not wanted any more. again says that an earlier attempt has ended after MarkFileBegins, so it
+// is possible that the tape was not unmounted.
 func (t *Tx) BeginMark(uuid, stay string) (one *Tape, again bool, err error) {
 	row := t.byUUID(uuid)
 	if row == nil || !wantsMark(t.view(row), stay) {
 		return nil, false, nil
 	}
-	again = MarkState(t.marks[row.ID].State) == MarkWriting
-	if err := t.setMark(row, MarkWriting, "", stay); err != nil {
+	// While the state is MarkWriting, the file is missing in the catalog, and only there, until
+	// MarkFileBegins. In a catalog from before that, it never is, so again is true as it was then.
+	before := t.marks[row.ID]
+	again = MarkState(before.State) == MarkWriting && before.Missing == ""
+	missing := MarkFile
+	if again {
+		missing = "" // until EndMark, also if this attempt does not get that far
+	}
+	if err := t.setMark(row, MarkWriting, missing, stay); err != nil {
 		return nil, false, err
 	}
 	return new(t.view(row)), again, nil
+}
+
+// MarkFileBegins records that the tape is going to be mounted for writing. Before that, nothing has
+// happened to it, and an attempt that ends there says nothing about its state.
+func (t *Tx) MarkFileBegins(of Tape, stay string) error {
+	row, err := t.tape(of.ID)
+	if err != nil {
+		return err
+	}
+	if m, ok := t.marks[row.ID]; !ok || MarkState(m.State) != MarkWriting {
+		return nil
+	}
+	return t.setMark(row, MarkWriting, "", stay)
 }
 
 // EndMark records what has become of a note that BeginMark has begun. of is the tape that BeginMark has
