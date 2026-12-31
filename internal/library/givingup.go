@@ -49,8 +49,10 @@ type GivingUp struct {
 
 // Unknown says that nobody knows everything that is on the tape, so Elsewhere is not about all of it: the
 // tape is Unlisted, or something was written to it and the catalog knows no file there.
-func (g GivingUp) Unknown() bool {
-	return g.Tape.Unlisted || g.Elsewhere.Files.Files == 0 && g.Tape.WrittenAt != nil
+func (g GivingUp) Unknown() bool { return notAllKnown(g.Tape, g.Elsewhere) }
+
+func notAllKnown(t Tape, e catalog.Elsewhere) bool {
+	return t.Unlisted || e.Files.Files == 0 && t.WrittenAt != nil
 }
 
 // Superseded says whether a tape is one of those that somebody can give up: another tape has its place, or it is

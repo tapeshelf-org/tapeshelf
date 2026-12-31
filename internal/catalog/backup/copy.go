@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/klauspost/compress/zstd"
 	"golang.org/x/sys/unix"
@@ -18,9 +19,9 @@ import (
 )
 
 const (
-	// copyPattern has the copies in the data directory, with the files that SQLite
-	// puts next to them.
-	copyPattern = "catalog-copy-*"
+	// copyPrefix begins the names of the copies in the data directory, and of the files
+	// that SQLite puts next to them.
+	copyPrefix = "catalog-copy-"
 	// dataReserve stays free in the data directory. Without room there, the catalog
 	// could not be written any more.
 	dataReserve = 200_000_000
@@ -31,9 +32,12 @@ var errNoRoomForCopy = errors.New("not enough room in the data directory for a c
 // removeCopies deletes what a process that was killed has left behind. Nothing may
 // be copying.
 func (b *Backups) removeCopies() error {
-	names, err := filepath.Glob(filepath.Join(b.DataDir, copyPattern))
-	for _, name := range names {
-		err = errors.Join(err, os.Remove(name))
+	// No pattern: the name of the data directory can have a character of one.
+	entries, err := os.ReadDir(b.DataDir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), copyPrefix) {
+			err = errors.Join(err, os.Remove(filepath.Join(b.DataDir, e.Name())))
+		}
 	}
 	return err
 }
@@ -55,7 +59,7 @@ func (b *Backups) copyCatalog(ctx context.Context, copyTo func(context.Context, 
 	if free := int64(disk.Bavail) * int64(disk.Bsize); free < size+b.reserve {
 		return "", fmt.Errorf("%w: %d bytes are free, %d are needed", errNoRoomForCopy, free, size+b.reserve)
 	}
-	path := filepath.Join(b.DataDir, "catalog-copy-"+rand.Text()+".tmp")
+	path := filepath.Join(b.DataDir, copyPrefix+rand.Text()+".tmp")
 	err = copyTo(ctx, path)
 	if errors.Is(err, store.ErrNoRoom) {
 		err = fmt.Errorf("%w: %w", errNoRoomForCopy, err)

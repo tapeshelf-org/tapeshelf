@@ -6276,7 +6276,7 @@ components:
     EraseQuestion:
       type: object
       description: For the kind `erase`, the tape in the drive that is not blank.
-      required: [name, cartridge, generation, files, size_bytes, folders, tapeshelf, number, collection, state, only_files, only_bytes]
+      required: [name, cartridge, generation, files, size_bytes, folders, tapeshelf, number, collection, state, only_files, only_bytes, not_seen_files, not_seen_bytes, may_have_unknown_files]
       properties:
         name: { type: string, description: "What it calls itself, or else the number of the cartridge." }
         cartridge: { type: string, description: The number in the memory chip of the cartridge. }
@@ -6293,6 +6293,9 @@ components:
           description: For a tape of this catalog that was given up. A tape that still counts is never in a question.
         only_files: { type: integer, description: "For a tape of this catalog: the files on it that exist nowhere else." }
         only_bytes: { type: integer }
+        not_seen_files: { type: integer, description: "Files on it that count as on the NAS, although no scan has found them there since the catalog came back from the tapes." }
+        not_seen_bytes: { type: integer }
+        may_have_unknown_files: { type: boolean, description: "The catalog may lack files of the tape, so the numbers are not about all of them." }
     JobStep:
       type: object
       required: [name, state, started_at, finished_at, detail, warning, rate_bytes_per_second]

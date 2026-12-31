@@ -148,7 +148,7 @@ An old tape whose files are on a newer one has the button **Nobody needs it** on
 
 1. Read the question. If files on the tape exist nowhere else, it says how many, and has a link to the list. Copy them to your NAS first if you want to keep them.
 2. Press the button below. Nothing can undo this. The tape is not checked any more, and tapeshelf does not restore from it.
-3. Insert the tape when a job needs a blank one, and type ERASE. Only that erases it. If it is in the drive already, press **Eject now** and insert it again.
+3. Insert the tape when a job needs a blank one, and type ERASE. Only that erases it. If it is in the drive already, press **Eject now** and insert it again. If the question says that files were not seen on the NAS again, which can happen after the catalog came back from the tapes, press **Eject now** and let a scan look first.
 
 If there is a sentence in place of the button, a job needs the tape, snapshots on later tapes have files on it, or it may be the last one with its files.
 

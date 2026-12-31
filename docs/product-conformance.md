@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 31, 2026: 1602 decisions; 1578 with a test, 24 not testable here; none waits for an issue.
+As of December 31, 2026: 1604 decisions; 1580 with a test, 24 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -665,6 +665,7 @@ As of December 31, 2026: 1602 decisions; 1578 with a test, 24 not testable here;
 | A tape with an unreadable chip, unknown content or an unusable generation is ejected without a question. | `internal/tape/blanktape` `TestTapesThatAreEjected` (cases "with an unreadable chip", "with unknown content", "too old to write") |
 | A cleaning cartridge cleans, and the job asks for its tape again. | `internal/tape/blanktape` `TestCleaningCartridgeInsteadOfATape`; `test/e2e` `TestCleanTheDrive` |
 | Only destroyed or retired tapes may be erased, with the files that exist nowhere else; also a copy of that volume. | `internal/library` `TestWhichTapesMayBeErased`, `TestFilesThatExistNowhereElse`; `test/e2e` `TestEraseATapeThatWasGivenUp` |
+| The question also says how many files count as on the NAS although no scan has found their folder since a recovery, and whether the catalog may lack files of the tape. | `internal/catalog` `TestElsewhereNotSeen`; `internal/library` `TestWhatIsLostWithATape`; `internal/recovery` `TestTheQuestionBeforeAnEraseAfterARecovery`; `internal/web/pages/jobs` `TestInsertFragments` (golden `insert-in-doubt.html`) |
 | A tape of another tapeshelf is asked about, named, with a warning that a lost catalog can come from it. | `internal/tape/blanktape` `TestTapesThatAreAskedAbout` (case "a tape of another tapeshelf"); `test/e2e` `TestTapeOfAnotherTapeshelf` |
 | A tape that still moves is not judged; a first look that fails gets a second one, and a tape whose beginning was unreadable once is not blank until it is erased or inserted again. | `internal/tape/ltfs` `TestTapeThatIsStillMoving`, `TestLocateThatDidNotHappen`, `TestSecondLookAtATape`, `TestIdentify`; `internal/tape/scsi` `TestErrors`; `internal/lab` `TestBeginningOfATape` |
 | Interrupted formatting or erasing, or data of a failed drive test, is not blank and is asked about. | `test/e2e` `TestTapeOfACancelledTest`, `TestPowerCutDuringErase`; `internal/tape/blanktape` `TestInterruptedErase` |
@@ -672,6 +673,7 @@ As of December 31, 2026: 1602 decisions; 1578 with a test, 24 not testable here;
 | ERASE is exactly that word, checked by the server. | `internal/tape/blanktape` `TestTapesThatAreAskedAbout` |
 | ERASE holds for the tape in the drive until it leaves, or the server or drive restarts. | `internal/tape/blanktape` `TestAnswersThatComeTooLate`, `TestTapeIsPutBackAfterTheAnswer`; `test/e2e` `TestQuestionAfterARestart` |
 | ERASE counts once; the job compares cartridge and contents again before erasing. | `internal/tape/blanktape` `TestOnlyOneAnswerCounts`, `TestTapeIsExchangedRightBeforeTheErase` |
+| ERASE is for what the question has said: if more files can be lost by then, nothing is erased, and the job asks again. | `internal/tape/blanktape` `TestMoreIsLostThanTheQuestionHasSaid`; `internal/library` `TestWhatIsLostWithATape` |
 | An answer after a skip, pause or cancel is refused; a job that needs no tape any more erases nothing. | `internal/tape/blanktape` `TestJobChangesWithTheAnswer`; `internal/collection/archiving` `TestErasesOnlyWithTheWord` |
 | An interrupted erase asks again; a failed erase or a tape not blank afterwards is ejected with a warning. | `internal/tape/blanktape` `TestInterruptedErase`, `TestEraseFails`, `TestTapeIsNotBlankAfterTheErase` |
 | The previous job's tape still in the drive is ejected silently, with no word about a wrong tape anywhere. | `test/e2e` `TestTheTapeOfTheJobBeforeIsNoWrongOne` |

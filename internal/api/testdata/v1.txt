@@ -3251,8 +3251,14 @@ answer EraseQuestion.folders: array
 answer EraseQuestion.folders[]: string
 answer EraseQuestion.generation: always there
 answer EraseQuestion.generation: string
+answer EraseQuestion.may_have_unknown_files: always there
+answer EraseQuestion.may_have_unknown_files: boolean
 answer EraseQuestion.name: always there
 answer EraseQuestion.name: string
+answer EraseQuestion.not_seen_bytes: always there
+answer EraseQuestion.not_seen_bytes: integer
+answer EraseQuestion.not_seen_files: always there
+answer EraseQuestion.not_seen_files: integer
 answer EraseQuestion.number: always there
 answer EraseQuestion.number: string
 answer EraseQuestion.only_bytes: always there

@@ -456,27 +456,24 @@ func (q *Queries) GetPack(ctx context.Context, id int64) (Pack, error) {
 }
 
 const listFilesOnNASWithContents = `-- name: ListFilesOnNASWithContents :many
-SELECT content_id, id FROM files WHERE content_id IN (/*SLICE:contents*/?) AND nas = 0 ORDER BY id
+SELECT CAST(one.value AS INTEGER) AS content, f.id FROM json_each(CAST(?1 AS TEXT)) one
+CROSS JOIN files f ON f.id IN (SELECT s.id FROM files s WHERE s.content_id = one.value AND s.nas = 0 ORDER BY s.id LIMIT CAST(?2 AS INTEGER))
 `
 
-type ListFilesOnNASWithContentsRow struct {
-	ContentID *int64
-	ID        int64
+type ListFilesOnNASWithContentsParams struct {
+	Contents string
+	AtMost   int64
 }
 
-// The files of the NAS that have one of the contents, as the last scan has seen them.
-func (q *Queries) ListFilesOnNASWithContents(ctx context.Context, contents []*int64) ([]ListFilesOnNASWithContentsRow, error) {
-	query := listFilesOnNASWithContents
-	var queryParams []interface{}
-	if len(contents) > 0 {
-		for _, v := range contents {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:contents*/?", strings.Repeat(",?", len(contents))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:contents*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+type ListFilesOnNASWithContentsRow struct {
+	Content int64
+	ID      int64
+}
+
+// The first files of the NAS that have one of the contents, as the last scan has seen them. contents is a JSON
+// list. Hundreds of thousands can be the same, such as empty ones, so the limit is for each content.
+func (q *Queries) ListFilesOnNASWithContents(ctx context.Context, arg ListFilesOnNASWithContentsParams) ([]ListFilesOnNASWithContentsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listFilesOnNASWithContents, arg.Contents, arg.AtMost)
 	if err != nil {
 		return nil, err
 	}
@@ -484,7 +481,7 @@ func (q *Queries) ListFilesOnNASWithContents(ctx context.Context, contents []*in
 	var items []ListFilesOnNASWithContentsRow
 	for rows.Next() {
 		var i ListFilesOnNASWithContentsRow
-		if err := rows.Scan(&i.ContentID, &i.ID); err != nil {
+		if err := rows.Scan(&i.Content, &i.ID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

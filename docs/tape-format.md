@@ -178,6 +178,8 @@ A table in CSV, in UTF-8, with a header. Each record is one line that ends with 
 
 A reader finds the columns by their names in the header. Later writers can add columns at the end.
 
+tapeshelf reads a list only up to a number that cannot be true: more than 2^50 in `block`, `offset`, `length`, `size` or `part_offset`, more than 2^31 in `version`, or files with more than 2^56 bytes together. The list counts as damaged then.
+
 | Column | Meaning |
 | --- | --- |
 | `kind` | What the line is about, see below |

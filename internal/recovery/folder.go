@@ -24,6 +24,7 @@ const Folder = "recovery"
 const (
 	tapesFolder   = "tapes"         // a folder for each tape, see collected
 	unfinished    = ".part"         // the end of the name of one that is not complete
+	newerList     = ".list"         // the end of the name of a second one of the same tape; see keep
 	prepareFolder = "prepared"      // the catalog that takes the place of the one in use
 	preparedFile  = "prepared.json" // a prepared; it is written when the catalog is complete
 	withoutFile   = "without.json"  // the tapes that were left out, by UUID
@@ -123,8 +124,11 @@ func newest(all []*collected) *collected {
 }
 
 // keep gives a folder that is complete its name, and deletes the copies of the catalog that
-// nobody needs any more, because there is a newer one. A tape that was read before is
-// replaced, unless it has had a copy that cannot be read any more.
+// nobody needs any more, because there is a newer one. A tape that was read before is replaced.
+//
+// If it has had a copy of the catalog that cannot be read any more, that reading stays. The new
+// one is kept beside it if something was written to the tape in between, and is like the list of
+// another tape then: its files are added to the catalog.
 func (r *Recovery) keep(c *collected) error {
 	if err := writeJSON(filepath.Join(c.dir, collectedFile), c); err != nil {
 		return err
@@ -134,11 +138,20 @@ func (r *Recovery) keep(c *collected) error {
 	to := r.path(tapesFolder, nameOf(c.Info.VolumeUUID))
 	var before collected
 	err := readJSON(filepath.Join(to, collectedFile), &before)
+	beside := to + newerList
 	if err == nil && before.Copy != nil && c.Copy == nil {
-		return os.RemoveAll(c.dir)
+		if !c.Info.WrittenAt.After(before.Info.WrittenAt) {
+			return os.RemoveAll(c.dir)
+		}
+		to = beside
 	}
 	if err := errors.Join(os.RemoveAll(to), os.Rename(c.dir, to), syncDir(filepath.Dir(to))); err != nil {
 		return err
+	}
+	if to != beside { // only now, so that a power cut loses neither
+		if err := os.RemoveAll(beside); err != nil {
+			return err
+		}
 	}
 	c.dir = to
 	without, err := r.without()
@@ -192,9 +205,15 @@ func (r *Recovery) removeAll() error { return os.RemoveAll(r.path()) }
 
 // tidy deletes what an interrupted job has left.
 func tidy(dataDir string) error {
-	names, err := filepath.Glob(in(dataDir, tapesFolder, "*"+unfinished))
-	for _, name := range names {
-		err = errors.Join(err, os.RemoveAll(name))
+	folder := in(dataDir, tapesFolder)
+	entries, err := os.ReadDir(folder) // no pattern: the name of the data folder can have a character of one
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), unfinished) {
+			err = errors.Join(err, os.RemoveAll(filepath.Join(folder, e.Name())))
+		}
 	}
 	return err
 }

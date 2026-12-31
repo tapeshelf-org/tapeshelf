@@ -75,6 +75,25 @@ FROM (
 GROUP BY found, only_in, here
 ORDER BY found, only_in;
 
+-- The files on a tape of which the NAS has the content only in folders that no scan has seen. unseen has these
+-- folders and seen the others, as JSON lists of directories: one can be inside another.
+-- name: SumNotSeen :one
+WITH RECURSIVE unseen (id) AS (
+    SELECT CAST(one.value AS INTEGER) FROM json_each(CAST(@unseen AS TEXT)) one
+    UNION
+    SELECT d.id FROM unseen CROSS JOIN dirs d ON d.parent_id = unseen.id
+    WHERE d.id NOT IN (SELECT one.value FROM json_each(CAST(@seen AS TEXT)) one)
+)
+SELECT count(*) AS files, CAST(coalesce(sum(length), 0) AS INTEGER) AS bytes
+FROM (
+    SELECT m.content_id AS content, c.size AS length
+    FROM tape_files t JOIN pack_members m ON m.pack_id = t.pack_id JOIN contents c ON c.id = m.content_id WHERE t.tape_id = @tape
+    UNION ALL
+    SELECT t.content_id, t.size FROM tape_files t WHERE t.tape_id = @tape AND t.content_id IS NOT NULL
+) one
+WHERE EXISTS (SELECT 1 FROM files f WHERE f.content_id = one.content AND f.nas = 0)
+    AND NOT EXISTS (SELECT 1 FROM files f WHERE f.content_id = one.content AND f.nas = 0 AND f.dir_id NOT IN (SELECT id FROM unseen));
+
 -- The files that exist nowhere else, each with the path under which it was written.
 -- name: ListNowhereElse :many
 SELECT m.file_id, c.size AS length

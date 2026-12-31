@@ -81,6 +81,13 @@ func givenUp(q *blanktape.Question) {
 	q.Known = &blanktape.Known{Tape: "T004", Condition: library.Destroyed, OnlyFiles: 120, OnlyBytes: 3_000_000_000}
 	q.Archive = &blanktape.Archive{Tape: "T004", Collection: "PS4", Volume: 2, Copy: 1}
 }
+
+// inDoubt is givenUp after a recovery, for the second time.
+func inDoubt(q *blanktape.Question) {
+	givenUp(q)
+	q.Known.OnlyFiles, q.Known.OnlyBytes, q.Known.NotSeenFiles, q.Known.NotSeenBytes, q.Known.Unknown = 0, 0, 80, 2_000_000_000, true
+	q.Again = true
+}
 func another(q *blanktape.Question) {
 	q.Archive = &blanktape.Archive{Tape: "X012", Collection: "Films", Volume: 1, Copy: 1}
 }
@@ -133,6 +140,7 @@ func requests(t *testing.T) map[string]app.TapeRequest {
 			r.Job.HoldsDrive, r.Drive, r.Job.Wait.SnoozedUntil = false, nil, at(22, 30)
 		}),
 		"given-up":          waitsFor(t, asks(ours("T004"), givenUp)),
+		"in-doubt":          waitsFor(t, asks(ours("T004"), inDoubt)),
 		"another-tapeshelf": waitsFor(t, asks(foreign, another)),
 		"answered": waitsFor(t, func(r *app.TapeRequest) {
 			asks(foreign, asIs)(r)
@@ -214,6 +222,7 @@ func TestInsertStates(t *testing.T) {
 		"both-wrong":        {"Insert a blank LTO-5 tape", "serial number HU10427XJK", "Remind me in 1 h", 6},
 		"skipped":           {"Insert a blank LTO-5 tape", "You will be reminded on Dec 18, 22:30. You have skipped this job", "Remind me in 1 h", 6},
 		"given-up":          {"The tape in the drive has data on it", "", "Skip, run the next job, Remind me in 1 h", 6},
+		"in-doubt":          {"The tape in the drive has data on it", "", "Skip, run the next job, Remind me in 1 h", 6},
 		"another-tapeshelf": {"The tape in the drive has data on it", "", "Skip, run the next job, Remind me in 1 h", 6},
 		"answered":          {"There is nothing to insert now", "Your answer has arrived.", "", 0},
 		"cleaning":          {"Insert a cleaning cartridge", "The job goes on by itself after it.", "Skip, run the next job, Remind me in 1 h", 0},
@@ -432,7 +441,7 @@ func TestErasingNeedsAWord(t *testing.T) {
 		}
 	}
 	for name, r := range requests(t) {
-		asked := name == "foreign" || name == "given-up" || name == "another-tapeshelf"
+		asked := name == "foreign" || name == "given-up" || name == "in-doubt" || name == "another-tapeshelf"
 		if has := strings.Contains(html(t, Request(newRequest(r, golden.Now))), "ERASE\""); has != asked {
 			t.Errorf("%s: the word can be typed: %t", name, has)
 		}
@@ -469,6 +478,7 @@ func TestInsertHead(t *testing.T) {
 		"both":                       {"Insert a tape", "Insert a blank LTO-5 tape"},
 		"foreign":                    {"Decide about this tape", "The tape in the drive has data on it"},
 		"given-up":                   {"Decide about this tape", "The tape in the drive has data on it"},
+		"in-doubt":                   {"Decide about this tape", "The tape in the drive has data on it"},
 		"another-tapeshelf":          {"Decide about this tape", "The tape in the drive has data on it"},
 		"asked, and the tape is out": {"Insert a tape", "Insert a blank LTO-5 tape"},
 		"answered":                   {"The tape of this job", "There is nothing to insert now"},

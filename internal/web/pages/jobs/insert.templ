@@ -171,11 +171,19 @@ templ Question(vm QuestionVM) {
 				<b>{ vm.Only }</b>
 			}
 		}
+		if vm.NotSeen != "" {
+			@ui.KVRow(copy.EraseFoundNotSeen) {
+				<b>{ vm.NotSeen }</b>
+			}
+		}
 		if vm.Folders != "" {
 			@ui.KVRow(copy.EraseFoundTop) {
 				{ vm.Folders }
 			}
 		}
+	}
+	for _, doubt := range vm.Doubts {
+		<p>{ doubt }</p>
 	}
 	if vm.Read.Href != "" {
 		<p><a class="insert-link" href={ vm.Read.Href }>{ vm.Read.Label }</a></p>

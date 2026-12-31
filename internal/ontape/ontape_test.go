@@ -177,9 +177,12 @@ func TestLinesOfOthers(t *testing.T) {
 		"impossible on a tape":    {line("file", "0", "5", "5", "0", hash, "", "1", `"a\0012"`, `"a"`), "no file on a tape"},
 		"negative":                {line("file", "-1", "5", "5", "0", hash, "", "0", `"a"`, `"a"`), "column offset"},
 		"too large for a number":  {line("file", "0", "5", "99999999999999999999", "0", hash, "", "0", `"a"`, `"a"`), "column size"},
-		"offset overflows":        {line("pack", "9223372036854775807", "5", "5", "0", hash, "", "0", `"a"`, `"a"`), "too many"},
+		"offset overflows":        {line("pack", "9223372036854775807", "5", "5", "0", hash, "", "0", `"a"`, `"a"`), "column offset"},
 		"part outside":            {line("part", "0", "5", "9", "5", hash, "", "0", `"a"`, `"a"`), "not in a file of 9"},
-		"part offset overflows":   {line("part", "0", "5", "9", "9223372036854775807", hash, "", "0", `"a"`, `"a"`), "not in a file of 9"},
+		"part offset overflows":   {line("part", "0", "5", "9", "9223372036854775807", hash, "", "0", `"a"`, `"a"`), "column part_offset"},
+		"larger than any file":    {line("file", "0", "1125899906842625", "1125899906842625", "0", hash, "", "0", `"a"`, `"a"`), "column length"},
+		"a part of a larger file": {line("part", "0", "5", "9223372036854775807", "0", hash, "", "0", `"a"`, `"a"`), "column size"},
+		"an impossible version":   {strings.Replace(good, ",,,1,0,0,", ",,,2147483649,0,0,", 1), "column version"},
 		"whole file too short":    {line("file", "0", "4", "5", "0", hash, "", "0", `"a"`, `"a"`), "only 4 of 5"},
 		"hash too short":          {line("file", "0", "5", "5", "0", "ff", "", "0", `"a"`, `"a"`), "column sha256"},
 		"no hash":                 {line("file", "0", "5", "5", "0", "", "", "0", `"a"`, `"a"`), "column sha256"},
@@ -213,6 +216,11 @@ func TestLinesOfOthers(t *testing.T) {
 	}
 	if _, err := read(header+"\n"+good+"\n", 2); !errors.Is(err, ErrDamaged) || !strings.Contains(err.Error(), "ends after line 1 of 2") {
 		t.Errorf("a line is missing: %v", err)
+	}
+	// Each file could be there, but not all of them, and their total has to fit into the catalog.
+	largest := line("copy", "0", "1125899906842624", "1125899906842624", "0", hash, "", "0", `"a"`, `"a"`) + "\n"
+	if lines, err := read(header+"\n"+strings.Repeat(largest, 65), 65); !errors.Is(err, ErrDamaged) || !strings.Contains(err.Error(), "line 65: no tape") || len(lines) != 64 {
+		t.Errorf("more bytes than any tape can have: %d lines, %v", len(lines), err)
 	}
 	if _, err := read(header+"\n"+strings.Repeat("x", maxLine+1), 1); !errors.Is(err, ErrDamaged) {
 		t.Errorf("a line without an end: %v", err)

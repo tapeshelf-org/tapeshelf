@@ -28,6 +28,8 @@
 //     before or while it erases asks again.
 //   - The job compares everything once more when it has the drive for itself, and again right
 //     before it erases. The drive compares the cartridge too, in the same operation.
+//   - It is for what the question has said. If more files would be lost by then, the job asks
+//     again; see library.Loss.
 //
 // In every doubt, the job asks again instead.
 package blanktape
@@ -40,6 +42,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
@@ -93,6 +96,9 @@ type Question struct {
 	Archive *Archive `json:"archive"`
 	// Known is set if the tape was in the library of this one.
 	Known *Known `json:"known"`
+	// Again means that somebody has answered the last question, but more would have been lost by
+	// then than it had said.
+	Again bool `json:"again,omitempty"`
 }
 
 // Found says what LTFS finds on a tape.
@@ -119,6 +125,21 @@ type Known struct {
 	// catalog knows.
 	OnlyFiles int64 `json:"only_files"`
 	OnlyBytes int64 `json:"only_bytes"`
+	// NotSeenFiles and NotSeenBytes are those that count as on the NAS although no scan has seen
+	// them there since the catalog came back from the tapes.
+	NotSeenFiles int64 `json:"not_seen_files"`
+	NotSeenBytes int64 `json:"not_seen_bytes"`
+	// Unknown means that the tape can have files that the catalog does not know.
+	Unknown bool `json:"unknown"`
+}
+
+// loss is what the question has said about what would be lost.
+func (q *Question) loss() library.Loss {
+	if q.Known == nil {
+		return library.Loss{}
+	}
+	k := q.Known
+	return library.Loss{Nowhere: catalog.Amount{Files: k.OnlyFiles, Bytes: k.OnlyBytes}, NotSeen: catalog.Amount{Files: k.NotSeenFiles, Bytes: k.NotSeenBytes}, Unknown: k.Unknown}
 }
 
 // Find returns the tape in the drive of the job if the job may format it now. Otherwise the
@@ -140,10 +161,15 @@ func (f *Finder) Find(ctx context.Context, run *job.Run, becomes string) (*tape.
 
 func (f *Finder) find(ctx context.Context, run *job.Run, becomes string) (*tape.Tape, job.Outcome, error) {
 	drive := run.Drive()
+	again := false
 	if Answered(run) {
 		id := run.Wait.Problem
 		run.Wait = nil // it counts once
-		if out, err := f.erase(ctx, run, id, becomes); out != nil || err != nil {
+		out, err := f.erase(ctx, run, id, becomes)
+		if again = errors.Is(err, library.ErrMoreLost); again {
+			err = run.Log("More would be lost with the tape now than the question has said, so nothing was erased.")
+		}
+		if out != nil || err != nil {
 			if out == nil {
 				out = &job.Outcome{}
 			}
@@ -187,7 +213,7 @@ func (f *Finder) find(ctx context.Context, run *job.Run, becomes string) (*tape.
 	case in.WriteProtected:
 		return nil, Useless(run, fmt.Sprintf("The tape “%s” is not blank, and it is write-protected. If it may be erased, slide the red tab on the cartridge back and insert it again.", in.KnownAs()), in, "", becomes), drive.Eject()
 	}
-	out, err := f.ask(ctx, run, in, known)
+	out, err := f.ask(ctx, run, in, known, again)
 	return nil, out, err
 }
 
@@ -255,13 +281,16 @@ func ask(run *job.Run, wait job.Wait, why, becomes string) job.Outcome {
 	return job.WaitFor(wait)
 }
 
-// ask looks at what is on the tape and asks the user whether it may be erased.
-func (f *Finder) ask(ctx context.Context, run *job.Run, in *tape.Tape, known library.Cartridge) (job.Outcome, error) {
+// ask looks at what is on the tape and asks the user whether it may be erased. again is as in Question.
+func (f *Finder) ask(ctx context.Context, run *job.Run, in *tape.Tape, known library.Cartridge, again bool) (job.Outcome, error) {
 	drive := run.Drive()
 	info := drive.Info()
-	q := Question{Cartridge: in.Cartridge, Content: in.Content.String(), UUID: in.Volume.UUID, Name: in.KnownAs(), Generation: in.Generation}
+	q := Question{Cartridge: in.Cartridge, Content: in.Content.String(), UUID: in.Volume.UUID, Name: in.KnownAs(), Generation: in.Generation, Again: again}
 	if t := known.Tape; t != nil {
-		q.Known = &Known{Tape: t.ID, Condition: t.Condition, OnlyFiles: known.Nowhere.Files, OnlyBytes: known.Nowhere.Bytes}
+		q.Known = &Known{
+			Tape: t.ID, Condition: t.Condition, OnlyFiles: known.Nowhere.Files, OnlyBytes: known.Nowhere.Bytes,
+			NotSeenFiles: known.NotSeen.Files, NotSeenBytes: known.NotSeen.Bytes, Unknown: known.Unknown,
+		}
 	}
 	if in.Content == tape.ContentVolume {
 		run.Detail(fmt.Sprintf("Looking at what is on the tape “%s”.", in.KnownAs()))
@@ -297,8 +326,14 @@ func (q *Question) Text() string {
 	case q.Archive != nil:
 		is = "It is not in this catalog, but tapeshelf has written it."
 	}
+	if q.Again {
+		is += " " + MoreLost
+	}
 	return fmt.Sprintf("The tape “%s” is not blank. %s", q.Name, is)
 }
+
+// MoreLost says why the job asks again; see Question.Again.
+const MoreLost = "More may be lost with it now than the last question said, so nothing was erased."
 
 // maxFolders is how many folders the question names.
 const maxFolders = 8
@@ -376,8 +411,9 @@ func (q *Question) about(in *tape.Tape) bool {
 }
 
 // erase erases the tape about which the user has answered a question, if that tape is still
-// there. Without an outcome and an error, Find goes on with whatever is in the drive: with a
-// tape that is blank now, or with one that the answer was not about.
+// there. The error is library.ErrMoreLost if the question has not said enough. Without an
+// outcome and an error, Find goes on with whatever is in the drive: with a tape that is blank
+// now, or with one that the answer was not about.
 func (f *Finder) erase(ctx context.Context, run *job.Run, id int64, becomes string) (*job.Outcome, error) {
 	p, err := problem.Get(ctx, f.store.Read(), id)
 	if err != nil {
@@ -404,7 +440,7 @@ func (f *Finder) erase(ctx context.Context, run *job.Run, id int64, becomes stri
 		return nil, err
 	}
 	in := tape.Tape{Cartridge: q.Cartridge, Volume: tape.VolumeInfo{UUID: q.UUID}}
-	err = f.library.Change(ctx, func(t *library.Tx) error { return t.Erase(in) })
+	err = f.library.Change(ctx, func(t *library.Tx) error { return t.Erase(in, q.loss()) })
 	if refused, ok := errors.AsType[*fault.Error](err); ok && refused.Code == fault.Conflict {
 		return nil, nil // the library counts on it again, so Find ejects it
 	}

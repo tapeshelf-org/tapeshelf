@@ -20,6 +20,9 @@ type Elsewhere struct {
 	// Each file is in one of these, in this order. The NAS has a file if it had the same
 	// content at the last scan, at whatever path.
 	OnNAS, OnTapes, Nowhere Amount
+	// NotSeen are those of OnNAS that no scan has seen since the catalog came back from the tapes, so nobody
+	// knows whether they are there; see Source.Unseen. Another tape can have them too.
+	NotSeen Amount
 	// Tapes are the other tapes that count, with the files in OnTapes. If several have
 	// the same file, it is here for the one that was made first.
 	Tapes []FolderOnTape
@@ -213,6 +216,11 @@ func (t Tx) Elsewhere(tape int64) (e Elsewhere, err error) {
 		e.Reading.add(hereWrong, onNAS, wrong)
 		e.Reading.add(hereUnread, onNAS, unread)
 	}
+	if e.OnNAS.Files > 0 {
+		if e.NotSeen, err = t.notSeen(tape); err != nil {
+			return e, err
+		}
+	}
 	paths, err := folderPaths(t.ctx, t.q, dirs)
 	if err != nil {
 		return e, err
@@ -224,6 +232,40 @@ func (t Tx) Elsewhere(tape int64) (e Elsewhere, err error) {
 		return cmp.Or(cmp.Compare(b.Files, a.Files), cmp.Compare(a.Path, b.Path))
 	})
 	return e, nil
+}
+
+// notSeen returns Elsewhere.NotSeen. It looks at no files if a scan has seen every folder.
+func (t Tx) notSeen(tape int64) (Amount, error) {
+	sources, err := t.Sources()
+	if err != nil {
+		return Amount{}, err
+	}
+	seen, unseen := []int64{}, []int64{}
+	for _, s := range sources {
+		dir, err := findDir(t.ctx, t.q, s.Collection, s.Path)
+		switch {
+		case errors.Is(err, sql.ErrNoRows): // it never had a file
+		case err != nil:
+			return Amount{}, err
+		case s.Unseen:
+			unseen = append(unseen, dir.ID)
+		default:
+			seen = append(seen, dir.ID)
+		}
+	}
+	if len(unseen) == 0 {
+		return Amount{}, nil
+	}
+	folders, err := json.Marshal(unseen)
+	if err != nil {
+		return Amount{}, err
+	}
+	others, err := json.Marshal(seen)
+	if err != nil {
+		return Amount{}, err
+	}
+	sum, err := t.q.SumNotSeen(t.ctx, gen.SumNotSeenParams{Unseen: string(folders), Seen: string(others), Tape: tape})
+	return Amount{sum.Files, sum.Bytes}, err
 }
 
 // NowhereBut returns how many files Elsewhere.Nowhere has without those that some other tapes have too, although

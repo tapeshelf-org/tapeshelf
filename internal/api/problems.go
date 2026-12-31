@@ -49,6 +49,10 @@ type EraseQuestion struct {
 	State      library.Condition `json:"state"`
 	OnlyFiles  int64             `json:"only_files"`
 	OnlyBytes  int64             `json:"only_bytes"`
+
+	NotSeenFiles int64 `json:"not_seen_files"`
+	NotSeenBytes int64 `json:"not_seen_bytes"`
+	MayHaveMore  bool  `json:"may_have_unknown_files"`
 }
 
 func toProblem(p app.Problem) Problem {
@@ -72,6 +76,7 @@ func toProblem(p app.Problem) Problem {
 		}
 		if k := q.Known; k != nil {
 			e.Tapeshelf, e.Number, e.State, e.OnlyFiles, e.OnlyBytes = true, k.Tape, k.Condition, k.OnlyFiles, k.OnlyBytes
+			e.NotSeenFiles, e.NotSeenBytes, e.MayHaveMore = k.NotSeenFiles, k.NotSeenBytes, k.Unknown
 		}
 		result.Erase = e
 	}

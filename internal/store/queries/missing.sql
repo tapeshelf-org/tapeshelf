@@ -181,9 +181,11 @@ SELECT * FROM packs WHERE id = ?;
 INSERT INTO pack_members (pack_id, offset, content_id, file_id)
 SELECT CAST(@pack AS INTEGER), CAST(@offset AS INTEGER), m.content_id, m.file_id FROM pack_members m WHERE m.pack_id = @old AND m.offset = @old_offset;
 
--- The files of the NAS that have one of the contents, as the last scan has seen them.
+-- The first files of the NAS that have one of the contents, as the last scan has seen them. contents is a JSON
+-- list. Hundreds of thousands can be the same, such as empty ones, so the limit is for each content.
 -- name: ListFilesOnNASWithContents :many
-SELECT content_id, id FROM files WHERE content_id IN (sqlc.slice(contents)) AND nas = 0 ORDER BY id;
+SELECT CAST(one.value AS INTEGER) AS content, f.id FROM json_each(CAST(@contents AS TEXT)) one
+CROSS JOIN files f ON f.id IN (SELECT s.id FROM files s WHERE s.content_id = one.value AND s.nas = 0 ORDER BY s.id LIMIT CAST(@at_most AS INTEGER));
 
 -- How many of the missing files that a job has not found yet are on each tape, as far as the last
 -- check could read them there. A part of a file counts only if one place has all of it.

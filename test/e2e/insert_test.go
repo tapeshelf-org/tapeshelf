@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -309,14 +310,14 @@ func TestEraseATapeThatWasGivenUp(t *testing.T) {
 		s.must(os.RemoveAll(s.nas.path("games/Game 01 (Europe)")))
 		s.scan()
 		send[struct{}](s, http.MethodPut, "/api/v1/inventory/blank-tapes", object{"count": 0})
-		s.must(s.library().Change(t.Context(), func(tx *library.Tx) error { return tx.Destroy("T001") }))
+		s.must(s.library().Change(t.Context(), func(tx *library.Tx) error { return errors.Join(tx.Destroy("T001"), tx.SetUnlisted("T001", true)) }))
 		s.restart() // it has another copy of the library
 
 		job := s.archive(games)
 		s.insert(tp)
 		j := s.waitFor(job, "decision", "It was T001, which is marked as destroyed.")
 		q := get[api.Problem](s, fmt.Sprintf("/api/v1/problems/%d", *j.Problem))
-		if e := q.Erase; q.Tape != "T001" || e.Number != "T001" || e.State != "destroyed" || e.OnlyFiles == 0 || e.OnlyBytes == 0 {
+		if e := q.Erase; q.Tape != "T001" || e.Number != "T001" || e.State != "destroyed" || e.OnlyFiles == 0 || e.OnlyBytes == 0 || e.NotSeenFiles != 0 || !e.MayHaveMore {
 			t.Errorf("the problem is %+v with %+v", q, e)
 		}
 		send[api.Problem](s, http.MethodPost, resolve(q.ID), erase)

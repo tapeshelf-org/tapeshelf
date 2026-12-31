@@ -3,6 +3,7 @@ package library
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
@@ -20,10 +21,29 @@ type Cartridge struct {
 	// Keep says in a sentence why the cartridge must not be erased. It is "" if the library
 	// does not count on it.
 	Keep string
-	// Nowhere is how many files of Tape exist nowhere else, as far as the catalog knows,
-	// unless Keep is set.
-	Nowhere catalog.Amount
+	// Loss is empty if Keep is set.
+	Loss
 }
+
+// Loss is what may be gone for good when a tape is erased, as far as anybody knows. Whoever asks the user says
+// all of it.
+type Loss struct {
+	// Nowhere are the files that exist nowhere else.
+	Nowhere catalog.Amount
+	// NotSeen are those that count as on the NAS, although no scan has seen them there since the catalog came
+	// back from the tapes.
+	NotSeen catalog.Amount
+	// Unknown means that the tape can have files that the catalog does not know; see GivingUp.Unknown.
+	Unknown bool
+}
+
+// MoreThan says whether something in l is not in what somebody was told.
+func (l Loss) MoreThan(told Loss) bool {
+	return l.Nowhere.Files > told.Nowhere.Files || l.NotSeen.Files > told.NotSeen.Files || l.Unknown && !told.Unknown
+}
+
+// ErrMoreLost means that more would be lost with a tape than the user was told.
+var ErrMoreLost = errors.New("more would be lost with the tape than the question has said")
 
 // Cartridge returns what is known about the tape in a drive.
 func (l *Library) Cartridge(ctx context.Context, loaded tape.Tape) (Cartridge, error) {
@@ -32,13 +52,18 @@ func (l *Library) Cartridge(ctx context.Context, loaded tape.Tape) (Cartridge, e
 		if c.Tape == nil || c.Keep != "" {
 			return c, nil
 		}
-		elsewhere, err := catalog.In(t.ctx, t.q).Elsewhere(c.Tape.Row)
-		c.Nowhere = elsewhere.Nowhere
+		var err error
+		c.Loss, err = t.loss(*c.Tape)
 		return c, err
 	})
 }
 
-// Cartridge is the method of Library in this transaction, without Nowhere.
+func (t *Tx) loss(of Tape) (Loss, error) {
+	e, err := catalog.In(t.ctx, t.q).Elsewhere(of.Row)
+	return Loss{Nowhere: e.Nowhere, NotSeen: e.NotSeen, Unknown: notAllKnown(of, e)}, err
+}
+
+// Cartridge is the method of Library in this transaction, without the Loss.
 //
 // A tape is found by its cartridge and by the UUID of its volume, and one of them is
 // enough: a chip can be exchanged, and a volume can be copied. Whatever counts, counts on
@@ -87,14 +112,24 @@ func whyKeep(row *gen.Tape) string {
 }
 
 // Erase notes that the tape in a drive is going to be erased, as the user has confirmed.
-// Commit it before the drive begins. It is refused if the library counts on the tape.
+// Commit it before the drive begins. It is refused if the library counts on the tape. told is
+// what the question has said. If more would be lost now, the result is ErrMoreLost, and the user
+// has to be asked again: days can lie between a question and its answer.
 //
 // A tape that was in the library counts as a blank one again, as Formatted has taken it out
 // of their number. That happens once, also if the drive has to be asked twice. For any other
 // tape nothing changes: nobody knows whether the user has counted it.
-func (t *Tx) Erase(loaded tape.Tape) error {
-	if c := t.Cartridge(loaded); c.Keep != "" {
+func (t *Tx) Erase(loaded tape.Tape, told Loss) error {
+	c := t.Cartridge(loaded)
+	if c.Keep != "" {
 		return fault.New(fault.Conflict, "%s", c.Keep)
+	}
+	if c.Tape != nil {
+		if now, err := t.loss(*c.Tape); err != nil {
+			return err
+		} else if now.MoreThan(told) {
+			return ErrMoreLost
+		}
 	}
 	var last *gen.Tape
 	for _, row := range t.known(loaded) {

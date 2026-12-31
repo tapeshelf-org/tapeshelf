@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -49,6 +50,24 @@ func (l *library) wanted(tape int64, state catalog.MissingState) string {
 			}
 			all, after = append(all, one), m.MissingAt
 		}
+	}
+}
+
+// Thousands of files can be the same. Each content has only the first paths, and none takes those of another.
+func TestMissingNamesAFewPaths(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	for i := range 9 {
+		l.record(found(fmt.Sprint("a/", i), "same", 0))
+	}
+	l.record(found("b/other", "other", 0))
+	one, two := l.write(1, "a/7", "same"), l.write(1, "b/other", "other")
+	l.verified(one, two)
+	l.gone(l.at("a/1").ID)
+	l.change(func(tx catalog.Tx) error { return errors.Join(tx.Miss(one), tx.Miss(two)) })
+	const want = "a/7@0,T1,nas:a/0,nas:a/2,nas:a/3,nas:a/4,nas:a/5 b/other@0,T1,nas:b/other"
+	if got := l.wanted(1, catalog.MissingWanted); got != want {
+		t.Errorf("wanted are %q, want %q", got, want)
 	}
 }
 

@@ -370,8 +370,12 @@ func LostAndRebuild(reason string) string { return "Mark " + reason + " and rebu
 func LostOnlyMark(reason string) string   { return "Only mark as " + reason }
 func LostMark(reason string) string       { return "Mark as " + reason }
 
-func LostConfirmDestroyed(tape string) string {
-	return "Mark " + tape + " as destroyed? Nothing can undo this."
+// LostConfirmDestroyed gets sentences about files that may be nowhere else, or "".
+func LostConfirmDestroyed(tape, doubts string) string {
+	if doubts != "" {
+		doubts += " "
+	}
+	return "Mark " + tape + " as destroyed? " + doubts + "Nothing can undo this."
 }
 
 func LostConfirmDamaged(tape string) string {

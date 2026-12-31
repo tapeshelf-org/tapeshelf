@@ -180,6 +180,44 @@ func (q *Queries) SumElsewhere(ctx context.Context, tape int64) ([]SumElsewhereR
 	return items, nil
 }
 
+const sumNotSeen = `-- name: SumNotSeen :one
+WITH RECURSIVE unseen (id) AS (
+    SELECT CAST(one.value AS INTEGER) FROM json_each(CAST(?2 AS TEXT)) one
+    UNION
+    SELECT d.id FROM unseen CROSS JOIN dirs d ON d.parent_id = unseen.id
+    WHERE d.id NOT IN (SELECT one.value FROM json_each(CAST(?3 AS TEXT)) one)
+)
+SELECT count(*) AS files, CAST(coalesce(sum(length), 0) AS INTEGER) AS bytes
+FROM (
+    SELECT m.content_id AS content, c.size AS length
+    FROM tape_files t JOIN pack_members m ON m.pack_id = t.pack_id JOIN contents c ON c.id = m.content_id WHERE t.tape_id = ?1
+    UNION ALL
+    SELECT t.content_id, t.size FROM tape_files t WHERE t.tape_id = ?1 AND t.content_id IS NOT NULL
+) one
+WHERE EXISTS (SELECT 1 FROM files f WHERE f.content_id = one.content AND f.nas = 0)
+    AND NOT EXISTS (SELECT 1 FROM files f WHERE f.content_id = one.content AND f.nas = 0 AND f.dir_id NOT IN (SELECT id FROM unseen))
+`
+
+type SumNotSeenParams struct {
+	Tape   int64
+	Unseen string
+	Seen   string
+}
+
+type SumNotSeenRow struct {
+	Files int64
+	Bytes int64
+}
+
+// The files on a tape of which the NAS has the content only in folders that no scan has seen. unseen has these
+// folders and seen the others, as JSON lists of directories: one can be inside another.
+func (q *Queries) SumNotSeen(ctx context.Context, arg SumNotSeenParams) (SumNotSeenRow, error) {
+	row := q.db.QueryRowContext(ctx, sumNotSeen, arg.Tape, arg.Unseen, arg.Seen)
+	var i SumNotSeenRow
+	err := row.Scan(&i.Files, &i.Bytes)
+	return i, err
+}
+
 const sumOnTape = `-- name: SumOnTape :one
 
 SELECT count(*) AS files, CAST(coalesce(sum(length), 0) AS INTEGER) AS bytes,

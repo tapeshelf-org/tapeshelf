@@ -71,19 +71,16 @@ func (c *Catalog) ListMissing(ctx context.Context, tape int64, state MissingStat
 			return err
 		}
 		nas := map[int64][]int64{}
-		wanted := distinct(contentIDs)
-		nullable := make([]*int64, len(wanted))
-		for i := range wanted {
-			nullable[i] = &wanted[i]
+		wanted, err := json.Marshal(distinct(contentIDs))
+		if err != nil {
+			return err
 		}
-		same, err := q.ListFilesOnNASWithContents(ctx, nullable)
+		same, err := q.ListFilesOnNASWithContents(ctx, gen.ListFilesOnNASWithContentsParams{Contents: string(wanted), AtMost: pathsAtMost})
 		if err != nil {
 			return err
 		}
 		for _, f := range same {
-			if content := value(f.ContentID); len(nas[content]) < pathsAtMost {
-				nas[content] = append(nas[content], f.ID)
-			}
+			nas[f.Content] = append(nas[f.Content], f.ID)
 		}
 		paths, err := filePaths(ctx, q, slices.Concat(slices.Collect(maps.Values(nas))...))
 		if err != nil {

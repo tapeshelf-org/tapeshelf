@@ -280,7 +280,7 @@ type reason struct {
 var reasons = map[library.Condition]reason{
 	library.Lost:      {title: copy.LostLost, note: copy.LostLostNote, verb: "lost", keep: copy.LostStepKeepLost},
 	library.Damaged:   {title: copy.LostDamaged, note: copy.LostDamagedNote, verb: "damaged", keep: copy.LostStepKeepDamaged, confirm: copy.LostConfirmDamaged},
-	library.Destroyed: {title: copy.LostDestroyed, note: copy.LostDestroyNote, verb: "destroyed", keep: copy.LostStepKeepDestroyed, confirm: copy.LostConfirmDestroyed},
+	library.Destroyed: {title: copy.LostDestroyed, note: copy.LostDestroyNote, verb: "destroyed", keep: copy.LostStepKeepDestroyed},
 }
 
 func newAsk(d data, now time.Time) AskVM {
@@ -336,6 +336,13 @@ func newDo(d data, is library.Condition, r reason, now time.Time) DoVM {
 			return copy.LostStepKeepAlone(id, only, t.Condition == library.Lost, t.Unlisted)
 		}
 		r.confirm = func(id string) string { return copy.LostConfirmDamagedAlone(id, only, t.Unlisted) }
+	}
+	if is == library.Destroyed {
+		doubts := d.notSeen()
+		if t.Unlisted {
+			doubts = join2(doubts, copy.UnlistedNote(t.ID))
+		}
+		r.confirm = func(id string) string { return copy.LostConfirmDestroyed(id, doubts) }
 	}
 	mark := ui.Action{Name: fieldReason, Value: string(is), URL: routes.TapeLost(t.ID), Version: t.Version, Target: "#" + sse.ID(lostID, t.ID), Size: ui.Size44}
 	if r.confirm != nil {

@@ -87,6 +87,8 @@ type QuestionVM struct {
 	Name, Files, Folders string            // what is on the tape
 	Archive              string            // what the tape says about itself, if tapeshelf has written it
 	Only                 string            // the files that exist nowhere else
+	NotSeen              string            // the files that nobody has seen on the NAS since a recovery
+	Doubts               []string          // why more can be lost than anybody knows, and why the job asks again
 	Read                 ui.Link           // to where the tape can be added to the catalog instead, or empty
 	Type                 ui.TypedWordProps // its label and its button name the tape
 	Eject                ui.Action
@@ -448,11 +450,21 @@ func NewQuestion(r app.TapeRequest, fragment string) *QuestionVM {
 		}
 		vm.Archive = copy.EraseArchive(a.Tape, a.Collection, volume)
 	}
+	if q.Again {
+		vm.Doubts = append(vm.Doubts, copy.EraseAgain)
+	}
 	switch {
 	case q.Known != nil:
 		vm.Lead, vm.Text = copy.EraseGivenUp(q.Known.Tape, string(q.Known.Condition)), copy.EraseGivenUpNote
 		if q.Known.OnlyFiles > 0 {
 			vm.Only = amount(q.Known.OnlyFiles, q.Known.OnlyBytes)
+		}
+		if q.Known.NotSeenFiles > 0 {
+			vm.NotSeen = amount(q.Known.NotSeenFiles, q.Known.NotSeenBytes)
+			vm.Doubts = append(vm.Doubts, copy.EraseNotSeen)
+		}
+		if q.Known.Unknown {
+			vm.Doubts = append(vm.Doubts, copy.UnlistedNote(q.Known.Tape))
 		}
 	case q.Archive != nil:
 		vm.Lead, vm.Text = copy.EraseOther, copy.EraseOtherNote

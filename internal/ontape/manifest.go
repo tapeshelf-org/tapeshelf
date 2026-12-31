@@ -206,6 +206,14 @@ func unescape(text string) (string, error) {
 // maxLine is more than three paths of 4096 bytes need if every byte is escaped.
 const maxLine = 1 << 18
 
+// No list that tapeshelf writes comes near these numbers. The catalog adds them up, so one that is damaged or forged
+// could make a total too large for the database, and then no scan could store anything any more.
+const (
+	maxBytes   = 1 << 50 // of a file, and for its place on the tape: 1,000 TB, many times what a tape holds
+	maxTotal   = 1 << 56 // of all files in a list together, also of those that are not there themselves
+	maxVersion = 1 << 31
+)
+
 // maxWindow is how much memory a decompressor may use. zstd itself accepts no more either
 // without being told to.
 const maxWindow = 128 << 20
@@ -254,6 +262,7 @@ func (f *Folder) lines(ctx context.Context, in io.Reader, each func(Line) error)
 	var fields []string
 	var places []int // of columns, in the file
 	var n int64      // lines without the header
+	var total int64  // of their sizes
 	for scanner.Scan() {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -282,6 +291,9 @@ func (f *Folder) lines(ctx context.Context, in io.Reader, each func(Line) error)
 		}
 		if !known {
 			continue
+		}
+		if total += line.Size; total > maxTotal {
+			return damaged(manifestFile, fmt.Errorf("line %d: no tape can have so many bytes of files", n))
 		}
 		if line.Kind == Earlier != (line.Tape != "") || line.Tape != "" && !f.Chain.names(line.Tape) {
 			return damaged(manifestFile, fmt.Errorf("line %d: the tape %q cannot have what the kind %q says", n, line.Tape, line.Kind))
@@ -354,10 +366,10 @@ func parse(fields []string, places []int) (l Line, known bool, err error) {
 			err = fmt.Errorf("%q cannot be in the column %s", text, columns[at-1])
 		}
 	}
-	number := func() int64 {
+	number := func(most int64) int64 {
 		text := next()
 		n, parseErr := strconv.ParseInt(text, 10, 64)
-		if parseErr != nil || n < 0 {
+		if parseErr != nil || n < 0 || n > most {
 			wrong(text)
 		}
 		return n
@@ -386,11 +398,11 @@ func parse(fields []string, places []int) (l Line, known bool, err error) {
 		return l, false, err
 	}
 	l.Partition = next()
-	l.Block, l.Offset, l.Length, l.Size, l.PartOffset = number(), number(), number(), number(), number()
+	l.Block, l.Offset, l.Length, l.Size, l.PartOffset = number(maxBytes), number(maxBytes), number(maxBytes), number(maxBytes), number(maxBytes)
 	if text := next(); (text != "" || l.Kind != Unknown) && l.SHA256.UnmarshalText([]byte(text)) != nil {
 		wrong(text)
 	}
-	l.Modified, l.WrittenAt, l.VerifiedAt, l.Version, l.Outdated = moment(), moment(), moment(), number(), flag()
+	l.Modified, l.WrittenAt, l.VerifiedAt, l.Version, l.Outdated = moment(), moment(), moment(), number(maxVersion), flag()
 	escaped := flag()
 	for _, name := range []*string{&l.Name, &l.Path, &l.WrittenAs, &l.Item} {
 		text := next()
@@ -436,8 +448,6 @@ func parse(fields []string, places []int) (l Line, known bool, err error) {
 		err = fmt.Errorf("no file on a tape can be %q", l.Name)
 	case l.PartOffset > l.Size-l.Length:
 		err = fmt.Errorf("%d bytes from %d on are not in a file of %d", l.Length, l.PartOffset, l.Size)
-	case l.Offset+l.Length < l.Offset:
-		err = fmt.Errorf("%d bytes from %d on are too many", l.Length, l.Offset)
 	case l.Length != l.Size && l.Kind != Part && l.Kind != Same && l.Kind != Earlier:
 		err = fmt.Errorf("only %d of %d bytes are there", l.Length, l.Size)
 	}

@@ -790,6 +790,21 @@ func TestKilled(t *testing.T) {
 	}
 }
 
+// The name of the data directory can have the characters of a pattern.
+func TestRemoveCopiesInAFolderWithAnOddName(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "tapes [home] *")
+	if err := errors.Join(os.Mkdir(dir, 0o700), os.WriteFile(filepath.Join(dir, "catalog-copy-OLD.tmp"), nil, 0o600), os.WriteFile(filepath.Join(dir, "catalog.db"), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&Backups{Config: Config{DataDir: dir}}).removeCopies(); err != nil {
+		t.Fatal(err)
+	}
+	if left := names(t, dir); !slices.Equal(left, []string{"catalog.db"}) {
+		t.Errorf("the data directory has %q", left)
+	}
+}
+
 // name returns the name of a backup of this instance.
 func (r *rig) name(seconds int64) string {
 	return (&folder{owner: r.owner}).name(time.Unix(seconds, 0))

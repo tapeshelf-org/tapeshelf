@@ -46,6 +46,29 @@ func text(t *testing.T, c templ.Component) string {
 	return b.String()
 }
 
+// The last question before nothing can undo it says what nobody knows, and nothing more if everything is known.
+func TestConfirmDestroyed(t *testing.T) {
+	t.Parallel()
+	confirm := func(changes ...func(*app.RecoveryPlan)) string {
+		for _, r := range newLost(of(t, fixture.Everyday, "T005", changes...), golden.Now).Ask.Reasons {
+			if r.Value == string(library.Destroyed) {
+				return r.Do.MarkAlone.Confirm
+			}
+		}
+		t.Fatal("nobody can mark the tape as destroyed")
+		return ""
+	}
+	if got := confirm(); got != "Mark T005 as destroyed? Nothing can undo this." {
+		t.Errorf("without a doubt: %q", got)
+	}
+	got := confirm(notSeen, unlisted)
+	for _, want := range []string{"could not look into /storage/photos/2020 and 2 more", "T005 can have files that the catalog does not know", "Nothing can undo this."} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the question is %q, want %q", got, want)
+		}
+	}
+}
+
 // Everything that speaks against "you still have everything" is on the page.
 func TestLostDoubts(t *testing.T) {
 	nothingGone := func(p *app.RecoveryPlan) { p.OnNAS, p.Nowhere, p.Folders = p.Files, catalog.Amount{}, nil }

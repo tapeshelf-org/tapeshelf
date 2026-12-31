@@ -384,6 +384,36 @@ func (r *rig) counts(as library.Condition) error {
 	})
 }
 
+// Days can lie between the question and the answer. If more would be lost by then than the question has said, the
+// answer erases nothing, and the job asks again with what is so now.
+func TestMoreIsLostThanTheQuestionHasSaid(t *testing.T) {
+	t.Parallel()
+	with(t, func(t *testing.T, r *rig) {
+		tp := r.marked((*library.Tx).Destroy)
+		check := r.unchanged(tp)
+		id := r.queue("uses")
+		r.insert(tp)
+		q, first := r.question(id)
+		if q.Known == nil || q.Known.Unknown || q.Again {
+			t.Fatalf("the first question is %+v with %+v", q, q.Known)
+		}
+		r.must(r.library.Change(t.Context(), func(t *library.Tx) error { return t.SetUnlisted("T001", true) }))
+		r.must(r.answer(first, blanktape.Word))
+		r.wait(settled)
+		check()
+		q, second := r.question(id)
+		if second == first || !q.Known.Unknown || !q.Again || !strings.Contains(q.Text(), blanktape.MoreLost) || len(r.drive.erased) > 0 {
+			t.Errorf("the second question is %+v with %+v, after %v was erased", q, q.Known, r.drive.erased)
+		}
+		if log := r.log(id); !strings.Contains(log, "More would be lost with the tape now than the question has said, so nothing was erased.") {
+			t.Errorf("the log is\n%s", log)
+		}
+		r.allow(tp, second)
+		r.wait(settled)
+		r.want(id, "done")
+	})
+}
+
 // The library is asked again with the answer: somebody can need the tape after all.
 func TestTapeThatCountsAgain(t *testing.T) {
 	t.Parallel()
