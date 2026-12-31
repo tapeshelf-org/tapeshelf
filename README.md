@@ -57,6 +57,8 @@ The image contains LTFS 2.4.9.0, built from its source without changes, and the 
 | `cmd/`, `internal/` | the application |
 | [docs/install.md](docs/install.md) | how to install, protect, back up and upgrade it; all variables |
 | [docs/user/](docs/user/README.md) | the docs for users, from the first setup on |
+| [CHANGELOG.md](CHANGELOG.md) | what is new in each version |
+| [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) | how to propose a change, and how to report a security problem |
 | [docs/product.md](docs/product.md) | product spec and decisions |
 | [docs/implementation-plan.md](docs/implementation-plan.md) | stack, architecture, repo layout, conventions, risks |
 | [docs/api.md](docs/api.md) | `/api/v1` specification |
@@ -64,6 +66,7 @@ The image contains LTFS 2.4.9.0, built from its source without changes, and the 
 | [docs/exporters.md](docs/exporters.md) | how a program of yours can describe what the files are, and the contract for it. Ready ones are in [tapeshelf-org/exporters](https://github.com/tapeshelf-org/exporters) |
 | [docs/drive-agent.md](docs/drive-agent.md) | design of a tape drive in another computer |
 | [docs/hardware-runs.md](docs/hardware-runs.md) | the measurements with the real drive, step by step |
+| [docs/release.md](docs/release.md) | the steps of a release, with the [checklist for the real drive](docs/release-checklist.md) |
 | [docs/public-demo.md](docs/public-demo.md) | demo mode on the internet: the commands, the costs, and what a stranger can do |
 | [docs/performance.md](docs/performance.md) | how fast the catalog is with five million files |
 | `design/screens/` | 56 static mockups; open `index.html` in a browser |

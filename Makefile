@@ -1,6 +1,6 @@
 .PHONY: gen gen-check golden-update contract-update lint lint-tools lint-rules test build image image-sources run ci
 .PHONY: test-extended test-scale test-image test-vtl test-hw
-.PHONY: screenshots screenshots-site screenshots-year ci-linux test-exporters hardware-comments
+.PHONY: screenshots screenshots-site screenshots-year ci-linux test-exporters hardware-comments released-databases
 
 # Runs tiers within the limits in test/budget.yml. The clock starts before the
 # tool is compiled, so that counts too. `exec` lets the tool receive the signals
@@ -78,6 +78,20 @@ golden-update: gen
 # contract" in AGENTS.md says what to do then.
 contract-update:
 	UPDATE_CONTRACT=1 go test -count=1 -run '^TestNothingFrozenChanges$$' ./internal/api
+
+# Writes the databases of a release to internal/store/storetest/released, as TestAYear and the
+# program of this commit leave them: make released-databases VERSION=v1.0.0. Later versions must
+# open them, so it refuses a version that has its tag. The data goes through /tmp, because the
+# paths of this computer would be in the databases.
+released-databases:
+	@set -e; \
+	echo "$(VERSION)" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$$' || { echo "Name the version that is to come, such as VERSION=v1.0.0. A release candidate has no databases of its own." >&2; exit 1; }; \
+	if git rev-parse --quiet --verify "refs/tags/$(VERSION)" >/dev/null; then echo "$(VERSION) is released, so its databases never change." >&2; exit 1; fi; \
+	dir=$$(mktemp -d /tmp/tapeshelf.XXXXXX); trap 'rm -rf "$$dir"' EXIT; \
+	TAPESHELF_E2E_KEEP="$$dir" go test -count=1 -run '^TestAYear$$' ./test/e2e; \
+	UPDATE_RELEASED="$(VERSION)" UPDATE_RELEASED_FROM="$$(sed -n 's/^TAPESHELF_DATA_DIR=//p' "$$dir/TestAYear/tapeshelf.env")" \
+		go test -count=1 -run '^TestWriteTheDatabasesOfARelease$$' ./internal/store/storetest; \
+	go test -count=1 -run '^(TestAnUpgradeKeepsWhatAReleaseHasWritten|TestWhatAnUpgradeLoses)$$' ./internal/store/storetest
 
 # Renders screens in a headless browser and puts each next to its mockup in
 # test/screenshots/index.html, to look at. Nothing compares the pictures.

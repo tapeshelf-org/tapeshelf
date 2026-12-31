@@ -1,0 +1,44 @@
+name: Something does not work
+description: tapeshelf does something wrong, or not what the docs say
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This is public.** Before you send it, remove private paths, file names, names of people and computers, addresses, tokens and serial numbers from the text, the log and pictures.
+        A security problem does not belong here: see [SECURITY.md](https://github.com/tapeshelf-org/tapeshelf/blob/main/SECURITY.md).
+        [When something goes wrong](https://github.com/tapeshelf-org/tapeshelf/blob/main/docs/user/troubleshooting.md) may have the answer already.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The answer of `docker compose exec tapeshelf tapeshelf version`.
+      placeholder: tapeshelf v1.0.0, LTFS 2.4.9.0
+    validations:
+      required: true
+  - type: textarea
+    id: installation
+    attributes:
+      label: How it is installed
+      description: The system of the NAS, the published image or one that you have built, what you changed in compose.yml, the reverse proxy, and whether the drive is in another computer.
+    validations:
+      required: true
+  - type: input
+    id: drive
+    attributes:
+      label: Drive and tape
+      description: The model of the drive and the generation of the tape, if it is about one. Not the serial numbers.
+      placeholder: HP Ultrium 3000, LTO-5 tape
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The log of the job from its page, if it is about a job, and the lines of `docker compose logs --tail 100` from that time. Remove private paths, names and serial numbers.
+      render: text

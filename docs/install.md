@@ -841,7 +841,7 @@ So that no number is given twice, read all tapes before anything new is written,
 
 ## Upgrade, and go back
 
-A new version changes the database when it starts for the first time. It does all of it or nothing, so a start that is interrupted does no harm. An older version does not open the database afterwards. So make a copy first:
+A new version changes the database when it starts for the first time. It does all of it or nothing, so a start that is interrupted does no harm. An older version does not open the database afterwards. From version 1.0.0 on, an upgrade keeps everything in the database. Still, make a copy first:
 
 ```bash
 cd /srv/tapeshelf

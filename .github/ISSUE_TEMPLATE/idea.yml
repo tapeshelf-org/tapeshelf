@@ -1,0 +1,16 @@
+name: An idea
+description: Something that tapeshelf could do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do?
+      description: The situation at your home, and what is difficult today. That helps more than a finished solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What could tapeshelf do?
+      description: Some things are left out on purpose; see "Deliberately not in v1" in docs/product.md.

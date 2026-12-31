@@ -744,10 +744,12 @@ func TestVariablesMatchTheDocuments(t *testing.T) {
 			files[name] = read(name)
 		}
 	}
+	// The program does not read these; docs/release-checklist.md runs the tests with them.
+	forTests := []string{"TAPESHELF_TEST_IMAGE", "TAPESHELF_HW_FILL"}
 	for file, text := range files {
 		for _, name := range names("(TAPESHELF_[A-Z0-9_]*[A-Z0-9])", text) {
 			// A document may speak of TAPESHELF_DEV… or of the variables TAPESHELF_*.
-			if !slices.Contains(known, name) {
+			if !slices.Contains(known, name) && !slices.Contains(forTests, name) {
 				t.Errorf("%s names %s, which does not exist", file, name)
 			}
 		}

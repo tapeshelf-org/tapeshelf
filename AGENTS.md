@@ -47,6 +47,7 @@ make test-extended   # the checks that do not fit into make ci, without those th
 docker compose -f compose.dev.yml up   # the same server in a container, without LTFS
 make image                             # the production image, with LTFS; compose.yml runs it
 make image-sources                     # the source of everything in that image, to publish beside it
+make released-databases VERSION=v1.0.0 # what that version leaves in a data directory; see "Databases of a release"
 ```
 
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
@@ -113,7 +114,7 @@ Rules:
 
 ### The image
 
-**Every public image has its sources, and the sources are there before the image.** "Passing on the image" in `docs/dependencies.md` has the reasons. So GitHub publishes only versions, and no image of another commit. Nothing is published yet; the first version will be v1.0.0-rc1.
+`docs/release.md` has the steps of a release. **Every public image has its sources, and the sources are there before the image.** "Passing on the image" in `docs/dependencies.md` has the reasons. So GitHub publishes only versions, and no image of another commit. Nothing is published yet; the first version will be v1.0.0-rc1.
 
 For each push to main, the job `image` of `.github/workflows/ci.yml` builds the production image for linux/amd64 after `make ci` has passed, and runs `make test-image` on it. It pushes nothing. Pull requests and forks never get there.
 
@@ -755,7 +756,18 @@ Rules:
 - All missing migrations run in one transaction, and a failure undoes all of them. So a migration must not contain `COMMIT`, `ROLLBACK`, `VACUUM` or `PRAGMA foreign_keys`.
 - Foreign keys are not enforced while migrations run, and are checked at the end. To change a table in a way that `ALTER TABLE` cannot, create a new table, copy the rows with named columns, drop the old table and rename the new one.
 - In a trigger, write `ON CONFLICT DO NOTHING` or `DO UPDATE` behind the statement, never `OR IGNORE` or `OR REPLACE`. A trigger takes over how the statement that started it treats a conflict, and an upsert aborts, so `OR IGNORE` does nothing below one. For the same reason, a query with `OR …` may not write to a table that has triggers. `TestTriggersKeepTheirConflicts` checks both.
+- What a migration makes of old rows needs a test. `TestAnUpgradeKeepsWhatAReleaseHasWritten` fails if a row of a release is gone or different afterwards; see "Databases of a release".
 - There are no down migrations. An older binary refuses a newer database; going back means restoring a backup.
+
+### Databases of a release
+
+From version 1.0.0 on, an upgrade keeps the database. `internal/store/storetest/released/` has a `catalog.db` and a `previews.db` for each release that has new migrations, packed with gzip, about 150 KB together. `storetest.Released` puts them into a new data directory.
+
+- **How they are made:** `make released-databases VERSION=v1.0.0` runs `TestAYear`, takes the data directory that it leaves, and adds an invented row to each table that the year leaves empty (`restOfTheCatalog` in `released_test.go`). It fails if a table is empty all the same, so a new table needs a row there.
+- **What is tested:** `TestAnUpgradeKeepsWhatAReleaseHasWritten` opens them with the migrations of today, and compares every row of every table with what was there before. More tables, columns and rows are fine. `TestTheProgramStartsWithTheDatabasesOfARelease` in `cmd/tapeshelf` starts the program on them and reads settings, collections, tapes and jobs.
+- **A change on purpose**, such as a column that goes away, goes into `changed` in `released_test.go` with its reason, and gets a test of its own for what becomes of the old rows.
+- **A released migration never changes.** The databases have the name and the checksum of each, so `store.Open` refuses them, and the tests fail, if one of these files is edited, renamed or deleted.
+- **They freeze with the tag of their version.** Until then they may be made again; after that, `make released-databases` refuses. Never edit or delete them to make a test pass. `docs/release.md` says when to run it.
 
 ### Add a query
 

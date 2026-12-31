@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/tapeshelf-org/tapeshelf/security/advisories/new
+    about: Report it privately, not in an issue.
+  - name: How to use tapeshelf
+    url: https://github.com/tapeshelf-org/tapeshelf/blob/main/docs/user/README.md
+    about: The docs for users, from the first setup on.

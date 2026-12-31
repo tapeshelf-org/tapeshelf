@@ -233,6 +233,8 @@ Nobody gets an image from us today: whoever runs `make image` builds it for them
 
 ### The steps to publish
 
+[release.md](release.md) has all steps of a release; these are the ones for the image.
+
 GitHub Actions does the work, in the order that the licences need; "The image" in `AGENTS.md` describes it. **Every public image needs its source**, so never push one by hand. This is left for a person.
 
 **Before the first version**, the owner, once:
@@ -259,7 +261,7 @@ GitHub Actions does the work, in the order that the licences need; "The image" i
 | `test/vm/vtl_test.go`, `test/vm/chain_test.go` | the name of the image that they build and start, which must be the one in `compose.yml` |
 | this section, "The image" in `AGENTS.md`, and "Open points" in `AGENTS.md` and `CLAUDE.md` | they say that nothing is published yet |
 
-**For each later version**, only the version changes, in `compose.yml`, `compose.agent.yml`, `internal/web/copy/compose.go`, `docs/install.md` and the two tests, after `published` is green.
+**For each later version**, only the version changes, in `compose.yml`, `compose.agent.yml`, `internal/web/copy/compose.go`, `docs/install.md` and the two tests. Do it in the commit that gets the tag: the setup of that version and the site show the files of the tag, and would otherwise name the version before. Until `published` is green, main names an image that is not there yet.
 
 ## compress
 
