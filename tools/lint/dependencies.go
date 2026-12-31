@@ -71,12 +71,12 @@ func parseGoMod(text string) []pinned {
 
 // parsePackageJSON returns the direct dependencies. The lock file has the others.
 func parsePackageJSON(text string) ([]pinned, error) {
-	var file struct{ Dependencies, DevDependencies map[string]string }
+	var file struct{ Dependencies, DevDependencies, OptionalDependencies map[string]string }
 	if err := json.Unmarshal([]byte(text), &file); err != nil {
 		return nil, err
 	}
 	var packages []pinned
-	for _, group := range []map[string]string{file.Dependencies, file.DevDependencies} {
+	for _, group := range []map[string]string{file.Dependencies, file.DevDependencies, file.OptionalDependencies} {
 		for _, name := range slices.Sorted(maps.Keys(group)) {
 			key, _ := json.Marshal(name)
 			before, _, _ := strings.Cut(text, string(key)+":")

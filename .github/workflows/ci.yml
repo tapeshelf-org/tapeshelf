@@ -144,11 +144,43 @@ jobs:
           TAPESHELF_TEST_IMAGE: tapeshelf-candidate
         run: make test-image
 
+  # Makes the text of the GitHub release. It comes before `release`, so that nothing is
+  # published while CHANGELOG.md is not finished, and it may write nothing, because it runs
+  # programs. The text goes to the job github-release.
+  notes:
+    name: notes
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'tapeshelf-org/tapeshelf'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      text: ${{ steps.text.outputs.text }}
+    steps:
+      # With the history and the tags, for the list of changes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The text has first lines of commits, which anybody may have written. So it goes only
+      # into files, never into the log, where GitHub would obey a line such as ::add-mask::.
+      # Nobody can guess the line that ends it in the output.
+      - name: The text of the release
+        id: text
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          go run ./tools/releasenotes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md" || fail "There is no text for the release of $GITHUB_REF_NAME, and the lines above say why. Nothing was published. If CHANGELOG.md is not finished, correct it on main, delete the tag, and make it again."
+          end=$(openssl rand -hex 32)
+          { echo "text<<$end"; cat "$RUNNER_TEMP/notes.md"; echo "$end"; } >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+
   # Publishes a version, after everything above has passed for the commit of its tag: first the
   # sources, then exactly the image that was tested. tools/workflow has tests for the rules.
   release:
     name: release
-    needs: [all]
+    needs: [all, notes]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'tapeshelf-org/tapeshelf'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -156,7 +188,7 @@ jobs:
     concurrency:
       group: release-${{ github.ref }}
       cancel-in-progress: false
-    # The only job that may write anything.
+    # The only job that may write packages.
     permissions:
       contents: read
       packages: write
@@ -281,3 +313,40 @@ jobs:
           echo "Published, and pulled without a login:" >> "$GITHUB_STEP_SUMMARY"
           check "$GITHUB_REF_NAME-sources" "$SOURCES_DIGEST"
           check "$GITHUB_REF_NAME" "$IMAGE_DIGEST"
+
+  # Makes the GitHub release, when everybody can pull the image. This is the only job that may
+  # write to the repository, so it has no checkout and runs only the gh of the runner. The text
+  # comes from the environment, so nothing in it is ever run.
+  github-release:
+    name: github-release
+    needs: [notes, published]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # A release that is there stays as it is, because a person may have edited it. So the
+      # job can be repeated.
+      - name: Make the release if there is none
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TEXT: ${{ needs.notes.outputs.text }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          tag=$GITHUB_REF_NAME
+          [ -n "$TEXT" ] || fail "The job notes has left no text, so there is no release."
+          if gh release view "$tag" --json url --jq .url > "$RUNNER_TEMP/url" 2> "$RUNNER_TEMP/problem"; then
+            echo "::notice::$tag has a release already, which was not changed: $(cat "$RUNNER_TEMP/url")"
+            exit 0
+          fi
+          if ! grep -Fxq 'release not found' "$RUNNER_TEMP/problem"; then
+            cat "$RUNNER_TEMP/problem"
+            fail "It is not certain that $tag has no release yet, so none was made. The image is published. Press \"Re-run failed jobs\" here."
+          fi
+          options=(--verify-tag --title "tapeshelf ${tag#v}" --notes-file -)
+          [[ $tag != *-rc* ]] || options+=(--prerelease)
+          printf '%s\n' "$TEXT" | gh release create "$tag" "${options[@]}"

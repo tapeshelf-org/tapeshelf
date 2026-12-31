@@ -1,5 +1,5 @@
 {
-  "description": "Pins the scripts in internal/web/static that come from npm, and the upgrade check of htmx. `make lint` compares the scripts and runs the check; nothing else uses npm. docs/dependencies.md says how to upgrade.",
+  "description": "Pins the scripts in internal/web/static that come from npm, and the upgrade check of htmx. `make lint` compares the scripts and runs the check. docs/dependencies.md says how to upgrade.",
   "private": true,
   "dependencies": {
     "htmx.org": "4.0.2",

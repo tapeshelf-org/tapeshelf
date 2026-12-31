@@ -123,7 +123,20 @@ Nothing here is in the image. The modules of `sqlc`, `templ` and `staticcheck` a
 | [mhvtl](https://github.com/markh794/mhvtl) | commit `6b22cc8b796e1c9cad9793ce8b85e12d8d634428` of 2026-12-19, after 1.8-0, which crashes with an HP LTO-5 drive | GPL-2 for the kernel module, GPL-2+ for the programs | the virtual tape drives for `make test-vtl`. `test/vm/guest.sh` compiles it inside the VM; nothing of it is in our code or in the image | 2026-12-19 |
 | [Debian](https://cloud.debian.org/images/cloud/) `generic` cloud image | 13 (trixie), build 20261217-2695, by SHA-512 | many, mostly GPL, LGPL, BSD and MIT | the system of the VM for `make test-vtl`, with Docker and a compiler from its packages. It stays on the computer that runs the test | 2026-12-19 |
 
-Not pinned, because the machine provides them: `npm`, Node.js and Python 3 for one check of `make lint` and for the tests of the exporters, `zstd` and `sqlite3` for the test that follows the README of a tape, `curl` for the tests of the examples for API tokens and exporters, `exiftool`, `vipsthumbnail` and `ffmpeg` for the tests of the previews, Chrome or Chromium from version 132 on, QEMU for `make test-vtl`, Docker and git. `test/linux/Dockerfile` takes them from Debian. The job that publishes a version uses `skopeo`, `jq` and the GitHub CLI of GitHub's runner. The packages that compile LTFS come from Debian, as those in the image do.
+Not pinned, because the machine provides them: `npm`, Node.js and Python 3 for one check of `make lint`, for the tests of the exporters and to install git-cliff, `zstd` and `sqlite3` for the test that follows the README of a tape, `curl` for the tests of the examples for API tokens and exporters, `exiftool`, `vipsthumbnail` and `ffmpeg` for the tests of the previews, Chrome or Chromium from version 132 on, QEMU for `make test-vtl`, Docker and git. `test/linux/Dockerfile` takes them from Debian. The job that publishes a version uses `skopeo`, `jq` and the GitHub CLI of GitHub's runner. The packages that compile LTFS come from Debian, as those in the image do.
+
+### git-cliff (`tools/releasenotes/package.json`)
+
+It lists the changes in the text of a GitHub release ("The text of a release" in `AGENTS.md`). Each package has only the program for one system, and npm installs the one that fits and compares it with the SHA-512 in the lock file. On 2026-12-31, the four programs were the same, byte for byte, as those in the release archives of the project on GitHub, which also have the licence texts. We pass on none of them.
+
+| Package | Version | Licence | Checked |
+| --- | --- | --- | --- |
+| [git-cliff-darwin-arm64](https://github.com/orhun/git-cliff) | 2.14.2 | MIT or Apache-2.0. We use it under the MIT | 2026-12-31 |
+| [git-cliff-darwin-x64](https://github.com/orhun/git-cliff) | 2.14.2 | MIT or Apache-2.0. We use it under the MIT | 2026-12-31 |
+| [git-cliff-linux-arm64](https://github.com/orhun/git-cliff) | 2.14.2 | MIT or Apache-2.0. We use it under the MIT | 2026-12-31 |
+| [git-cliff-linux-x64](https://github.com/orhun/git-cliff) | 2.14.2 | MIT or Apache-2.0. We use it under the MIT | 2026-12-31 |
+
+To upgrade it, set the new version in all four lines of `package.json`, run `npm install --prefix tools/releasenotes --package-lock-only --ignore-scripts`, and change the rows.
 
 ### sqlc (`tools/sqlc/go.mod`)
 

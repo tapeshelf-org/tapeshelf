@@ -1,0 +1,52 @@
+# How git-cliff makes the list of changes in the text of a release; main.go runs it. "The text
+# of a release" in AGENTS.md has the rules.
+#
+# A first line of a commit can be from a stranger. So every character that means something in
+# Markdown is escaped, and a space without width (&#8203;) follows whatever would make GitHub
+# notify a person (@name), refer to an issue (#1, GH-1, a/b/issues/1) or make a link of an
+# address. To see what GitHub makes of a text, without publishing it:
+# gh api markdown -f mode=gfm -f context=tapeshelf-org/tapeshelf -F text=@file.md
+#
+# GitHub would take what is between two dollar signs for a formula; a <span> around each is the way
+# out that its documentation names. Characters that control the terminal or turn the direction
+# of the text are removed.
+
+[changelog]
+body = '''
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | split(pat=" ") | last }}
+{% for commit in commits %}
+{%- set text = commit.message | upper_first -%}
+{%- if commit.scope %}{% set text = commit.scope ~ ": " ~ commit.message %}{% endif %}
+- {% if commit.breaking %}**Breaking:** {% endif %}{{ text
+  | replace_regex(from="[\p{Cc}\p{Cf}]", to="")
+  | replace_regex(from="([\\`*_\[\]<>&~|#!])", to="\${1}")
+  | replace_regex(from="(@|#|://|(?i:www|GH-|/(issues|pull|discussions|commit)/))", to="${1}&#8203;")
+  | replace_regex(from="[$]", to="<span>$$</span>")
+  | replace_regex(from="^([-+=]|[0-9]+[.)])", to="&#8203;${1}") }} ([{{ commit.id | truncate(length=8, end="") }}](https://github.com/tapeshelf-org/tapeshelf/commit/{{ commit.id }}))
+{%- endfor %}
+{% endfor %}
+'''
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+# A range with several versions in it is still one list.
+ignore_tags = ".*"
+sort_commits = "newest"
+commit_preprocessors = [
+  # Only the first line counts. Otherwise a commit is missing if what follows is no
+  # conventional commit, for example without an empty line below the first.
+  { pattern = '(?s)\r?\n.*', replace = "" },
+  # The numbers of the issue tracker, such as (tapeshelf-gho.112, .113) and
+  # (tapeshelf-uwk.22, gho.68).
+  { pattern = '\s*\(tapeshelf-[a-z0-9]{3}(\.[0-9]+)*(,\s*((tapeshelf-)?[a-z0-9]{3})?(\.[0-9]+)*)*\)', replace = "" },
+]
+# The first word gives the order of the groups.
+commit_parsers = [
+  { message = '^feat(\([^)]*\))?!?:', group = "1 New" },
+  { message = '^fix(\([^)]*\))?!?:', group = "2 Corrected" },
+  { message = '^perf(\([^)]*\))?!?:', group = "3 Faster" },
+  { message = '.*', skip = true },
+]

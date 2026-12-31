@@ -57,12 +57,15 @@ var (
 	versionTags = []string{"v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-rc[0-9]+"}
 	pinned      = regexp.MustCompile(`^[\w-]+/[\w/-]+@[0-9a-f]{40}$`)
 	// Whoever makes a branch, a tag or a pull request chooses these texts.
-	foreign = regexp.MustCompile(`\$\{\{[^}]*(github\.(ref|head_ref|base_ref|event)|inputs)`)
-	pushes  = regexp.MustCompile(`docker (push|login)|--push|skopeo (copy|login|sync|delete)|oras `)
+	foreign     = regexp.MustCompile(`\$\{\{[^}]*(github\.(ref|head_ref|base_ref|event)|inputs)`)
+	pushes      = regexp.MustCompile(`docker (push|login)|--push|skopeo (copy|login|sync|delete)|oras `)
+	foreignCode = regexp.MustCompile(`\b(go|make|npm|npx|curl|wget|docker|git|bash|sh|eval|source)\s`)
+	// The one thing that the job github-release may do besides looking.
+	changes = regexp.MustCompile(`gh release (create|edit|delete|upload)|gh api .*(-X|--method|-f|-F|--input)|git push`)
 )
 
 // problems says which rules a workflow breaks. release is true for the workflow that has the
-// job `release`, the only one that may write.
+// jobs `release` and `github-release`, the only ones that may write.
 func problems(text string, release bool) (found []string) {
 	say := func(format string, args ...any) { found = append(found, fmt.Sprintf(format, args...)) }
 	var w workflow
@@ -85,8 +88,8 @@ func problems(text string, release bool) (found []string) {
 		say("every job has the rights %v", w.Permissions)
 	}
 	for id, j := range w.Jobs {
-		mayPush := release && id == "release"
-		if j.Permissions != nil && !onlyReads(j.Permissions) && !mayPush {
+		mayPush, mayRelease := release && id == "release", release && id == "github-release"
+		if j.Permissions != nil && !onlyReads(j.Permissions) && !mayPush && !mayRelease {
 			say("the job %s has the rights %v", id, j.Permissions)
 		}
 		for _, s := range j.Steps {
@@ -98,6 +101,9 @@ func problems(text string, release bool) (found []string) {
 			}
 			if !mayPush && pushes.MatchString(s.Run) && !strings.Contains(s.Run, "--src-no-creds") {
 				say("the job %s uses the registry in %q", id, s.Name)
+			}
+			if !mayRelease && changes.MatchString(s.Run) {
+				say("the job %s changes something on GitHub in %q", id, s.Name)
 			}
 		}
 	}
@@ -111,8 +117,19 @@ func problems(text string, release bool) (found []string) {
 	if j := w.Jobs["published"]; !slices.Equal(j.Needs, []string{"all", "release"}) || j.If != "" || j.Timeout == 0 {
 		say("the job published waits for %q, runs if %q and has a limit of %d minutes", j.Needs, j.If, j.Timeout)
 	}
+	if j := w.Jobs["notes"]; j.If != onlyTags || j.Timeout == 0 || j.Defaults.Run.Shell != "bash" || strings.Contains(fmt.Sprint(j.Steps), "github.token") {
+		say("the job notes runs if %q, has a limit of %d minutes and the shell %q, or gets the token", j.If, j.Timeout, j.Defaults.Run.Shell)
+	}
+	// It may write to the repository, so it runs no code from the internet, not even ours.
+	if j := w.Jobs["github-release"]; !slices.Equal(j.Needs, []string{"notes", "published"}) || j.If != "" || j.Timeout == 0 || j.Defaults.Run.Shell != "bash" {
+		say("the job github-release waits for %q, runs if %q, has a limit of %d minutes and the shell %q", j.Needs, j.If, j.Timeout, j.Defaults.Run.Shell)
+	} else if len(j.Permissions) != 1 || j.Permissions["contents"] != "write" {
+		say("the job github-release has the rights %v", j.Permissions)
+	} else if len(j.Steps) != 1 || j.Steps[0].Uses != "" || j.Steps[0].If != "" || j.Steps[0].ContinueOnError != nil || foreignCode.MatchString(j.Steps[0].Run) {
+		say("the job github-release does more than make the release")
+	}
 	j := w.Jobs["release"]
-	if !slices.Equal(j.Needs, []string{"all"}) || j.If != onlyTags {
+	if !slices.Equal(j.Needs, []string{"all", "notes"}) || j.If != onlyTags {
 		say("the job release waits for %q and runs if %q", j.Needs, j.If)
 	}
 	if j.Timeout == 0 || j.Timeout > 75 {
@@ -200,8 +217,19 @@ func TestOnlyTheReleaseOfAVersionPublishes(t *testing.T) {
 		{"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", "actions/checkout@v7", "is not pinned"},
 		{"tag=$GITHUB_REF_NAME", "tag=${{ github.ref_name }}", "a text of somebody else"},
 		{"run: make image IMAGE=tapeshelf-candidate\n", "run: docker push x\n", "the job image uses the registry"},
-		{"needs: [all]", "needs: [tiers]", "the job release waits for"},
+		{"needs: [all, notes]", "needs: [all]", "the job release waits for"},
+		{"needs: [all, notes]", "needs: [notes]", "the job release waits for"},
+		{"needs: [all]", "needs: [tiers]", "the job image waits for"},
 		{"github.event_name == 'push' && startsWith", "startsWith", "the job release waits for"},
+		{"github.event_name == 'push' && startsWith", "startsWith", "the job notes runs if"},
+		{"        id: text\n", "        id: text\n        env: {GH_TOKEN: '${{ github.token }}'}\n", "or gets the token"},
+		{"    timeout-minutes: 10\n", "    timeout-minutes: 10\n    permissions: {contents: write}\n", "the job notes has the rights"},
+		{"needs: [notes, published]", "needs: [notes]", "the job github-release waits for"},
+		{"      contents: write\n", "      contents: write\n      packages: write\n", "the job github-release has the rights"},
+		{"      contents: write\n", "      contents: read\n", "the job github-release has the rights"},
+		{"          tag=$GITHUB_REF_NAME\n          [ -n", "          go run ./tools/x\n          [ -n", "does more than make the release"},
+		{"      - name: Make the release if", "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n      - name: Make the release if", "does more than make the release"},
+		{"run: make test-image\n", "run: gh release edit x\n", "the job image changes something on GitHub"},
 		{"needs: [all, release]", "needs: [all]", "the job published waits for"},
 		{"timeout-minutes: 75", "timeout-minutes: 360", "a limit of 360"},
 		{"group: release-${{ github.ref }}", "group: x-${{ github.run_id }}", "can mix"},
@@ -232,8 +260,8 @@ func TestOnlyTheReleaseOfAVersionPublishes(t *testing.T) {
 	}
 }
 
-// script returns what a step of the job release runs.
-func script(t *testing.T, name string) string {
+// script returns what a step of a job runs.
+func script(t *testing.T, job, name string) string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(folder, "ci.yml"))
 	if err != nil {
@@ -243,12 +271,12 @@ func script(t *testing.T, name string) string {
 	if err := yaml.Load(data, &w); err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range w.Jobs["release"].Steps {
+	for _, s := range w.Jobs[job].Steps {
 		if s.Name == name {
 			return s.Run
 		}
 	}
-	t.Fatalf("the job release has no step %q", name)
+	t.Fatalf("the job %s has no step %q", job, name)
 	return ""
 }
 
@@ -287,7 +315,7 @@ func TestWhichTagIsPublished(t *testing.T) {
 	`, env...); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	check := script(t, "The tag is a version of main")
+	check := script(t, "release", "The tag is a version of main")
 	for _, tt := range []struct{ tag, at, change, want string }{
 		{"v0.9.0", "v0.9.0", "", ""},
 		{"v1.0.0", "v1.0.0", "", ""},
@@ -313,7 +341,7 @@ func TestWhichTagIsPublished(t *testing.T) {
 
 func TestAVersionIsNeverOverwritten(t *testing.T) {
 	t.Parallel()
-	check := script(t, "The version is not published yet")
+	check := script(t, "release", "The version is not published yet")
 	for _, tt := range []struct{ name, gh, want string }{
 		{"no package yet", `echo '{"status":"404"}'; echo 'gh: Package not found. (HTTP 404)' >&2; exit 1`, ""},
 		{"an empty package", `true`, ""},
@@ -325,6 +353,68 @@ func TestAVersionIsNeverOverwritten(t *testing.T) {
 		out, err := bash(t, t.TempDir(), "gh() { ("+tt.gh+"); }\n"+check, "RUNNER_TEMP="+t.TempDir(), "IMAGE=registry.example/a", "GITHUB_REF_NAME=v1.0.0")
 		if (err == nil) != (tt.want == "") || !strings.Contains(out, tt.want) {
 			t.Errorf("%s: %v, %q, want %q", tt.name, err, out, tt.want)
+		}
+	}
+}
+
+// The text of a release has first lines of commits, so it can try anything.
+const nasty = "Text.\n\n- $(touch planted) `touch planted` \"; touch planted; ' ${{ github.token }}\nEND\nurl=x\n::error::x"
+
+func TestTheTextGoesToTheNextJob(t *testing.T) {
+	t.Parallel()
+	step := script(t, "notes", "The text of the release")
+	for _, tt := range []struct{ name, exit, want string }{
+		{"a text", "0", ""},
+		{"a section that is not finished", "1", "Nothing was published"},
+	} {
+		dir := t.TempDir()
+		out, err := bash(t, dir, `go() { [ "$*" = "run ./tools/releasenotes v1.0.0" ] && printf '%s\n' "$NASTY" && return `+tt.exit+"; }\n"+step,
+			"NASTY="+nasty, "RUNNER_TEMP="+dir, "GITHUB_REF_NAME=v1.0.0", "GITHUB_OUTPUT="+filepath.Join(dir, "output"), "GITHUB_STEP_SUMMARY="+filepath.Join(dir, "summary"))
+		if (err == nil) != (tt.want == "") || !strings.Contains(out, tt.want) || strings.Contains(out, "::error::x") {
+			t.Errorf("%s: %v, %q, want %q", tt.name, err, out, tt.want)
+		}
+		written, _ := os.ReadFile(filepath.Join(dir, "output"))
+		if tt.want != "" {
+			if len(written) != 0 {
+				t.Errorf("%s: the output is %q", tt.name, written)
+			}
+			continue
+		}
+		m := regexp.MustCompile(`(?s)^text<<([0-9a-f]{64})\n(.*)\n([0-9a-f]{64})\n$`).FindSubmatch(written)
+		if m == nil || string(m[1]) != string(m[3]) || string(m[2]) != nasty {
+			t.Errorf("%s: the output is %q", tt.name, written)
+		}
+	}
+}
+
+func TestAReleaseIsMadeOnce(t *testing.T) {
+	t.Parallel()
+	step := script(t, "github-release", "Make the release if there is none")
+	const none = `echo 'release not found' >&2; return 1`
+	for _, tt := range []struct{ name, tag, text, view, create, made, want string }{
+		{"a candidate", "v1.0.0-rc2", nasty, none, "true", "release create v1.0.0-rc2 --verify-tag --title tapeshelf 1.0.0-rc2 --notes-file - --prerelease\n", ""},
+		{"a release", "v1.0.0", nasty, none, "true", "release create v1.0.0 --verify-tag --title tapeshelf 1.0.0 --notes-file -\n", ""},
+		{"it is there already", "v1.0.0", nasty, "echo https://example.org/1", "true", "", "was not changed: https://example.org/1"},
+		{"GitHub does not answer", "v1.0.0", nasty, "echo 'HTTP 502' >&2; return 1", "true", "", "not certain"},
+		{"it cannot be made", "v1.0.0", nasty, none, "return 1", "release create v1.0.0 --verify-tag --title tapeshelf 1.0.0 --notes-file -\n", ""},
+		{"no text", "v1.0.0", "", none, "true", "", "has left no text"},
+	} {
+		dir := t.TempDir()
+		gh := `gh() { if [ "$2" = view ]; then ` + tt.view + `; else echo "$*" > made; cat > text; ` + tt.create + "; fi; }\n"
+		out, err := bash(t, dir, gh+step, "TEXT="+tt.text, "RUNNER_TEMP="+dir, "GITHUB_REF_NAME="+tt.tag)
+		fails := tt.name == "GitHub does not answer" || tt.name == "it cannot be made" || tt.name == "no text"
+		if (err != nil) != fails || !strings.Contains(out, tt.want) {
+			t.Errorf("%s: %v, %q, want %q", tt.name, err, out, tt.want)
+		}
+		made, _ := os.ReadFile(filepath.Join(dir, "made"))
+		if string(made) != tt.made {
+			t.Errorf("%s: gh was called with %q, want %q", tt.name, made, tt.made)
+		}
+		if text, _ := os.ReadFile(filepath.Join(dir, "text")); tt.made != "" && string(text) != nasty+"\n" {
+			t.Errorf("%s: the text is %q", tt.name, text)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "planted")); err == nil {
+			t.Errorf("%s: the text was run", tt.name)
 		}
 	}
 }

@@ -2,5 +2,8 @@
   "private": true,
   "dependencies": {
     "script": "4.0.2"
+  },
+  "optionalDependencies": {
+    "program-linux-x64": "1.0.0"
   }
 }

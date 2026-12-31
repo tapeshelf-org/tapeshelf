@@ -1,0 +1,10 @@
+{
+  "description": "Pins git-cliff, which lists the changes in the text of a release. The packages have only the program, one for each system, and npm installs the one that fits. docs/dependencies.md says how to upgrade.",
+  "private": true,
+  "optionalDependencies": {
+    "git-cliff-darwin-arm64": "2.14.2",
+    "git-cliff-darwin-x64": "2.14.2",
+    "git-cliff-linux-arm64": "2.14.2",
+    "git-cliff-linux-x64": "2.14.2"
+  }
+}

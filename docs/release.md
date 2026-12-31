@@ -43,18 +43,18 @@ The owner does these. The commands need `gh` with the rights of an owner; the sa
    ```
 
    Later versions must open these and keep every row. Those of v1.0.0 are here already and may be written again until that version has its tag. From then on they never change, and neither does a migration that is in them. A release candidate has none of its own. "Databases of a release" in [AGENTS.md](../AGENTS.md#databases-of-a-release) says how the test works.
-3. **The release notes.** In [CHANGELOG.md](../CHANGELOG.md), complete the section of the version, for people who use tapeshelf, and put the date in place of "to come". Say what somebody has to do for the upgrade.
-4. **The version in the files that name the image.** Not for the first version, which comes in step 9: "For each later version" in [The steps to publish](dependencies.md#the-steps-to-publish).
-5. **Commit, push to main, and wait until the run is green.**
-6. **Tag it, and watch the run**: "For each version" in [The steps to publish](dependencies.md#the-steps-to-publish). GitHub builds and tests the image, and publishes it with its sources. Go on when `published` is green.
-7. **Try the image** as a user would: pull it, start it with an empty data folder, and look at the version in `docker compose logs`. From 1.0.1 on, also upgrade an installation of the version before with [Upgrade, and go back](install.md#upgrade-and-go-back).
-8. **The GitHub release**, with the section of the changelog as its text. Leave out `--prerelease` if it is no release candidate.
+3. **The release notes.** In [CHANGELOG.md](../CHANGELOG.md), complete the section of the version, for people who use tapeshelf, and put the date in place of "to come". Say what somebody has to do for the upgrade. Then read the whole text of the GitHub release, with the list of changes below that section:
 
    ```bash
-   version=1.0.0-rc1
-   awk -v v="$version" '/^## /{p = $2 == v; next} p' CHANGELOG.md > /tmp/notes.md
-   gh release create "v$version" --verify-tag --prerelease --title "tapeshelf $version" --notes-file /tmp/notes.md
+   make release-notes VERSION=v1.0.0-rc2
    ```
+
+   The list comes from the first lines of the commits, `feat`, `fix` and `perf`, since the version before. For a release candidate, that is the newest version before it. For a release, it is the release before it, or the first candidate if there was none, because most people come from there and have read no notes of a candidate. So 1.0.0 lists everything since 1.0.0-rc1.
+4. **The version in the files that name the image.** Not for the first version, which comes in step 9: "For each later version" in [The steps to publish](dependencies.md#the-steps-to-publish).
+5. **Commit, push to main, and wait until the run is green.**
+6. **Tag it, and watch the run**: "For each version" in [The steps to publish](dependencies.md#the-steps-to-publish). GitHub builds and tests the image, and publishes it with its sources. It also makes the GitHub release. Go on when `github-release` is green.
+7. **Try the image** as a user would: pull it, start it with an empty data folder, and look at the version in `docker compose logs`. From 1.0.1 on, also upgrade an installation of the version before with [Upgrade, and go back](install.md#upgrade-and-go-back).
+8. **Read the GitHub release** on the page [Releases](https://github.com/tapeshelf-org/tapeshelf/releases). The run has made it, with the section of the changelog on top and the list of changes below, and as a pre-release if it is a candidate. What is left by hand: correct a line that nobody understands, or remove one that only matters to us, with "Edit" there. The run never changes a release that exists, also not when it is repeated.
 
 9. **After the first version**, change the files from "build it" to "pull it": the table in [The steps to publish](dependencies.md#the-steps-to-publish).
 10. **The demo**, if it should have this version: [Update it](public-demo.md#update-it), from a clean checkout of the tag.
@@ -81,6 +81,8 @@ The owner does these. The commands need `gh` with the rights of an owner; the sa
 | What | What to do |
 | --- | --- |
 | The run is red before the image was pushed | Nothing is public. If it was only bad luck, press "Re-run failed jobs". Otherwise correct it on main, and take the next number, or delete the tag and make it again |
+| `notes` is red | Nothing is public. Usually CHANGELOG.md has no finished section for the version. Correct it on main, delete the tag and make it again |
+| `github-release` is red | The image is public, and only the GitHub release is missing. Press "Re-run failed jobs". If that does not help, `make release-notes VERSION=v1.0.0 > /tmp/notes.md` in a clean checkout of the tag, and then `gh release create v1.0.0 --verify-tag --title "tapeshelf 1.0.0" --notes-file /tmp/notes.md`, with `--prerelease` for a candidate |
 | `release` fails after the image was pushed | The version is used up. Correct it and take the next number |
 | `published` is red | Read its message. After the first version it usually means that the package is private; the message says what to click |
 | The image is public, and a fault is found | Never overwrite or delete a version. Write the fault at the top of its GitHub release, and release a corrected one. If it can damage tapes or the catalog, also name the version before as the one to use |

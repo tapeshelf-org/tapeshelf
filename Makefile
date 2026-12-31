@@ -1,6 +1,6 @@
 .PHONY: gen gen-check golden-update contract-update lint lint-tools lint-rules test build image image-sources run ci
 .PHONY: test-extended test-scale test-image test-vtl test-hw
-.PHONY: screenshots screenshots-site screenshots-year ci-linux test-exporters hardware-comments released-databases
+.PHONY: screenshots screenshots-site screenshots-year ci-linux test-exporters hardware-comments released-databases release-notes
 
 # Runs tiers within the limits in test/budget.yml. The clock starts before the
 # tool is compiled, so that counts too. `exec` lets the tool receive the signals
@@ -92,6 +92,11 @@ released-databases:
 	UPDATE_RELEASED="$(VERSION)" UPDATE_RELEASED_FROM="$$(sed -n 's/^TAPESHELF_DATA_DIR=//p' "$$dir/TestAYear/tapeshelf.env")" \
 		go test -count=1 -run '^TestWriteTheDatabasesOfARelease$$' ./internal/store/storetest; \
 	go test -count=1 -run '^(TestAnUpgradeKeepsWhatAReleaseHasWritten|TestWhatAnUpgradeLoses)$$' ./internal/store/storetest
+
+# Prints the text that the GitHub release of a version gets, also before it has its tag:
+# make release-notes VERSION=v1.0.0-rc2. It needs npm, which gets git-cliff.
+release-notes:
+	@go run ./tools/releasenotes $(VERSION)
 
 # Renders screens in a headless browser and puts each next to its mockup in
 # test/screenshots/index.html, to look at. Nothing compares the pictures.

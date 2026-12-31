@@ -10,3 +10,4 @@ go.mod:5 [dependencies] example.org/single is missing in docs/dependencies.md. R
 go.mod:13 [dependencies] example.org/indirect is missing in docs/dependencies.md.
 internal/web/static/fonts/Sans.woff2:1 [dependencies] this file comes from another project and is missing
 tools/gen/go.mod:5 [dependencies] example.org/good is missing in docs/dependencies.md. Read its licence in the folder that `go -C tools/gen list
+tools/npm/package.json:7 [dependencies] program-linux-x64 is missing in docs/dependencies.md.
