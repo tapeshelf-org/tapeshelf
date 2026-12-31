@@ -20,13 +20,11 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/store"
 	"github.com/tapeshelf-org/tapeshelf/internal/summary"
 )
 
 const (
-	// spare is how much stays free on the disk with the catalog, besides room for a copy of
-	// the catalog, which a backup needs. docs/install.md has the number.
-	spare = 2_000_000_000
 	// checkEvery is how much is written before somebody looks again.
 	checkEvery = 16 << 20
 	// growth is how much larger the catalog becomes for each byte of the entries: the rows
@@ -186,7 +184,7 @@ func (s *Service) read(ctx, reading context.Context, r *run, b *bundle) (err err
 	}
 	folder := s.folder(r.c.ID)
 	b.folder = folder.run(strconv.FormatInt(stored.Run, 10))
-	b.disk = disk{free: s.Free, path: s.Folder, floor: spare + size}
+	b.disk = disk{free: s.Free, path: s.Folder, floor: store.Spare + size}
 	if err := os.MkdirAll(filepath.Join(b.folder, picturesFolder), 0o700); err != nil {
 		return own(err)
 	}

@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 31, 2026: 1605 decisions; 1581 with a test, 24 not testable here; none waits for an issue.
+As of December 31, 2026: 1609 decisions; 1585 with a test, 24 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -693,7 +693,7 @@ As of December 31, 2026: 1605 decisions; 1581 with a test, 24 not testable here;
 | "Blank tapes you have" shows the counted number, what they are planned for and what to buy; typing corrects it; each format takes one. | `internal/web/pages/jobs` `TestBlank`; `internal/library` `TestBlankTapes` |
 | "Notifications" says what each channel tells and links to the settings. | `internal/web/pages/jobs` `TestPage` (golden `test/golden/pages/jobs/page.html`) |
 | The card of a job names the tape that it uses now: a copy, a rebuild and a move the one that they read, then the new one, or both with two drives; while it waits, only the tape to insert. | `internal/collection/copying` and `internal/collection/rebuilding` `TestTheTapesInUse`, `TestTheTapesInUseAroundEveryCall`; `internal/job` `TestPresenter`; `internal/web/pages/jobs` `TestNamesTheTapeToInsert` |
-| "Done" says verified, healthy or not healthy, not all readable for the check of a drive, finished late with the reason, and how far a cancelled job came. | `internal/web/pages/jobs` `TestDone`, `TestHowFarACancelledJobCame` |
+| "Done" says verified, healthy or not healthy, not all readable for the check of a drive, finished late with the reason, and how far a cancelled job came. | `internal/web/pages/jobs` `TestDone`, `TestHowFarACancelledJobCame`; `internal/app` `TestWhatAJobHasProved` |
 | A button acts only on what its card shows; if things changed, nothing happens and the card shows the new state. | `internal/web/pages/jobs` `TestActions`; `internal/tape/blanktape` `TestAnswersThatComeTooLate` |
 
 ### A job that waits for a tape
@@ -1047,7 +1047,9 @@ As of December 31, 2026: 1605 decisions; 1581 with a test, 24 not testable here;
 | The type of a file comes from its name; files beginning with `._` are none. | `internal/preview` `TestKindOf` |
 | The newest photos of a collection get their previews first, by the date of the page Photos, which is the time of the file until the preview is made; the work goes on in that order after a restart. | `internal/preview` `TestTheOrderOfThePreviews`, `TestTheOrderWithRealDates` |
 | Files on a cloud mount get no previews. | `internal/preview` `TestTroubleThatPasses` (file `4.jpg` on the cloud place) |
+| Previews leave the size of the catalog plus 2 GB free on its disk; the page Photos says when they wait for that, and the work goes on when there is room. | `internal/preview` `TestTheDiskOfTheCatalogStaysFree`; `internal/web/pages/photos` `TestProgress` |
 | A file that cannot be read costs only its own preview; the reason is noted and it is retried only after a change of content, size or version. | `internal/preview` `TestAFailureIsNotedOnce`; `internal/preview` `TestAnotherVersion`; `internal/preview` `TestBrokenFiles` |
+| A file whose program crashed, was killed or was too slow has three tries, one after each scan, before that is noted. | `internal/preview` `TestAProgramThatIsKilled`, `TestProgramsThatMisbehave`, `TestExifToolThatMisbehaves` |
 | A share that does not answer is not the file's fault; the next scan tries again. | `internal/preview` `TestTroubleThatPasses` |
 | The same photo twice is read once, and another Photos collection with the same size gets a copy. | `internal/preview` `TestNothingIsMadeTwice` |
 | Another size remakes kept previews, the old stays until the new is there, and photos gone from the NAS or only on tape keep their size. | `internal/preview` `TestSettingsChange`; `internal/preview` `TestAFailureIsNotedOnce` ("A picture from before is better than none"); `internal/preview` `TestAnotherSizeAfterSomeAreGone` |
@@ -1301,6 +1303,7 @@ As of December 31, 2026: 1605 decisions; 1581 with a test, 24 not testable here;
 | A catalog without a new backup for two days is a problem; one night is not. | `internal/app` `TestTellingProblems` (backup cases 47 h and 48 h) |
 | Each morning all open problems go in one message; one told less than an hour before waits a day. | `internal/notify/notices` `TestAProblemIsRepeatedEveryMorning` |
 | A finished job is told only if it ran longer than the rule's limit, with what it did on each tape and files left out. | `internal/app` `TestTellingThatAJobIsDone` |
+| The message says that everything was read back only about a job that did it, and about a restore that each file was compared while it was read from the tape. | `internal/app` `TestTellingThatAJobIsDone`, `TestWhatAJobHasProved` |
 | The run time of a finished job counts from start to end, including the time it waited for tapes. | `test/e2e` `TestNotifications` (a short write after waiting 65 minutes for its tape) |
 | Nothing is told about a cancelled job, or one that ended more than a day ago. | `internal/app` `TestTellingThatAJobIsDone` (case "a cancelled one"), `TestTellingThatAJobWasDoneLongAgo` |
 | Checks due: at most one message a day, with the tapes that became due since the last one. | `internal/notify/notices` `TestOnceADay`; `internal/app` `TestTellingWhatIsDue` |
@@ -1738,6 +1741,7 @@ As of December 31, 2026: 1605 decisions; 1581 with a test, 24 not testable here;
 | Decision | Proved by |
 | --- | --- |
 | A scan runs every night at 03:00 by default, soon after the start if it was missed. | `internal/scan` `TestTheNightlyScan`, `TestRestart`; `internal/config` `TestPrecedenceOfEverySetting` (case `scan.at`) |
+| A scan that a restart has interrupted is repeated once at the start, also if no scan runs at night. | `internal/scan` `TestAnInterruptionWithoutANightlyScan`, `TestARepeatedInterruption` |
 | One scan at a time, and it can be cancelled. | `internal/scan` `TestOneScanAtATime`, `TestCancel`, `TestCancelWhileReading` |
 | A new folder starts no scan; pages name the collections that no scan has seen, with "Scan now", but not cloud folders. | `internal/web/pages/collections` `TestUnscanned`; `internal/web/pages/setup` `TestDataScanWithoutAFolder` |
 | A scan that runs says since when, how many files and bytes it has found, and in which folder it is, on every page with its numbers. | `internal/scan` `TestWhereAScanIs`; `internal/web/pages/collections` `TestRunningScan`; `test/browser` `TestARunningScan`, `TestARunningScanInTheDemo` |
@@ -1757,7 +1761,7 @@ As of December 31, 2026: 1605 decisions; 1581 with a test, 24 not testable here;
 | A vanished collection folder is judged the same; a link in its place or a folder never seen stays a problem. | `internal/scan` `TestAShareThatIsNotThereIsNeverEmptied` (case "a link is in its place"), `TestAFolderThatWasNeverSeen` |
 | The emptied folder stays in its collection; removing a folder marks nothing deleted, files become "left". | `internal/scan` `TestAnEmptiedFolder`; `internal/catalog` `TestLeave` |
 | Moved files are found first; a duplicate that existed before is no copy on tape and is asked about. | `internal/scan` `TestAnEmptiedFolderWhoseFilesWereMoved`, `TestEqualFilesInTwoCollections` |
-| A confirmation covers exactly the files seen; it is refused if a file is back, a tape lost or the share gone, and otherwise starts a scan. | `internal/scan` `TestAConfirmationThatIsTooLate`, `TestWhatCannotBeConfirmed`, `TestAConfirmationWaitsForAJob` |
+| A confirmation covers exactly the files seen; it is refused if a file is back, a tape lost or the share gone, and otherwise starts a scan. | `internal/scan` `TestAConfirmationThatIsTooLate`, `TestAConfirmationWithFilesThatAreLeftOut`, `TestWhatCannotBeConfirmed`, `TestAConfirmationWaitsForAJob` |
 | A share that lost its disk: files count as deleted, then present again when back, with nothing read or written twice. | `internal/scan` `TestAnEmptiedFolder` |
 | A snapshot waits while a folder that had files is empty. | `internal/collection/archiving` `TestSnapshotOfAShareThatIsGone` |
 | A snapshot after files counted as deleted lacks them, the next has them without writing; no copy is deleted because a file is gone. | `internal/collection/archiving` `TestSnapshotsAfterAnEmptiedFolderReturns` |

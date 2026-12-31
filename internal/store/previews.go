@@ -100,6 +100,10 @@ func shrinkable(ctx context.Context, path string) (err error) {
 // Close closes the database. Stop everything that uses it first.
 func (p *Previews) Close() error { return errors.Join(p.readers.Close(), p.writer.Close()) }
 
+// Spare is how much stays free on the disk with the catalog, besides room for a copy of the
+// catalog, which a backup needs: Store.Size. docs/install.md has the number.
+const Spare = 2_000_000_000
+
 // Room returns how many bytes are free where the database is. The catalog needs some too.
 func (p *Previews) Room() (int64, error) {
 	var disk unix.Statfs_t

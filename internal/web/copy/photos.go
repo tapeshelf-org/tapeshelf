@@ -71,6 +71,9 @@ const (
 func PhotosProgressMaking(done, files string) string {
 	return "Making previews: " + done + " of " + files + " photos and videos. They appear here by themselves, the newest first."
 }
+func PhotosProgressNoRoom(free, floor string) string {
+	return " previews are still missing. The disk with the catalog has only " + free + " free, and " + floor + " have to stay free for the catalog itself. Make room there. tapeshelf looks again every hour."
+}
 func PhotosProgressJob(job string) string { return "job #" + job }
 
 // The previews.

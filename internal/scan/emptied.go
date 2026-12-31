@@ -237,7 +237,8 @@ func (s *Scanner) stillEmptied(ctx context.Context, path, version string) error 
 	return errNotTheSame
 }
 
-// hasFiles says whether a region has a file in a folder or below it.
+// hasFiles says whether a region has a file in a folder or below it. What the patterns leave out
+// does not count, as in a scan: a Mac leaves its .DS_Store where the files were.
 func (r *run) hasFiles(ctx context.Context, region *region, folder string) (bool, error) {
 	if source, ok := r.layout.Owner(folder); !ok || source.ID != region.source.ID {
 		return false, nil
@@ -255,7 +256,7 @@ func (r *run) hasFiles(ctx context.Context, region *region, folder string) (bool
 		return false, &fault.Error{Code: fault.SourceUnreachable, Message: message + " Nothing counts as deleted.", Cause: err}
 	}
 	for _, e := range entries {
-		if e.Type == storage.File || e.Type == storage.Unreadable {
+		if e.Type == storage.File && r.layout.FileLeftOut(e.Name) == "" || e.Type == storage.Unreadable {
 			return true, nil
 		}
 	}

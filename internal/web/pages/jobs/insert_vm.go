@@ -616,7 +616,7 @@ func newSide(r app.TapeRequest, now time.Time) SideVM {
 		switch {
 		case badTape(*b):
 			result = copy.InsertBeforeBadTape
-		case b.Kind == checking.Name || verified(*b):
+		case b.Kind == checking.Name || app.ProofOf(*b) == app.ReadBack:
 			result = copy.InsertBeforeVerified
 		case warned(*b):
 			result = copy.InsertBeforeWarned

@@ -116,7 +116,8 @@ func TestUnfinishedScanKeepsSuggestions(t *testing.T) {
 				if s := r.now(); s.State != Walking || s.Found.Files != 1 {
 					t.Fatalf("the changed folders were not visited before the barrier: %+v", s)
 				}
-				want := Cancelled
+				state, want := Idle, Cancelled
+				repeat := func() {}
 				if how == "cancel" {
 					_, err = r.Cancel(r.t.Context())
 					r.must(err)
@@ -128,11 +129,14 @@ func TestUnfinishedScanKeepsSuggestions(t *testing.T) {
 					settle()
 					release()
 					<-ended
+					// The repetition gets no further than the scan before.
+					repeat = sync.OnceFunc(r.hold("z"))
+					defer repeat()
 					r.make()
 					r.run()
-					want = Interrupted
+					state, want = Walking, ""
 				}
-				if s := r.now(); s.State != Idle || s.Result != want {
+				if s := r.now(); s.State != state || s.Result != want {
 					t.Fatalf("unfinished scan: %+v", s)
 				}
 				after, err := r.collections.Suggestions(r.t.Context())
@@ -145,6 +149,8 @@ func TestUnfinishedScanKeepsSuggestions(t *testing.T) {
 				if !reflect.DeepEqual(got, stats) {
 					t.Errorf("unfinished scan replaced folder statistics: %+v", got)
 				}
+				repeat()
+				settle()
 				// Prove the change would affect suggestions once a scan actually ends.
 				r.scan()
 				after, err = r.collections.Suggestions(r.t.Context())

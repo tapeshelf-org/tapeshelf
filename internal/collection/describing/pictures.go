@@ -18,6 +18,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/preview"
+	"github.com/tapeshelf-org/tapeshelf/internal/store"
 	"github.com/tapeshelf-org/tapeshelf/internal/summary"
 )
 
@@ -541,7 +542,7 @@ func (s *Service) room(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return (&disk{free: s.Free, path: s.Folder, floor: spare + size}).check(0)
+	return (&disk{free: s.Free, path: s.Folder, floor: store.Spare + size}).check(0)
 }
 
 // deleteSent deletes pictures of a run as the exporter has sent them. First it makes sure that

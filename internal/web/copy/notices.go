@@ -85,6 +85,9 @@ func NoticeOn(tapes string) string { return "Tapes: " + tapes + "." }
 
 const NoticeVerified = "Everything that was written was read back and compared."
 
+// NoticeCompared is for a restore, which does not read back what it has written to the NAS.
+const NoticeCompared = "Each restored file was compared with its checksum while it was read from the tape."
+
 // A tape that has to be read back.
 
 func NoticeCheck(tape string) string { return tape + " is due for a check" }

@@ -63,6 +63,8 @@ type Config struct {
 	Quiet func() bool
 	// Tapes returns all tapes of the library.
 	Tapes func(context.Context) ([]library.Tape, error)
+	// Room returns how many bytes are free where the previews are stored.
+	Room func() (int64, error)
 }
 
 // State says what the Service does.
@@ -81,9 +83,18 @@ type Status struct {
 	Files, Done int64
 	// WaitsForJob is the number of the job that has to end before it goes on, or 0.
 	WaitsForJob int64
+	// NoRoom is there if the last work has stopped because the disk is too full, or nil.
+	NoRoom *NoRoom
 	// Collections has the same numbers for each collection of the kind Photos, in the order of
 	// the collections. A content that two of them have counts for each.
 	Collections []CollectionStatus
+}
+
+// NoRoom is the error when too little is free on the disk with the catalog.
+type NoRoom struct{ Free, Floor int64 } // Floor is what has to stay free
+
+func (e *NoRoom) Error() string {
+	return fmt.Sprintf("the disk with the catalog has %d bytes free, and %d have to stay free for the catalog itself", e.Free, e.Floor)
 }
 
 // CollectionStatus is how far the previews of one collection are.
@@ -115,11 +126,21 @@ type Service struct {
 	hurry           *hurry
 	left            int64
 	asked, answered int
+
+	// tries are the failures that can pass and are not noted yet. They are only in memory, so
+	// after a restart a file has all of its tries again. round counts the calls of catchUp.
+	tries map[triedFile]tries
+	round int
 }
+
+type triedFile struct{ collection, content int64 }
+
+// tries is in how many rounds a file has failed, and which was the last one.
+type tries struct{ failed, round int }
 
 // NewService returns a Service. Run does the work.
 func NewService(c Config) *Service {
-	return &Service{Config: c, status: Status{State: Idle}, wake: make(chan struct{}, 1)}
+	return &Service{Config: c, status: Status{State: Idle}, wake: make(chan struct{}, 1), tries: map[triedFile]tries{}}
 }
 
 // Status returns how far the previews are.
@@ -228,6 +249,7 @@ var errInterrupted = errors.New("the work has to begin again")
 // catchUp returns when nothing is left to do.
 func (s *Service) catchUp(ctx context.Context) error {
 	progress := events.NewProgress(s.Bus, events.PreviewsProgress{})
+	s.update(func(*Status) { s.round++ })
 	began := false
 	asked := 0
 	var looked *hurry
@@ -258,6 +280,7 @@ func (s *Service) catchUp(ctx context.Context) error {
 			if len(w.todo) > 0 {
 				st.State = Making
 			}
+			s.forget(w)
 		})
 		// A job that waits gets its collection first, in a run of its own.
 		if now != looked {
@@ -446,6 +469,7 @@ type finished struct {
 	todo
 	Result
 	copied bool // the picture is from another collection
+	again  bool // something of it has failed in a way that can pass, so the file is still to do
 }
 
 // plan finds everything that is missing, collection by collection, for the job that waits, or nil.
@@ -628,6 +652,9 @@ func (w *work) setOrder(ctx context.Context, c collection.PhotoCollection, list 
 // run works on everything. It returns errInterrupted when somebody else needs the disk,
 // and then the programs have ended.
 func (w *work) run(ctx context.Context) error {
+	if err := w.room(ctx); err != nil {
+		return err
+	}
 	if err := w.Check(ctx); err != nil {
 		return err
 	}
@@ -752,8 +779,75 @@ func (w *work) make(ctx context.Context, maker Maker, t task) error {
 			result.JPEG = done.JPEG
 		}
 		done.Result = result
+		if w.mayTryAgain(&done) && done.want.Px == 0 && done.Details == nil {
+			return nil // nothing of it is worth keeping
+		}
 	}
 	return w.keep(ctx, done)
+}
+
+// mayTryAgain takes out of a result what has failed in a way that can pass, as long as the file has
+// tries left, and says whether there was something. So it is not noted, and the next scan brings
+// the file back.
+func (w *work) mayTryAgain(f *finished) bool {
+	key := triedFile{w.collections[f.collection].ID, f.content}
+	w.Service.mu.Lock()
+	defer w.Service.mu.Unlock()
+	if !f.FailureCanPass && !f.NoDetailsCanPass {
+		delete(w.tries, key)
+		return false
+	}
+	t := w.tries[key]
+	if t.round != w.round { // an interruption makes no new try of it
+		t = tries{t.failed + 1, w.round}
+	}
+	if t.failed >= maxTries {
+		delete(w.tries, key)
+		return false
+	}
+	w.tries[key] = t
+	f.again = true
+	if f.FailureCanPass {
+		f.Failure, f.want.Px = "", 0
+	}
+	if f.NoDetailsCanPass {
+		f.Details = nil
+	}
+	return true
+}
+
+// forget drops the tries of files of which nothing is left to do. It needs s.mu.
+func (s *Service) forget(w *work) {
+	if len(s.tries) == 0 {
+		return
+	}
+	left := map[triedFile]bool{}
+	for _, t := range w.todo {
+		left[triedFile{w.collections[t.collection].ID, t.content}] = true
+	}
+	maps.DeleteFunc(s.tries, func(f triedFile, _ tries) bool { return !left[f] })
+}
+
+// room returns a *NoRoom if too little stays free for the catalog, by the rule of the pictures of
+// entries. The status says it until there is room.
+func (w *work) room(ctx context.Context) error {
+	size, err := w.Store.Size(ctx)
+	if err != nil {
+		return err
+	}
+	free, err := w.Room()
+	if err != nil {
+		return err
+	}
+	var little *NoRoom
+	if floor := store.Spare + size; free < floor {
+		little = &NoRoom{free, floor}
+	}
+	w.update(func(st *Status) { st.NoRoom = little })
+	if little != nil {
+		return little
+	}
+	return nil
 }
 
 // read makes what is wanted from the file. If ok is false, the file or its share is to
@@ -842,6 +936,9 @@ func (w *work) keep(ctx context.Context, f finished) error {
 	defer w.mu.Unlock()
 	w.done = append(w.done, f)
 	w.update(func(st *Status) {
+		if f.again {
+			return
+		}
 		st.Done++
 		slug := w.collections[f.collection].Slug
 		if i := slices.IndexFunc(st.Collections, func(c CollectionStatus) bool { return c.Collection == slug }); i >= 0 {
@@ -852,7 +949,10 @@ func (w *work) keep(ctx context.Context, f finished) error {
 	if len(w.done) < keepFiles && time.Since(w.stored) < keepFor {
 		return nil
 	}
-	return w.store(ctx)
+	if err := w.store(ctx); err != nil {
+		return err
+	}
+	return w.room(ctx)
 }
 
 // store needs w.mu.

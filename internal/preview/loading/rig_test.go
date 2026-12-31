@@ -236,6 +236,7 @@ func (r *rig) start(st *store.Store) {
 		Log: log, Bus: bus, Store: st, Catalog: s.catalog, Previews: pictures, Files: folders, Workers: 1,
 		Check: func(context.Context) error { return nil }, NewMaker: func() preview.Maker { return camera{r} },
 		Busy: s.busy, Quiet: s.scanner.Quiet, Tapes: s.library.Tapes,
+		Room: func() (int64, error) { return 1e12, nil },
 	})
 	list := &jobtest.Drives{}
 	list.Set(r.drive)

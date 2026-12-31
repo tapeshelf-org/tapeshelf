@@ -27,9 +27,10 @@ import (
 // EntryPx is the longest side of the picture of an entry.
 const EntryPx = 400
 
-// maxEntryTries is how often a picture may fail. Once is not enough to be sure that it is to
-// blame: a program is killed too when the computer has no memory left.
-const maxEntryTries = 3
+// maxTries is how often a picture may fail, and a photo in a way that can pass. Once is not
+// enough to be sure that it is to blame: a program is killed too when the computer has no memory
+// left.
+const maxTries = 3
 
 // EntryPicture makes a small JPEG from a picture that an exporter has sent. The file can be
 // anything. Only a JPEG, PNG or WebP of a size that can be trusted gets to a program. failure
@@ -293,7 +294,7 @@ func (e *Entries) Tried(ctx context.Context, collection, run int64, each func(ha
 			return err
 		}
 		for _, r := range rows {
-			each(catalog.SHA256(r.Sha256), r.Version == Version && (r.Tries == 0 || r.Tries >= maxEntryTries || r.Run == run))
+			each(catalog.SHA256(r.Sha256), r.Version == Version && (r.Tries == 0 || r.Tries >= maxTries || r.Run == run))
 		}
 		if len(rows) < pageSize {
 			return nil

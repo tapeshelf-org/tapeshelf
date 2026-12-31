@@ -219,6 +219,9 @@ func TestSteps(t *testing.T) {
 	if got := stepTitle(job.StepWrite, job.Job{Tapes: []string{"T006", "T106"}}); got != "Write to the tape" {
 		t.Errorf("with two tapes: %q", got)
 	}
+	if got := stepTitle(job.StepVerify, job.Job{Kind: "restore"}); got != "Check files that were in parts" {
+		t.Errorf("the last step of a restore is %q", got)
+	}
 	if got := stepTitle(job.StepFinalize, job.Job{Kind: "copy"}); got != "Update catalog and /_tapeshelf/" {
 		t.Errorf("the last step of a copy is called %q", got)
 	}
@@ -369,6 +372,8 @@ func TestDone(t *testing.T) {
 		{job.Job{Kind: "write", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Detail: "All of it."}}},
 			[]app.Setback{{Kind: app.ProblemDriveGone, Gone: problem.GoneFacts{Times: 3, Ended: 3}, From: *at(19, 0), Until: *at(19, 5)}},
 			DoneRowVM{When: "Dec 18", What: "Held up on Dec 18, 19:00: LTFS ended several times. That was over on Dec 18, 19:05. All of it.", Result: "↻ finished late", Tone: ui.Warn, LogURL: "/jobs/0/log"}},
+		{job.Job{Kind: "restore", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Detail: "3 files were restored to /storage/a."}}}, nil,
+			DoneRowVM{When: "Dec 18", What: "3 files were restored to /storage/a.", Result: "✓ verified", Tone: ui.Ok, LogURL: "/jobs/0/log"}},
 		{job.Job{State: job.Cancelled, FinishedAt: at(20, 4)}, nil, DoneRowVM{When: "Dec 18", What: "It had not begun.", Result: "cancelled", LogURL: "/jobs/0/log"}},
 		{job.Job{State: job.Failed, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepWrite, State: job.StepFailed, Detail: "The tape is damaged."}, {Name: job.StepVerify}}}, nil,
 			DoneRowVM{When: "Dec 18", What: "The tape is damaged.", Result: "✕ failed", Tone: ui.Bad, LogURL: "/jobs/0/log"}},

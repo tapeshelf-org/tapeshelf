@@ -60,7 +60,9 @@ type rig struct {
 	makers int
 	made   []string // name, wanted
 	onMake func(ctx context.Context, name string) (reason string, err error)
-	places []storage.Place // besides the storage folder
+	killed map[string]string // the photos whose program is killed: "picture", "details" or "both"
+	room   func() int64      // how much is free, or nil for more than enough
+	places []storage.Place   // besides the storage folder
 	faults map[string]error
 	opened map[string]bool // the paths
 	tapes  []library.Tape
@@ -111,6 +113,12 @@ func (r *rig) open() {
 			}), nil
 		},
 		Quiet: func() bool { return locked(r, func() bool { return !r.noisy }) },
+		Room: func() (int64, error) {
+			if room := locked(r, func() func() int64 { return r.room }); room != nil {
+				return room(), nil
+			}
+			return 1e12, nil
+		},
 	})
 }
 
@@ -181,6 +189,13 @@ func (f fake) Make(ctx context.Context, file preview.File, w preview.Want) (prev
 		if w.GPS {
 			result.Details.Position = &catalog.Position{Latitude: 1, Longitude: 2}
 		}
+	}
+	what := locked(r, func() string { return r.killed[name] })
+	if w.Px > 0 && (what == "picture" || what == "both") {
+		result.Failure, result.FailureCanPass = "it was killed", true
+	}
+	if w.Details && (what == "details" || what == "both") {
+		result.NoDetails, result.NoDetailsCanPass = "it was killed", true
 	}
 	if w.Px > 0 && result.Failure == "" {
 		result.JPEG = fmt.Appendf(nil, "%d of %s", w.Px, name)
@@ -580,6 +595,95 @@ func TestAFailureIsNotedOnce(t *testing.T) {
 		r.photos("photos", collection.PhotoChanges{PreviewPx: new(96)})
 		settle()
 		r.want("a smaller one fails", "photos", "a.jpg: 256 of a.jpg, no memory, details", "bad.jpg: nothing, no memory, details")
+	})
+}
+
+// A program is killed too when the computer has no memory left, so a photo is to blame only after
+// the third time.
+func TestAProgramThatIsKilled(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(r *rig) {
+		r.killed = map[string]string{"p.jpg": "picture", "d.jpg": "details", "b.jpg": "both", "once.jpg": "both"}
+		r.write("photos/a.jpg=1", "photos/p.jpg=2", "photos/d.jpg=3", "photos/b.jpg=4", "photos/once.jpg=5")
+		again := func(when string, done int64, made ...string) {
+			t.Helper()
+			r.wantMade(when, made...)
+			if s := r.Status(); s.State != preview.Idle || s.Files != 5 || s.Done != done {
+				t.Errorf("%s: the status is %+v", when, s)
+			}
+			r.made = nil
+			r.scan()
+			settle()
+		}
+		r.scan()
+		r.run()
+		// What is good is kept at once.
+		r.want("the first time", "photos", "a.jpg: 256 of a.jpg, details", "b.jpg: nothing", "d.jpg: 256 of d.jpg", "once.jpg: nothing", "p.jpg: nothing, details")
+		again("the first time", 1, "a.jpg 256 details", "b.jpg 256 details", "d.jpg 256 details", "once.jpg 256 details", "p.jpg 256 details")
+		r.set(func() { delete(r.killed, "once.jpg") })
+		again("the second time", 1, "b.jpg 256 details", "d.jpg 0 details", "once.jpg 256 details", "p.jpg 256")
+		again("the third time", 5, "b.jpg 256 details", "d.jpg 0 details", "once.jpg 256 details", "p.jpg 256")
+		r.want("the third time", "photos", "a.jpg: 256 of a.jpg, details", "b.jpg: nothing, it was killed, details", "d.jpg: 256 of d.jpg, details",
+			"once.jpg: 256 of once.jpg, details", "p.jpg: nothing, it was killed, details")
+		again("after that", 5)
+	})
+}
+
+// The catalog is on the same disk, and matters more.
+func TestTheDiskOfTheCatalogStaysFree(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(r *rig) {
+		var list []string
+		for i := range 250 {
+			list = append(list, fmt.Sprintf("photos/%03d.jpg=%d", i, i))
+		}
+		r.write(list...)
+		r.scan()
+		size, err := r.store.Size(r.t.Context())
+		must(t, err)
+		made := func() int { return locked(r, func() int { return len(r.made) }) }
+		// There is room until the first pictures are stored.
+		r.room = func() int64 {
+			if made() == 0 {
+				return size + 3e9
+			}
+			return 1e9
+		}
+		r.run()
+		s := r.Status()
+		if s.State != preview.Idle || s.NoRoom == nil || s.NoRoom.Free != 1e9 || s.NoRoom.Floor < size+store.Spare {
+			t.Errorf("the status is %+v, %+v", s, s.NoRoom)
+		}
+		// What was at work is kept too.
+		stored := func() (n int) {
+			t.Helper()
+			for i := range 250 {
+				sum := sha256.Sum256(fmt.Append(nil, i))
+				picture, _, err := r.Picture(r.t.Context(), r.number("photos"), sum)
+				must(t, err)
+				if picture != nil {
+					n++
+				}
+			}
+			return n
+		}
+		first := made()
+		if n := stored(); first < 100 || first > 110 || n != first {
+			t.Errorf("%d previews were made and %d are stored, want about 100", first, n)
+		}
+		// Nothing is made while there is no room.
+		time.Sleep(3 * time.Hour)
+		r.scan()
+		settle()
+		if n := made(); n != first {
+			t.Errorf("%d more were made without room", n-first)
+		}
+		r.set(func() { r.room = nil })
+		time.Sleep(time.Hour)
+		settle()
+		if s := r.Status(); s.State != preview.Idle || s.NoRoom != nil || s.Done != 250 || stored() != 250 {
+			t.Errorf("with room: %+v", s)
+		}
 	})
 }
 

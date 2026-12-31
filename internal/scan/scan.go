@@ -138,6 +138,7 @@ type Scanner struct {
 	status   Status
 	options  Options
 	last     time.Time // when the last scan began, for the schedule
+	again    bool      // a restart has interrupted the last scan, so it is repeated
 	lastID   int64
 	next     *Options // a scan that follows the one that runs
 	stopped  error    // why the scan that runs has to end
@@ -368,7 +369,7 @@ func (s *Scanner) begin(o Options) {
 		State: Walking, StartedAt: &now, Unread: s.status.Unread,
 		Report: Report{Expected: expected, Problems: []Problem{}},
 	}
-	s.options, s.last, s.stopped, s.quiet, s.changed = o, now, nil, false, map[int64]bool{}
+	s.options, s.last, s.again, s.stopped, s.quiet, s.changed = o, now, false, nil, false, map[int64]bool{}
 	s.spots = map[string]spot{}
 	s.Bus.Publish(events.ScanProgress{})
 	s.progress = events.NewProgress(s.Bus, events.ScanProgress{})
@@ -441,6 +442,12 @@ func (s *Scanner) Run(ctx context.Context) {
 
 // due returns when the next scan begins by itself.
 func (s *Scanner) due(ctx context.Context, now time.Time) time.Time {
+	s.mu.Lock()
+	again := s.again
+	s.mu.Unlock()
+	if again {
+		return now
+	}
 	nightly, err := s.Nightly(ctx)
 	if err != nil || nightly == nil {
 		if err != nil && ctx.Err() == nil {
@@ -454,8 +461,9 @@ func (s *Scanner) due(ctx context.Context, now time.Time) time.Time {
 }
 
 // restore loads the last scan after a restart. One that the restart has interrupted
-// is repeated at once. If that was already the repetition, the scan may be what stops
-// the server, so the next one waits for the night.
+// is repeated at once, also if no scan begins by itself at night. If that was already
+// the repetition, the scan may be what stops the server, so the next one waits for the
+// night.
 func (s *Scanner) restore(ctx context.Context) error {
 	// Two say how the last one has ended; the others are for the last count of the patterns,
 	// which a few scans that were cancelled in a row do not lose.
@@ -502,7 +510,7 @@ func (s *Scanner) restore(ctx context.Context) error {
 		}
 	}
 	s.status.StartedAt, s.status.FinishedAt, s.status.Report = &newest.StartedAt, newest.FinishedAt, report
-	if !again {
+	if s.again = again; !again {
 		s.last = newest.StartedAt
 	}
 	return nil

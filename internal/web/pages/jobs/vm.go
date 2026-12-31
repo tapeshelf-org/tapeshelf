@@ -12,6 +12,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/copying"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/restoring"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
@@ -532,6 +533,9 @@ func stepTitle(name string, j job.Job) string {
 		}
 		return copy.JobWrite
 	case job.StepVerify:
+		if j.Kind == restoring.Name {
+			return copy.JobParts
+		}
 		return copy.JobVerify
 	case job.StepFinalize:
 		if writes(j) {
@@ -727,7 +731,7 @@ func newDoneRow(j job.Job, late []app.Setback, now time.Time) DoneRowVM {
 			row.Result, row.Tone = copy.JobResultBadDrive, ui.Warn
 		case len(late) > 0:
 			row.Result, row.Tone = copy.JobResultLate, ui.Warn
-		case verified(j):
+		case app.ProofOf(j) != app.NoProof:
 			row.Result = copy.JobResultVerified
 		}
 	}
@@ -741,13 +745,6 @@ func badTape(j job.Job) bool { return j.Kind == checking.Name && warned(j) }
 // warned reports whether a step could not do what it should.
 func warned(j job.Job) bool {
 	return slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Warning })
-}
-
-// verified reports whether a job has read back what it has written. The two kinds that only read tapes
-// have a step with this name too, and it is also done when it has found something wrong.
-func verified(j job.Job) bool {
-	return j.Kind != checking.Name && j.Kind != drivecheck.Name &&
-		slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepDone && !s.Warning })
 }
 
 // whyLate says what has held up a job, and until when. If that was more than one thing, the first

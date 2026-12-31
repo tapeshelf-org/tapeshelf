@@ -281,6 +281,10 @@ func TestProgramsThatMisbehave(t *testing.T) {
 				if !strings.Contains(r.Failure, want) || r.JPEG != nil {
 					t.Errorf("%s: %q, want %q", name, r.Failure, want)
 				}
+				// The computer can be to blame for a crash and for what takes too long.
+				if pass := strings.Contains(want, "crashed") || strings.Contains(want, "did not finish"); r.FailureCanPass != pass {
+					t.Errorf("%s: %q can pass: %t", name, r.Failure, r.FailureCanPass)
+				}
 				// What is known about the photo stays.
 				if r.Details.TakenFrom == catalog.TakenFromFile {
 					t.Errorf("%s: %s", name, show(r.Details))
@@ -348,6 +352,9 @@ done`)
 				must(t, err)
 				if bad := strings.HasPrefix(name, "bad"); bad != (r.Details.TakenFrom == catalog.TakenFromFile) {
 					t.Errorf("%s: %s", name, show(r.Details))
+				}
+				if pass := strings.HasPrefix(name, "bad") && (strings.HasPrefix(do, "kill") || strings.HasPrefix(do, "sleep")); r.NoDetailsCanPass != pass {
+					t.Errorf("%s: %q can pass: %t", name, r.NoDetails, r.NoDetailsCanPass)
 				}
 				// A JPEG needs no ExifTool for its picture.
 				if failed := r.Failure != ""; failed != (name == "bad.nef") {

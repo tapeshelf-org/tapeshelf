@@ -12,6 +12,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/restoring"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
@@ -272,6 +273,7 @@ func TestInsertAfterAnotherJob(t *testing.T) {
 	}{
 		"a write":                      {collection.WriteJob, verify(false), "read back and verified"},
 		"a write without a summary":    {collection.WriteJob, append([]job.Step{{Name: job.StepSummary, State: job.StepDone, Warning: true}}, verify(false)...), "read back and verified"},
+		"a restore":                    {restoring.Name, verify(false), "without a problem"},
 		"a check":                      {checking.Name, verify(false), "read back and verified"},
 		"a check of a damaged tape":    {checking.Name, verify(true), "and the tape is not healthy"},
 		"a drive that reads all tapes": {drivecheck.Name, verify(false), "without a problem"},

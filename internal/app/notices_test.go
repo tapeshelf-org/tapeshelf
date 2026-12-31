@@ -22,6 +22,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/copying"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/describing"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/restoring"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
@@ -110,6 +111,8 @@ func whenTold(t *testing.T, at schedule.Daily, f func(r *told)) {
 			},
 		}
 		engine.Register("long", long)
+		engine.Register(collection.WriteJob, long)
+		engine.Register(restoring.Name, long)
 		engine.Register(drivecheck.Name, long)
 		must(engine.Start(r.ctx))
 		defer func() {
@@ -497,7 +500,7 @@ func TestTellingThatAJobIsDone(t *testing.T) {
 		r.add("long", 10*time.Minute)
 		r.pass(15 * time.Minute)
 		r.want("a short one")
-		r.add("long", 65*time.Minute)
+		r.add(collection.WriteJob, 65*time.Minute)
 		r.want("it runs")
 		r.pass(65 * time.Minute)
 		r.want("a long one", "Finished: PS5: 2 new items → Vol. 1 | Job #2 took 1 h 05 min. / Tapes: T001 and T002. / 2 files could not be read and go on waiting. / Everything that was written was read back and compared.")
@@ -505,6 +508,14 @@ func TestTellingThatAJobIsDone(t *testing.T) {
 		r.add(drivecheck.Name, 65*time.Minute)
 		r.pass(66 * time.Minute)
 		r.want("the check of a drive", "Finished: PS5: 2 new items → Vol. 1 | Job #3 took 1 h 05 min. / Tapes: T001 and T002. / 2 files could not be read and go on waiting.")
+		// A restore has compared what the tape gave, and nobody has read the files on the NAS again.
+		r.add(restoring.Name, 65*time.Minute)
+		r.pass(66 * time.Minute)
+		r.want("a restore", "Finished: PS5: 2 new items → Vol. 1 | Job #4 took 1 h 05 min. / Tapes: T001 and T002. / 2 files could not be read and go on waiting. / Each restored file was compared with its checksum while it was read from the tape.")
+		// A kind about which nobody has decided claims nothing.
+		r.add("long", 65*time.Minute)
+		r.pass(66 * time.Minute)
+		r.want("another kind", "Finished: PS5: 2 new items → Vol. 1 | Job #5 took 1 h 05 min. / Tapes: T001 and T002. / 2 files could not be read and go on waiting.")
 		last := r.add("long", 20*time.Minute)
 		r.pass(15 * time.Minute)
 		if _, err := r.CancelJob(r.ctx, last); err != nil {

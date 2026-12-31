@@ -298,6 +298,7 @@ const (
 	JobRead     = "Read from the tape"
 	JobWrite    = "Write to the tape"
 	JobVerify   = "Read back and compare sha256"
+	JobParts    = "Check files that were in parts" // of a restore: it reads back no others
 	JobDescribe = "Update catalog and /_tapeshelf/"
 	JobFinalize = "Finish"
 	JobClean    = "Clean the drive"

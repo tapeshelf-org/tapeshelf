@@ -114,7 +114,7 @@ func (m *maker) Make(ctx context.Context, f File, w Want) (Result, error) {
 		d := photoDetails(found, f, w, kind, time.Now(), time.Local)
 		result.Details = &d
 		if unknown != nil {
-			result.NoDetails = unknown.Error()
+			result.NoDetails, result.NoDetailsCanPass = unknown.Error(), canPass(unknown)
 		}
 	}
 	if w.Px == 0 {
@@ -135,7 +135,7 @@ func (m *maker) Make(ctx context.Context, f File, w Want) (Result, error) {
 		err = failed("it is no photo or video")
 	}
 	if blames(err) {
-		result.Failure = err.Error()
+		result.Failure, result.FailureCanPass = err.Error(), canPass(err)
 		return result, nil
 	}
 	result.JPEG = content
@@ -204,7 +204,9 @@ func (m *maker) fromRaw(ctx context.Context, f File, px int, found tags, unknown
 	for _, key := range found.embedded() {
 		content, err := m.exif.ask(ctx, maxEmbedded, f.Path, "-b", "-api", "LargeFileSupport=1", "-"+key)
 		if blames(err) {
-			unknown = err // another one may work
+			if !canPass(unknown) {
+				unknown = err // another one may work
+			}
 			continue
 		}
 		if err != nil {
@@ -227,8 +229,9 @@ func (m *maker) fromRaw(ctx context.Context, f File, px int, found tags, unknown
 	}
 	// libvips can read some RAW files, such as a plain TIFF.
 	content, err := m.shrink(ctx, f.Open, px)
-	if blames(err) {
-		err = failed("it has no picture inside that can be used, and %v", err)
+	if fault, ok := errors.AsType[failure](err); ok {
+		fault.reason = "it has no picture inside that can be used, and " + fault.reason
+		err = fault
 	}
 	return content, err
 }

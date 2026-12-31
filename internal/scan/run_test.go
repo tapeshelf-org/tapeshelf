@@ -274,6 +274,26 @@ func TestRestart(t *testing.T) {
 	})
 }
 
+// Also if no scan begins by itself at night, somebody has asked for the one that was interrupted.
+func TestAnInterruptionWithoutANightlyScan(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.write("a/x=one")
+		_, err := r.Catalog.StartScan(t.Context(), time.Now())
+		r.must(err)
+		r.run()
+		defer r.end()
+		if s := r.now(); s.State != Idle || s.Result != Complete {
+			t.Errorf("the status is %+v", s)
+		}
+		time.Sleep(25 * time.Hour)
+		if scans, err := r.Catalog.LastScans(t.Context(), 10); err != nil || len(scans) != 2 {
+			t.Errorf("%d scans, %v, want no other one", len(scans), err)
+		}
+	})
+}
+
 // A scan that stops the server each time must not do so forever.
 func TestARepeatedInterruption(t *testing.T) {
 	t.Parallel()

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -267,6 +268,7 @@ func (e *Engine) checkTimes(ctx context.Context) (rest time.Duration, err error)
 	if err != nil {
 		return pollInterval, err
 	}
+	e.forget(jobs)
 	// A new drive is an event, also while a job waits for one.
 	rest = idleInterval
 	for _, j := range jobs {
@@ -333,6 +335,13 @@ func (e *Engine) misses(j *gen.Job, gone func(serial string) bool) (until time.T
 		e.missing[j.ID] = time.Now()
 	}
 	return e.missing[j.ID].Add(grace), true
+}
+
+// forget drops what e.missing has about jobs that have ended.
+func (e *Engine) forget(unfinished []*gen.Job) {
+	maps.DeleteFunc(e.missing, func(id int64, _ time.Time) bool {
+		return !slices.ContainsFunc(unfinished, func(j *gen.Job) bool { return j.ID == id })
+	})
 }
 
 // givesUp lets others have the two drives of a job, because one of them does not come back. A job that

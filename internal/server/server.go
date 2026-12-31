@@ -229,6 +229,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 			Busy:    func(ctx context.Context, except int64) (int64, error) { return a.OtherJobWithFiles(ctx, except) },
 			Quiet:   func() bool { return scanner.Quiet() },
 			Tapes:   tapes.Tapes,
+			Room:    o.Previews.Store.Room,
 		})
 		photos.Previews, previews, onTapes = pictures, pictures, pictures
 		jobs.Register(loading.Name, loading.New(loading.Config{Log: log, Bus: bus, Collections: collections, Library: tapes, Previews: pictures, Room: o.Previews.Store.Room}))

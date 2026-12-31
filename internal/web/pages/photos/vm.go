@@ -212,6 +212,9 @@ func newProgress(s *preview.Status) ProgressVM {
 	case s.State == preview.Making:
 		return ProgressVM{Text: copy.PhotosProgressMaking(format.Count(s.Done), format.Count(s.Files)), Percent: format.Percent(s.Done, s.Files)}
 	}
+	if little := s.NoRoom; little != nil {
+		return ProgressVM{Text: missing + copy.PhotosProgressNoRoom(format.Bytes(max(little.Free, 0)), format.Bytes(little.Floor)), Percent: -1}
+	}
 	return ProgressVM{Text: missing + copy.PhotosProgressRetry, Percent: -1}
 }
 

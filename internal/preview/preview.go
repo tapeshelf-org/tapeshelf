@@ -6,7 +6,8 @@
 // ExifTool, libvips and ffmpeg do, as processes of their own, because files of cameras
 // are complicated, and some on a NAS are damaged. A file that makes one of them crash,
 // hang or write nonsense costs its own preview. This is noted with the reason, and the
-// file is tried again only when its content or Version changes.
+// file is tried again only when its content or Version changes. After a crash or a hang, it has
+// maxTries first, because a computer without memory or time does the same to a good file.
 //
 // Every program has a time limit, a limited output and a process group that is ended as
 // a whole. On Linux, its memory is limited too, it cannot write files, and it gets only
@@ -21,7 +22,10 @@
 // After a scan, and only while nobody else needs the disks: no job uses files of the
 // user, no speed is measured and the scanner reads nothing. When a job begins, the
 // programs are killed at once. Nothing needs to be remembered for a restart: what is
-// missing is what the two databases do not have.
+// missing is what the two databases do not have. Only the tries of a file begin again.
+//
+// The disk belongs to the catalog. When less stays free than the catalog takes and store.Spare,
+// nothing more is made until there is room.
 //
 // # Pictures of entries
 //
@@ -71,6 +75,9 @@ type Result struct {
 	Failure string
 	// NoDetails says why nothing is known about a file although it was asked.
 	NoDetails string
+	// FailureCanPass and NoDetailsCanPass say that the computer may be to blame and not the file:
+	// a program was ended by a signal, or did not finish in time.
+	FailureCanPass, NoDetailsCanPass bool
 	// Details are nil unless they were wanted. Of a file that cannot be read, they have
 	// only the time of the file.
 	Details *catalog.PhotoDetails

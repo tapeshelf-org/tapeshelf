@@ -673,6 +673,47 @@ func TestWhatCannotBeConfirmed(t *testing.T) {
 	})
 }
 
+// A Mac and Windows leave a file of their own where the files were. The scan does not see it, and
+// neither does the confirmation.
+func TestAConfirmationWithFilesThatAreLeftOut(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		left    string // what is there besides
+		refused bool
+	}{
+		"in the folder":         {"a/.DS_Store", false},
+		"in a folder below":     {"a/sub/Thumbs.db", false},
+		"a new file":            {"a/new", true},
+		"a new file with it":    {"a/sub/new", true},
+		"the marker of an item": {"a/sub/" + catalog.Marker, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			test(t, func(r *rig) {
+				r.patterns(firstPatterns...)
+				r.write("a/x=one", "a/sub/y=three")
+				r.scan()
+				r.remove("a/x", "a/sub/y")
+				r.write("a/.DS_Store=finder", "a/sub/.DS_Store=finder")
+				if !c.refused {
+					r.write(c.left + "=left")
+				}
+				s := r.scan()
+				r.wantProblems(s, "/storage/a empty")
+				r.question(s, 2, 2)
+				if c.refused {
+					r.write(c.left + "=left")
+					r.wantRefused(s, fault.Conflict)
+					return
+				}
+				s = r.confirm(s)
+				r.wantProblems(s)
+				r.want("a/sub/y=deleted", "a/x=deleted")
+			})
+		})
+	}
+}
+
 // "Scan now" takes the place of a scan that waits for a job, and the answer of the user
 // still holds.
 func TestAConfirmationWaitsForAJob(t *testing.T) {

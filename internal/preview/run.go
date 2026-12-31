@@ -17,7 +17,8 @@ import (
 // failure is an error that the file is to blame for, and not tapeshelf or the NAS.
 type failure struct {
 	reason string
-	late   bool // a program did not finish in time, so trying again is no use
+	late   bool // a program did not finish in time, so trying again at once is no use
+	killed bool // a signal has ended a program
 }
 
 func (f failure) Error() string { return f.reason }
@@ -25,7 +26,14 @@ func (f failure) Error() string { return f.reason }
 func failed(format string, args ...any) error { return failure{reason: fmt.Sprintf(format, args...)} }
 
 func tooLate(name string, limit time.Duration) error {
-	return failure{fmt.Sprintf("%s did not finish within %s", name, limit), true}
+	return failure{reason: fmt.Sprintf("%s did not finish within %s", name, limit), late: true}
+}
+
+// canPass says whether a failure may have come from the computer and not from the file: a program
+// is killed too when there is no memory left, and is slow when everything else is.
+func canPass(err error) bool {
+	f, ok := errors.AsType[failure](err)
+	return ok && (f.late || f.killed)
 }
 
 // Limits of one program. They are for files that nobody has seen before, so each is
@@ -113,18 +121,18 @@ func (p *program) wait() bool {
 }
 
 // problem says why a program that ended by itself did not do its work.
-func (p *program) problem() string {
+func (p *program) problem() failure {
 	said := p.stderr.String()
 	if said != "" {
 		said = ": " + said
 	}
 	if exit, ok := errors.AsType[*exec.ExitError](p.result); ok {
 		if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
-			return fmt.Sprintf("%s crashed (%s)%s", p.name, status.Signal(), said)
+			return failure{reason: fmt.Sprintf("%s crashed (%s)%s", p.name, status.Signal(), said), killed: true}
 		}
-		return fmt.Sprintf("%s could not read it%s", p.name, said)
+		return failure{reason: fmt.Sprintf("%s could not read it%s", p.name, said)}
 	}
-	return fmt.Sprintf("%s: %v%s", p.name, p.result, said)
+	return failure{reason: fmt.Sprintf("%s: %v%s", p.name, p.result, said)}
 }
 
 // fromMemory returns a file from which a program can read some bytes.
@@ -181,7 +189,7 @@ func run(ctx context.Context, limit time.Duration, most int64, file *os.File, en
 		return nil, tooLate(name, limit)
 	}
 	if p.result != nil {
-		return nil, failed("%s", p.problem())
+		return nil, p.problem()
 	}
 	return out, nil
 }

@@ -92,7 +92,7 @@ func (e *exiftool) ask(ctx context.Context, most int, path string, args ...strin
 		}
 		crashed := errors.Is(err, errEnded)
 		if crashed && e.p.wait() {
-			err = failed("%s", e.p.problem())
+			err = e.p.problem()
 		}
 		e.close()
 		// The files before this one could have broken the process.
