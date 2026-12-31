@@ -460,7 +460,8 @@ func TestMostAnnounced(t *testing.T) {
 func TestSpoolAndABadTape(t *testing.T) {
 	t.Parallel()
 	for _, how := range []string{"full", "full without warning", "damaged"} {
-		for _, at := range cases([]int64{210_000, 290_000, 410_000, 520_000, 640_000}, 290_000, 520_000) {
+		// The first description needs about 210 KB, and it grows with the schema of the catalog.
+		for _, at := range cases([]int64{220_000, 290_000, 410_000, 520_000, 640_000}, 290_000, 520_000) {
 			t.Run(fmt.Sprint(how, " at ", at), func(t *testing.T) {
 				t.Parallel()
 				withSpool(t, 1000, 5_000_000, func(t *testing.T, r *rig) {

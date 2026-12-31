@@ -188,6 +188,9 @@ func (w *work) describeAll(ctx context.Context) (out job.Outcome, mounted bool, 
 			if err := w.log("%s has no room for a new manifest. It keeps the one from before this job, and the catalog has what came since.", w.c.Tape); err != nil {
 				return job.Outcome{}, true, err
 			}
+			if err := w.keepsDescription(ctx, v); err != nil {
+				return job.Outcome{}, true, err
+			}
 		} else if err != nil {
 			return job.Outcome{}, true, err
 		}
@@ -208,6 +211,19 @@ func (w *work) describeAll(ctx context.Context) (out job.Outcome, mounted bool, 
 		return job.Outcome{}, true, err
 	}
 	return job.Outcome{}, true, w.close(nil, usage, v.known.Full)
+}
+
+// keepsDescription records the size of the description that a tape without room for a new one keeps. The
+// catalog can have that of an older one, if the job was interrupted just after it had written this one.
+func (w *work) keepsDescription(ctx context.Context, v *mounted) error {
+	folder, err := ontape.Open(ctx, v)
+	if err != nil {
+		return ctx.Err() // it is only a number for people, and the next check of the tape records it too
+	}
+	if err := w.Library.Change(ctx, func(tx *library.Tx) error { return tx.Describes(w.c.Tape, folder.OwnBytes()) }); err != nil {
+		return storeError{err}
+	}
+	return nil
 }
 
 // closes says whether nothing more is added to the tape after this job. From then on, no job
