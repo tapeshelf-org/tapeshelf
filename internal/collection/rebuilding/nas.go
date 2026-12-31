@@ -101,7 +101,7 @@ type gone struct{ folder, text string }
 // came finds out why a file could not be taken. An error ends the job, and a text in gone means that
 // it is not about this file.
 func (n *nasReader) came(ctx context.Context, file string, err error) (gone, error) {
-	if _, folder := errors.AsType[relay.FolderError](err); folder || ctx.Err() != nil || errors.Is(err, pipeline.ErrStopped) {
+	if ours(err) || ctx.Err() != nil || errors.Is(err, pipeline.ErrStopped) {
 		return gone{}, err
 	}
 	if errors.Is(err, pipeline.ErrMismatch) || errors.Is(err, pipeline.ErrChanged) {

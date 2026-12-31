@@ -451,6 +451,53 @@ func (r *rig) cutsPower(first, moments, groups int) {
 	}
 }
 
+// After the setup, the process ends when a tape was read and the catalog has the tape, but none of its
+// files yet. The next one adds them.
+func TestGoesOnAfterTheSetup(t *testing.T) {
+	with(t, func(r *rig) {
+		games, docs, music := r.three()
+		want := r.onTapes()
+		r.lose()
+		r.read(games)
+		r.must(r.setup.End(r.Context()))
+		r.insert(docs)
+		held, release := make(chan struct{}), make(chan struct{})
+		r.drive.onUnmount = func() {
+			close(held)
+			<-release
+		}
+		j, err := r.engine.Queue(r.Context(), Spec())
+		r.must(err)
+		<-held
+		all, err := r.recovery.collected()
+		r.must(err)
+		i := slices.IndexFunc(all, func(c *collected) bool { return c.Info.Collection.Name == "docs" })
+		if i < 0 {
+			close(release)
+			r.Fatal("the tape was not read")
+		}
+		one := all[i]
+		// This is the first transaction of add.
+		r.must(r.store.WriteTx(r.Context(), func(q *gen.Queries) error {
+			if _, err := collectionOf(r.Context(), q, one); err != nil {
+				return err
+			}
+			tx, err := r.library.In(r.Context(), q)
+			if err == nil {
+				_, err = tx.Describe(described(one))
+			}
+			return err
+		}))
+		go func() { time.Sleep(time.Second); close(release) }()
+		r.restart()
+		r.until(j.ID, job.Done)
+		r.read(music)
+		if got := r.onTapes(); got != want {
+			r.Errorf("the catalog has\n%s\nwant\n%s", got, want)
+		}
+	})
+}
+
 // Without its drive, the job does not say that it reads.
 func TestTheDriveIsGone(t *testing.T) {
 	with(t, func(r *rig) {

@@ -66,15 +66,22 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 			return job.Outcome{}, storeError{err}
 		}
 		before := w.c
-		var gone []string
+		var gone, refused []string
 		err = w.save(func(ctx context.Context, q *gen.Queries) error {
 			for i := range list {
-				had := w.c.Result.NotOnTape
+				had, could := w.c.Result.NotOnTape, w.c.Result.Refused
 				if err := w.enter(ctx, q, &list[i], better); err != nil {
 					return err
 				}
 				if w.c.Snapshot != 0 && w.c.Result.NotOnTape > had {
 					gone = append(gone, w.whyNot(&list[i]))
+				}
+				if w.c.Result.Refused > could {
+					name := list[i].File.File.Path
+					if w.c.To != "" {
+						name = w.c.To + "/" + name
+					}
+					refused = append(refused, shown(name))
 				}
 			}
 			w.c.At, w.c.Listed = next, next.Done
@@ -89,12 +96,17 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 				return job.Outcome{}, err
 			}
 		}
+		for i, name := range refused {
+			if err := w.tell(before.Result.Refused+int64(i)+1, "“%s” could not be written, because %s.", name, noSuchName); err != nil {
+				return job.Outcome{}, err
+			}
+		}
 		w.run.Detail(count(w.c.Total.Files, "file", "files") + " found")
 		if err := w.reached(ctx, "listed"); err != nil {
 			return job.Outcome{}, err
 		}
 	}
-	if w.c.Files == 0 {
+	if w.c.Files == 0 && w.c.Result.Refused == 0 {
 		return job.Outcome{}, fault.New(fault.Conflict, "No tape that can be used has any of these files.")
 	}
 	if w.c.To != "" && w.r.OnConflict != storage.Skip {
@@ -134,6 +146,9 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 		if err := w.log("%s in an older version, because no tape that can be used has the current one.", count(n, "file comes back", "files come back")); err != nil {
 			return job.Outcome{}, err
 		}
+	}
+	if w.c.Files == 0 {
+		return job.Outcome{}, noneRestored()
 	}
 	if _, err := w.needs(ctx); err != nil {
 		return job.Outcome{}, err

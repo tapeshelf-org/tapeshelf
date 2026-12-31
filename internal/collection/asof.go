@@ -144,7 +144,9 @@ func (c *Collections) SelectedAsOf(ctx context.Context, selection Selection, nev
 							parts = append(parts, part)
 						}
 						all, err = v.scopeAsOf(selection.Snapshot, all, row.Slug, strings.TrimSuffix(v.absolute(folder), "/"), in.Of(part))
-						all[len(all)-1].Only = one.Only
+						if err == nil {
+							all[len(all)-1].Only = one.Only
+						}
 					}
 				}
 			}

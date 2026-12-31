@@ -136,7 +136,7 @@ type unassignedMade struct {
 //
 // Overview asks for them again and again, and there can be a folder for each item. So the
 // answer is kept until a scan begins or ends, or somebody changes the folders of the
-// collections, what is left out or what is mounted.
+// collections, what is left out, also by its name, or what is mounted.
 func (c *Collections) Unassigned(ctx context.Context) (Unassigned, error) {
 	places, err := c.folders.Places(ctx)
 	if err != nil {
@@ -161,7 +161,7 @@ func (c *Collections) Unassigned(ctx context.Context) (Unassigned, error) {
 		for _, f := range layout.sources {
 			fmt.Fprintf(&key, "\n%d %t %d %s", f.Collection, f.IncludeSubfolders, f.Scan, f.Path)
 		}
-		fmt.Fprintf(&key, "\n%q", layout.excluded)
+		fmt.Fprintf(&key, "\n%q\n%q", layout.excluded, layout.Patterns())
 		for _, p := range places {
 			fmt.Fprintf(&key, "\n%q", p.Path)
 		}

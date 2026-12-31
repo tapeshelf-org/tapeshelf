@@ -721,3 +721,107 @@ func TestLostWhileTheJobWaits(t *testing.T) {
 		r.asks(id, second)
 	})
 }
+
+// After an interruption, a file that somebody else has under the name does not count as the one that
+// comes back.
+func TestAnotherFileAfterAnInterruption(t *testing.T) {
+	t.Parallel()
+	const name = "back/g/one/a"
+	for _, tt := range []struct {
+		moment  string
+		how     storage.Conflict
+		deletes bool // somebody deletes the temporary file before the next start
+		want    map[string]string
+		says    string
+	}{
+		{"ready", storage.Rename, true, map[string]string{name: "old", name + ".restored": "new"}, "1 of them got another name"},
+		{"ready", storage.Overwrite, true, map[string]string{name: "new"}, "1 file was restored"},
+		{"ready", storage.Skip, true, map[string]string{name: "old"}, "1 was left out"},
+		{"ready", storage.Skip, false, map[string]string{name: "old"}, "1 was left out"},
+		{"named", storage.Rename, false, map[string]string{name: "old", name + ".restored": "new"}, "1 of them got another name"},
+		{"named", storage.Overwrite, false, map[string]string{name: "new"}, "1 file was restored"},
+	} {
+		t.Run(fmt.Sprintf("%s, %s, deleted %v", tt.moment, tt.how, tt.deletes), func(t *testing.T) {
+			with(t, func(t *testing.T, r *rig) {
+				r.put("g/one/a", 700)
+				g := r.collect("g")
+				r.scan()
+				tp, _ := r.tape(g, 1, 1, func(h *hand) { h.files("g/one/a") })
+				r.insert(tp)
+				held := make(chan func(), 1)
+				r.onReached(func(ctx context.Context, moment string) error {
+					if moment == "ready" { // it comes while the job reads
+						r.write(name, noise("another one", 700), day)
+					}
+					if moment == tt.moment {
+						held <- r.crash()
+						<-ctx.Done()
+						return ctx.Err()
+					}
+					return nil
+				})
+				id := r.queue(object{"files": r.selected("g/one/a"), "to": r.path("back"), "on_conflict": tt.how})
+				for len(held) == 0 {
+					r.wait(50 * time.Millisecond)
+				}
+				r.onReached(nil)
+				if tt.deletes {
+					r.must(os.Remove(r.path(storage.Temporary(name, id, 1))))
+				}
+				(<-held)()
+				r.until(id, job.Done)
+				r.says(id, tt.says)
+				want := map[string]string{}
+				for file, is := range tt.want {
+					want[file] = map[string]string{"old": string(noise("another one", 700)), "new": string(r.content("g/one/a"))}[is]
+				}
+				got := map[string]string{}
+				entries, err := os.ReadDir(r.path("back/g/one"))
+				r.must(err)
+				for _, e := range entries {
+					content, err := os.ReadFile(r.path("back/g/one/" + e.Name()))
+					r.must(err)
+					got["back/g/one/"+e.Name()] = string(content)
+				}
+				if !maps.Equal(got, want) {
+					t.Errorf("there are %q, want %q", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
+				}
+			})
+		})
+	}
+}
+
+// A catalog from a tape can have names that no file can have. The log says which files these are.
+func TestNamesThatNoFileCanHave(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/a", 700)
+		g := r.collect("g")
+		r.scan()
+		long, content := strings.Repeat("x", 300), noise("long", 800)
+		scan, err := r.catalog.StartScan(t.Context(), time.Now())
+		r.must(err)
+		_, err = r.catalog.RecordScan(t.Context(), catalog.Batch{Scan: scan, Collection: 1, Found: []catalog.Found{
+			{Path: "g/one/" + long, Item: "g/one", Size: 800, ModTime: day, SHA256: new(catalog.SHA256(sha256.Sum256(content)))},
+		}})
+		r.must(err)
+		tp, _ := r.tape(g, 1, 1, func(h *hand) {
+			h.files("g/one/a")
+			h.put("g/one/long", content)
+			h.entries = append(h.entries, catalog.Written{Size: 800, Content: &catalog.WrittenContent{
+				File: r.known("g/one/" + long).ID, Size: 800, ModTime: day, SHA256: sha256.Sum256(content),
+			}})
+		})
+		r.insert(tp)
+		before := r.tree()
+		refused := "/" + long + "” could not be written, because no file can have this name there."
+
+		id := r.queue(object{"folders": []object{{"collection": g, "path": r.path("g")}}, "to": r.path("back")})
+		r.until(id, job.Done)
+		r.wantNew(before, below("back", "g/one/a"))
+		r.says(id, refused, "1 could not be written.")
+
+		id = r.queue(object{"files": r.selected("g/one/" + long), "to": r.path("alone")})
+		r.until(id, job.Failed)
+		r.says(id, refused, "None of the files could be restored. The log of the job says why.")
+	})
+}

@@ -146,12 +146,16 @@ func (w *work) lost(ctx context.Context, f *incoming, why string) error {
 	return w.tell(w.c.Result.Unreadable, "“%s” could not be restored: %s.", shown(f.row.Path), why)
 }
 
+func noneRestored() error {
+	return fault.New(fault.Conflict, "None of the files could be restored. The log of the job says why.")
+}
+
 // result says what came of the job.
 func (w *work) result() (job.Outcome, error) {
 	r := &w.c.Result
 	to := path.Join(w.StorageDir, w.c.To)
 	if r.Restored.Files == 0 && r.Skipped == 0 {
-		return job.Outcome{}, fault.New(fault.Conflict, "None of the files could be restored. The log of the job says why.")
+		return job.Outcome{}, noneRestored()
 	}
 	text := fmt.Sprintf("%s restored to %s.", count(r.Restored.Files, "file was", "files were"), to)
 	for _, left := range []struct {

@@ -50,7 +50,8 @@
 //
 //	Hand    these files get their content now    after an interruption: delete what is there
 //	Ready   all of them are complete             after an interruption: those that have no
-//	                                             temporary file any more have their name
+//	                                             temporary file any more have their name, if
+//	                                             their content is there. Others are read again
 //
 // So a file comes back once, and the job goes on after the last batch. Of a file in parts,
 // the parts that were read stay under the temporary name until the last one is there.
@@ -179,6 +180,7 @@ type Folders interface {
 	Remove(ctx context.Context, at storage.Place, temporary string) error
 	Exists(ctx context.Context, at storage.Place, file string) (bool, error)
 	Settle(ctx context.Context, at storage.Place, temporary, name string, how storage.Conflict) (string, error)
+	Settled(ctx context.Context, at storage.Place, name string, size int64, content [32]byte, how storage.Conflict) (string, error)
 	SyncFolder(ctx context.Context, at storage.Place, file string) error
 }
 

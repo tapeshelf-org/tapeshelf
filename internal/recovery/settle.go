@@ -27,14 +27,15 @@ func Settle(ctx context.Context, c Config) error {
 	if err != nil {
 		return err
 	}
-	if p == inUse || p == fresh {
-		return r.removeAll()
-	}
-	if err := tidy(c.DataDir); err != nil {
+	job, err := r.working(ctx)
+	if err != nil {
 		return err
 	}
-	job, err := r.working(ctx)
-	if err != nil || job != 0 {
+	if job == 0 && (p == inUse || p == fresh) {
+		return r.removeAll()
+	}
+	// A job that goes on needs what it has read, also to add a tape to the catalog in use.
+	if err := tidy(c.DataDir); err != nil || job != 0 {
 		return err
 	}
 	prepared, err := r.prepared()

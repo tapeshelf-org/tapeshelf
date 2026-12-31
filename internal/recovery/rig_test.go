@@ -87,9 +87,11 @@ type guard struct {
 	onMount func() // is called once, before the next mount
 	// onCreate is called once, before the next file of the NAS is written to a tape.
 	onCreate func()
+	// onUnmount is called once, before the next volume is unmounted.
+	onUnmount func()
 }
 
-// watched is a volume with onCreate.
+// watched is a volume with onCreate and onUnmount.
 type watched struct {
 	tape.Volume
 	g *guard
@@ -104,6 +106,14 @@ func (v *watched) Create(ctx context.Context, name string, modTime time.Time) (t
 		f()
 	}
 	return v.Volume.Create(ctx, name, modTime)
+}
+
+func (v *watched) Unmount() error {
+	if f := v.g.onUnmount; f != nil {
+		v.g.onUnmount = nil
+		f()
+	}
+	return v.Volume.Unmount()
 }
 
 func (g *guard) check(what string, harmless bool) {
@@ -131,7 +141,7 @@ func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 		f()
 	}
 	v, err := g.Drive.Mount(ctx, mode)
-	if err != nil || g.onCreate == nil {
+	if err != nil || g.onCreate == nil && g.onUnmount == nil {
 		return v, err
 	}
 	return &watched{v, g}, nil

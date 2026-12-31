@@ -26,6 +26,7 @@ type server struct {
 	revoked atomic.Bool   // nobody is allowed any more
 	conns   chan net.Conn // to the server
 	ended   atomic.Int32  // streams
+	load    func()        // is called before a stream makes its messages, if it is not nil
 }
 
 func withServer(t *testing.T, test func(s *server)) {
@@ -41,6 +42,9 @@ func withServer(t *testing.T, test func(s *server)) {
 		})
 		h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			streams.Serve(w, r, func(waiting []events.Message) []Message {
+				if s.load != nil {
+					s.load()
+				}
 				var all []Message
 				for _, m := range waiting {
 					all = append(all, Message{ID: m.ID, Name: m.Event.Name(), Data: fmt.Sprint(m.Event)})
@@ -176,6 +180,43 @@ func TestHeartbeats(t *testing.T) {
 		c.expect("end")
 		if waited := time.Since(start); waited != 3*heartbeatInterval {
 			t.Errorf("the stream of a revoked token ended after %v, want %v", waited, 3*heartbeatInterval)
+		}
+	})
+}
+
+// A client takes a stream for dead that says nothing for a minute, and what it shows can take
+// longer than that to load.
+func TestHeartbeatsWhileItLoads(t *testing.T) {
+	withServer(t, func(s *server) {
+		s.load = func() { time.Sleep(2*heartbeatInterval + time.Second) }
+		start, id := time.Now(), s.bus.LastID()
+		c := s.connect(fmt.Sprint(id))
+		c.expect(heartbeatOf(id))
+		s.bus.Publish(events.JobUpdated{Job: 57})
+		// Whoever connects again now has not seen the event.
+		c.expect(heartbeatOf(id))
+		c.expect(heartbeatOf(id))
+		if waited := time.Since(start); waited != 2*heartbeatInterval {
+			t.Errorf("two heartbeats came within %v, want %v", waited, 2*heartbeatInterval)
+		}
+		c.expect(fmt.Sprintf("event: job.updated\nid: %d\ndata: {57}\n", id+1))
+		c.expect(heartbeatOf(id + 1))
+
+		s.bus.Publish(events.JobUpdated{Job: 58})
+		s.revoked.Store(true)
+		c.expect("end") // without the message
+	})
+}
+
+// An error in the code ends one stream, as it does for every other request, and not the program.
+func TestPanicWhileItLoads(t *testing.T) {
+	withServer(t, func(s *server) {
+		s.load = func() { panic(http.ErrAbortHandler) }
+		c := s.connect(fmt.Sprint(s.bus.LastID()))
+		c.next()
+		s.bus.Publish(events.JobUpdated{Job: 57})
+		if line, err := c.lines.ReadString('\n'); err == nil {
+			t.Errorf("the stream goes on with %q", line)
 		}
 	})
 }

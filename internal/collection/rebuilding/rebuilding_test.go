@@ -1,6 +1,7 @@
 package rebuilding
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -14,12 +15,14 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/copying"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
@@ -164,6 +167,62 @@ func TestAnotherPathOnTheNAS(t *testing.T) {
 		r.insert(r.tape("T001"))
 		r.done(id)
 		r.wantOn("T002")
+	})
+}
+
+// The catalog fails for a moment while the job reads. That says nothing about the file, so the job
+// stops, and "Resume" reads the file from the same source.
+func TestTheCatalogFails(t *testing.T) {
+	t.Parallel()
+	const stopped = "tapeshelf could not store how far the job is"
+	t.Run("while a file comes from the NAS", func(t *testing.T) {
+		with(t, func(t *testing.T, r *rig) {
+			r.must(r.tape("T001").Corrupt("a/2", 0))
+			r.mark("T101", library.Lost)
+			r.suspect("T001")
+			works := r.kind.Settings
+			r.kind.Settings = func(context.Context) (config.Settings, error) {
+				return config.Settings{}, errors.New("the database is locked")
+			}
+			id, err := r.queue(Request{Tape: "T001"})
+			r.must(err)
+			r.insert(r.tape("T001"))
+			r.until(id, func(j *job.Job) bool { return j.State == job.Stopped })
+			r.wantSays(id, stopped)
+			r.kind.Settings = works
+			_, err = r.engine.Resume(t.Context(), id)
+			r.must(err)
+			r.done(id)
+			r.wantOn("T002")
+		})
+	})
+	t.Run("while a file comes from a tape", func(t *testing.T) {
+		with(t, func(t *testing.T, r *rig) {
+			r.deletes(packed...)
+			r.mark("T001", library.Lost)
+			// The pack cannot be taken as a whole, so its files come one by one.
+			r.must(r.tape("T101").Corrupt("b/pack-0001.tar", 40_000))
+			works, broken := r.kind.Store, storetest.New(t)
+			r.must(broken.Close())
+			r.opens = func(name string) {
+				if strings.HasSuffix(name, ".tar") {
+					r.opens = func(string) {}
+					r.kind.Store = broken
+				}
+			}
+			id, err := r.queue(Request{Tape: "T001", WaitForCopy: true})
+			r.must(err)
+			r.waitsFor(id, "T101")
+			r.insert(r.tape("T101"))
+			r.until(id, func(j *job.Job) bool { return j.State == job.Stopped })
+			r.wantSays(id, stopped)
+			r.kind.Store = works
+			_, err = r.engine.Resume(t.Context(), id)
+			r.must(err)
+			r.done(id)
+			r.wantSays(id, "1 file on T101 could not be read") // the one that is damaged
+			r.wantOn("T002", "b/two")
+		})
 	})
 }
 

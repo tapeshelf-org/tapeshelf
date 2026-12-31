@@ -3,6 +3,7 @@ package restoring
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/filemeta/filemetatest"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
@@ -1018,6 +1021,65 @@ func TestAsOfWithAWrongClock(t *testing.T) {
 		for at, files := range map[time.Time]int64{first.at: 1, second: 2, time.Now(): 2} {
 			if p := r.plan(r.folderOf("d", at)); p.Files != files {
 				t.Errorf("as of %v, there are %d files of the snapshot of %v, want %d", at, p.Files, p.AsOf, files)
+			}
+		}
+	})
+}
+
+// leaving is the context of a request whose user leaves at the nth time that the store looks, which it
+// does before each query.
+type leaving struct {
+	context.Context
+	left  *atomic.Int64
+	leave func()
+}
+
+func (l leaving) Err() error {
+	if l.left.Add(-1) == 0 {
+		l.leave()
+	}
+	return l.Context.Err()
+}
+
+// Somebody can leave a page at any moment, and then the answer is an error.
+func TestLeavesWhileItLoads(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		_, all := r.versions()
+		r.write("d/app/main.go", noise("waits for a tape", 990), day) // the catalog looks for the job of such a file
+		r.scan()
+		var ask Request
+		r.must(json.Unmarshal(r.spec(r.folderOf("d", all[0].at)).Params, &ask))
+		selection := ask.Selection()
+		snapshot, err := r.collections.SnapshotAt(t.Context(), selection, *ask.AsOf)
+		r.must(err)
+		selection.Snapshot = snapshot.ID
+		for name, load := range map[string]func(context.Context) error{
+			"a folder of a snapshot": func(ctx context.Context) error {
+				_, err := r.collections.SelectedAsOf(ctx, selection, func(library.Tape) bool { return false }, func(a, b library.Tape) int { return 0 })
+				return err
+			},
+			"the files of a tape": func(ctx context.Context) error {
+				_, err := r.collections.TapeFiles(ctx, "T001", "", true, paging.Request{Limit: 10})
+				return err
+			},
+		} {
+			failed := 0
+			for n := int64(1); ; n++ {
+				ctx, cancel := context.WithCancel(t.Context())
+				left := &atomic.Int64{}
+				left.Store(n)
+				err := load(leaving{ctx, left, cancel})
+				cancel()
+				if left.Load() > 0 {
+					r.must(err) // nobody has left
+					break
+				}
+				if err != nil {
+					failed++
+				}
+			}
+			if failed == 0 {
+				t.Errorf("%s: no attempt has failed", name)
 			}
 		}
 	})

@@ -59,7 +59,25 @@ func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 	if mode != tape.ReadOnly && slices.Contains(g.r.old, g.r.inside) {
 		g.r.t.Error("the job mounts an old tape so that it can change")
 	}
-	return g.Drive.Mount(ctx, mode)
+	v, err := g.Drive.Mount(ctx, mode)
+	if err != nil || g.r.opens == nil {
+		return v, err
+	}
+	return opening{v, g.r}, nil
+}
+
+// opening is a volume that calls rig.opens.
+type opening struct {
+	tape.Volume
+	r *rig
+}
+
+// Unwrap lets tape.As find what is inside.
+func (v opening) Unwrap() tape.Volume { return v.Volume }
+
+func (v opening) Open(ctx context.Context, name string, offset, length int64) (io.ReadCloser, error) {
+	v.r.opens(name)
+	return v.Volume.Open(ctx, name, offset, length)
 }
 
 func (g *guard) Format(ctx context.Context, o tape.FormatOptions) error {
@@ -92,6 +110,7 @@ type rig struct {
 	spool   *jobtest.SpooledDrive // around the drive that writes, or nil
 	calls   *jobtest.InUse        // looks at the job around every call of Step, if it is not nil
 	after   func(step string)     // is called after every call of Step without an error, if it is not nil
+	opens   func(name string)     // is called before a file of a tape is opened, if it is not nil at the mount
 	*server
 }
 

@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -632,6 +633,53 @@ func (f *Folders) Settle(ctx context.Context, at Place, temporary, name string, 
 	})
 }
 
+// Settled returns the name that Settle has given a file before an interruption: the first one of
+// those that it tries under which a file has this content. The error matches fs.ErrNotExist if there
+// is none, because somebody has deleted the file, or it was left out.
+func (f *Folders) Settled(ctx context.Context, at Place, name string, size int64, content [32]byte, how Conflict) (string, error) {
+	for i := range maxTries {
+		as := path.Join(path.Dir(name), numbered(path.Base(name), i))
+		same, err := f.has(ctx, at, as, size, content)
+		if same || err != nil {
+			return as, err
+		}
+		if how == Skip {
+			break
+		}
+	}
+	return "", &fs.PathError{Op: "find", Path: name, Err: fs.ErrNotExist}
+}
+
+// has says whether a file has a content. One that cannot be read counts as another one.
+func (f *Folders) has(ctx context.Context, at Place, file string, size int64, content [32]byte) (bool, error) {
+	n, err := f.newFile(ctx, at, file, nil, unix.O_RDONLY, 0)
+	if errors.Is(err, fs.ErrPermission) || errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENXIO) || errors.Is(err, unix.EOPNOTSUPP) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer n.Close()
+	var info fs.FileInfo
+	err = n.do(ctx, scanLimit, func() (err error) { info, err = n.file.Stat(); return err })
+	if err != nil || !info.Mode().IsRegular() || info.Size() != size {
+		return false, err
+	}
+	hash, block := sha256.New(), make([]byte, 1<<20)
+	for read := int64(0); read < size; {
+		got, err := n.ReadAt(ctx, block, read)
+		if got == 0 && err != io.EOF {
+			return false, err
+		}
+		if got == 0 {
+			return false, nil // it has become shorter
+		}
+		hash.Write(block[:got])
+		read += int64(got)
+	}
+	return [32]byte(hash.Sum(nil)) == content, nil
+}
+
 // maxTries is how many names are tried for one file.
 const maxTries = 10000
 
@@ -664,8 +712,11 @@ func renameNew(dir int, from, to string) error {
 	return err
 }
 
-// link is a variable for tests, as noReplace is.
-var link = unix.Linkat
+// link and rename are variables for tests, as noReplace is.
+var (
+	link   = unix.Linkat
+	rename = unix.Renameat
+)
 
 // linkNew is renameNew for a file system that cannot do that in one step. A name that is in
 // use is safe here too.
@@ -695,7 +746,12 @@ func linkNew(dir int, from, to string) error {
 	if now.Dev != mine.Dev || now.Ino != mine.Ino || now.Size != 0 {
 		return unix.EEXIST // somebody else has taken it since
 	}
-	return unix.Renameat(dir, from, dir, to)
+	err = rename(dir, from, dir, to)
+	// The empty file must not stay. It is still the one from above if nobody has touched it since.
+	if err != nil && lstat(dir, to, &now) == nil && now.Dev == mine.Dev && now.Ino == mine.Ino && now.Size == 0 {
+		err = errors.Join(err, unix.Unlinkat(dir, to, 0))
+	}
+	return err
 }
 
 // cannot says whether an error means that the file system does not know the call.

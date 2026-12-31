@@ -281,12 +281,14 @@ func (w *work) diskError(ctx context.Context, file string, at storage.Place, err
 	return stopError{"Nothing can be written to " + path.Join(w.StorageDir, shown(path.Dir(file))) + ". Look at the disk or the share, then resume the job."}
 }
 
+const noSuchName = "no file can have this name there"
+
 // refusedBecause is the rest of "“x” could not be written, because …" for a reason that
 // concerns only this file, or "".
 func refusedBecause(err error) string {
 	switch storage.WhyNot(err) {
 	case storage.BadName:
-		return "no file can have this name there"
+		return noSuchName
 	case storage.InTheWay:
 		return "a file or a link is where one of its folders would be"
 	case storage.TooLarge:

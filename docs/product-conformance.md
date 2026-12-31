@@ -901,7 +901,7 @@ As of December 31, 2026: 1597 decisions; 1573 with a test, 24 not testable here;
 | Folders have the time of the restore, because nothing knows their old one. | Not testable here: neither the catalog nor a tape has a field for it |
 | Never into or around a collection folder, outside storage, through a link, or to an unmounted or read-only share. | `internal/collection/restoring` `TestRefused`, `TestShareIsGone`, `TestLinkOnTheWay` |
 | Never into the folder of the catalog backups. | `internal/collection/restoring` `TestRefused` (cases "the folder of the backups", "in the folder of backups") |
-| A file gets its name only when complete; temporary names are invisible to scans; a cancel deletes partial files. | `internal/collection/restoring` `TestInterrupted`, `TestCancelAndPause`, `TestCancelAfterACrash`; `internal/storage` `TestTemporaryFilesAreNotListed`; `test/e2e` `TestRestoreFromTwoTapes` (a power cut, after which each file comes once) |
+| A file gets its name only when complete; temporary names are invisible to scans; a cancel deletes partial files. | `internal/collection/restoring` `TestInterrupted`, `TestAnotherFileAfterAnInterruption`, `TestCancelAndPause`, `TestCancelAfterACrash`; `internal/storage` `TestTemporaryFilesAreNotListed`; `test/e2e` `TestRestoreFromTwoTapes` (a power cut, after which each file comes once) |
 | What one tape cannot give comes from another; the rest comes back; the job fails only if nothing came back. | `internal/collection/restoring` `TestUnreadable`, `TestUnreadablePart`, `TestNothingIsReadable` |
 | The log names at most the first 100 unreadable files. | `internal/collection/restoring` `TestManyUnreadable` |
 | Tapes are only read: a tape that needs a repair is ejected and asked for with its tab closed. | `internal/collection/restoring` `TestTapeThatNeedsARepair` |
@@ -1343,7 +1343,7 @@ As of December 31, 2026: 1597 decisions; 1573 with a test, 24 not testable here;
 | shoutrrr URL parameters that turn off certificate checks have no effect for HTTP services. | `internal/notify` `TestShoutrrrCannotDisableCertificateChecks` |
 | `TAPESHELF_TRUSTED_PROXY` must name the proxy alone, never a whole network; a network is accepted, but the log at every start and Settings › Access & API warn about it. | `internal/config` `TestAProxyNetworkIsAcceptedButNamed`; `internal/access` `TestAnnounce` (the log at every start); `internal/web/pages/settings` `TestAProxyNetworkIsNamed` and `test/golden/pages/settings/access-network.html` (Settings › Access & API) |
 | The event streams send `X-Accel-Buffering: no`. | `internal/eventstream` `TestContinuing` |
-| The event streams send something every 25 seconds. | `internal/eventstream` `TestHeartbeats` |
+| The event streams send something every 25 seconds. | `internal/eventstream` `TestHeartbeats`, `TestHeartbeatsWhileItLoads` |
 | Compression, HTTP/2 and timeouts of nginx and Traefik, and the example for Caddy. | Not testable here: configuration of the reverse proxy, tried by hand for `docs/install.md` |
 | If updates are held back, the page says after a minute that it may be out of date. | `test/browser` `TestSilentConnection` |
 | When the sign-in expires and the stream ends, the page keeps its content and continues after the next sign-in. | `test/browser` `TestRefused` |

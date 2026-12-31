@@ -115,6 +115,32 @@ func (s *Streams) Serve(w http.ResponseWriter, r *http.Request, convert func(wai
 	}
 	heartbeat := time.NewTicker(heartbeatInterval)
 	defer heartbeat.Stop()
+	beat := func() bool { return s.allowed(r.Context()) == nil && send(heartbeatAfter(last)) }
+	// load calls convert, which can take longer than a client waits for a sign of life. So another
+	// goroutine sends the heartbeats meanwhile, and it has ended when load returns: only one of the two
+	// ever writes. ok is false if the stream has to end.
+	load := func(waiting []events.Message) (messages []Message, ok bool) {
+		loaded, ended := make(chan struct{}), make(chan bool, 1)
+		go func() {
+			for {
+				select {
+				case <-heartbeat.C:
+					if !beat() {
+						ended <- false
+						return
+					}
+				case <-loaded:
+					ended <- true
+					return
+				}
+			}
+		}()
+		defer func() { // also if convert panics
+			close(loaded)
+			ok = <-ended
+		}()
+		return convert(waiting), true
+	}
 	for {
 		select {
 		case m, ok := <-sub.C:
@@ -125,14 +151,18 @@ func (s *Streams) Serve(w http.ResponseWriter, r *http.Request, convert func(wai
 			for len(sub.C) > 0 { // nobody else receives, so this never waits
 				waiting = append(waiting, <-sub.C)
 			}
-			for _, m := range convert(waiting) {
+			messages, ok := load(waiting)
+			if !ok {
+				return
+			}
+			for _, m := range messages {
 				if !send(m) {
 					return
 				}
 			}
 			last = waiting[len(waiting)-1].ID
 		case <-heartbeat.C:
-			if s.allowed(r.Context()) != nil || !send(heartbeatAfter(last)) {
+			if !beat() {
 				return
 			}
 		case <-r.Context().Done():

@@ -73,6 +73,9 @@ type fragment struct {
 type rendering struct {
 	html  string
 	state uint64 // it has everything up to the event with this id
+	// failed means that html is the message about an error which says nothing about the fragment, such as
+	// one of the database.
+	failed bool
 }
 
 // Live has the fragments of all pages. Add all of them before the first request;
@@ -146,7 +149,7 @@ func (l *Live) Add(id string, scope access.Scope, load Load, on ...events.Event)
 //
 // Pages with the same argument do not share their rendering in the stream, because
 // nobody knows how many arguments there are. So load must be quick, or rare: its page gets
-// nothing else while it runs.
+// only heartbeats while it runs.
 func (l *Live) AddFor(name string, scope access.Scope, load LoadFor, on ...events.Event) {
 	l.add(&fragment{id: name, scope: scope, loadFor: load}, on)
 }
@@ -443,6 +446,7 @@ func (l *Live) Events(w http.ResponseWriter, r *http.Request) {
 		}
 		shown = append(shown, f)
 	}
+	failed := map[string]bool{} // the fragments that could not be loaded the last time
 	l.streams.Serve(w, r, func(waiting []events.Message) []eventstream.Message {
 		var html strings.Builder
 		for _, f := range shown {
@@ -454,8 +458,14 @@ func (l *Live) Events(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			part := l.current(r, f, newest)
+			// What the page has is better than a message about something that can be over at once. So the
+			// page loads itself again, and shows the message only if that fails too.
+			again := failed[f.id]
+			if failed[f.id] = part.failed; part.failed && !again {
+				return []eventstream.Message{eventstream.StaleMessage}
+			}
 			// It writes to memory, and neither part of it can fail.
-			render.Partial(f.id, templ.Raw(part)).Render(context.WithoutCancel(r.Context()), &html)
+			render.Partial(f.id, templ.Raw(part.html)).Render(context.WithoutCancel(r.Context()), &html)
 		}
 		if html.Len() == 0 {
 			return nil
@@ -478,7 +488,7 @@ func (f *fragment) lastChange(waiting []events.Message) uint64 {
 
 // current returns the fragment as it was after the event needed or later. Pages that wait
 // for the same event share one rendering, unless their callers may do different things.
-func (l *Live) current(r *http.Request, f *fragment, needed uint64) string {
+func (l *Live) current(r *http.Request, f *fragment, needed uint64) rendering {
 	caller, _ := access.From(r.Context()) // Events has checked it
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -491,9 +501,13 @@ func (l *Live) current(r *http.Request, f *fragment, needed uint64) string {
 		ctx, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
 		state := l.streams.LastID() // before loading, as for a page
-		var b strings.Builder
-		l.component(r.WithContext(ctx), f).Render(context.WithoutCancel(ctx), &b)
-		f.newest[caller.Scope] = rendering{b.String(), state}
+		html, err := f.make(ctx)
+		if err != nil {
+			var b strings.Builder
+			l.render.LoadFailed(r.WithContext(ctx), f.id, err).Render(context.WithoutCancel(ctx), &b)
+			html = b.String()
+		}
+		f.newest[caller.Scope] = rendering{html, state, err != nil && app.Explain(err).Code == fault.Internal}
 	}
-	return f.newest[caller.Scope].html
+	return f.newest[caller.Scope]
 }

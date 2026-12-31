@@ -624,13 +624,21 @@ func (r *reader) one(ctx context.Context, f onTape) error {
 	return r.came(ctx, err)
 }
 
+// ours says whether an error is one of the staging folder or of the catalog. It says nothing about the
+// file that was read, or about its source.
+func ours(err error) bool {
+	_, folder := errors.AsType[relay.FolderError](err)
+	_, store := errors.AsType[relay.StoreError](err)
+	return folder || store
+}
+
 // came says what to do after a file.
 func (r *reader) came(ctx context.Context, err error) error {
 	if err == nil {
 		r.inRow = 0
 		return nil
 	}
-	if _, folder := errors.AsType[relay.FolderError](err); folder || ctx.Err() != nil || tape.IsFinal(err) {
+	if ours(err) || ctx.Err() != nil || tape.IsFinal(err) {
 		return err
 	}
 	if errors.Is(err, pipeline.ErrMismatch) {

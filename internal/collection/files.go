@@ -408,12 +408,15 @@ func (v files) tapeInOrder(tape library.Tape, folder string, page paging.Request
 		found[i] = e.File
 	}
 	shown, err := v.all(found)
+	if err != nil {
+		return result, err
+	}
 	result.Next = list.Next
 	for i, e := range list.Items {
 		at := v.location(e.Location)
 		result.Items = append(result.Items, OnTapeEntry{Entry: Entry{File: &shown[i]}, Version: e.N, Location: &at})
 	}
-	return result, err
+	return result, nil
 }
 
 // File returns a file with all its versions and where they are.

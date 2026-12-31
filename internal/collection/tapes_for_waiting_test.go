@@ -168,4 +168,9 @@ func TestUnassigned(t *testing.T) {
 	want("without one that is left out", "")
 	l.seen([]catalog.FolderStats{stat("", 5), stat("games", 4), stat("letters", 1)})
 	want("after another scan", " letters")
+	l.seen([]catalog.FolderStats{stat("", 9), stat("games", 4), stat("letters", 1), stat("cache", 4)})
+	want("with a folder of a program", " cache letters")
+	_, err = l.SetPatterns(t.Context(), []string{"cache/"})
+	l.must(err)
+	want("without the names that are left out", " letters")
 }

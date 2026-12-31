@@ -289,14 +289,25 @@ func TestScope(t *testing.T) {
 
 func TestErrors(t *testing.T) {
 	s := newSite(t)
-	stream := s.stream(reader, "tapes-list")
+	stream, other := s.stream(reader, "tapes-list"), s.stream(reader, "tapes-list")
 	s.err = errors.New("the disk is gone")
 	s.bus.Publish(events.QueueChanged{})
-	if got := s.next(stream); !strings.Contains(got, `<div id="tapes-list" class="error" role="alert">`) || strings.Contains(got, "disk") {
-		t.Errorf("the stream has %s, want a general message in the place of the fragment", got)
+	// What the page has stays there, and the page loads itself again.
+	for _, one := range []*bufio.Reader{stream, other} {
+		if got := s.next(one); got != "event: stale\ndata: {}\n" {
+			t.Errorf("after the first error, the stream has %s, want that the page is out of date", got)
+		}
+	}
+	if n := s.loads.Load(); n != 1 {
+		t.Errorf("two pages have tried to load the fragment %d times, want once", n)
 	}
 	if n := strings.Count(s.log.String(), "the disk is gone"); n != 1 {
 		t.Errorf("the log has the reason %d times, want once:\n%s", n, s.log.String())
+	}
+	s.bus.Publish(events.QueueChanged{})
+	s.next(other)
+	if got := s.next(stream); !strings.Contains(got, `<div id="tapes-list" class="error" role="alert">`) || strings.Contains(got, "disk") {
+		t.Errorf("the stream has %s, want a general message in the place of the fragment", got)
 	}
 	if got := s.get(reader, "tapes-list"); got.Code != http.StatusInternalServerError {
 		t.Errorf("GET answers with %d %s", got.Code, got.Body)
@@ -311,6 +322,12 @@ func TestErrors(t *testing.T) {
 	s.bus.Publish(events.QueueChanged{})
 	if got := s.next(stream); !strings.Contains(got, "loaded") {
 		t.Errorf("the next update is %s, want the fragment", got)
+	}
+	// This one is about what the page shows, and loading it again would not help.
+	s.err = fault.New(fault.NotFound, "There is no tape T007 any more.")
+	s.bus.Publish(events.QueueChanged{})
+	if got := s.next(stream); !strings.Contains(got, `class="error"`) || !strings.Contains(got, "There is no tape T007 any more.") {
+		t.Errorf("the stream has %s, want the message", got)
 	}
 	if got := s.get(reader, "tapes-nothing"); got.Code != http.StatusNotFound {
 		t.Errorf("GET of an unknown fragment answers with %d", got.Code)

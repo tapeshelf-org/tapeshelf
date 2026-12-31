@@ -342,3 +342,35 @@ func TestNothingChangesAfterAPowerCut(t *testing.T) {
 		t.Errorf("after the cut, there are %q, want %q", now, was)
 	}
 }
+
+// Without links, a name is taken with an empty file first. If the file cannot come there, nothing with
+// that name stays, and nothing of somebody else goes.
+//
+// Not parallel: it changes variables of the package.
+func TestNoEmptyFileStays(t *testing.T) {
+	defer func(a func(int, string, string) error, b func(int, string, int, string, int) error, c func(int, string, int, string) error) {
+		noReplace, link, rename = a, b, c
+	}(noReplace, link, rename)
+	noReplace = func(int, string, string) error { return unix.EINVAL }
+	link = func(int, string, int, string, int) error { return unix.EPERM }
+	for name, tt := range map[string]struct {
+		meanwhile func(root string) error
+		want      []string
+	}{
+		"it fails":                     {func(string) error { return nil }, []string{Temporary("a", 7, 1) + "=new"}},
+		"somebody has written into it": {func(root string) error { return os.WriteFile(root+"/a", []byte("other"), 0o600) }, []string{Temporary("a", 7, 1) + "=new", "a=other"}},
+		"somebody has put another one there": {func(root string) error {
+			return errors.Join(os.WriteFile(root+"/b", nil, 0o600), os.Rename(root+"/b", root+"/a"))
+		}, []string{Temporary("a", 7, 1) + "=new", "a="}},
+	} {
+		root := t.TempDir()
+		rename = func(int, string, int, string) error { return errors.Join(tt.meanwhile(root), unix.EIO) }
+		f, at := realFolders(t, root)
+		if _, err := bring(t, f, at, "a", "new", Rename); !errors.Is(err, unix.EIO) {
+			t.Errorf("%s: %v, want the error of the rename", name, err)
+		}
+		if got := below(t, root); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: there are %q, want %q", name, got, tt.want)
+		}
+	}
+}

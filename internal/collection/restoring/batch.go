@@ -659,13 +659,10 @@ func (w *work) publish(ctx context.Context, after bool) error {
 		as, err := w.Folders.Settle(ctx, at, storage.Temporary(row.Path, w.run.ID, r.N), row.Path, w.r.OnConflict)
 		if errors.Is(err, fs.ErrNotExist) {
 			// It has its name, or somebody has deleted it. Then it is read again.
-			exists := false
 			if after {
-				exists, err = w.Folders.Exists(ctx, at, row.Path)
+				as, err = w.Folders.Settled(ctx, at, row.Path, r.Size, [32]byte(row.Sha256), w.r.OnConflict)
 			}
-			if exists {
-				as, err = row.Path, nil
-			} else if err == nil || errors.Is(err, fs.ErrNotExist) {
+			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
 		}
