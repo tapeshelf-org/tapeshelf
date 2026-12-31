@@ -461,7 +461,11 @@ func TestPauseCancelAndRestart(t *testing.T) {
 	t.Parallel()
 	for _, what := range []string{"pause", "cancel", "restart"} {
 		t.Run(what, func(t *testing.T) {
-			play(t, setup{}, func(t *testing.T, s *scenario) {
+			with := setup{}
+			if what == "restart" {
+				with.speed = 7 // so that an unmount takes more than 5 seconds, which is all that a job without a tape gets
+			}
+			play(t, with, func(t *testing.T, s *scenario) {
 				s.nas.games("games", 5)
 				games := s.collectSmall("PS5", collection.Archive, "games")
 				s.scan()
@@ -478,6 +482,10 @@ func TestPauseCancelAndRestart(t *testing.T) {
 					s.wait(job, "cancelled")
 				case "restart":
 					s.restart()
+					// LTFS had the time to unmount the tape, which takes longer than a job without one gets.
+					if log := s.log.String(); strings.Contains(log, "continues from its last checkpoint") || !strings.Contains(log, "waiting until LTFS has finished with the tape") {
+						t.Errorf("the restart did not wait for the tape:\n%s", log)
+					}
 				}
 				s.wantWaiting(games, 5*21)
 				if what != "restart" {

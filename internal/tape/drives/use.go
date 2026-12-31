@@ -265,12 +265,21 @@ func (l *lease) giveBack() {
 		}
 		l.noteReads()
 	}
+	l.tapeInUse(false)
 	l.over.Store(true)
 	l.registry.change(l.drive, func(f *facts) error {
 		f.user = nil
 		return nil
 	})
 	l.drive.poke()
+}
+
+// tapeInUse says what Registry.TapesInUse has to know, and returns what it was before.
+func (l *lease) tapeInUse(now bool) (before bool) {
+	l.registry.mu.Lock()
+	defer l.registry.mu.Unlock()
+	before, l.drive.tapeInUse = l.drive.tapeInUse, now
+	return before
 }
 
 // do calls f, which is a method of the drive, and takes over what it changed.
@@ -373,8 +382,10 @@ func (l *lease) Mount(ctx context.Context, mode tape.MountMode) (volume tape.Vol
 		l.registry.mu.Lock()
 		corrected := l.drive.status.CorrectedReads
 		l.registry.mu.Unlock()
+		before := l.tapeInUse(true)
 		mounted, err := l.device.Mount(ctx, mode)
 		if err != nil {
+			l.tapeInUse(before)
 			return err
 		}
 		l.mu.Lock()

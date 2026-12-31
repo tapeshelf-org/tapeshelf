@@ -50,6 +50,7 @@ func TestVirtualDrives(t *testing.T) {
 	})
 	t.Run("reading the drive while LTFS writes", func(t *testing.T) { m.with(t).readWhileWriting() })
 	t.Run("killed in the middle of a write", func(t *testing.T) { m.with(t).killed() })
+	t.Run("restarted in the middle of a write", func(t *testing.T) { m.with(t).restarted() })
 	t.Run("power cut in the middle of a write", func(t *testing.T) { m.with(t).powerCut() })
 	t.Run("summary that is replaced", func(t *testing.T) { m.with(t).summaries() })
 	t.Run("snapshots on three tapes", func(t *testing.T) { m.with(t).chain() })
@@ -317,7 +318,35 @@ func (m machine) killed() {
 	if log := m.log(id); !strings.Contains(log, "tapeshelf was stopped while this job ran.") {
 		m.t.Errorf("the job was not interrupted:\n%s", log)
 	}
+	if m.repairs() == 0 {
+		m.t.Errorf("the tape was not left open, so the kill did not hit the write:\n%s", tail(m.run(m.compose+"logs --no-color 2>&1")))
+	}
 	m.photosAre("K00001L5")
+}
+
+// restarted restarts the container while the real program writes a tape, with the photos of killed. A
+// virtual drive needs almost no time for an unmount. So it stands still for 20 seconds, as a real one
+// takes to write both indexes. LTFS has to finish nevertheless, and the job goes on with a clean tape.
+func (m machine) restarted() {
+	m.begin()
+	m.blank("R00002L5")
+	m.insert(hp, "R00002L5")
+	m.await("the blank tape", func() bool { return m.loaded().Blank })
+	m.collect("photos")
+	m.when("R00002L5", 100_000_000, "pkill -STOP -x vtltape; (sleep 20; pkill -CONT -x vtltape) & "+m.compose+"restart")
+	id := m.write("photos")
+	m.finished(id)
+	if log := m.log(id); !strings.Contains(log, "tapeshelf was stopped while this job ran.") {
+		m.t.Errorf("the job was not interrupted:\n%s", log)
+	}
+	log := m.run(m.compose + "logs --no-color 2>&1")
+	if !strings.Contains(log, "waiting until LTFS has finished with the tape") || !strings.Contains(log, "msg=stopped") || strings.Contains(log, "continues from its last checkpoint") {
+		m.t.Errorf("the stop did not wait for LTFS:\n%s", tail(log))
+	}
+	if n := m.repairs(); n != 0 {
+		m.t.Errorf("the tape was left open %d times:\n%s", n, tail(log))
+	}
+	m.photosAre("R00002L5")
 }
 
 // when lets the VM itself do something as soon as a tape has more than some bytes, because a
@@ -342,12 +371,9 @@ func (m machine) repairs() int {
 	return strings.Count(log, "LTFS has completed the last session") + strings.Count(log, "the volume was not unmounted properly")
 }
 
-// photosAre checks that a job has brought all photos to one tape, whose end it had to repair.
+// photosAre checks that a job has brought all photos to one tape.
 func (m machine) photosAre(tape string) {
 	m.t.Helper()
-	if m.repairs() == 0 {
-		m.t.Errorf("the tape was not left open, so the interruption did not hit the write:\n%s", tail(m.run(m.compose+"logs --no-color 2>&1")))
-	}
 	if n := m.waiting("photos"); n != 0 {
 		m.t.Errorf("%d bytes wait for a tape after the job", n)
 	}
@@ -400,6 +426,9 @@ func (m machine) powerCut() {
 	m.insert(hp, "C00001L5") // a virtual drive does not keep its tape
 	m.must(m.ask("POST", fmt.Sprintf("/problems/%d/resolve", *j.Problem), map[string]any{"action": "continue"}, nil))
 	m.finished(id)
+	if m.repairs() == 0 {
+		m.t.Errorf("the tape was not left open, so the power cut did not hit the write:\n%s", tail(m.run(m.compose+"logs --no-color 2>&1")))
+	}
 	m.photosAre("C00001L5")
 }
 

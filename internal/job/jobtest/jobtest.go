@@ -273,6 +273,10 @@ func (d *Drives) Status(serial string) (tape.Status, error) {
 	return drive.Status(context.Background())
 }
 
+// TapesInUse implements job.Drives. It never names a tape, so an engine that stops waits as briefly as
+// for steps without one. The registry does it right.
+func (d *Drives) TapesInUse() []string { return nil }
+
 // Use implements job.Drives.
 func (d *Drives) Use(_ context.Context, serial string, job int64, f func(tape.Drive) error) error {
 	d.mu.Lock()

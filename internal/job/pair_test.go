@@ -202,6 +202,8 @@ func (l lastAnswers) Status(serial string) (tape.Status, error) {
 	return s, nil
 }
 
+func (lastAnswers) TapesInUse() []string { return nil }
+
 func (l lastAnswers) Use(context.Context, string, int64, func(tape.Drive) error) error {
 	return tape.ErrBusy
 }

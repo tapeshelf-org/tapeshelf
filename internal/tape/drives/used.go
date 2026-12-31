@@ -109,7 +109,9 @@ func (l *lease) changing(f func() error) error {
 			s.changing, s.used = true, true
 		}
 	})
+	inUse := l.tapeInUse(true)
 	err := f()
+	l.tapeInUse(inUse)
 	if errors.Is(err, tape.ErrNotBlank) || errors.Is(err, tape.ErrWriteProtected) || errors.Is(err, tape.ErrWrongTape) {
 		l.see(func(s *seen) { // the drive has refused it, so nothing has changed
 			if before.inside {

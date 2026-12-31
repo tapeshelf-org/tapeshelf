@@ -33,9 +33,15 @@ const (
 	// retryCleanupEvery is how long a failed Kind.Cleanup rests.
 	retryCleanupEvery = 15 * time.Minute
 	// shutdownGrace is how long steps get to return after the server was told to
-	// stop. It is shorter than the 10 seconds Docker waits before it kills a
-	// container.
+	// stop, or after the last tape was unmounted. It is shorter than the 10 seconds
+	// that Docker waits by default before it kills a container.
 	shutdownGrace = 5 * time.Second
+	// tapeGrace takes the place of shutdownGrace while a tape is in use. An unmount writes
+	// the index to both partitions, which takes minutes on a real drive. If the process
+	// ended first, LTFS would end with the container, and the next mount would have to check
+	// the whole tape. It is shorter than the stop_grace_period of compose.yml, so that the
+	// rest of the server can still end by itself.
+	tapeGrace = 9 * time.Minute
 )
 
 // Drives is what the engine needs from the registry of the drives, *drives.Registry.
@@ -48,6 +54,9 @@ type Drives interface {
 	Status(serial string) (tape.Status, error)
 	// Use calls f with the drive, unless somebody else uses it or it is gone.
 	Use(ctx context.Context, serial string, job int64, f func(tape.Drive) error) error
+	// TapesInUse returns the drives with a tape that must not be left alone now: LTFS has it
+	// mounted, or formats or erases it.
+	TapesInUse() []string
 }
 
 // Config is what an Engine works with.
@@ -132,17 +141,45 @@ func (e *Engine) Start(ctx context.Context) error {
 		<-ctx.Done()
 		finished := make(chan struct{})
 		go func() { e.tasks.Wait(); close(finished) }()
-		select {
-		case <-finished:
-		case <-time.After(shutdownGrace):
-			e.log.Warn("a job did not stop in time; it continues from its last checkpoint after the next start")
-		}
+		e.awaitEnd(finished)
 	}()
 	return nil
 }
 
-// Stop ends the steps that run and waits for them for up to shutdownGrace. What
-// does not end in time is left to Kind.Resume.
+// awaitEnd returns when finished is closed, or when the steps have had their time.
+func (e *Engine) awaitEnd(finished <-chan struct{}) {
+	look := time.NewTicker(time.Second)
+	defer look.Stop()
+	began := time.Now()
+	free := began // since when no tape is in use
+	told := false
+	for {
+		inUse := e.drives.TapesInUse()
+		switch {
+		case len(inUse) == 0 && time.Since(free) >= shutdownGrace:
+			e.log.Warn("a job did not stop in time; it continues from its last checkpoint after the next start")
+			return
+		case len(inUse) > 0 && time.Since(began) >= tapeGrace:
+			e.log.Warn("a tape is still in use, but tapeshelf does not wait any longer; the job continues from its last checkpoint after the next start, and LTFS may have to check the tape first",
+				"drives", inUse, "after", tapeGrace)
+			return
+		case len(inUse) > 0:
+			free = time.Now()
+			if !told {
+				told = true
+				e.log.Info("stopping: waiting until LTFS has finished with the tape, which can take minutes; do not switch off the computer or the drive", "drives", inUse, "at_most", tapeGrace)
+			}
+		}
+		select {
+		case <-finished:
+			return
+		case <-look.C:
+		}
+	}
+}
+
+// Stop ends the steps that run and waits for them: up to shutdownGrace, and up to tapeGrace
+// while a tape is in use. What does not end in time is left to Kind.Resume.
 func (e *Engine) Stop() {
 	e.stop()
 	<-e.stopped

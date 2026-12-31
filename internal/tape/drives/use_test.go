@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -66,6 +67,63 @@ func TestJobHasTheDriveForItself(t *testing.T) {
 			t.Errorf("after the job: %+v", got)
 		}
 	})
+}
+
+// A server that stops waits as long as LTFS works with a tape, and no longer.
+func TestTapesInUse(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(t *testing.T, r *room) {
+		d := r.withDrive()
+		r.insertBlank(d)
+		want := func(when string, inUse bool) {
+			t.Helper()
+			if got := r.TapesInUse(); inUse != slices.Equal(got, []string{"HU1"}) || !inUse && len(got) > 0 {
+				t.Errorf("%s: TapesInUse = %q, want that it is %v", when, got, inUse)
+			}
+		}
+		// during looks while f runs, which takes more than a second.
+		during := func(what string, f func() error) error {
+			t.Helper()
+			ended := make(chan error)
+			go func() { ended <- f() }()
+			time.Sleep(time.Second)
+			want(what, true)
+			return <-ended
+		}
+		must(t, r.Use(t.Context(), "HU1", 57, func(drive tape.Drive) error {
+			want("a job that has the drive", false)
+			must(t, during("Format", func() error { return drive.Format(t.Context(), volumeNames) }))
+			want("after Format", false)
+			_, err := drive.Mount(canceled(t), tape.ReadWrite)
+			wantError(t, "Mount without time", err, context.Canceled)
+			want("after a Mount that failed", false)
+
+			var v tape.Volume
+			must(t, during("Mount", func() (err error) { v, err = drive.Mount(t.Context(), tape.ReadWrite); return err }))
+			want("a mounted tape", true)
+			_, err = drive.Mount(t.Context(), tape.ReadWrite)
+			wantError(t, "a second Mount", err, tape.ErrBusy)
+			want("after a second Mount", true)
+			w, err := v.Create(t.Context(), "file", time.Time{})
+			must(t, err)
+			wantError(t, "Unmount with an open file", v.Unmount(), tape.ErrBusy)
+			want("after an Unmount that was refused", true)
+			w.Abort()
+			must(t, during("Unmount", v.Unmount))
+			want("after Unmount", false)
+
+			_, err = drive.Mount(t.Context(), tape.ReadWrite)
+			must(t, err)
+			return nil // and leaves it mounted
+		}))
+		want("after the job", false)
+	})
+}
+
+func canceled(t *testing.T) context.Context {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	return ctx
 }
 
 // What a job does to the tape shows while it still has the drive.

@@ -230,7 +230,11 @@ func (w *watched) Sync() error { return w.synced(w.Volume.Sync()) }
 
 func (w *watched) Unmount() error {
 	w.listening()
-	return w.synced(w.Volume.Unmount())
+	err := w.Volume.Unmount()
+	if !errors.Is(err, tape.ErrBusy) {
+		w.lease.tapeInUse(false)
+	}
+	return w.synced(err)
 }
 
 // synced notes that the drive has written to this volume, once its files are on the tape.

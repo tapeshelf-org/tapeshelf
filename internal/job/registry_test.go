@@ -424,3 +424,71 @@ func TestHowSoonTheEngineReacts(t *testing.T) {
 		within("a new drive", atOnce, waits, job.Done)
 	})
 }
+
+// A stop lets LTFS finish with the tape, which takes longer than a step without one may.
+func TestStopWaitsForTheTape(t *testing.T) {
+	names := tape.FormatOptions{Name: "PS5 Vol. 3", Barcode: "T00008L5"}
+	for name, tt := range map[string]struct {
+		// step gets a mounted tape. The fake drive needs 40 seconds to unmount it, and 10 for an index.
+		step          func(ctx context.Context, v tape.Volume) error
+		least, most   time.Duration
+		says, saysNot string
+	}{
+		"the unmount": {
+			step: func(ctx context.Context, v tape.Volume) error {
+				<-ctx.Done()
+				return errors.Join(ctx.Err(), v.Unmount())
+			},
+			least: 40 * time.Second, most: 2 * time.Minute, says: "waiting until LTFS has finished with the tape", saysNot: "level=WARN",
+		},
+		"something else after the unmount": {
+			step: func(ctx context.Context, v tape.Volume) error {
+				<-ctx.Done()
+				err := v.Unmount()
+				return errors.Join(err, sleep(context.WithoutCancel(ctx), time.Hour))
+			},
+			least: 45 * time.Second, most: 2 * time.Minute, says: "a job did not stop in time", saysNot: "a tape is still in use",
+		},
+		"a tape that hangs": {
+			step: func(ctx context.Context, _ tape.Volume) error {
+				return sleep(context.WithoutCancel(ctx), time.Hour)
+			},
+			least: 9 * time.Minute, most: 9 * time.Minute, says: "a tape is still in use", saysNot: "a job did not stop in time",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bubble(t, func(t *testing.T, shelf *fake.Shelf, drive *fake.Drive) {
+				insertBlank(t, shelf, drive, "first")
+				mounted, returned := make(chan struct{}), make(chan struct{})
+				r, _, _ := startWithRegistry(t, one(&jobtest.Kind{OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+					defer close(returned)
+					if err := errors.Join(run.Drive().Load(ctx), run.Drive().Format(ctx, names)); err != nil {
+						return job.Outcome{}, err
+					}
+					v, err := run.Drive().Mount(ctx, tape.ReadWrite)
+					if err != nil {
+						return job.Outcome{}, err
+					}
+					close(mounted)
+					return job.Outcome{}, tt.step(ctx, v)
+				}}), drive)
+				r.queue("test")
+				select {
+				case <-mounted:
+				case <-returned:
+					t.Fatalf("the tape could not be mounted:\n%s", r.log)
+				}
+				began := time.Now()
+				r.Stop()
+				if d := time.Since(began); d < tt.least || d > tt.most {
+					t.Errorf("Stop took %s, want %s to %s", d, tt.least, tt.most)
+				}
+				if log := r.log.String(); !strings.Contains(log, tt.says) || strings.Contains(log, tt.saysNot) || !strings.Contains(log, "drives=[HU1]") {
+					t.Errorf("the log has to say %q and not %q:\n%s", tt.says, tt.saysNot, log)
+				}
+				<-returned
+				time.Sleep(2 * time.Minute) // for the registry, which unmounts what is left
+			})
+		})
+	}
+}

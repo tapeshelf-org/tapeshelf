@@ -344,7 +344,7 @@ func (p *Pipeline) Write(ctx context.Context, v tape.Volume, files iter.Seq[File
 }
 
 // patience is how long Write waits for a read when it ends early. Most return
-// within milliseconds. A server that stops has five seconds for everything.
+// within milliseconds. A tape that is still to be unmounted must not wait for the others.
 const patience = time.Second
 
 // begin reserves the pipeline for one call.

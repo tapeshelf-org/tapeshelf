@@ -84,6 +84,8 @@ type drive struct {
 	facts // written under Registry.changing and Registry.mu; read under either
 	// asking is the poll that runs now, or nil. It needs Registry.mu.
 	asking *poll
+	// tapeInUse is for Registry.TapesInUse, and needs Registry.mu.
+	tapeInUse bool
 }
 
 // facts are everything that can change about a drive.
@@ -325,6 +327,20 @@ func (r *Registry) Status(serial string) (tape.Status, error) {
 		return tape.Status{}, tape.ErrBusy
 	}
 	return d.status, nil
+}
+
+// TapesInUse returns the serial numbers of the drives whose tape must not be left alone now, because
+// LTFS has it mounted, or formats or erases it. If the process ends then, LTFS can end with it.
+func (r *Registry) TapesInUse() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var serials []string
+	for _, d := range slices.SortedFunc(maps.Values(r.drives), byAge) {
+		if d.tapeInUse {
+			serials = append(serials, d.serial)
+		}
+	}
+	return serials
 }
 
 func unknown(serial string) error {
