@@ -52,7 +52,7 @@ On the NAS, in the directory of the repository:
 ```bash
 sudo modprobe -a sg st          # the drivers for tape drives
 ls /dev/sg* /dev/nst*           # both must show something
-make image                      # builds the container with LTFS
+docker compose pull             # gets the image with LTFS
 ```
 
 Set the folders in `compose.yml`, as in steps 3 and 4 of [install.md](install.md). Only `/data` and one folder with files matter here.

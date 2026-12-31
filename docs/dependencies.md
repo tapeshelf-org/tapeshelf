@@ -225,10 +225,10 @@ The version must be the same as that of `github.com/a-h/templ` in the binary.
 
 ## Passing on the image
 
-Nobody gets an image from us today: whoever runs `make image` builds it for themselves. Then none of the duties below apply. The owner has decided that the image becomes public with v1.0.0-rc1, and that the source goes into an OCI artifact beside it for each release. GitHub Actions does that for the tag of a version ("The image" in `AGENTS.md`); there was none yet, so nothing is published. This is how we read the licences, not the advice of a lawyer.
+The image is public since v1.0.0-rc1, of 2026-12-31, as `ghcr.io/tapeshelf-org/tapeshelf`. For each version, its source is in an OCI artifact beside it, with `-sources` after the version. GitHub Actions publishes both for the tag of a version ("The image" in `AGENTS.md`). Whoever only runs `make image` builds it for themselves, and none of the duties below apply. This is how we read the licences, not the advice of a lawyer.
 
-- **Texts for the binary: done.** MIT and BSD ask for their copyright lines and texts with every copy. `/usr/local/share/doc/tapeshelf` in the image has three files: `LICENSE` is ours, `THIRD-PARTY.txt` has the texts of Go, of every Go module in the binary, of the original author of shoutrrr, and of the fonts and scripts, and `SOURCE.txt` says where the source of this version is. To read them without starting anything: `docker run --rm --pull never --entrypoint cat tapeshelf/tapeshelf /usr/local/share/doc/tapeshelf/THIRD-PARTY.txt`. `tools/licences` makes the last two in the image build, from the module cache and the packages that are really compiled. A module without a licence file stops the build, and `make test-image` compares the texts with the modules that the binary names.
-- **Source code for GPL and LGPL: prepared, not published yet.** The image contains programs under them, in Debian's base already: `bash` and `coreutils`, not only `ffmpeg`. Whoever passes on the image must also offer the source of exactly these versions. GPL-3 lets us point to the server of somebody else as long as the source is there; GPL-2 wants it at the same place as the image, or a written offer that is valid for three years. The mirrors of Debian delete old versions; https://snapshot.debian.org keeps them. `make image-sources` collects the source of an image; see "The artifact with the sources" below.
+- **Texts for the binary: done.** MIT and BSD ask for their copyright lines and texts with every copy. `/usr/local/share/doc/tapeshelf` in the image has three files: `LICENSE` is ours, `THIRD-PARTY.txt` has the texts of Go, of every Go module in the binary, of the original author of shoutrrr, and of the fonts and scripts, and `SOURCE.txt` says where the source of this version is. To read them without starting anything: `docker run --rm --entrypoint cat <image> /usr/local/share/doc/tapeshelf/THIRD-PARTY.txt`. `tools/licences` makes the last two in the image build, from the module cache and the packages that are really compiled. A module without a licence file stops the build, and `make test-image` compares the texts with the modules that the binary names.
+- **Source code for GPL and LGPL: done.** The image contains programs under them, in Debian's base already: `bash` and `coreutils`, not only `ffmpeg`. Whoever passes on the image must also offer the source of exactly these versions. GPL-3 lets us point to the server of somebody else as long as the source is there; GPL-2 wants it at the same place as the image, or a written offer that is valid for three years. The mirrors of Debian delete old versions; https://snapshot.debian.org keeps them. `make image-sources` collects the source of an image, and it is published before the image; see "The artifact with the sources" below.
 - **What is fine already.** The slim image of Debian keeps every `copyright` file and the common licences; all 364 packages had theirs. The texts of LTFS are in the image.
 - **tapeshelf itself.** It runs `ffmpeg`, `vipsthumbnail`, `exiftool` and LTFS as separate programs and links none of them, so the GPL-2 of some of them does not conflict with our licence. tapeshelf has the AGPL-3.0, and the licences of everything in the binary allow that. An image must come with our source as well, or with a link to exactly the version in it: the artifact has it, and `SOURCE.txt` the link. The source of the Go modules is not in the artifact. Their licences do not ask for it, and `go.mod` and `go.sum` name exactly what was compiled. Whether the AGPL asks it of somebody else who passes on the image, we did not look into.
 - **Patents.** Debian's `ffmpeg` can decode and encode H.264 and H.265, which are covered by patents in some countries. A licence for the program says nothing about them. We did not look into this, and it stays open.
@@ -251,7 +251,7 @@ Nobody gets an image from us today: whoever runs `make image` builds it for them
 
 GitHub Actions does the work, in the order that the licences need; "The image" in `AGENTS.md` describes it. **Every public image needs its source**, so never push one by hand. This is left for a person.
 
-**Before the first version**, the owner, once:
+**Before the first version**, the owner, once. This is done since v1.0.0-rc1, and the package must not be deleted any more, because people pull from it:
 
 1. Look at https://github.com/orgs/tapeshelf-org/packages. If there is a package `tapeshelf` already, delete it: its images have no sources, and they would become public with the new ones.
 2. In the settings of the organisation, under Packages, "Package creation" must allow Public.
@@ -259,23 +259,11 @@ GitHub Actions does the work, in the order that the licences need; "The image" i
 **For each version:**
 
 1. Wait until the commit is on main and its run is green. Then tag it and push only the tag: `git tag -a v1.0.0-rc1 -m "tapeshelf 1.0.0-rc1" && git push origin v1.0.0-rc1`.
-2. Watch the run of the tag. If the job `published` is red after the first version, the package is private: do what its message says, and press "Re-run failed jobs". A public package cannot be made private again.
+2. Watch the run of the tag until `github-release` is green. If the job `published` is red after the first version, the package is private: do what its message says, and press "Re-run failed jobs". A public package cannot be made private again.
 
-**After the first version**, when `published` is green, people can pull instead of build. Change this in one commit, with the version in place of `v1.0.0-rc1`. The program with that version still shows the old example in its setup; the next one shows the new one.
+**The version in the files.** `compose.yml`, `compose.agent.yml`, `internal/web/copy/compose.go` and `docs/install.md` name the image with its version. Change it in all of them, and run `make golden-update`, because the setup shows the example; `TestOneVersionOfTheImage` fails if one of them has another version than the rest. Do it in the commit that gets the tag: the setup of that version and the site show the files of the tag, and would otherwise name the version before. Until `published` is green, main names an image that is not there yet.
 
-| File | Change |
-| --- | --- |
-| `compose.yml`, `compose.agent.yml` | `image: ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc1`. Delete the line `pull_policy: never` and the comment above `image:`; both are there only because the name `tapeshelf/tapeshelf` does not belong to us |
-| `internal/web/copy/compose.go` | the same two lines in `SetupCompose`; then `make golden-update` |
-| `docs/install.md`, "What you need" and step 1 | delete Buildx, `docker buildx version` and the room for the build; "two version numbers" becomes "a version number" |
-| `docs/install.md`, step 2 | a new title, "Get the image", with `docker pull` and `docker run --rm … tapeshelf version`. The build stays below it for those who want it, with the two lines for `compose.yml` that it needs. Correct the link `#2-build-the-image` in "Write compose.agent.yml" |
-| `docs/install.md`, step 4 | the same two lines in the example, and delete the paragraph about `pull_policy: never` |
-| `docs/install.md`, "Upgrade, and go back" | in place of `docker tag` and the build: change the version in `compose.yml`, and to go back, change it back. Also `docker image rm` there and in "Stop tapeshelf", and the row `No such image` in "If something does not work" |
-| `docs/user/README.md`, `docs/user/another-computer.md` | "build the image" in the row "Install", in step 2 and in the row "install the same version on both" |
-| `test/vm/vtl_test.go`, `test/vm/chain_test.go` | the name of the image that they build and start, which must be the one in `compose.yml` |
-| this section, "The image" in `AGENTS.md`, and "Open points" in `AGENTS.md` and `CLAUDE.md` | they say that nothing is published yet |
-
-**For each later version**, only the version changes, in `compose.yml`, `compose.agent.yml`, `internal/web/copy/compose.go`, `docs/install.md` and the two tests. Do it in the commit that gets the tag: the setup of that version and the site show the files of the tag, and would otherwise name the version before. Until `published` is green, main names an image that is not there yet.
+What we build ourselves never has the name of the published image: `make image` calls it `tapeshelf/tapeshelf`, and the tests on virtual drives put that name into `compose.yml` with `pull_policy: never`.
 
 ## compress
 

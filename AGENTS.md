@@ -45,7 +45,7 @@ make ci-linux   # the same on Debian, in a container
 make test-extended   # the checks that do not fit into make ci, without those that need hardware
 
 docker compose -f compose.dev.yml up   # the same server in a container, without LTFS
-make image                             # the production image, with LTFS; compose.yml runs it
+make image                             # the production image, with LTFS, as tapeshelf/tapeshelf; compose.yml names the published one
 make image-sources                     # the source of everything in that image, to publish beside it
 make released-databases VERSION=v1.0.0 # what that version leaves in a data directory; see "Databases of a release"
 ```
@@ -114,7 +114,7 @@ Rules:
 
 ### The image
 
-`docs/release.md` has the steps of a release. **Every public image has its sources, and the sources are there before the image.** "Passing on the image" in `docs/dependencies.md` has the reasons. So GitHub publishes only versions, and no image of another commit. Nothing is published yet; the first version will be v1.0.0-rc1.
+`docs/release.md` has the steps of a release. **Every public image has its sources, and the sources are there before the image.** "Passing on the image" in `docs/dependencies.md` has the reasons. So GitHub publishes only versions, and no image of another commit. The first version was v1.0.0-rc1, on 2026-12-31. `compose.yml`, `compose.agent.yml`, the setup and `docs/install.md` name the published image; what we build ourselves is `tapeshelf/tapeshelf` and never has the name of the published one.
 
 For each push to main, the job `image` of `.github/workflows/ci.yml` builds the production image for linux/amd64 after `make ci` has passed, and runs `make test-image` on it. It pushes nothing. Pull requests and forks never get there.
 
@@ -213,7 +213,7 @@ A tier without tests prints "no checks yet" and does not claim to have passed.
 
 ### Virtual drives
 
-`make test-vtl` starts a throwaway Debian in QEMU with three drives of [mhvtl](https://github.com/markh794/mhvtl), builds the production image there, and runs it with `compose.yml`. The drives are an HP LTO-5, an IBM LTO-9 and an IBM LTO-10. Only `TAPESHELF_DRIVE_DEVICE` is added. The tests are in `test/vm`: what a drive says, a drive that another program has open, the conformance suite with a full tape, reading the drive while LTFS writes, a write job that is killed with `SIGKILL` and goes on by itself, one that asks after a reset of the whole VM, a restore from its tape, a tape with a summary that is replaced three times (`summary_test.go`, with the sample exporter), snapshots on a chain of three tapes that come back with the commands of a README (`chain_test.go`), a write-protected tape, and a tape that is full too early. What the jobs wrote is read back without tapeshelf and compared by checksum.
+`make test-vtl` starts a throwaway Debian in QEMU with three drives of [mhvtl](https://github.com/markh794/mhvtl), builds the production image there, and runs it with `compose.yml`. The drives are an HP LTO-5, an IBM LTO-9 and an IBM LTO-10. Only `TAPESHELF_DRIVE_DEVICE` is added, and the image is the one that was built there, with `pull_policy: never`. The tests are in `test/vm`: what a drive says, a drive that another program has open, the conformance suite with a full tape, reading the drive while LTFS writes, a write job that is killed with `SIGKILL` and goes on by itself, one that asks after a reset of the whole VM, a restore from its tape, a tape with a summary that is replaced three times (`summary_test.go`, with the sample exporter), snapshots on a chain of three tapes that come back with the commands of a README (`chain_test.go`), a write-protected tape, and a tape that is full too early. What the jobs wrote is read back without tapeshelf and compared by checksum.
 
 - **Where it runs:** on an ARM Mac and on Linux x86-64 with KVM. Only the Mac was tried; the Linux VM was started once under emulation, without the tests. On any other computer, and without QEMU or KVM, the tier fails and says what is missing. It needs no root, 20 GB of free disk and 4 GB of memory.
 - **The VM** is `test/vm/vm.sh`, with `up`, `ssh`, `down` and `clean`; `guest.sh` sets it up from inside. Its disk and the download stay in `test/vm/.cache` for the next run; `TAPESHELF_VM_DIR` names another folder. The tests use a VM that runs already and leave it on, so start it with `test/vm/vm.sh up` while you work on them.
@@ -1970,7 +1970,7 @@ To add a rule:
 
 ## Open points
 
-- Answered: versions and licences are checked and listed in `docs/dependencies.md`. The image has the licence texts, and `make image-sources` collects the source. Open: publishing both with v1.0.0-rc1; see "Passing on the image" there.
+- Answered: versions and licences are checked and listed in `docs/dependencies.md`. The image has the licence texts, and `make image-sources` collects the source. Both are published for each version, since v1.0.0-rc1; see "Passing on the image" there.
 - Answered: the API choices are confirmed by the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
 - Answered: reference LTFS works on mhvtl, with a fixed commit and not with its release 1.8-0. `make test-vtl` uses it; see "Virtual drives" in `AGENTS.md`. It runs by hand on the owner's Mac until the first release, and nothing runs at night by itself.
 

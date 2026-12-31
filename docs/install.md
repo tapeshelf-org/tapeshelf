@@ -21,13 +21,13 @@ This page is for somebody who has a NAS with Docker and an LTO drive, and has ne
 ## What you need
 
 - **A NAS or another computer with Linux** and an x86-64 processor, on which you may run commands as root.
-- **Docker** with Compose 2 or newer, and with Buildx, which builds the image. Both come with the packages of Docker. The packages of Debian have them apart: `sudo apt install docker.io docker-compose docker-buildx`.
+- **Docker** with Compose 2 or newer. Compose comes with the packages of Docker. The packages of Debian have it apart: `sudo apt install docker.io docker-compose`.
 - **A tape drive** of LTO-5 or newer, from HP, HPE, IBM or Quantum, on SAS or Fibre Channel. An LTO-10 drive has to be from IBM. Older drives and tapes cannot use LTFS, in which tapeshelf keeps everything. You can install tapeshelf without it and connect it later.
 - **Memory:** 4 GB that are free. tapeshelf takes up to 2 GB of them for each drive, and only while it writes a tape. The page Drives, or `TAPESHELF_BUFFER_MB`, changes that.
 - **A local disk** for the catalog. A network share does not work, because SQLite cannot lock files there. The catalog takes about 300 bytes for each of your files. If a collection has an exporter ([product.md](product.md#summaries), "Summaries"), add twice the room of its pictures, which is at most 4 GiB for each such collection, because the new ones can arrive before the old ones were made small. After that, about 30 KB stay for each picture. An answer is refused if it would leave less free than the catalog takes and 2 GB more, and no previews of photos are made then.
 - **Room for one whole tape on a disk**, from 1.5 TB for LTO-5 to 18 TB for LTO-9, if you want to copy tapes with only one drive. A small folder is enough for the beginning.
 - **With LTO-8 or newer and a network of one gigabit: a fast disk for `staging`.** Such a drive cannot write slowly enough for the 110 MB/s of the network. So the files go through a buffer in `staging`, of up to 100 GB (`TAPESHELF_STAGING_GB`), which is filled while it is emptied to the tape. The disk has to read faster than 112 MB/s for LTO-8, 177 for LTO-9 and 162 for LTO-10 to keep the tape running, and at best while it is written, which an SSD does; many hard disks do not. LTO-5 to LTO-7 take files directly from the network. If your data is on disks in the same computer, look at the step Storage of the setup: it measures them.
-- **About 5 GB** for Docker to build the image. The image itself takes 1.1 GB.
+- **1.1 GB** for the image, where Docker keeps its files. About 290 MB of that are downloaded.
 
 ## Install
 
@@ -40,11 +40,10 @@ Open a shell on the NAS:
 ```bash
 uname -m
 docker compose version
-docker buildx version
 ls -l /dev/fuse
 ```
 
-You should see `x86_64`, two version numbers, and one line for `/dev/fuse`. If `/dev/fuse` is missing, run `sudo modprobe fuse`.
+You should see `x86_64`, a version number, and one line for `/dev/fuse`. If `/dev/fuse` is missing, run `sudo modprobe fuse`.
 
 With a tape drive, also load the module through which LTFS reaches it. Switch the drive on first:
 
@@ -61,11 +60,25 @@ To load the module also after the next start of the NAS, before Docker starts th
 echo sg | sudo tee /etc/modules-load.d/tapeshelf.conf
 ```
 
-### 2. Build the image
+### 2. Get the image
 
-There is no finished image to download, so you build it from the source. It needs the internet: it gets Debian, Go and the source of LTFS. The first time takes some minutes, because it compiles LTFS: four on a fast computer, and more on a small NAS.
+```bash
+docker pull ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc1
+docker run --rm ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc1 tapeshelf version
+```
 
-Get the source, and go into its folder, the one with the file `Dockerfile`. Then:
+The last command should print two lines:
+
+```
+tapeshelf v1.0.0-rc1
+LTFS 2.4.9.0
+```
+
+You need no account. There is no `latest`: an older version cannot open the database of a newer one, so you choose when to change; see [Upgrade, and go back](#upgrade-and-go-back).
+
+The image is for x86-64 only (`linux/amd64`). On a computer with an ARM processor, such as a Raspberry Pi, Docker warns that the platform does not match, and the program ends with `exec format error`. There is no image for ARM, and nobody has tried a real drive there.
+
+**To build the image yourself**, which nobody has to, you need Buildx (`sudo apt install docker-buildx` with the packages of Debian), about 5 GB of room, and the internet for Debian, Go and the source of LTFS. It takes some minutes the first time, because it compiles LTFS: four on a fast computer, and more on a small NAS. Get the source, and go into its folder, the one with the file `Dockerfile`:
 
 ```bash
 docker build --platform linux/amd64 --tag tapeshelf/tapeshelf \
@@ -73,22 +86,16 @@ docker build --platform linux/amd64 --tag tapeshelf/tapeshelf \
 docker run --rm --pull never tapeshelf/tapeshelf tapeshelf version
 ```
 
-The last command should print two lines, such as:
+`make image` does the same as the first command, if you have `make`. The version is only a text for you: the log, the pages and the README on each tape show it, and nothing depends on it. In step 4, write these two lines in place of the line `image:`:
 
-```
-tapeshelf 4cd5d3817f0a
-LTFS 2.4.9.0
-```
-
-`make image` does the same as the first command, if you have `make`. The version is only a text for you: the log, the pages and the README on each tape show it, and nothing depends on it.
-
-If the NAS is too slow for this or has no room, build the image on another computer with the first command, also on one with an ARM processor, and send it over:
-
-```bash
-docker save tapeshelf/tapeshelf | ssh nas docker load
+```yaml
+    image: tapeshelf/tapeshelf
+    pull_policy: never
 ```
 
-It ends with `Loaded image: tapeshelf/tapeshelf:latest`.
+`never` keeps Docker from looking for this name on the internet, where it does not belong to us. Do not give your own image the name of the published one, or you cannot tell which of them runs.
+
+If the NAS is too slow for the build or has no room, build on another computer with the first command, also on one with an ARM processor, and send the image over with `docker save tapeshelf/tapeshelf | ssh nas docker load`. It ends with `Loaded image: tapeshelf/tapeshelf:latest`.
 
 ### 3. Make the folders
 
@@ -111,8 +118,7 @@ Create the file `/srv/tapeshelf/compose.yml` with this content. The page Storage
 ```yaml
 services:
   tapeshelf:
-    image: tapeshelf/tapeshelf
-    pull_policy: never  # you build the image yourself
+    image: ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc1
     restart: unless-stopped
     ports:
       - "8420:8420"
@@ -147,7 +153,7 @@ Change these lines:
 
 A folder of a network share must be mounted on the NAS first. If it is not, Docker makes an empty folder in its place.
 
-`pull_policy: never` keeps Docker from looking for the image on the internet, where somebody else could have put one with this name. The file `compose.yml` in the source is the same example with every variable in it, as comments.
+The file [`compose.yml`](../compose.yml) in the source is the same example with every variable in it, as comments.
 
 Check the file:
 
@@ -171,7 +177,7 @@ docker compose logs
 ```
 
 ```
-level=INFO msg=versions tapeshelf=4cd5d3817f0a ltfs=2.4.9.0
+level=INFO msg=versions tapeshelf=v1.0.0-rc1 ltfs=2.4.9.0
 level=WARN msg="there is no sign-in: everybody who can reach this address can do everything, also erase tapes" help="set TAPESHELF_TRUSTED_PROXY to the address of a reverse proxy that handles sign-in"
 level=INFO msg=listening addr=[::]:8420
 level=INFO msg="the scan has ended" result=complete problems=0 files=1204 …
@@ -589,7 +595,7 @@ The file has to belong to root, and with these commands it does. The agent runs 
 
 ### 2. Write compose.agent.yml
 
-Build the image on that computer too, as in [step 2](#2-build-the-image) of the installation, from the same source as on the NAS. If one side is so much newer that they do not understand each other, the connection is refused, and the page Drives says which side is older. The card of the computer there shows both versions next to each other. Copy `compose.agent.yml` from the repository and change three things:
+Docker gets the image by itself when you start the agent. Use the same version as in the `compose.yml` of the NAS; if you have [built the image](#2-get-the-image) there, build it from the same source here, with the same two lines. If one side is so much newer that they do not understand each other, the connection is refused, and the page Drives says which side is older. The card of the computer there shows both versions next to each other. Copy `compose.agent.yml` from the repository and change three things:
 
 - `TAPESHELF_AGENT_SERVER` is the address of tapeshelf, as in the browser. `http://` with the address of the NAS works too, without a proxy, but then everybody in your network can read the token and the files; the agent says so in its log, and the page Drives does on the card of the computer.
 - `hostname` is the name that the page Drives, Jobs and the messages show for the computer.
@@ -848,12 +854,11 @@ A new version changes the database when it starts for the first time. It does al
 cd /srv/tapeshelf
 docker compose down
 sudo cp data/catalog.db data/catalog-before.db
-docker tag tapeshelf/tapeshelf tapeshelf/tapeshelf:before
 ```
 
 `docker compose down` must not leave a `data/catalog.db-wal` behind. If it does, tapeshelf was killed: start it once more, and stop it again.
 
-Build the image from the new source as in step 2, then:
+The [changelog](../CHANGELOG.md) has all versions, and what each one asks of you. Write the new version into the line `image:` of `compose.yml`, and remember the old one. Then start tapeshelf; Docker downloads the image first:
 
 ```bash
 docker compose up -d
@@ -862,24 +867,29 @@ docker compose logs
 
 The log should have the new version and `listening`. If tapeshelf does not start, the log says why, and the database is as it was.
 
-**To go back**, take the old image and the copy:
+If the drive is in another computer, write the same version into its `compose.agent.yml`, and run `docker compose -f compose.agent.yml up -d` there.
+
+**To go back**, write the old version into `compose.yml` again, and take the copy:
 
 ```bash
 docker compose down
-docker tag tapeshelf/tapeshelf:before tapeshelf/tapeshelf
 sudo rm -f data/catalog.db data/catalog.db-wal data/catalog.db-shm
 sudo cp data/catalog-before.db data/catalog.db
 docker compose up -d
 ```
 
-What has happened since the upgrade is lost, as with a backup. If you only take the old image, tapeshelf does not start, and says `the database was written by a newer version of tapeshelf`.
+What has happened since the upgrade is lost, as with a backup. If you only change the version, tapeshelf does not start, and says `the database was written by a newer version of tapeshelf`.
 
-Delete the copy and the old image when you are content with the new version:
+Delete the copy and the old image when you are content with the new version. `docker image ls` shows the images with their versions:
 
 ```bash
 sudo rm data/catalog-before.db
-docker image rm tapeshelf/tapeshelf:before
+docker image rm ghcr.io/tapeshelf-org/tapeshelf:<old version>
 ```
+
+**If you have built the image until now**, your `compose.yml` has the lines `image: tapeshelf/tapeshelf` and `pull_policy: never`. For the published image, put the one line `image:` of [step 4](#4-write-composeyml) in place of both. To go back, write the two lines again: your own image is still there. If you had built it from a newer source than that of the version, tapeshelf may refuse the database as above.
+
+**If you go on building it**, keep the old image before you build the new one, with `docker tag tapeshelf/tapeshelf tapeshelf/tapeshelf:before`. To go back, run `docker tag tapeshelf/tapeshelf:before tapeshelf/tapeshelf` in place of the change in `compose.yml`.
 
 ## Stop tapeshelf
 
@@ -893,13 +903,15 @@ This keeps all data. When a tape is in use, it can take minutes, because LTFS st
 
 A share that was mounted on the NAS after tapeshelf had started is not in the container. Run `docker compose restart`. To do without it, give the container the folder above the shares, such as `/mnt/nas:/storage:ro,rslave`.
 
-To remove everything, run `docker compose down`, then `docker image rm tapeshelf/tapeshelf`, and delete `/srv/tapeshelf`. Tapes stay readable without tapeshelf: [tape-format.md](tape-format.md) says how.
+To remove everything, run `docker compose down --rmi all`, which also deletes the images that `compose.yml` names, and delete `/srv/tapeshelf`. Tapes stay readable without tapeshelf: [tape-format.md](tape-format.md) says how.
 
 ## If something does not work
 
 | What you see | What to do |
 | --- | --- |
-| `No such image: tapeshelf/tapeshelf:latest` | The image is not built yet, or has another name. Do step 2. |
+| `failed to resolve reference` or `manifest unknown` | There is no such version, or the NAS does not reach `ghcr.io`. Compare the line `image:` with step 4. There is no `latest`. |
+| `No such image` | `compose.yml` has `pull_policy: never`, which is only for an image that you build. Build it as in step 2, or delete this line and take the line `image:` of step 4. |
+| `exec format error` | The computer has no x86-64 processor. See step 2. |
 | the container starts again and again | `docker compose logs --tail 20` says why. Most often it is a wrong variable. |
 | `TAPESHELF_… is not a variable that tapeshelf knows` | It is misspelt, or from another version. "All variables" has the right names. |
 | `the data directory must be on a local disk` | `data` is on a network share. Move it. |

@@ -3,10 +3,7 @@
 # the same lines, and a test compares the three.
 services:
   tapeshelf:
-    # Not published: you build it yourself. Without "never", Docker would look for
-    # this name on the internet, where somebody else could have taken it.
-    image: tapeshelf/tapeshelf
-    pull_policy: never
+    image: ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc1
     restart: unless-stopped
     # Delete this when a reverse proxy in the same Docker network handles sign-in.
     ports:

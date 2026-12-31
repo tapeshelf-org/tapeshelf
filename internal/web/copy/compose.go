@@ -9,8 +9,7 @@ const (
 	// SetupCompose is a whole file that works as it is.
 	SetupCompose = `services:
   tapeshelf:
-    image: tapeshelf/tapeshelf
-    pull_policy: never  # you build the image yourself
+    image: ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc1
     restart: unless-stopped
     ports:
       - "8420:8420"

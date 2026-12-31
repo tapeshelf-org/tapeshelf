@@ -50,15 +50,13 @@ The owner does these. The commands need `gh` with the rights of an owner; the sa
    ```
 
    The list comes from the first lines of the commits, `feat`, `fix` and `perf`, since the version before. For a release candidate, that is the newest version before it. For a release, it is the release before it, or the first candidate if there was none, because most people come from there and have read no notes of a candidate. So 1.0.0 lists everything since 1.0.0-rc1.
-4. **The version in the files that name the image.** Not for the first version, which comes in step 9: "For each later version" in [The steps to publish](dependencies.md#the-steps-to-publish).
+4. **The version in the files that name the image.** "The version in the files" in [The steps to publish](dependencies.md#the-steps-to-publish).
 5. **Commit, push to main, and wait until the run is green.**
 6. **Tag it, and watch the run**: "For each version" in [The steps to publish](dependencies.md#the-steps-to-publish). GitHub builds and tests the image, and publishes it with its sources. It also makes the GitHub release. Go on when `github-release` is green.
 7. **Try the image** as a user would: pull it, start it with an empty data folder, and look at the version in `docker compose logs`. From 1.0.1 on, also upgrade an installation of the version before with [Upgrade, and go back](install.md#upgrade-and-go-back).
 8. **Read the GitHub release** on the page [Releases](https://github.com/tapeshelf-org/tapeshelf/releases). The run has made it, with the section of the changelog on top and the list of changes below, and as a pre-release if it is a candidate. What is left by hand: correct a line that nobody understands, or remove one that only matters to us, with "Edit" there. The run never changes a release that exists, also not when it is repeated.
-
-9. **After the first version**, change the files from "build it" to "pull it": the table in [The steps to publish](dependencies.md#the-steps-to-publish).
-10. **The demo**, if it should have this version: [Update it](public-demo.md#update-it), from a clean checkout of the tag.
-11. **The site**, not for a release candidate: "A release" in the README of [its repository](https://github.com/tapeshelf-org/tapeshelf-org.github.io). It shows the docs and the pictures of the tag.
+9. **The demo**, if it should have this version: [Update it](public-demo.md#update-it), from a clean checkout of the tag.
+10. **The site**, not for a release candidate: "A release" in the README of [its repository](https://github.com/tapeshelf-org/tapeshelf-org.github.io). It shows the docs and the pictures of the tag.
 
 ## Only for 1.0.0
 

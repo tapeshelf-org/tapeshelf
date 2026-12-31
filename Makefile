@@ -15,7 +15,8 @@ build:
 	CGO_ENABLED=0 go build -o bin/tapeshelf ./cmd/tapeshelf
 
 # The production image, with LTFS and the media tools. The first build compiles
-# LTFS. IMAGE and PLATFORM may be set on the command line.
+# LTFS. IMAGE and PLATFORM may be set on the command line. The name is not that of the
+# published image, so that nobody takes one for the other.
 image: IMAGE ?= tapeshelf/tapeshelf
 image: PLATFORM ?= linux/amd64
 image:

@@ -3,9 +3,8 @@
 # that of compose.yml, with another command. It opens no port.
 services:
   tapeshelf-drive-agent:
-    # Not published: you build it yourself, with "make image".
-    image: tapeshelf/tapeshelf
-    pull_policy: never
+    # The same version as in the compose.yml of the NAS.
+    image: ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc1
     command: ["tapeshelf", "drive-agent"]
     restart: unless-stopped
     # The name that tapeshelf shows for this computer. Without it, Docker makes one up.

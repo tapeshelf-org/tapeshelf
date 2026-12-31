@@ -108,7 +108,8 @@ func (m machine) contain(options, command string) (string, error) {
 }
 
 // install builds the production image of this checkout and prepares the folders that
-// compose.yml names. Nothing is left of the run before.
+// compose.yml names. Nothing is left of the run before. The image has a name of its own, and
+// Docker may not pull it: with that of compose.yml, the published one could run instead.
 func (m machine) install() {
 	began := time.Now()
 	host := func(script string) {
@@ -149,6 +150,8 @@ func (m machine) install() {
 		cat > /srv/repo/compose.vtl.yml <<- END
 		services:
 		  tapeshelf:
+		    image: tapeshelf/tapeshelf
+		    pull_policy: never
 		    environment:
 		      TAPESHELF_DRIVE_DEVICE: auto
 		END

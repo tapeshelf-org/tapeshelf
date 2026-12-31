@@ -100,6 +100,34 @@ func TestComposeExamples(t *testing.T) {
 	}
 }
 
+// TestOneVersionOfTheImage compares every place that names the published image, so that a new
+// version is written into all of them. In docs/install.md, what the commands print has it too.
+func TestOneVersionOfTheImage(t *testing.T) {
+	published := regexp.MustCompile(`ghcr\.io/tapeshelf-org/tapeshelf:([\w.-]+)`)
+	version := regexp.MustCompile(`\bv\d+\.\d+\.\d+(?:-rc\d+)?\b`)
+	want := version.FindString(readFile(t, "compose.yml"))
+	if want == "" {
+		t.Fatal("compose.yml names no version of the image")
+	}
+	for _, file := range []string{"compose.yml", "compose.agent.yml", "internal/web/copy/compose.go", "docs/install.md"} {
+		text := readFile(t, file)
+		found := published.FindAllStringSubmatch(text, -1)
+		if len(found) == 0 {
+			t.Errorf("%s does not name the published image", file)
+		}
+		for _, m := range found {
+			if m[1] != want {
+				t.Errorf("%s has %s, and compose.yml has the version %s", file, m[0], want)
+			}
+		}
+		for _, other := range version.FindAllString(text, -1) {
+			if other != want {
+				t.Errorf("%s has the version %s, and compose.yml has %s", file, other, want)
+			}
+		}
+	}
+}
+
 // TestTokenOfAComputer compares how the pages store the token of a drive agent with docs/install.md.
 func TestTokenOfAComputer(t *testing.T) {
 	if !strings.Contains(readFile(t, "docs/install.md"), "\n```bash\n"+ElsewhereTokenFile+" ") {
