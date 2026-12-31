@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
@@ -366,7 +367,8 @@ func (v *volume) refused(e *entry, err error) {
 	case errors.Is(err, tape.ErrNoSpace):
 		v.mu.Lock()
 		v.full = true
-		v.news = !v.restoring && e.complete // otherwise the caller still writes it, and learns it so
+		// If nothing complete waits, the caller still writes the file, and learns it so, or has given it up.
+		v.news = !v.restoring && slices.ContainsFunc(v.waiting, func(e *entry) bool { return e.complete })
 		v.void = v.news
 		v.mu.Unlock()
 		v.cut()
@@ -396,6 +398,7 @@ func (v *volume) spoiled(err error) {
 // finds nothing on the disk, or comes to the same error.
 func (v *volume) cut() {
 	v.mu.Lock()
+	front := v.front()
 	var unused rest
 	for _, e := range v.waiting {
 		if e.complete {
@@ -403,7 +406,8 @@ func (v *volume) cut() {
 		}
 		unused.add(v.forget(e))
 	}
-	v.waiting, v.unread, v.marks = nil, 0, nil
+	v.waiting, v.unread = nil, 0
+	v.marks = slices.DeleteFunc(v.marks, func(m mark) bool { return m.after >= front })
 	if v.run != nil {
 		v.run.ahead = nil
 	}

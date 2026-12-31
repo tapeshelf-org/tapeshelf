@@ -25,7 +25,8 @@ type Content struct {
 }
 
 // Contents reads and hashes everything in a pack that nobody has a list of. whole is false if the
-// pack ends in the middle of a file: then its writing was interrupted, and that file is left out.
+// pack ends in the middle of a file or behind one, without its last two blocks: then its writing was
+// interrupted, and a file that is cut is left out.
 // Any other thing that is not as it should be is an error, and then there may be more in the pack.
 // read is called with how much of the pack was read, and can end it with an error.
 func Contents(ctx context.Context, v Volume, name string, read func(int64) error) (files []Content, whole bool, err error) {
@@ -42,7 +43,12 @@ func Contents(ctx context.Context, v Volume, name string, read func(int64) error
 	for r := tar.NewReader(from); ; {
 		h, err := r.Next()
 		if err == io.EOF {
-			return files, true, nil
+			// The reader of tar files says the same without the two empty blocks at the end, but only then
+			// does it come to the end of the input.
+			if !from.ended {
+				return files, true, nil
+			}
+			err = io.ErrUnexpectedEOF
 		}
 		var one Content
 		if err == nil {
@@ -69,14 +75,16 @@ func Contents(ctx context.Context, v Volume, name string, read func(int64) error
 // counted says how much was read. The reader of tar files never reads ahead, so after a header it is
 // the offset of the file.
 type counted struct {
-	in   io.Reader
-	n    int64
-	read func(int64) error
+	in    io.Reader
+	n     int64
+	ended bool // there was nothing more
+	read  func(int64) error
 }
 
 func (c *counted) Read(p []byte) (int, error) {
 	n, err := c.in.Read(p)
 	c.n += int64(n)
+	c.ended = c.ended || err == io.EOF
 	if err == nil && c.read != nil {
 		err = c.read(c.n)
 	}

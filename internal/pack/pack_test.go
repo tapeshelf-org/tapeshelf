@@ -378,6 +378,38 @@ func TestContents(t *testing.T) {
 	})
 }
 
+// Nothing says how many files a pack should have, so only the two empty blocks at its end show that it is
+// whole. A pack can be cut anywhere, also between two files.
+func TestContentsOfACutPack(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	of, results := r.write("whole.tar", members())
+	r.ok(r.volume.Sync())
+	content := r.read("whole.tar")
+	ends := []int64{0} // of each file in the pack
+	for _, one := range results {
+		ends = append(ends, one.Offset+padded(one.Size))
+	}
+	last := ends[len(ends)-1]
+	cuts := map[int64]int{last + 1: len(results), last + blockSize: len(results), last + EndSize - 1: len(results)}
+	for i, end := range ends {
+		cuts[end] = i
+	}
+	n := 0
+	for size, files := range cuts {
+		n++
+		name := fmt.Sprintf("cut-%d.tar", n)
+		w, err := r.volume.Create(t.Context(), name, someTime)
+		r.ok(err)
+		_, err = w.Write(content[:size])
+		r.ok(errors.Join(err, w.Close(), r.volume.Sync()))
+		got, whole, err := Contents(t.Context(), r.volume, name, nil)
+		if err != nil || whole || len(got) != files {
+			t.Errorf("cut at %d of %d: %d files, whole %t, %v; want %d", size, of.Size, len(got), whole, err, files)
+		}
+	}
+}
+
 // The headers must stay as they are, because ReadOne finds those on old tapes by their
 // length. Do not change these numbers; see "The format".
 func TestHeadersNeverChange(t *testing.T) {

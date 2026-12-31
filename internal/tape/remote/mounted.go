@@ -395,7 +395,7 @@ func (s *session) handleVolumes(handle func(string, func(*call) error)) {
 		return nil
 	})
 	on("sync", func(_ *call, v *mounted) error {
-		if err := v.volume.Sync(); err != nil {
+		if err := v.sync(); err != nil {
 			return v.failed(err)
 		}
 		v.synced()
@@ -410,7 +410,16 @@ func (s *session) handleVolumes(handle func(string, func(*call) error)) {
 	})
 	on("unmount", func(_ *call, v *mounted) error {
 		v.s.a.o.Log.Info("the main program unmounts the tape", "volume", v.volume.Info().Name)
+		var short error
+		if v.spooled != nil {
+			if short = v.sync(); errors.Is(short, context.Canceled) {
+				return short // the Agent stops, and leave gives the tape back
+			}
+		}
 		err := v.volume.Unmount()
+		if errors.Is(short, tape.ErrNoSpace) && !errors.Is(err, tape.ErrBusy) {
+			err = short // a spool says that only once
+		}
 		if !errors.Is(err, tape.ErrBusy) {
 			v.askSpool()
 			v.unmounted()
@@ -459,6 +468,15 @@ func (s *session) handleVolumes(handle func(string, func(*call) error)) {
 		v.askSpool()
 		return err
 	}))
+}
+
+// sync is Sync. With a spool that can need hours, so it ends when the time of Shutdown is over, with
+// context.Canceled.
+func (v *mounted) sync() error {
+	if v.spooled == nil {
+		return v.volume.Sync()
+	}
+	return v.spooled.Drain(v.s.a.limit)
 }
 
 // gone reports whether the volume is unmounted or left.

@@ -33,6 +33,10 @@ type SpooledDrive struct {
 	// seems to be much faster than any source, and begins when the caller waits for it or when the
 	// spool knows that it has everything.
 	Speed int64
+	// Late lets the marks of the job come while the spool ends a run, if it is set before Restart: the
+	// job needs a second for each mark, and the tape needs two to say how much room it has, which the
+	// spool asks after the index.
+	Late bool
 
 	t    testing.TB
 	size int64
@@ -71,7 +75,7 @@ func (s *SpooledDrive) Restart() {
 	if s.Speed > 0 {
 		o.Fastest, o.Slowest, o.DriveMemory = s.Speed, s.Speed/3, 1000
 	}
-	s.with = spool.New(momentary{s.Drive, s.Moments}, o)
+	s.with = spool.New(momentary{s.Drive, s.Moments, s.Late}, o)
 }
 
 // Mount implements tape.Drive.
@@ -83,7 +87,7 @@ func (s *SpooledDrive) Mount(ctx context.Context, mode tape.MountMode) (tape.Vol
 	if sv, ok := tape.As[tape.Spooled](v); ok && err == nil {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.last = &Spooled{Spooled: sv, moments: s.Moments}
+		s.last = &Spooled{Spooled: sv, moments: s.Moments, late: s.Late}
 		s.last.line, s.last.cut = context.WithCancel(context.Background())
 		return s.last, nil
 	}
@@ -109,6 +113,7 @@ func (s *SpooledDrive) Free() {
 type Spooled struct {
 	tape.Spooled
 	moments *Moments
+	late    bool
 	// line ends with the connection to the agent.
 	line context.Context
 	cut  context.CancelFunc
@@ -169,6 +174,9 @@ func (v *Spooled) Begin(ctx context.Context, key string, o tape.SpoolOptions) er
 }
 
 func (v *Spooled) Mark() (m tape.Mark, err error) {
+	if v.late {
+		time.Sleep(time.Second)
+	}
 	v.moments.Pass("mark")
 	defer v.moments.Pass("marked")
 	err = v.do(func() error { m, err = v.Spooled.Mark(); return err })
@@ -244,7 +252,8 @@ func (m *Moments) Release() {
 // momentary notes what the tape does.
 type momentary struct {
 	tape.Drive
-	m *Moments
+	m    *Moments
+	late bool
 }
 
 func (d momentary) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
@@ -252,12 +261,20 @@ func (d momentary) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume,
 	if err != nil || mode != tape.ReadWrite {
 		return v, err
 	}
-	return &momentaryVolume{v, d.m}, nil
+	return &momentaryVolume{v, d.m, d.late}, nil
 }
 
 type momentaryVolume struct {
 	tape.Volume
-	m *Moments
+	m    *Moments
+	late bool
+}
+
+func (v *momentaryVolume) Usage() (tape.Usage, error) {
+	if v.late {
+		time.Sleep(2 * time.Second)
+	}
+	return v.Volume.Usage()
 }
 
 func (v *momentaryVolume) Create(ctx context.Context, name string, modTime time.Time) (tape.FileWriter, error) {

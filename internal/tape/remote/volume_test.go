@@ -536,6 +536,20 @@ func TestLateNoSpace(t *testing.T) {
 	})
 }
 
+// Unmount says it too, if nothing else has.
+func TestLateNoSpaceAtTheUnmount(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		r, _, v := spoolRig(t)
+		r.ok(r.tape.EndAt(1500 * MB))
+		r.put(v, "0", 1000*MB)
+		r.put(v, "1", 1000*MB)
+		r.is(v.Unmount(), tape.ErrNoSpace)
+		r.want("0")
+		r.ok(r.mount().Unmount())
+	})
+}
+
 // The reason why a spool has failed reaches the job.
 func TestReasonOfTheSpool(t *testing.T) {
 	t.Parallel()
@@ -662,12 +676,56 @@ func TestShutdown(t *testing.T) {
 			if want := map[bool]tape.Content{true: tape.ContentVolume, false: tape.ContentOther}[limit > time.Minute]; status.Tape.Content != want {
 				t.Errorf("with a limit of %v, the other tape is %s", limit, status.Tape.Content)
 			}
-			r.want("a", "b") // Sync cannot be cancelled
+			if limit > time.Minute {
+				r.want("a", "b")
+			} else {
+				r.want("a") // the other one is in the spool
+			}
 			free, err := r.real.Mount(t.Context(), tape.ReadWrite)
 			r.ok(err)
 			r.ok(free.Unmount())
 			r.is(r.agent.Serve(&end{l: newLine(), in: newLine().up, out: newLine().down}), ErrStopping)
 			r.agent.Shutdown(t.Context()) // has nothing to do
+		})
+	}
+}
+
+// Sync and Unmount wait until the tape has the whole spool, which can need hours. They end when the time
+// to stop is over, so that Docker does not kill the agent before the tape has its last index. What the
+// tape has not got stays in the spool.
+func TestShutdownWhileTheSpoolIsEmptied(t *testing.T) {
+	t.Parallel()
+	for name, call := range map[string]func(tape.Spooled) error{"Sync": tape.Spooled.Sync, "Unmount": tape.Spooled.Unmount} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			in(t, func(t *testing.T) {
+				r, _, v := spoolRig(t)
+				all := []string{"0", "1", "2", "3", "4", "5", "6", "7"}
+				for _, name := range all {
+					r.put(v, name, 1000*MB)
+				}
+				r.marked(v)
+				ended := make(chan error, 1)
+				go func() { ended <- call(v) }()
+				time.Sleep(5 * time.Second)
+				start := time.Now()
+				ctx, stop := context.WithTimeout(t.Context(), 20*time.Second)
+				defer stop()
+				r.agent.Shutdown(ctx)
+				if took := time.Since(start); took > 90*time.Second { // with an index and the unmount
+					t.Errorf("it has taken %v", took)
+				}
+				r.is(<-ended, tape.ErrDriveGone)
+				if got := r.onTape(); len(got) == 0 || len(got) > 5 || !slices.Equal(got, all[:len(got)]) {
+					t.Errorf("the tape has %q", got)
+				}
+				r.start()
+				r.again()
+				v = r.spooled()
+				r.ok(v.Begin(t.Context(), "key", tape.SpoolOptions{}))
+				r.ok(v.Unmount())
+				r.want(all...)
+			})
 		})
 	}
 }

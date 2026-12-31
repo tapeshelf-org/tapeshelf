@@ -147,7 +147,7 @@ func TestACheckCannotLearnEverything(t *testing.T) {
 			t.Errorf("the problem is %+v with %+v", p, facts)
 		}
 		r.says(id, "“new/broken” on T001 cannot be read, and the catalog knows nothing about it.", "2 files on T001, or packs, cannot be read",
-			"“new/pack-0008.tar” on T001 ends in the middle of a file", "Nobody can say whether they exist somewhere else.", "not all of them can be read")
+			"“new/pack-0008.tar” on T001 ends too early", "Nobody can say whether they exist somewhere else.", "not all of them can be read")
 		if log := r.lines(id); strings.Contains(log, "does no harm") || strings.Contains(log, "Nothing is wrong") {
 			t.Errorf("the log says %s", log)
 		}

@@ -837,7 +837,9 @@ func (w *work) packOf(ctx context.Context, entry int64, all []catalog.Missing) e
 	if err == nil {
 		err = done.Err
 	}
-	if _, folder := errors.AsType[relay.FolderError](err); folder || ctx.Err() != nil {
+	_, folder := errors.AsType[relay.FolderError](err)
+	_, store := errors.AsType[relay.StoreError](err)
+	if folder || store || ctx.Err() != nil {
 		return err
 	}
 	if err != nil {

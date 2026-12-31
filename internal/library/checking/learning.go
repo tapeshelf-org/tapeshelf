@@ -489,7 +489,7 @@ func (l *learning) pack(ctx context.Context, f tape.File) (lines []catalog.Descr
 		return nil, err
 	}
 	if !whole {
-		if err := l.log("The pack “%s” on %s ends in the middle of a file, because its writing was interrupted. The catalog gets %s before that.", shown(f.Path), l.t.ID, count(int64(len(files)), "file", "files")); err != nil {
+		if err := l.log("The pack “%s” on %s ends too early, because its writing was interrupted. The catalog gets %s before that.", shown(f.Path), l.t.ID, count(int64(len(files)), "file", "files")); err != nil {
 			return nil, err
 		}
 	}

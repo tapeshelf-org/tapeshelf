@@ -79,3 +79,22 @@ func (r *rig) interruptSpool(n int, how string, two bool) {
 		t.Logf("%d files were recorded after %v\n%s", len(before), m.Seen(), r.says(id))
 	}
 }
+
+// The last mark comes while the spool still asks the tape for its room, after the last index. The
+// copy is complete then, so the original is read only once.
+func TestLastMarkAtTheEndOfTheRun(t *testing.T) {
+	withSpool(t, 5_000_000, func(t *testing.T, r *rig) {
+		tp, number := r.original()
+		r.spool.Late = true
+		r.spool.Restart()
+		id, err := r.queue(Request{Tape: number, Copy: 2})
+		r.must(err)
+		if j := r.serve(id, tp, nil); j.State != job.Done {
+			t.Fatal(r.says(id))
+		}
+		if says := r.says(id); strings.Contains(says, "T001 is read again") {
+			t.Error(says)
+		}
+		r.wantCopyOf(tp, number, r.copies[len(r.copies)-1], "T101")
+	})
+}

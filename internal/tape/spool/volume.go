@@ -641,10 +641,10 @@ func (v *volume) Mark() (tape.Mark, error) {
 	switch {
 	case len(v.waiting) > 0:
 		v.marks = append(v.marks, mark{v.mark, after})
-	case v.dirty || v.run != nil: // the tape has nothing else to do
+	case v.dirty: // the tape has nothing else to do
 		v.marks = append(v.marks, mark{v.mark, after})
 		v.startPouring()
-	default:
+	default: // the last index has everything, also if the run that wrote it has not ended yet
 		v.safe = v.mark
 	}
 	return v.mark, nil
@@ -749,8 +749,7 @@ func (v *volume) Leave() error {
 	}
 	v.dropWaiting(i)
 	if v.run == nil {
-		v.stopping = true
-		v.dropWaiting(0)
+		v.stopping = true // what waits is dropped after the index, which would count it as written otherwise
 		if v.dirty && v.failed == nil {
 			v.startPouring()
 		}
