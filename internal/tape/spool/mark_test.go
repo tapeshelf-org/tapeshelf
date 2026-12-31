@@ -122,6 +122,7 @@ func TestMarkAtAnyStep(t *testing.T) {
 					m.put(10 * MB)
 					var mu sync.Mutex
 					var caller sync.WaitGroup
+					ran := make(chan struct{}) // closed when Drain has returned, because it refuses a file
 					step, when := 0, ""
 					m.around(func(what string) {
 						mu.Lock()
@@ -131,12 +132,13 @@ func TestMarkAtAnyStep(t *testing.T) {
 						}
 						mu.Unlock()
 						if now {
-							caller.Go(func() { comes(m); m.honest(what) })
+							caller.Go(func() { <-ran; comes(m); m.honest(what) })
 							synctest.Wait() // the caller is done, or waits for this step
 							m.honest(what)
 						}
 					})
 					m.runs()
+					close(ran)
 					time.Sleep(time.Hour)
 					caller.Wait()
 					mu.Lock()
