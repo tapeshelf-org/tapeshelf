@@ -1,5 +1,6 @@
 # Runs `make ci` for each push to main and for each pull request, also one from a
-# fork. "Where it runs" in AGENTS.md says what a red run can mean.
+# fork, and for the tag of a version, which it then publishes. "Where it runs" in AGENTS.md
+# says what a red run can mean, and "The image" how a version is published.
 #
 # The tiers are divided among jobs, because a runner is too slow for all of them in one.
 # Each job is `make ci-linux` with some of the tiers, so a failure here can be repeated on
@@ -9,6 +10,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-rc[0-9]+']
   # Never pull_request_target: that would run the code of a stranger with the rights
   # of this repository.
   pull_request:
@@ -16,8 +18,8 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run of the older one. Each run of main is
-# a group of its own, so none is cancelled.
+# A new push to a pull request cancels the run of the older one. Each run of main
+# or of a tag is a group of its own, so none is cancelled.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -117,13 +119,8 @@ jobs:
           echo "The jobs together: $RESULT"
           test "$RESULT" = success
 
-  # Builds the production image of each commit on main that has passed everything above,
-  # tests it, and pushes what was tested to a private package. "The image" in AGENTS.md
-  # says how to pull it, and what must be done before PUSH_IMAGE is set.
-  #
-  # The repository is public and the image must not be. So nothing of it goes into an
-  # artifact or the cache of Actions, which others can read, and no label or setting
-  # connects the package to the repository. tools/registry has tests for these rules.
+  # Builds the production image of each commit on main that has passed everything above, and
+  # tests it. It pushes nothing: an image is public, and only a version has its sources.
   image:
     name: image
     needs: [all]
@@ -132,14 +129,6 @@ jobs:
     # `make test-image` stops itself after 20 minutes. This limit has nothing to do with
     # those of `make ci`.
     timeout-minutes: 45
-    permissions:
-      contents: read
-      packages: write
-    env:
-      IMAGE: ghcr.io/tapeshelf-org/tapeshelf
-      # Without attestations, a tag is one version of the package and not a list of several,
-      # of which the clean-up could delete some.
-      BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
     steps:
       # With the history and the tags, from which the version in the image comes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -147,25 +136,72 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Before anything is pushed. It also fails if there is no package yet: GitHub may make
-      # one that a workflow of a public repository creates public.
-      - name: The package is private
-        if: vars.PUSH_IMAGE == 'yes'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: go run ./tools/registry private "$IMAGE"
+      - name: make image
+        run: make image IMAGE=tapeshelf-candidate
 
-      # The next step finds the result on this computer. It takes nothing else from the
-      # registry, so that the packages of Debian are always new.
-      - name: Get LTFS from the last image, or compile it
-        if: vars.PUSH_IMAGE == 'yes'
+      - name: make test-image
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          TAPESHELF_TEST_IMAGE: tapeshelf-candidate
+        run: make test-image
+
+  # Publishes a version, after everything above has passed for the commit of its tag: first the
+  # sources, then exactly the image that was tested. tools/workflow has tests for the rules.
+  release:
+    name: release
+    needs: [all]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'tapeshelf-org/tapeshelf'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    # Two runs for the same tag wait for each other, and the second finds the version there.
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    # The only job that may write anything.
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        # Unlike the default, this also fails when the first part of a pipe does.
+        shell: bash
+    env:
+      IMAGE: ghcr.io/tapeshelf-org/tapeshelf
+      # Without attestations, the version is one image and not a list with one image in it.
+      BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+      sources: ${{ steps.push.outputs.sources }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Here and below, the name of the tag comes from the environment and never from an
+      # expression, which GitHub would paste into the script.
+      - name: The tag is a version of main
         run: |
-          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker build --platform linux/amd64 --target ltfs --tag "$IMAGE:ltfs-cache" \
-            --cache-from "type=registry,ref=$IMAGE:ltfs-cache" --cache-to type=inline .
-          docker logout ghcr.io
+          fail() { echo "::error::$1"; exit 1; }
+          tag=$GITHUB_REF_NAME
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]] || fail "The tag is no version such as v1.0.0 or v1.0.0-rc1."
+          [ "$(git cat-file -t "refs/tags/$tag")" = tag ] || fail "$tag is not annotated. Delete it, and make it again with git tag -a."
+          [ "$(git rev-parse "refs/tags/$tag^{commit}")" = "$(git rev-parse HEAD)" ] || fail "$tag is now at another commit than the one of this run."
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main || fail "The commit of $tag is not on main."
+          version=$(git describe --always --dirty --abbrev=12)
+          [ "$version" = "$tag" ] || fail "The version in the image would be $version and not $tag."
+
+      # GitHub answers 404 if there is no package yet. Any other problem stops the run.
+      - name: The version is not published yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          if tags=$(gh api --paginate /orgs/tapeshelf-org/packages/container/tapeshelf/versions --jq '.[].metadata.container.tags[]' 2> "$RUNNER_TEMP/problem"); then
+            ! grep -Fxq "$GITHUB_REF_NAME" <<< "$tags" || fail "$IMAGE:$GITHUB_REF_NAME exists already, and a version is never overwritten. Make a new one."
+          elif ! grep -Fq '(HTTP 404)' "$RUNNER_TEMP/problem"; then
+            cat "$RUNNER_TEMP/problem"
+            fail "It is not certain that $IMAGE:$GITHUB_REF_NAME does not exist yet. Nothing was pushed."
+          fi
 
       - name: make image
         id: build
@@ -173,70 +209,75 @@ jobs:
           make image IMAGE=tapeshelf-candidate
           echo "id=$(docker image inspect --format '{{.Id}}' tapeshelf-candidate)" >> "$GITHUB_OUTPUT"
 
+      # It also fails if the program does not say the version that git does.
       - name: make test-image
         env:
           TAPESHELF_TEST_IMAGE: ${{ steps.build.outputs.id }}
         run: make test-image
 
-      # The tags that others use come after the next check.
-      - name: Push the image that was tested
+      - name: make image-sources
+        env:
+          ID: ${{ steps.build.outputs.id }}
+        run: make image-sources IMAGE="$ID" SOURCES=bin/image-sources
+
+      # Sources without an image can be there from a run that failed here. They are replaced,
+      # because a new build can have newer packages of Debian.
+      - name: Push the sources, and then the image that was tested
         id: push
-        if: vars.PUSH_IMAGE == 'yes'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           ID: ${{ steps.build.outputs.id }}
         run: |
-          commit=${GITHUB_SHA::12}
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          fail() { echo "::error::$1"; exit 1; }
+          image=$IMAGE:$GITHUB_REF_NAME
           echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker tag "$ID" "$IMAGE:$commit"
-          docker push "$IMAGE:$commit"
-          docker push "$IMAGE:ltfs-cache"
-          for tag in "$commit" ltfs-cache; do
-            manifest=$(docker buildx imagetools inspect --raw "$IMAGE:$tag")
-            if grep -q '"manifests"' <<< "$manifest"; then
-              echo "::error::$tag is a list of images, of which the clean-up could delete some"
+
+          sources=$(jq -r '.manifests[0].digest' bin/image-sources/index.json)
+          skopeo copy --retry-times 3 --preserve-digests "oci:bin/image-sources:$GITHUB_REF_NAME-sources" "docker://$image-sources"
+          skopeo inspect --raw "docker://$image-sources" > bin/sources.json
+          [ "$(skopeo manifest-digest bin/sources.json)" = "$sources" ] || fail "The registry has other sources than those of this run. The image was not pushed."
+
+          docker tag "$ID" "$image"
+          docker push "$image"
+          skopeo inspect --raw "docker://$image" > bin/image.json
+          digest=$(skopeo manifest-digest bin/image.json)
+          # The ID is the digest of the configuration or, if Docker keeps its images in
+          # containerd, that of the manifest.
+          [ "$ID" = "$(jq -r .config.digest bin/image.json)" ] || [ "$ID" = "$digest" ] || fail "The registry has another image than the one that was tested."
+          docker logout ghcr.io
+          echo "image=$digest" >> "$GITHUB_OUTPUT"
+          echo "sources=$sources" >> "$GITHUB_OUTPUT"
+
+  # A job of its own, on a computer that was never logged in, so that it can be repeated alone:
+  # GitHub may have made the package private, and only the owner can change that.
+  published:
+    name: published
+    needs: [all, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      IMAGE: ghcr.io/tapeshelf-org/tapeshelf
+    steps:
+      # skopeo compares each part that it gets with its digest in the manifest.
+      - name: Everybody can pull what was tested
+        env:
+          IMAGE_DIGEST: ${{ needs.release.outputs.image }}
+          SOURCES_DIGEST: ${{ needs.release.outputs.sources }}
+        run: |
+          check() {
+            if ! skopeo copy --retry-times 3 --src-no-creds "docker://$IMAGE:$1" "dir:$RUNNER_TEMP/$1"; then
+              echo "::error::$IMAGE:$1 was pushed, but it cannot be pulled without a login.%0AIf the package is private, the owner makes it public: https://github.com/orgs/tapeshelf-org/packages › tapeshelf › Package settings › Danger Zone › Change visibility › Public. If Public cannot be chosen there, allow it first in the settings of the organisation: Packages › Package creation.%0AThen press \"Re-run failed jobs\" here, which repeats only this check. Nothing was deleted."
               exit 1
             fi
-          done
-
-      # Also when the push has failed half way. If the package is public, this deletes what
-      # was pushed.
-      - name: The package is still private
-        if: ${{ !cancelled() && steps.push.outcome != 'skipped' }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          COMMIT: ${{ steps.push.outputs.commit }}
-        run: go run ./tools/registry private "$IMAGE" "$COMMIT" ltfs-cache
-
-      # A tag of git such as v1.0.0 must be there when this runs. If it came later, run this
-      # job again: the version in the image changes too.
-      - name: Give it the tags main and that of the version
-        if: vars.PUSH_IMAGE == 'yes'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          ID: ${{ steps.build.outputs.id }}
-        run: |
-          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          tags=$(git describe --exact-match --match 'v[0-9]*' HEAD 2> /dev/null || true)
-          # A run that took longer than that of a newer commit must not move main back.
-          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ]; then
-            tags="$tags main"
-          fi
-          for tag in $tags; do
-            docker tag "$ID" "$IMAGE:$tag"
-            docker push "$IMAGE:$tag"
-          done
-          echo "Pushed \`$IMAGE:${GITHUB_SHA::12}\` $tags" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Delete old images
-        if: vars.PUSH_IMAGE == 'yes'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: go run ./tools/registry prune "$IMAGE"
-
-      - name: Say that nothing was pushed
-        if: vars.PUSH_IMAGE != 'yes'
-        run: >-
-          echo 'The image was built and tested, but not pushed: the variable PUSH_IMAGE is not `yes`.
-          "The image" in AGENTS.md says what must be done first.' >> "$GITHUB_STEP_SUMMARY"
+            if [ "$(skopeo manifest-digest "$RUNNER_TEMP/$1/manifest.json")" != "$2" ]; then
+              echo "::error::$IMAGE:$1 is not what this run has pushed, which has the digest $2."
+              exit 1
+            fi
+            echo "- \`$IMAGE:$1\` \`$2\`" >> "$GITHUB_STEP_SUMMARY"
+          }
+          echo "Published, and pulled without a login:" >> "$GITHUB_STEP_SUMMARY"
+          check "$GITHUB_REF_NAME-sources" "$SOURCES_DIGEST"
+          check "$GITHUB_REF_NAME" "$IMAGE_DIGEST"

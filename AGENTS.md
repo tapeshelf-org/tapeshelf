@@ -77,7 +77,7 @@ All limits are in `test/budget.yml`. `make ci` fails when one is exceeded, even 
 
 **Where it runs.** The owner's Mac is the reference machine until the first release: the limits are meant for it. `make ci` runs there before a task is done, and the extended tiers run there too. Both are started by hand, and nothing runs at night by itself.
 
-GitHub Actions runs the same tiers for each push to main and for each pull request (`.github/workflows/ci.yml`). A runner has 4 slow processors, so several jobs divide the tiers, and `test/budget-github.yml` has other limits, only for them:
+GitHub Actions runs the same tiers for each push to main, for each pull request and for the tag of a version (`.github/workflows/ci.yml`). A runner has 4 slow processors, so several jobs divide the tiers, and `test/budget-github.yml` has other limits, only for them:
 
 | Job | Tiers | Limits |
 | --- | --- | --- |
@@ -88,6 +88,7 @@ GitHub Actions runs the same tiers for each push to main and for each pull reque
 | `browser` | `browser` | the same |
 | `make ci` | none | passes only if all the others have passed, so it is the one check to require |
 | `image` | none; only on main, after `make ci` | 45 minutes, which do not count for `make ci`; see "The image" |
+| `release`, `published` | none; only for the tag of a version, after `make ci` | 75 and 30 minutes, which do not count either |
 
 - The last lines of a red job say whether a test failed or a limit was exceeded. Each job keeps its report as the artifact `budget-report-<job>-<attempt>`.
 - To repeat a job, take its tiers: `make ci-linux LINUX_RUN="make ci TIERS='gen lint rules' LIMITS=test/budget-github.yml"`. Without `LIMITS`, the limits of `test/budget.yml` apply.
@@ -112,51 +113,27 @@ Rules:
 
 ### The image
 
-The job `image` of `.github/workflows/ci.yml` builds the production image for linux/amd64 for each push to main after `make ci` has passed, runs `make test-image` on it, and pushes exactly that image to `ghcr.io/tapeshelf-org/tapeshelf`. Pull requests and forks never get there.
+**Every public image has its sources, and the sources are there before the image.** "Passing on the image" in `docs/dependencies.md` has the reasons. So GitHub publishes only versions, and no image of another commit. Nothing is published yet; the first version will be v1.0.0-rc1.
 
-**The package must stay private**, although the repository is public: "Passing on the image" in `docs/dependencies.md` says what must be done before anybody else may have the image. A public package cannot be made private again. The job checks before the push and after it that GitHub calls the package private and that the registry refuses a pull without a login. If not, it fails, and deletes what it has just pushed. So it cannot make the first push: the documentation of GitHub says in one place that a new package is private, and in another that one made by a workflow takes the visibility of the repository.
+For each push to main, the job `image` of `.github/workflows/ci.yml` builds the production image for linux/amd64 after `make ci` has passed, and runs `make test-image` on it. It pushes nothing. Pull requests and forks never get there.
 
-**It pushes nothing until the variable `PUSH_IMAGE` of the repository is `yes`**; until then, it only builds and tests. The owner does this first, once:
+A pushed tag of git such as `v1.0.0-rc1` or `v1.0.0` runs `make ci` for its commit too. Then the job `release` does this, and stops at the first problem:
 
-1. In the settings of the organisation, under Packages, switch off Public in "Package Creation", and "Inherit access from source repository" in "Default Package Settings".
-2. Make the package by hand, with a small file in it and nothing of ours. The classic token needs the scope `write:packages`; delete it afterwards.
+1. It checks the tag: annotated (`git tag -a`), on a commit of main, and exactly what `git describe` puts into the image. If a commit has two tags, that is the newer one.
+2. It asks GitHub whether `ghcr.io/tapeshelf-org/tapeshelf` has this version already. A version is never overwritten.
+3. `make image`, `make test-image` and `make image-sources`, all for the same image.
+4. It pushes the sources as `<version>-sources`, compares their digest, and only then pushes the image as `<version>`.
 
-   ```bash
-   docker login ghcr.io --username <your GitHub name>
-   printf 'FROM scratch\nCOPY <<EOF /README\nThis only makes the package.\nEOF\n' |
-     docker build --provenance=false --tag ghcr.io/tapeshelf-org/tapeshelf:placeholder -
-   docker push ghcr.io/tapeshelf-org/tapeshelf:placeholder
-   docker logout ghcr.io
-   docker pull ghcr.io/tapeshelf-org/tapeshelf:placeholder   # must be refused
-   ```
+The job `published` then pulls both without a login and compares the digests. It has no rights and is a job of its own, so that "Re-run failed jobs" repeats only this check. That is needed if GitHub makes the new package private: its documentation says in one place that a new package is private, and in another that it takes the visibility of the repository. The message of the job says what to click, and nothing is deleted.
 
-3. The settings of the package must say that it is private. Under "Manage Actions access", add the repository `tapeshelf` with the role Admin, which deleting old images needs. Do not connect the package to the repository.
-4. GitHub warns that forks of a public repository "may be able to access the private packages" that the repository has access to. So in the settings of the repository, under Actions › General, require approval for all external contributors, and before you approve a run, look for changes in `.github/workflows` and for anything that uses the token.
-5. Set the variable: Settings › Secrets and variables › Actions › Variables, `PUSH_IMAGE` = `yes`. To stop the pushing, delete it.
+- **If `release` fails before the image is pushed**, repeat the job, or correct the mistake and tag again. Sources without an image may stay behind; the next run for the same tag replaces them.
+- **If it fails after that**, the version is used up. Make a new one.
+- **There is no `latest`.** An older version does not open the database of a newer one, and the server and the drive agent should have the same version, so people should name one.
+- **Rights:** only `release` may write packages, with the token of the run, and there is no secret of ours. `tools/workflow` has the tests for all these rules; change them together with the workflow.
 
-If the job says that anybody may be able to pull the image, delete the variable and then the whole package, and start again at 1.
+**Licences and sources.** The build puts the licence texts of everything in the binary into `/usr/local/share/doc/tapeshelf` (`tools/licences`); it fails for a Go module without a licence file. `make image-sources IMAGE=<image> SOURCES=<new folder>` collects the source of everything in an image as an OCI artifact (`tools/imagesources`). It needs a commit without changes, the internet and about 1.5 GB of disk, and pushes nothing. "The steps to publish" in `docs/dependencies.md` says what a person does.
 
-| Tag | What it is |
-| --- | --- |
-| the first 12 characters of the commit | the image of that commit, with the same version text as `make image` |
-| `v1.0.0` and the like | the commit with that annotated tag of git. Push the tag before the commit reaches main or together with it. If it comes later, run the job `image` of that commit again, which GitHub allows for 30 days |
-| `main` | the newest one; it moves |
-| `ltfs-cache` | no image to run: the compiled LTFS, so that the next run compiles it only if its part of `Dockerfile` has changed. It is here because everybody can read the caches and artifacts of a public repository |
-
-An image is deleted after 60 days, unless it is one of the newest 20 or has a version tag (`tools/registry`). A newer run for the same commit replaces its image.
-
-**To pull it**, each computer needs a login once, with a classic token that has only the scope `read:packages`. Use the tag of a commit or a version, the same one for the server and for the drive agent. The compose files use only a local name, so give it that name:
-
-```bash
-docker login ghcr.io --username <your GitHub name>
-docker pull ghcr.io/tapeshelf-org/tapeshelf:<commit>
-docker tag ghcr.io/tapeshelf-org/tapeshelf:<commit> tapeshelf/tapeshelf
-docker compose up -d   # for the drive agent: docker compose -f compose.agent.yml up -d
-```
-
-**Licences and sources.** The build puts the licence texts of everything in the binary into `/usr/local/share/doc/tapeshelf` (`tools/licences`); it fails for a Go module without a licence file. `make image-sources IMAGE=<image> SOURCES=<new folder>` collects the source of everything in an image as an OCI artifact (`tools/imagesources`). It needs a commit without changes, the internet and about 1.5 GB of disk, and pushes nothing. No public image without that artifact: "Passing on the image" in `docs/dependencies.md` has the reasons and the steps.
-
-`TAPESHELF_TEST_IMAGE=<image> make test-image` tests an image that exists already. `tools/registry/workflow_test.go` checks that the workflow keeps these rules. When the image becomes public, change that test and the job together with the steps in `docs/dependencies.md`.
+`TAPESHELF_TEST_IMAGE=<image> make test-image` tests an image that exists already.
 
 ### Time in tests
 
@@ -344,7 +321,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `tools/screenshots` | the command behind `make screenshots`, `make screenshots-site` and `make screenshots-year`; for the last, it starts the program on the data that a scenario has kept |
 | `tools/scsiredact` | removes serial numbers and names from recorded SCSI commands before they become fixtures |
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
-| `tools/registry` | checks that the package with the container image is private, and deletes its old versions; see "The image" |
+| `tools/workflow` | only tests: what `.github/workflows` may publish, and when; see "The image" |
 | `tools/licences` | writes the licence texts for the binary, in the image build; see "The image" |
 | `tools/imagesources` | `make image-sources`: collects the source of everything in an image as an OCI artifact; see "The image" |
 | `tools/lint` | `make lint`: runs the standard tools and the rules of this project |
