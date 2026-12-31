@@ -7,15 +7,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/a-h/templ"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
@@ -69,9 +66,6 @@ func get(h http.HandlerFunc) *httptest.ResponseRecorder {
 	return rec
 }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 func TestPage(t *testing.T) {
 	for _, s := range fixture.Scenarios {
 		a := &sample{App: fixture.Open(s)}
@@ -97,7 +91,7 @@ func TestPage(t *testing.T) {
 		if strings.Count(rec.Body.String(), `role="status"`) != 1 {
 			t.Errorf("%s: the page needs one status line", s)
 		}
-		golden.Check(t, "page-"+string(s), templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+		golden.CheckPage(t, "page-"+string(s), rec.Body.String())
 	}
 }
 
@@ -226,19 +220,9 @@ var target = regexp.MustCompile(`<hx-partial hx-target="#([\w-]+)"`)
 
 // A misspelt class does nothing in a browser.
 func TestClassesHaveStyles(t *testing.T) {
-	css, err := os.ReadFile("../../static/app.css")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, s := range fixture.Scenarios {
 		body := get((&sample{App: fixture.Open(s)}).handler(t).Page).Body.String()
-		for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
-			for class := range strings.FieldsSeq(m[1]) {
-				if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
-					t.Errorf("app.css has no rule for .%s", class)
-				}
-			}
-		}
+		golden.WantStyles(t, body)
 	}
 }
 

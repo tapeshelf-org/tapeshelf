@@ -104,9 +104,6 @@ func askAs(scope access.Scope, h http.HandlerFunc, method, path string, form url
 	return rec
 }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 // household is the sample data with the settings of a real application, which can be
 // changed, and with a channel that says what the test wants.
 type household struct {
@@ -185,7 +182,7 @@ func TestNotifyPage(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", name, rec.Code)
 		}
-		golden.Check(t, name, templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+		golden.CheckPage(t, name, rec.Body.String())
 	}
 }
 
@@ -213,7 +210,7 @@ func TestNotifyPageForReaders(t *testing.T) {
 			t.Errorf("an administrator does not get %s: %s", shown, whole)
 		}
 	}
-	golden.Check(t, "notify-reader", templ.Raw(dropStream.ReplaceAllString(body, "")))
+	golden.CheckPage(t, "notify-reader", body)
 }
 
 var (

@@ -5,14 +5,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/a-h/templ"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
@@ -42,9 +38,6 @@ func get(id string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 func TestPage(t *testing.T) {
 	// T006 is the mockup. T007 is a copy that nobody asks for, T008 is still open.
 	for _, id := range []string{"T006", "T007", "T008"} {
@@ -52,7 +45,7 @@ func TestPage(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", id, rec.Code)
 		}
-		golden.Check(t, "page-"+id, templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+		golden.CheckPage(t, "page-"+id, rec.Body.String())
 	}
 	if rec := get("T999"); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "There is no tape T999.") || !strings.Contains(rec.Body.String(), `<nav class="sidebar"`) {
 		t.Errorf("an unknown tape: %d %s", rec.Code, rec.Body)
@@ -277,16 +270,6 @@ func TestPlanThatGoesOn(t *testing.T) {
 
 // A misspelt class does nothing in a browser.
 func TestClassesHaveStyles(t *testing.T) {
-	css, err := os.ReadFile("../../static/app.css")
-	if err != nil {
-		t.Fatal(err)
-	}
 	body := get("T006").Body.String() + get("T101").Body.String() + get("T008").Body.String()
-	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
-		for class := range strings.FieldsSeq(m[1]) {
-			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
-				t.Errorf("app.css has no rule for .%s", class)
-			}
-		}
-	}
+	golden.WantStyles(t, body)
 }

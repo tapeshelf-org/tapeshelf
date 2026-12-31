@@ -18,8 +18,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/a-h/templ"
-
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
@@ -214,9 +212,6 @@ func (a *recorder) form(address string) *httptest.ResponseRecorder {
 	return a.serve(r)
 }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 const (
 	psx = "/storage/games/retro/psx"
 	cue = 3_196_255 // Final Fantasy VII (USA) (Disc 1).cue
@@ -273,7 +268,7 @@ func TestPages(t *testing.T) {
 			if rec.Code != 200 {
 				t.Fatalf("status %d: %s", rec.Code, rec.Body)
 			}
-			golden.Check(t, name, templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+			golden.CheckPage(t, name, rec.Body.String())
 		})
 	}
 }

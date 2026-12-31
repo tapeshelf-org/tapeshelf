@@ -4,7 +4,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -69,27 +68,8 @@ func checkPage(t *testing.T, name string, rec *httptest.ResponseRecorder, fragme
 			t.Errorf("%s: want the fragment %s once", name, id)
 		}
 	}
-	golden.Check(t, name, templ.Raw(dropStream.ReplaceAllString(body, "")))
-	checkClasses(t, body)
-}
-
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
-// checkClasses looks for a misspelt class, which does nothing in a browser.
-func checkClasses(t *testing.T, html string) {
-	t.Helper()
-	css, err := os.ReadFile("../../static/app.css")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(html, -1) {
-		for class := range strings.FieldsSeq(m[1]) {
-			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
-				t.Errorf("app.css has no rule for .%s", class)
-			}
-		}
-	}
+	golden.CheckPage(t, name, body)
+	golden.WantStyles(t, body)
 }
 
 // check compares a fragment with its golden file.
@@ -100,7 +80,7 @@ func check(t *testing.T, name string, c templ.Component) string {
 		t.Fatal(err)
 	}
 	golden.Check(t, name, c)
-	checkClasses(t, html.String())
+	golden.WantStyles(t, html.String())
 	return html.String()
 }
 

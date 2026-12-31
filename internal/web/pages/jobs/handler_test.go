@@ -8,15 +8,11 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/a-h/templ"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
@@ -151,7 +147,7 @@ func TestPage(t *testing.T) {
 			t.Errorf("the page has the fragment %s %d times", id, n)
 		}
 	}
-	golden.Check(t, "page", templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+	golden.CheckPage(t, "page", rec.Body.String())
 }
 
 // The card of the drive says when the tape starts, so it follows the progress of a job as the card of the
@@ -190,9 +186,6 @@ func TestTheDriveFollowsTheJob(t *testing.T) {
 		t.Errorf("the progress of a job brings %q, %v", text, lines.Err())
 	}
 }
-
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
 
 // A section that cannot be loaded does not take the others with it.
 func TestPageWithoutItsData(t *testing.T) {
@@ -319,21 +312,11 @@ func TestLog(t *testing.T) {
 
 // A misspelt class does nothing in a browser.
 func TestClassesHaveStyles(t *testing.T) {
-	css, err := os.ReadFile("../../static/app.css")
-	if err != nil {
-		t.Fatal(err)
-	}
 	h := newRecorder().handler(t)
 	body := ask(h.Page, "GET", "/jobs", "/jobs").Body.String() + ask(h.ProblemsPage, "GET", "/problems", "/problems").Body.String() +
 		ask(h.Insert, "GET", "/jobs/{id}/insert-tape", "/jobs/58/insert-tape").Body.String() +
 		html(t, Request(newRequest(sampleRequest(t, fixture.Migration, 58), golden.Now)))
-	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
-		for class := range strings.FieldsSeq(m[1]) {
-			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
-				t.Errorf("app.css has no rule for .%s", class)
-			}
-		}
-	}
+	golden.WantStyles(t, body)
 }
 
 // The drive of the first job of a fresh install has an empty tape before the job, which takes

@@ -68,7 +68,7 @@ func TestOneOfAPack(t *testing.T) {
 		before := r.tree()
 		r.until(r.queue(object{"files": r.selected("g/one/b"), "to": r.path("back")}), job.Done)
 		r.wantNew(before, below("back", "g/one/b"))
-		if read := r.drive.bytes(); read > 5000 {
+		if read := r.drive.Bytes(); read > 5000 {
 			t.Errorf("for 3000 bytes of a pack, the job has read %d", read)
 		}
 	})
@@ -128,7 +128,7 @@ func TestSkipReadsNothing(t *testing.T) {
 		tp, _ := r.tape(g, 0, 1, func(h *hand) { h.files("g/one/large") })
 		r.insert(tp)
 		r.until(r.queue(object{"files": r.selected("g/one/large"), "to": r.nas, "on_conflict": "skip"}), job.Done)
-		if n := r.drive.bytes(); n > 0 {
+		if n := r.drive.Bytes(); n > 0 {
 			t.Errorf("the job has read %d bytes", n)
 		}
 	})

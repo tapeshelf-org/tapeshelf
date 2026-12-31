@@ -7,14 +7,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/a-h/templ"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
@@ -98,9 +94,6 @@ func ask(h http.HandlerFunc, pattern, path, form string) *httptest.ResponseRecor
 	return rec
 }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 func TestPage(t *testing.T) {
 	for _, s := range fixture.Scenarios[:2] { // Migration has the trips of Everyday
 		rec := ask(newRecorder(s).handler(t).Page, "GET /trips", "/trips", "")
@@ -113,7 +106,7 @@ func TestPage(t *testing.T) {
 				t.Errorf("%s: the page has the fragment %s %d times", s, id, n)
 			}
 		}
-		golden.Check(t, "page-"+string(s), templ.Raw(dropStream.ReplaceAllString(body, "")))
+		golden.CheckPage(t, "page-"+string(s), body)
 	}
 }
 
@@ -179,20 +172,10 @@ func TestActions(t *testing.T) {
 
 // A misspelt class does nothing in a browser.
 func TestClassesHaveStyles(t *testing.T) {
-	css, err := os.ReadFile("../../static/app.css")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var body strings.Builder
 	body.WriteString(ask(newRecorder(fixture.Everyday).handler(t).Page, "GET /trips", "/trips", "").Body.String())
 	if err := Next(newNext(everyKind(t))).Render(t.Context(), &body); err != nil {
 		t.Fatal(err)
 	}
-	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body.String(), -1) {
-		for class := range strings.FieldsSeq(m[1]) {
-			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
-				t.Errorf("app.css has no rule for .%s", class)
-			}
-		}
-	}
+	golden.WantStyles(t, body.String())
 }

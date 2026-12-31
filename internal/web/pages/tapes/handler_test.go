@@ -9,15 +9,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/a-h/templ"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
@@ -77,9 +74,6 @@ func get(h *Handler, v routes.TapesView) *httptest.ResponseRecorder {
 	return rec
 }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 func TestPage(t *testing.T) {
 	for name, tt := range map[string]struct {
 		scenario fixture.Scenario
@@ -99,7 +93,7 @@ func TestPage(t *testing.T) {
 		if n := strings.Count(body, `<form id="tapes-edit-`); n != tt.forms {
 			t.Errorf("%s has %d forms for a tape, want %d", name, n, tt.forms)
 		}
-		golden.Check(t, name, templ.Raw(dropStream.ReplaceAllString(body, "")))
+		golden.CheckPage(t, name, body)
 	}
 }
 
@@ -244,19 +238,9 @@ func TestMadeUpLists(t *testing.T) {
 
 // A misspelt class does nothing in a browser.
 func TestClassesHaveStyles(t *testing.T) {
-	css, err := os.ReadFile("../../static/app.css")
-	if err != nil {
-		t.Fatal(err)
-	}
 	a := newRecorder(fixture.Everyday)
 	body := get(a.handler(), routes.TapesView{Tape: "T004", Text: "vol"}).Body.String()
 	a.tapes = many(t).tapes
 	body += get(a.handler(), routes.TapesView{}).Body.String()
-	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
-		for class := range strings.FieldsSeq(m[1]) {
-			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
-				t.Errorf("app.css has no rule for .%s", class)
-			}
-		}
-	}
+	golden.WantStyles(t, body)
 }

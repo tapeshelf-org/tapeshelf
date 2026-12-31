@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -203,9 +202,6 @@ func ask(h http.HandlerFunc, method, pattern, path string, form url.Values) *htt
 	return rec
 }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 func TestPage(t *testing.T) {
 	rec := ask(handler(newRecorder()).Page, "GET", "/collections", "/collections", nil)
 	if rec.Code != http.StatusOK {
@@ -216,7 +212,7 @@ func TestPage(t *testing.T) {
 			t.Errorf("the page has the fragment %s %d times", id, n)
 		}
 	}
-	golden.Check(t, "page", templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+	golden.CheckPage(t, "page", rec.Body.String())
 }
 
 // The job of a card comes every second, alone, and says the same as the list.
@@ -457,20 +453,10 @@ func TestWithTheRealApplication(t *testing.T) {
 
 // A misspelt class does nothing in a browser.
 func TestClassesHaveStyles(t *testing.T) {
-	css, err := os.ReadFile("../../static/app.css")
-	if err != nil {
-		t.Fatal(err)
-	}
 	h := handler(newRecorder())
 	body := ask(h.Page, "GET", "/collections", "/collections", nil).Body.String() +
 		ask(h.Page, "GET", "/collections/new", "/collections/new?folder=/storage/games/ps5&folder=/storage/cloud", nil).Body.String()
-	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
-		for class := range strings.FieldsSeq(m[1]) {
-			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
-				t.Errorf("app.css has no rule for .%s", class)
-			}
-		}
-	}
+	golden.WantStyles(t, body)
 }
 
 func (a *recorder) ArchiveCollection(_ context.Context, id string, force bool) (*job.Job, error) {

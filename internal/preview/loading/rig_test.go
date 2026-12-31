@@ -25,7 +25,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/archiving"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
-	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
@@ -240,12 +239,7 @@ func (r *rig) start(st *store.Store) {
 	})
 	list := &jobtest.Drives{}
 	list.Set(r.drive)
-	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: list, Explain: func(err error) *fault.Error {
-		if f, ok := errors.AsType[*fault.Error](err); ok {
-			return f
-		}
-		return &fault.Error{Code: fault.Internal, Message: "internal: " + err.Error(), Cause: err}
-	}})
+	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: list, Explain: jobtest.Explain})
 	s.engine.Register(archiving.Name, archiving.New(archiving.Config{
 		Log: log, Collections: s.collections, Catalog: s.catalog, Library: s.library, Drives: list, Folders: folders, Blank: blanktape.New(st, s.library, list),
 		Writer: &ontape.Writer{Catalog: s.catalog, Backups: copyOfCatalog{backups}, TempDir: r.data, Program: "tapeshelf test", Keep: keep, Photos: &ontape.Photos{
@@ -389,53 +383,17 @@ func (r *rig) queue() int64 {
 	return j.ID
 }
 
-func (r *rig) get(id int64) *job.Job {
-	r.t.Helper()
-	j, err := r.engine.Get(r.t.Context(), id)
-	r.must(err)
-	return j
-}
+func (r *rig) get(id int64) *job.Job { r.t.Helper(); return jobtest.Get(r.t, r.engine, id) }
 
 // until waits for a state.
 func (r *rig) until(id int64, state job.State) *job.Job {
 	r.t.Helper()
-	for range 20_000 {
-		j := r.get(id)
-		if j.State == state {
-			return j
-		}
-		if j.State.Finished() || j.State == job.Stopped {
-			break
-		}
-		r.wait(50 * time.Millisecond)
-	}
-	r.t.Fatalf("the job does not become %s: %s", state, r.told(id))
-	return nil
-}
-
-// told is everything that the user can read about a job.
-func (r *rig) told(id int64) string {
-	r.t.Helper()
-	j := r.get(id)
-	text := string(j.State)
-	for _, s := range j.Steps {
-		text += "\n" + s.Detail
-	}
-	log, err := r.engine.Log(r.t.Context(), id)
-	r.must(err)
-	for _, l := range log {
-		text += "\n" + l.Text
-	}
-	return text
+	return jobtest.UntilState(r.t, r.engine, id, state)
 }
 
 func (r *rig) says(id int64, parts ...string) {
 	r.t.Helper()
-	for _, part := range parts {
-		if told := r.told(id); !strings.Contains(told, part) {
-			r.t.Errorf("the job does not say %q:\n%s", part, told)
-		}
-	}
+	jobtest.WantSays(r.t, r.engine, id, parts...)
 }
 
 // keep changes which previews stay, and waits until the others are gone.

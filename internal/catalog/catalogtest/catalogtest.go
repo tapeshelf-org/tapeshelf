@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"iter"
 	"math/rand/v2"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -348,4 +349,33 @@ func WaitingItems(t testing.TB, st *store.Store, collection int64) (ids []int64)
 			return ids
 		}
 	}
+}
+
+// Scan is a scan at this moment that finds what b says.
+func Scan(t testing.TB, c *catalog.Catalog, b catalog.Batch) {
+	t.Helper()
+	var err error
+	b.Scan, err = c.StartScan(t.Context(), time.Now())
+	must(t, err)
+	_, err = c.RecordScan(t.Context(), b)
+	must(t, err)
+}
+
+// Found is a file with this content for Scan. Its item is the folder.
+func Found(name string, content []byte) catalog.Found {
+	return catalog.Found{Path: name, Item: path.Dir(name), Size: int64(len(content)), ModTime: Now, SHA256: new(catalog.SHA256(sha256.Sum256(content)))}
+}
+
+// FileAt returns the file of a collection with this path.
+func FileAt(t testing.TB, c *catalog.Catalog, collection int64, name string) catalog.File {
+	t.Helper()
+	folder, err := c.Folder(t.Context(), collection, path.Dir(name))
+	must(t, err)
+	for _, f := range All(t, 100, func(p paging.Request) (paging.Page[catalog.File], error) { return c.Files(t.Context(), folder.ID, p) }) {
+		if f.Path == name {
+			return f
+		}
+	}
+	t.Fatalf("the catalog does not have %s", name)
+	return catalog.File{}
 }

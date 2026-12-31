@@ -16,6 +16,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog/catalogtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
@@ -150,35 +151,16 @@ func (r *rig) wait(d time.Duration) {
 // write makes a tape with one file, in a drive of its own.
 func (r *rig) write(job int64, target library.Target) *fake.Tape {
 	r.Helper()
-	ctx := r.Context()
 	tp, err := r.shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: capacity})
 	r.must(err)
-	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HAND", job), Generation: 5, Speed: fake.Instant})
-	r.must(err)
-	r.must(errors.Join(drive.Insert(tp), drive.Load(ctx)))
-	status, err := drive.Status(ctx)
-	r.must(err)
-	var made library.Tape
-	r.change(func(t *library.Tx) error {
-		_, err1 := t.Reserve(job, target)
-		made, err = t.Begin(job, *status.Tape)
-		return errors.Join(err1, err)
-	})
-	r.must(drive.Format(ctx, tape.FormatOptions{Name: made.Name, Barcode: made.Barcode}))
-	v, err := drive.Mount(ctx, tape.ReadWrite)
-	r.must(err)
+	h := jobtest.NewTape(r, r.shelf, tp, r.library, job, target, 0)
 	for _, name := range []string{data, "_tapeshelf/README.txt"} {
-		w, err := v.Create(ctx, name, catalogtest.Now)
-		r.must(err)
-		_, err = w.Write([]byte(content))
-		r.must(errors.Join(err, w.Close()))
+		h.Put(name, catalogtest.Now, []byte(content))
 	}
-	usage := tape.Usage{Capacity: capacity, Free: capacity / 2}
+	h.End()
 	r.change(func(t *library.Tx) error {
-		_, err1 := t.Formatted(job, v.Info(), usage)
-		return errors.Join(err1, t.Written(made.ID, usage), t.Fill(made.ID), t.Complete(made.ID))
+		return errors.Join(t.Written(h.Made.ID, tape.Usage{Capacity: capacity, Free: capacity / 2}), t.Fill(h.Made.ID), t.Complete(h.Made.ID))
 	})
-	r.must(errors.Join(v.Unmount(), drive.Eject(), drive.TakeOut()))
 	return tp
 }
 

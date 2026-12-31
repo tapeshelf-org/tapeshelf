@@ -126,20 +126,10 @@ func TestClassesHaveStyles(t *testing.T) {
 	if err := Page(sample()).Render(t.Context(), &html); err != nil {
 		t.Fatal(err)
 	}
-	css := read(t, "../static/app.css")
-	found := regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(html.String(), -1)
-	if len(found) == 0 {
+	if !strings.Contains(html.String(), `class="`) {
 		t.Fatal("the page has no classes")
 	}
-	checked := map[string]bool{}
-	for _, m := range found {
-		for class := range strings.FieldsSeq(m[1]) {
-			if !checked[class] && !regexp.MustCompile(`\.`+class+`[^\w-]`).MatchString(css) {
-				t.Errorf("app.css has no rule for .%s", class)
-			}
-			checked[class] = true
-		}
-	}
+	golden.WantStyles(t, html.String())
 }
 
 func read(t *testing.T, path string) string {

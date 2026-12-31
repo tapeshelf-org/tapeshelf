@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -87,16 +86,13 @@ func send(h http.HandlerFunc, method, url, id, form string) *httptest.ResponseRe
 	return rec
 }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 func checkPage(t *testing.T, name string, rec *httptest.ResponseRecorder) string {
 	t.Helper()
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%s: status %d", name, rec.Code)
 	}
 	body := rec.Body.String()
-	golden.Check(t, name, templ.Raw(dropStream.ReplaceAllString(body, "")))
+	golden.CheckPage(t, name, body)
 	return body
 }
 
@@ -120,17 +116,7 @@ func TestPages(t *testing.T) {
 	}
 
 	// A misspelt class does nothing in a browser.
-	css, err := os.ReadFile("../../static/app.css")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(all, -1) {
-		for class := range strings.FieldsSeq(m[1]) {
-			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
-				t.Errorf("app.css has no rule for .%s", class)
-			}
-		}
-	}
+	golden.WantStyles(t, all)
 }
 
 func (f *fake) RebuildTape(_ context.Context, id string, wait bool) (*job.Job, error) {

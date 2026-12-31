@@ -16,8 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/a-h/templ"
-
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
@@ -73,16 +71,13 @@ func send(t *testing.T, a source, r *http.Request) *httptest.ResponseRecorder {
 	return rec
 }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 func TestPage(t *testing.T) {
 	for _, s := range fixture.Scenarios[:2] { // Migration has the same photos as Everyday
 		rec := get(t, fixture.Open(s), "/collections/photos/photos")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", s, rec.Code)
 		}
-		golden.Check(t, "page-"+string(s), templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+		golden.CheckPage(t, "page-"+string(s), rec.Body.String())
 	}
 	for _, tt := range []struct {
 		address, want string
@@ -315,26 +310,15 @@ func TestProgress(t *testing.T) {
 
 // A misspelt class does nothing in a browser. Those that the script sets count too.
 func TestClassesHaveStyles(t *testing.T) {
-	css, err := os.ReadFile("../../static/app.css")
-	if err != nil {
-		t.Fatal(err)
-	}
 	script, err := os.ReadFile("../../static/photogrid.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var classes []string
-	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(get(t, fixture.Open(fixture.Everyday), "/collections/photos/photos").Body.String(), -1) {
-		classes = append(classes, strings.Fields(m[1])...)
-	}
+	var ofScript []string
 	for _, m := range regexp.MustCompile(`create\("\w+", "([\w-]+)"`).FindAllStringSubmatch(string(script), -1) {
-		classes = append(classes, m[1])
+		ofScript = append(ofScript, m[1])
 	}
-	for _, class := range classes {
-		if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
-			t.Errorf("app.css has no rule for .%s", class)
-		}
-	}
+	golden.WantStyles(t, get(t, fixture.Open(fixture.Everyday), "/collections/photos/photos").Body.String(), ofScript...)
 }
 
 // deleter has previews, and a job that may be in the way.

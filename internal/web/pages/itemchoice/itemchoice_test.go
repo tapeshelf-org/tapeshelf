@@ -14,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/a-h/templ"
-
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
@@ -244,9 +242,6 @@ var mockup = url.Values{
 
 func everyday() *sample { return &sample{App: fixture.Open(fixture.Everyday)} }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 func TestPage(t *testing.T) {
 	for _, tt := range []struct {
 		name, id string
@@ -261,7 +256,7 @@ func TestPage(t *testing.T) {
 		if v.rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d %s", tt.name, v.rec.Code, v.body)
 		}
-		golden.Check(t, tt.name, templ.Raw(dropStream.ReplaceAllString(v.body, "")))
+		golden.CheckPage(t, tt.name, v.body)
 	}
 }
 

@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/a-h/templ"
-
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
@@ -299,7 +297,7 @@ func TestProblemsPage(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	golden.Check(t, "problems-page", templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+	golden.CheckPage(t, "problems-page", rec.Body.String())
 
 	// Without the problems, the page has the menu and the message.
 	a := newRecorder()

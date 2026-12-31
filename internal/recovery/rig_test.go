@@ -25,7 +25,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
-	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
@@ -247,12 +246,7 @@ func (r *rig) start() {
 	}
 	c.Finished = func(one job.Record, volume string) (string, bool) { return s.engine.Finished(one, volume) }
 	s.recovery = New(c, s.setup)
-	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: list, Explain: func(err error) *fault.Error {
-		if f, ok := errors.AsType[*fault.Error](err); ok {
-			return f
-		}
-		return &fault.Error{Code: fault.Internal, Message: "internal: " + err.Error(), Cause: err}
-	}})
+	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: list, Explain: jobtest.Explain})
 	blank, staging := blanktape.New(st, s.library, list), filepath.Join(r.data, "staging")
 	writer := &ontape.Writer{Catalog: files, Backups: backups, TempDir: r.data, Program: "tapeshelf test", Keep: keep}
 	write := archiving.New(archiving.Config{

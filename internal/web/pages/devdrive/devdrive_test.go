@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -97,21 +95,11 @@ func TestDriveStates(t *testing.T) {
 
 // A misspelt class or an element without a style does nothing in a browser.
 func TestClassesHaveStyles(t *testing.T) {
-	css, err := os.ReadFile("../../static/app.css")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var html strings.Builder
 	if err := Page(newPage(layout.ShellVM{Title: copy.DevDrive, JobBadge: layout.JobBadge("")}, sampleDrive(), sampleShelf, "A problem.")).Render(t.Context(), &html); err != nil {
 		t.Fatal(err)
 	}
-	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(html.String(), -1) {
-		for class := range strings.FieldsSeq(m[1]) {
-			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
-				t.Errorf("app.css has no rule for .%s", class)
-			}
-		}
-	}
+	golden.WantStyles(t, html.String())
 }
 
 // panel is the page with everything behind it, on the fake clock.

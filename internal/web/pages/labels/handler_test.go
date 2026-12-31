@@ -76,8 +76,6 @@ func page(t *testing.T, h http.Handler, query string) string {
 }
 
 var (
-	// dropStream removes the id of the last event, which is different every time.
-	dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
 	// dropPrint removes what is printed. The package label tests that, and it is long.
 	dropPrint = regexp.MustCompile(`(?s)<g class="label-print".*?</g>`)
 	// part returns the form with the choice.
@@ -86,7 +84,7 @@ var (
 
 func TestPage(t *testing.T) {
 	html := page(t, site(fixture.Open(fixture.Everyday)), "")
-	golden.Check(t, "page", templ.Raw(dropPrint.ReplaceAllString(dropStream.ReplaceAllString(html, ""), "")))
+	golden.CheckPage(t, "page", dropPrint.ReplaceAllString(html, ""))
 	for _, text := range []string{"Retro Games", "Projects &amp; docs", `aria-label="A4 sheet with 51 cartridge labels, printed now: T004, T007, T008, T009"`} {
 		if !strings.Contains(html, text) {
 			t.Errorf("the page does not have %s", text)

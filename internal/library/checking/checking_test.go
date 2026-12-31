@@ -2,10 +2,8 @@ package checking
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"io"
-	"math/rand/v2"
 	"slices"
 	"strings"
 	"sync"
@@ -15,6 +13,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
@@ -22,13 +21,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
-
-// noise is a content that follows from a name.
-func noise(name string, size int) []byte {
-	content := make([]byte, size)
-	rand.NewChaCha8(sha256.Sum256([]byte(name))).Read(content)
-	return content
-}
 
 // all puts every file on a tape: some of their own, some in a pack, and a large one in parts.
 func all(h *hand) {
@@ -62,7 +54,7 @@ func TestACleanCheck(t *testing.T) {
 		for _, name := range files {
 			size += int64(len(content(name)))
 		}
-		if read := r.drive.bytes(); read < size || read > size+100_000 {
+		if read := r.drive.Bytes(); read < size || read > size+100_000 {
 			t.Errorf("%d bytes were read of %d", read, size)
 		}
 		if r.away && r.cable.Bytes() > size/10 { // with everything else that was said about the drive
@@ -119,9 +111,9 @@ func TestUnreadableFiles(t *testing.T) {
 		id := r.check(tp, number)
 		facts := problem.CheckFacts{Files: 7, Unreadable: 4, OnNAS: 1, OnTapes: 2, Lost: 1, CopyPlace: "Home"}
 		r.wantFailed(number, facts, "b/one:T2 a/2:lost b/two:nas b/three:T2")
-		r.drive.set(func() {
-			if r.drive.wrong != 4 {
-				t.Errorf("the history of the drive gets %d files that came back wrong, want 4", r.drive.wrong)
+		r.drive.Set(func() {
+			if r.drive.Wrong != 4 {
+				t.Errorf("the history of the drive gets %d files that came back wrong, want 4", r.drive.Wrong)
 			}
 		})
 		check()
@@ -164,13 +156,13 @@ func TestFilesNearAnUnreadablePlace(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {
 		var at map[string]int64
 		tp, number := r.tape(1, func(h *hand) { at = h.pack("a/pack-1.tar", "a/1", "a/2", "a/3") })
-		r.drive.set(func() { r.drive.spots = map[string]int64{"a/pack-1.tar": at["a/1"] + 1000} })
+		r.drive.Set(func() { r.drive.Spots = map[string]int64{"a/pack-1.tar": at["a/1"] + 1000} })
 		r.check(tp, number)
 		r.wantFailed(number, problem.CheckFacts{Files: 3, Unreadable: 1, OnNAS: 1}, "a/1:nas")
 		r.wantLeft(number, "2 read, 1 wrong, 0 not read: 1 NAS, 0 tapes, 0 only here, 0 nowhere")
-		r.drive.set(func() {
-			if r.drive.wrong != 0 {
-				t.Errorf("the history of the drive gets %d files, but the drive notices them by itself", r.drive.wrong)
+		r.drive.Set(func() {
+			if r.drive.Wrong != 0 {
+				t.Errorf("the history of the drive gets %d files, but the drive notices them by itself", r.drive.Wrong)
 			}
 		})
 	})
@@ -190,9 +182,9 @@ func TestADeadTapeEnds(t *testing.T) {
 		if _, f := r.problem(number); f != (problem.CheckFacts{Files: 60, Unreadable: 60, OnNAS: 60}) {
 			t.Errorf("the facts are %+v", f)
 		}
-		r.drive.set(func() {
-			if r.drive.opens > 2*maxTries+5 {
-				t.Errorf("the pack was opened %d times", r.drive.opens)
+		r.drive.Set(func() {
+			if r.drive.Opens > 2*maxTries+5 {
+				t.Errorf("the pack was opened %d times", r.drive.Opens)
 			}
 		})
 	})
@@ -219,8 +211,8 @@ func TestAFileThatIsNotThere(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {
 		tp, number := r.tape(1, func(h *hand) {
 			h.files("b/one", "b/two", "b/three", "b/empty")
-			h.r.must(h.volume.Remove("b/two"))
-			h.r.must(h.volume.Remove("b/empty"))
+			h.r.must(h.Volume.Remove("b/two"))
+			h.r.must(h.Volume.Remove("b/empty"))
 			h.put("b/two", []byte("something shorter at another place"))
 			h.names = h.names[:3] // the entry of b/two has the place of the new file
 		})
@@ -276,8 +268,8 @@ func TestTheCheckGoesOn(t *testing.T) {
 				r.must(tp.Corrupt("b/one", 5))
 				reached := make(chan struct{})
 				once := sync.OnceFunc(func() { close(reached) })
-				r.drive.set(func() {
-					r.drive.opened = func(name string) {
+				r.drive.Set(func() {
+					r.drive.Opened = func(name string) {
 						if strings.HasPrefix(name, "c/large") {
 							once()
 						}
@@ -414,7 +406,7 @@ func TestWhichTape(t *testing.T) {
 func TestATapeThatNeedsARepair(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {
 		tp, number := r.tape(1, all)
-		r.drive.set(func() { r.drive.mountError = tape.ErrNeedsRepair })
+		r.drive.Set(func() { r.drive.MountError = tape.ErrNeedsRepair })
 		check := r.untouched(tp)
 		r.insert(tp)
 		id := r.queue(number)
@@ -426,7 +418,7 @@ func TestATapeThatNeedsARepair(t *testing.T) {
 		r.until(id, job.Waiting)
 		r.insert(nil)
 		r.must(tp.SetWriteProtected(true))
-		r.drive.set(func() { r.drive.mountError = nil })
+		r.drive.Set(func() { r.drive.MountError = nil })
 		r.insert(tp)
 		r.until(id, job.Done)
 		r.wantPassed(number)
@@ -439,14 +431,14 @@ func TestATapeThatNeedsARepair(t *testing.T) {
 func TestATapeThatCannotBeMounted(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {
 		tp, number := r.tape(1, all)
-		r.drive.set(func() { r.drive.mountError = errors.New("no such program") })
+		r.drive.Set(func() { r.drive.MountError = errors.New("no such program") })
 		r.insert(tp)
 		id := r.queue(number)
 		r.until(id, job.Stopped)
 		if p, _ := r.problem(number); p != nil || r.tapeOf(number).Suspect {
 			t.Errorf("there is the problem %+v", p)
 		}
-		r.drive.set(func() { r.drive.mountError = tape.ErrMedia })
+		r.drive.Set(func() { r.drive.MountError = tape.ErrMedia })
 		r.zips.fail = errors.New("no room") // which is no reason to end the job
 		_, err := r.engine.Resume(t.Context(), id)
 		r.must(err)
@@ -458,7 +450,7 @@ func TestATapeThatCannotBeMounted(t *testing.T) {
 			t.Errorf("about the previews, the job says %q", r.zips.told)
 		}
 
-		r.drive.set(func() { r.drive.mountError = nil })
+		r.drive.Set(func() { r.drive.MountError = nil })
 		r.check(tp, number)
 		r.wantPassed(number)
 	})
@@ -600,7 +592,7 @@ func TestTheTapeIsNotNeededAnyMore(t *testing.T) {
 		"another drive": {func(r *rig, _ string) {
 			newer, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1-NEWER", Generation: 8})
 			r.must(err)
-			r.drive = &guard{Drive: newer, t: r.t}
+			r.drive = &jobtest.ReadOnly{Drive: newer, T: r.t}
 			r.stop()
 			r.start(r.store)
 			page, err := r.engine.List(r.t.Context(), []job.State{job.Waiting}, paging.Request{Limit: 1})
@@ -617,7 +609,7 @@ func TestTheTapeIsNotNeededAnyMore(t *testing.T) {
 				tt.do(r, number)
 				r.wait(time.Minute)
 				if j := r.get(id); j.State != job.Failed && j.State != job.Stopped {
-					t.Errorf("the job is %s", r.summary(id))
+					t.Errorf("the job is %s", r.get(id).State)
 				}
 				r.says(id, tt.says)
 			})

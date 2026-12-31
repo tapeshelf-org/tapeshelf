@@ -549,7 +549,7 @@ func TestInsertPage(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(body, ` id="jobs-insert-58"`) || !strings.Contains(body, ` id="jobs-insert-side-58"`) {
 		t.Errorf("%d %s", rec.Code, body)
 	}
-	golden.Check(t, "insert-page", templ.Raw(dropStream.ReplaceAllString(body, "")))
+	golden.CheckPage(t, "insert-page", body)
 	for _, path := range []string{"/jobs/999/insert-tape", "/jobs/last/insert-tape"} {
 		if rec := ask(h.Insert, "GET", "/jobs/{id}/insert-tape", path); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `<nav class="sidebar"`) {
 			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)

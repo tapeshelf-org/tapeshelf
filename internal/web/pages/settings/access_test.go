@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/a-h/templ"
 	"go.yaml.in/yaml/v4"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
@@ -35,7 +34,7 @@ func TestAccessPage(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", name, rec.Code)
 		}
-		golden.Check(t, name, templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+		golden.CheckPage(t, name, rec.Body.String())
 	}
 }
 
@@ -53,7 +52,7 @@ func TestTokensAreForAdministrators(t *testing.T) {
 			t.Errorf("%s: the page is %s", scope, body)
 		}
 		if scope == access.Read {
-			golden.Check(t, "access-reader", templ.Raw(dropStream.ReplaceAllString(body, "")))
+			golden.CheckPage(t, "access-reader", body)
 		}
 		for _, id := range []string{tokensID, newTokenID} {
 			rec := askAs(scope, func(w http.ResponseWriter, r *http.Request) {

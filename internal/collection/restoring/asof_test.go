@@ -22,6 +22,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/filemeta/filemetatest"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
@@ -616,7 +617,7 @@ func TestAsOfWithoutTheOldDrive(t *testing.T) {
 		if p := r.plan(whole); numbers(p.Tapes) != "T001:3" || p.CannotRead != nil {
 			t.Errorf("with the old drive, it needs %s and cannot read %q", numbers(p.Tapes), p.CannotRead)
 		}
-		r.drive = &guard{Drive: newer, t: t}
+		r.drive = &jobtest.ReadOnly{Drive: newer, T: t}
 		r.restart()
 		if p := r.plan(whole); numbers(p.Tapes) != "T002:2 T001:1" || !slices.Equal(p.CannotRead, []string{"T001"}) {
 			t.Errorf("with a newer drive, it needs %s and cannot read %q", numbers(p.Tapes), p.CannotRead)

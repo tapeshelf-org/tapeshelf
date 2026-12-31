@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"sync"
 	"testing/synctest"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 )
@@ -209,6 +211,42 @@ func (d *Drives) Get(serial string) (drives.Drive, error) {
 		}
 	}
 	return one, nil
+}
+
+// Seeing lists its drives with what is in them, as the registry does.
+type Seeing struct {
+	*Drives
+	// Library knows the numbers of the tapes, if it is not nil.
+	Library *library.Library
+}
+
+// List implements job.Drives.
+func (s Seeing) List() []drives.Drive {
+	all := s.Drives.List()
+	for i, d := range all {
+		now, err := s.Get(d.Serial)
+		if err != nil {
+			continue
+		}
+		if s.Library != nil && now.Loaded != nil && now.Loaded.Cartridge.Volume.UUID != "" {
+			uuid := now.Loaded.Cartridge.Volume.UUID
+			numbers, _ := s.Library.Numbers(context.Background(), []string{uuid})
+			now.Loaded.Tape = numbers[uuid]
+		}
+		all[i] = now
+	}
+	return all
+}
+
+// NoBackups stands for the copies of the catalog on a tape, which would take most of the time of a test.
+type NoBackups struct{}
+
+// StartAfterTape implements ontape.Backups, as does Export.
+func (NoBackups) StartAfterTape() {}
+
+func (NoBackups) Export(_ context.Context, w io.Writer) error {
+	_, err := w.Write(make([]byte, 5_000))
+	return err
 }
 
 // find returns a drive if nobody uses it.

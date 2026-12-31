@@ -11,8 +11,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/a-h/templ"
-
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
@@ -38,9 +36,6 @@ func ask(h http.Handler, method, url string, headers ...string) *httptest.Respon
 	return rec
 }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 func TestJobs(t *testing.T) {
 	rec := ask(server(), "GET", URL(fixture.Everyday, routes.Jobs()))
 	body := rec.Body.String()
@@ -49,7 +44,7 @@ func TestJobs(t *testing.T) {
 			t.Errorf("status %d, and the page does not have %q", rec.Code, want)
 		}
 	}
-	golden.Check(t, "jobs", templ.Raw(dropStream.ReplaceAllString(body, "")))
+	golden.CheckPage(t, "jobs", body)
 }
 
 // The page with the photos and the settings of the catalog ask before previews are deleted, with
@@ -97,7 +92,7 @@ func TestForSite(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Errorf("%s: status %d", screen.URL(), rec.Code)
 			}
-			return dropStream.ReplaceAllString(rec.Body.String(), "")
+			return golden.WithoutStream(rec.Body.String())
 		}
 		with, without := page(demo), page(site)
 		if n := len(notice.FindAllString(with, -1)); n != 1 {

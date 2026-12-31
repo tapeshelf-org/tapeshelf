@@ -70,7 +70,7 @@ func withMovesTo(t *testing.T, to tape.Generation, two bool, spool int64, f func
 	t.Helper()
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		r := &rig{t: t, dir: t.TempDir(), nas: t.TempDir(), staging: t.TempDir(), mounted: "nas"}
+		r := &rig{t: t, nas: t.TempDir(), staging: t.TempDir(), mounted: "nas"}
 		r.free.Store(1e15)
 		m := &moving{rig: r, to: to, has: map[string][]byte{}, on: map[string][]onOld{}}
 		var err error
@@ -115,47 +115,24 @@ func (m *moving) volume(n int, all ...onOld) {
 	r.t.Helper()
 	r.hands++
 	job, ctx := int64(1000+r.hands), r.t.Context()
-	id, err := r.catalog.StartScan(ctx, time.Now())
-	r.must(err)
-	b := catalog.Batch{Scan: id, Collection: 1}
+	b := catalog.Batch{Collection: 1}
 	for _, f := range all {
 		m.has[f.path] = f.all()
 		r.put(f.path, f.all())
 		b.Found = slices.DeleteFunc(b.Found, func(before catalog.Found) bool { return before.Path == f.path })
-		b.Found = append(b.Found, catalog.Found{Path: f.path, Item: filepath.Dir(f.path), Size: int64(len(f.all())), ModTime: catalogtest.Now, SHA256: new(catalog.SHA256(sha256.Sum256(f.all())))})
+		b.Found = append(b.Found, catalogtest.Found(f.path, f.all()))
 	}
-	_, err = r.catalog.RecordScan(ctx, b)
-	r.must(err)
+	catalogtest.Scan(r.t, r.catalog, b)
 
 	tp, err := r.shelf.AddTape(fake.TapeOptions{Generation: max(m.next, 5), Capacity: capacity})
 	r.must(err)
-	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HAND", r.hands), Generation: max(m.next, 5), Speed: fake.Instant})
-	r.must(err)
-	r.must(errors.Join(drive.Insert(tp), drive.Load(ctx)))
-	status, err := drive.Status(ctx)
-	r.must(err)
-	var made library.Tape
-	r.must(r.library.Change(ctx, func(t *library.Tx) (err error) {
-		if _, err = t.Reserve(job, library.Target{Collection: "games", Volume: n, Copy: max(m.copy, 1), Instead: m.first > 0, Moves: m.first > 0, From: m.first}); err == nil {
-			made, err = t.Begin(job, *status.Tape)
-		}
-		return err
-	}))
-	r.must(drive.Format(ctx, tape.FormatOptions{Name: made.Name, Barcode: made.Barcode}))
-	v, err := drive.Mount(ctx, tape.ReadWrite)
-	r.must(err)
-	r.must(r.library.Change(ctx, func(t *library.Tx) (err error) {
-		made, err = t.Formatted(job, v.Info(), tape.Usage{Capacity: capacity, Free: capacity})
-		return err
-	}))
+	h := jobtest.NewTape(r.t, r.shelf, tp, r.library, job, library.Target{Collection: "games", Volume: n, Copy: max(m.copy, 1), Instead: m.first > 0, Moves: m.first > 0, From: m.first}, 0)
+	made := h.Made
 
 	var names []string
 	var entries []catalog.Written
 	put := func(name string, content []byte, e catalog.Written) {
-		w, err := v.Create(ctx, name, catalogtest.Now)
-		r.must(err)
-		_, err = w.Write(content)
-		r.must(errors.Join(err, w.Close()))
+		h.Put(name, catalogtest.Now, content)
 		e.Size = int64(len(content))
 		names, entries = append(names, name), append(entries, e)
 	}
@@ -183,20 +160,14 @@ func (m *moving) volume(n int, all ...onOld) {
 		}
 		put(name, tar, catalog.Written{Pack: &catalog.WrittenPack{Item: r.known(packs[name][0].path).Item, Members: members}})
 	}
-	r.must(v.Sync())
-	for i, name := range names {
-		on, err := v.Stat(name)
-		r.must(err)
-		entries[i].Partition, entries[i].Block = on.Position.Partition, on.Position.Block
-	}
+	h.Place(names, entries)
 	ids, err := r.catalog.RecordWritten(ctx, made.Row, job, time.Now(), entries)
 	r.must(errors.Join(err, r.catalog.Verified(ctx, ids, time.Now())))
 	made = r.tapeOf(made.ID)
-	writer := &ontape.Writer{Catalog: r.catalog, Backups: noBackups{}, TempDir: r.t.TempDir(), Program: "by hand"}
-	_, err = writer.Write(ctx, v, made, ontape.Collection{ID: "games", Name: "Games", Kind: "archive"})
+	writer := &ontape.Writer{Catalog: r.catalog, Backups: jobtest.NoBackups{}, TempDir: r.t.TempDir(), Program: "by hand"}
+	_, err = writer.Write(ctx, h.Volume, made, ontape.Collection{ID: "games", Name: "Games", Kind: "archive"})
 	r.must(err)
-	usage, err := v.Usage()
-	r.must(errors.Join(err, v.Unmount(), drive.Eject(), drive.TakeOut()))
+	usage := h.End()
 	r.must(r.library.Change(ctx, func(t *library.Tx) error {
 		if err := t.Written(made.ID, usage); err != nil || m.open {
 			return err
@@ -406,22 +377,8 @@ func (m *moving) describe(number string) (ontape.Info, []string) {
 			history = append(history, name)
 		}
 	}
-	if m.inside == tp {
-		m.must(errors.Join(m.fake.Eject(), m.fake.TakeOut()))
-		m.inside = nil
-	}
-	m.hands++
-	drive, err := m.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HAND", m.hands), Generation: m.to, Speed: fake.Instant})
-	m.must(err)
-	m.must(errors.Join(drive.Insert(tp), drive.Load(m.t.Context())))
-	v, err := drive.Mount(m.t.Context(), tape.ReadOnly)
-	m.must(err)
-	folder, err := ontape.Open(m.t.Context(), v)
-	m.must(err)
-	m.must(folder.Check(m.t.Context()))
-	m.must(errors.Join(v.Unmount(), drive.Eject(), drive.TakeOut()))
 	slices.Sort(history)
-	return folder.Info, history
+	return m.rig.describes(tp), history
 }
 
 // moved is what the job says about the old tapes of a new one.

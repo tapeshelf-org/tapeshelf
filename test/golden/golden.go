@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -89,6 +90,39 @@ func Check(t *testing.T, name string, c templ.Component) {
 	}
 	if err := current.check(name, got); err != nil {
 		t.Error(err)
+	}
+}
+
+// stream has the id of the last event, which is different every time.
+var stream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
+
+// WithoutStream returns a page without the id of the last event.
+func WithoutStream(html string) string { return stream.ReplaceAllString(html, "") }
+
+// CheckPage is Check for a whole page, without the id of the last event.
+func CheckPage(t *testing.T, name, html string) {
+	t.Helper()
+	Check(t, name, templ.Raw(WithoutStream(html)))
+}
+
+var classes = regexp.MustCompile(`class="([^"]*)"`)
+
+// WantStyles looks for misspelt classes, which do nothing in a browser: app.css must have a rule for each
+// class in the HTML, and for more, which are those that a script uses.
+func WantStyles(t *testing.T, html string, more ...string) {
+	t.Helper()
+	css, err := os.ReadFile(filepath.Join(current.root, webDir, "static", "app.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range classes.FindAllStringSubmatch(html, -1) {
+		more = append(more, strings.Fields(m[1])...)
+	}
+	slices.Sort(more)
+	for _, class := range slices.Compact(more) {
+		if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
+			t.Errorf("app.css has no rule for .%s", class)
+		}
 	}
 }
 

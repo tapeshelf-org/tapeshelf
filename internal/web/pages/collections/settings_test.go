@@ -47,7 +47,7 @@ func settingsPage(t *testing.T, a settingsApp, id string) string {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%s: status %d", id, rec.Code)
 	}
-	return dropStream.ReplaceAllString(rec.Body.String(), "")
+	return golden.WithoutStream(rec.Body.String())
 }
 
 func TestSettingsPage(t *testing.T) {

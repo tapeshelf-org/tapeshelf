@@ -30,7 +30,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
-	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
@@ -456,7 +455,7 @@ func (r *rig) start(st *store.Store) {
 		}
 		return nil
 	}
-	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: s.drives, Explain: explain})
+	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: s.drives, Explain: jobtest.Explain})
 	s.engine.Register(Name, s.kind)
 	s.engine.Register(SnapshotName, s.kind.Snapshots())
 	s.engine.Register(SnapshotCopyName, s.kind.SnapshotCopies())
@@ -500,14 +499,6 @@ func (r *rig) cutPower() (found *store.Store) {
 		r.spool.Restart()
 	}
 	return found
-}
-
-// explain stands for app.Explain, which this package cannot import.
-func explain(err error) *fault.Error {
-	if f, ok := errors.AsType[*fault.Error](err); ok {
-		return f
-	}
-	return &fault.Error{Code: fault.Internal, Message: "internal: " + err.Error(), Cause: err}
 }
 
 // wait lets time pass on the fake clock, and the server do what is due.
@@ -615,37 +606,13 @@ func (r *rig) queue(slug string) int64 {
 	return j.ID
 }
 
-func (r *rig) get(id int64) *job.Job {
-	r.t.Helper()
-	j, err := r.engine.Get(r.t.Context(), id)
-	r.must(err)
-	return j
-}
+func (r *rig) get(id int64) *job.Job { r.t.Helper(); return jobtest.Get(r.t, r.engine, id) }
 
 // follow calls done with the job now and after every change of its state or step, until
 // done returns true or two hours are over. It returns the last job.
 func (r *rig) follow(id int64, done func(*job.Job) bool) *job.Job {
 	r.t.Helper()
-	changes := r.bus.Subscribe()
-	defer changes.Close()
-	limit := time.After(2 * time.Hour)
-	for {
-		jobtest.Settle()
-		if j := r.get(id); done(j) {
-			return j
-		}
-		for changed := false; !changed; {
-			select {
-			case m, ok := <-changes.C:
-				if !ok {
-					r.t.Fatal("events were lost")
-				}
-				changed = m.Event == events.JobUpdated{Job: id}
-			case <-limit:
-				return r.get(id)
-			}
-		}
-	}
+	return jobtest.Follow(r.t, r.engine, r.bus, id, 2*time.Hour, done)
 }
 
 // until waits for a state, or for the step that is called by that name to run.
@@ -745,16 +712,7 @@ func summary(j *job.Job) string {
 	return text + ": " + current(j).Detail
 }
 
-func (r *rig) lines(id int64) string {
-	r.t.Helper()
-	log, err := r.engine.Log(r.t.Context(), id)
-	r.must(err)
-	var lines []string
-	for _, l := range log {
-		lines = append(lines, l.Text)
-	}
-	return strings.Join(lines, "\n")
-}
+func (r *rig) lines(id int64) string { r.t.Helper(); return jobtest.Lines(r.t, r.engine, id) }
 
 func (r *rig) tapes() []library.Tape {
 	r.t.Helper()
@@ -945,16 +903,4 @@ func (t shelved) Open(_ context.Context, name string, offset, length int64) (io.
 }
 
 // print returns a checksum of everything that is on a tape and in its chip.
-func (r *rig) print(tp *fake.Tape) string {
-	r.t.Helper()
-	sum := sha256.New()
-	r.must(filepath.WalkDir(filepath.Dir(tp.FilesDir()), func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		content, err := os.ReadFile(path)
-		fmt.Fprintf(sum, "%s %d %s", path, len(content), content)
-		return err
-	}))
-	return fmt.Sprintf("%x", sum.Sum(nil))
-}
+func (r *rig) print(tp *fake.Tape) string { r.t.Helper(); return jobtest.Checksum(r.t, tp) }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -181,11 +182,11 @@ func TestGoodTapeFails(t *testing.T) {
 // again and again. If nothing came back, the job has failed.
 func TestDamagedTapeCannotBeOpened(t *testing.T) {
 	t.Parallel()
-	for name, set := range map[string]func(*guard){
-		"media":  func(g *guard) { g.mountError = tape.ErrMedia },
-		"volume": func(g *guard) { g.mountError = tape.ErrNoVolume },
-		"other":  func(g *guard) { g.mountError = errors.New("ltfs: exit status 1") },
-		"list":   func(g *guard) { g.listError = tape.ErrMedia },
+	for name, set := range map[string]func(*jobtest.ReadOnly){
+		"media":  func(g *jobtest.ReadOnly) { g.MountError = tape.ErrMedia },
+		"volume": func(g *jobtest.ReadOnly) { g.MountError = tape.ErrNoVolume },
+		"other":  func(g *jobtest.ReadOnly) { g.MountError = errors.New("ltfs: exit status 1") },
+		"list":   func(g *jobtest.ReadOnly) { g.ListError = tape.ErrMedia },
 	} {
 		for _, more := range []bool{false, true} {
 			t.Run(fmt.Sprint(name, more), func(t *testing.T) {
@@ -206,9 +207,9 @@ func TestDamagedTapeCannotBeOpened(t *testing.T) {
 					}
 					id := r.queue(allowed(params))
 					r.asks(id, damaged)
-					r.drive.mu.Lock()
+					r.drive.Lock()
 					set(r.drive)
-					r.drive.mu.Unlock()
+					r.drive.Unlock()
 					r.insert(old)
 					r.until(id, end)
 					r.wantNew(before, want)
@@ -229,7 +230,7 @@ func TestDamagedTapeThatNeedsARepair(t *testing.T) {
 		r.scan()
 		old, damaged := r.tape(g, 1, 1, func(h *hand) { h.files("g/one/large") })
 		r.damage(damaged)
-		r.drive.mountError = tape.ErrNeedsRepair
+		r.drive.MountError = tape.ErrNeedsRepair
 		r.insert(old)
 		id := r.queue(allowed(object{"files": r.selected("g/one/large"), "to": r.path("back")}))
 		r.asks(id, damaged)
@@ -277,8 +278,8 @@ func TestMarkedWhileTheJobWaits(t *testing.T) {
 				r.insert(old)
 				r.until(id, job.Done)
 				r.wantNew(before, below("back", "g/one/both", "g/one/only"))
-				if r.drive.wrong != 0 {
-					t.Errorf("%d files were read from the damaged tape that a good one has", r.drive.wrong)
+				if r.drive.Wrong != 0 {
+					t.Errorf("%d files were read from the damaged tape that a good one has", r.drive.Wrong)
 				}
 				r.stays(first)
 			})

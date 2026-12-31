@@ -244,7 +244,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/settings` | the settings in effect: environment, then values changed in the UI, then defaults |
 | `internal/events` | the in-process event bus: a type for every event of the API, replay, the limit for progress events. `KeepLooking` is the loop of everything that looks again after some of them |
 | `internal/eventstream` | what `/events` and `/api/v1/events` share: continuing after `Last-Event-ID`, heartbeats, the check of access, slow clients, the end of the server |
-| `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind, a list of drives, a drive that interrupts a job and one with a spool, for tests |
+| `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind, a list of drives, a drive that interrupts a job, one with a spool and one for a job that only reads, tapes that are written by hand, and questions about a job, for tests |
 | `internal/job/words` | numbers and lists for the log and the steps of a job |
 | `internal/label` | lays out labels for cartridges and cases, and the paper inserts of cases, on A4 sheets; one list of shapes becomes the SVG of the preview and the PDF. Its package comment says how, `insert.go` has the insert, `code39.go` the geometry of the barcode, `colour.go` the palette of the collections |
 | `internal/label/printing` | which labels are printed, on which place of the sheets, and what was printed; the layouts of the sheets; what an insert says about the tape (`contents.go`). The preview and the PDF come from its function `plan` |
@@ -608,6 +608,8 @@ Rules:
 Run the engine on the fake clock with `storetest.New(t)`, a fake drive in a `jobtest.Drives`, and `events.New()`. `jobtest.Drives` answers at once; `internal/job/registry_test.go` shows how to use the real registry instead. Wait with `jobtest.Settle()` and not with `synctest.Wait()`, which can return while SQLite sleeps for a moment between two tries, or while somebody gathers events with `sub.Rest`. `storetest.AfterCrash(t, st)` returns the database as the next process would find it; start a second engine on it. `drive.OnPowerOff` is the place to call it for a power cut in the middle of a sync.
 
 SQLite is slower under the race detector, even without it in the engine: a query takes about 0.2 milliseconds, and opening a store about 15. So do not ask for the state of a job every second, but wait for `events.JobUpdated`, and give a simulated drive a `Speed` of 10 or more if the test does not measure time. Otherwise the engine also looks at its queue hundreds of times. `follow` and `with` in `internal/tape/selftest/rig_test.go` show both.
+
+The rigs of the kinds share what is the same for all of them. `jobtest.NewTape` writes a tape by hand, as an earlier job would have done, and `catalogtest.Scan` lets a scan find files. `jobtest.Until`, `Says` and `WantSays` wait for a job and look at what it tells the user. `jobtest.ReadOnly` is a drive that fails the test if a job that only reads could change a tape.
 
 Interrupt a job twice for every operation of the drive: in the middle of it, and between its end and the `run.Save` after it. `jobtest.Watch(drive)` is a drive for the registry that knows both moments:
 
@@ -1769,6 +1771,7 @@ func TestPages(t *testing.T) {
 ```
 
 - A test run never writes a golden file. It fails and shows a diff when the HTML differs, and it also fails when the file is missing or when no test uses it.
+- `golden.CheckPage` does the same for a whole page, without the id of the last event, which is different every time. `golden.WantStyles` fails if `app.css` has no rule for a class.
 - `make golden-update` generates the code, writes all golden files and removes unused ones. Review their diff like code.
 - The files have one element per line. The line breaks and the indentation are not in the HTML; white space that is in the HTML shows as `&#32;`.
 - If a merge conflicts in `test/golden` or in a `_templ.go` file, take either side and run `make golden-update`.

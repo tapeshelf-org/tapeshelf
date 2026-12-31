@@ -6,10 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -21,10 +18,10 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/pack"
-	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
@@ -35,16 +32,10 @@ func (r *rig) tar(paths ...string) []byte {
 	r.t.Helper()
 	var all []pack.Member
 	for _, p := range paths {
-		file := filepath.Join(r.t.TempDir(), "file")
-		r.must(os.WriteFile(file, []byte("content of "+p), 0o644))
-		all = append(all, pack.Member{Name: p, Size: int64(len("content of " + p)), Source: pipeline.Disk{Path: file}, Owner: &filemeta.Owner{UID: 1000, GID: 100, Mode: 0o640}})
+		content := "content of " + p
+		all = append(all, pack.Member{Name: p, Size: int64(len(content)), Source: jobtest.Content(content), Owner: &filemeta.Owner{UID: 1000, GID: 100, Mode: 0o640}})
 	}
-	p, err := pack.New(all)
-	r.must(err)
-	source, err := p.Open()
-	r.must(err)
-	tar, err := io.ReadAll(source)
-	r.must(errors.Join(err, source.Check(), source.Close()))
+	tar, _ := jobtest.Pack(r.t, all)
 	return tar
 }
 
@@ -113,10 +104,10 @@ func TestACheckLearnsWhatIsOnATape(t *testing.T) {
 			t.Errorf("the catalog has %d files on the tape, want 18", sum.Files)
 		}
 		// Nothing is left to learn, so the next check reads everything once.
-		before := r.drive.bytes()
+		before := r.drive.Bytes()
 		again := r.queue(number)
 		r.until(again, job.Done)
-		if read := r.drive.bytes() - before; read > sum.Bytes+100_000 {
+		if read := r.drive.Bytes() - before; read > sum.Bytes+100_000 {
 			t.Errorf("%d bytes were read of %d", read, sum.Bytes)
 		}
 	})

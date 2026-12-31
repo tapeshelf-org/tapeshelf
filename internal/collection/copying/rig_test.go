@@ -1,7 +1,6 @@
 package copying
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -11,7 +10,6 @@ import (
 	"log/slog"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -25,14 +23,12 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
-	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/pack"
-	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
 	"github.com/tapeshelf-org/tapeshelf/internal/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/setup/setuptest"
@@ -110,35 +106,11 @@ func (g *guard) Info() tape.DriveInfo {
 	return info
 }
 
-// seeing are drives of which the engine knows everything that the real registry knows.
-type seeing struct {
-	*jobtest.Drives
-	library *library.Library
-}
-
-func (s seeing) List() []drives.Drive {
-	all := s.Drives.List()
-	for i, d := range all {
-		now, err := s.Get(d.Serial)
-		if err != nil {
-			continue
-		}
-		if now.Role = d.Role; now.Loaded != nil && now.Loaded.Cartridge.Volume.UUID != "" {
-			uuid := now.Loaded.Cartridge.Volume.UUID
-			numbers, _ := s.library.Numbers(context.Background(), []string{uuid})
-			now.Loaded.Tape = numbers[uuid]
-		}
-		all[i] = now
-	}
-	return all
-}
-
 // rig is the hardware and a server with one drive. There is no NAS: the tests write into the
 // catalog what a scan would find, and the first tapes of the volumes by hand.
 type rig struct {
 	t       *testing.T
 	staging string
-	dir     string // for the files of packs
 	shelf   *fake.Shelf
 	fake    *fake.Drive
 	drive   *guard
@@ -234,7 +206,7 @@ func withSpool(t *testing.T, size int64, f func(*testing.T, *rig), env ...string
 // that calls synctest.Test itself.
 func inBubble(t *testing.T, size int64, f func(*testing.T, *rig), env []string, during bool) {
 
-	r := &rig{t: t, dir: t.TempDir(), staging: t.TempDir(), free: 1e15, env: env, generation: 5, during: during}
+	r := &rig{t: t, staging: t.TempDir(), free: 1e15, env: env, generation: 5, during: during}
 	var err error
 	r.shelf, err = fake.Open(t.TempDir())
 	r.must(err)
@@ -270,15 +242,6 @@ func (r *rig) OnTape(_ context.Context, collection, uuid string, zip int64, _ []
 	return nil
 }
 
-// noBackups stands for the copies of the catalog, which would take most of the time here.
-type noBackups struct{}
-
-func (noBackups) StartAfterTape() {}
-func (noBackups) Export(_ context.Context, w io.Writer) error {
-	_, err := w.Write(make([]byte, 5_000))
-	return err
-}
-
 // watched is the kind with somebody who looks at the job around every call; see rig.calls.
 type watched struct {
 	*Kind
@@ -307,7 +270,7 @@ func (r *rig) start(st *store.Store) {
 	r.must(err)
 	s := &server{store: st, bus: bus, catalog: catalog.New(st), library: library.New(st, bus, current), drives: &jobtest.Drives{}}
 	if r.second != nil || r.sees {
-		s.drives = seeing{&jobtest.Drives{}, s.library}
+		s.drives = jobtest.Seeing{Drives: &jobtest.Drives{}, Library: s.library}
 	}
 	if !r.during {
 		setuptest.Done(r.t, st, bus)
@@ -324,18 +287,13 @@ func (r *rig) start(st *store.Store) {
 		Log: log, Store: st, Catalog: s.catalog, Library: s.library, Drives: s.drives, Settings: current.Get, Flows: s.flows,
 		Checking:   checking.New(checking.Config{Log: log, Store: st, Bus: bus, Catalog: s.catalog, Library: s.library, Drives: s.drives, Settings: current.Get}),
 		Blank:      blanktape.New(st, s.library, s.drives),
-		Writer:     &ontape.Writer{Catalog: s.catalog, Backups: noBackups{}, TempDir: r.t.TempDir(), Program: "tapeshelf test"},
+		Writer:     &ontape.Writer{Catalog: s.catalog, Backups: jobtest.NoBackups{}, TempDir: r.t.TempDir(), Program: "tapeshelf test"},
 		Previews:   r,
 		StagingDir: r.staging, Free: func(string) (int64, error) { return r.free, nil }, Boot: fmt.Sprint("boot ", r.boot),
 	})
 	s.kind.Tune = func(o *pipeline.Options) { o.Buffer, o.Block = 1_000_000, 10_000 }
 	s.kind.Capacity = capacity
-	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: s.drives, Explain: func(err error) *fault.Error {
-		if f, ok := errors.AsType[*fault.Error](err); ok {
-			return f
-		}
-		return &fault.Error{Code: fault.Internal, Message: "internal: " + err.Error(), Cause: err}
-	}})
+	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: s.drives, Explain: jobtest.Explain})
 	s.engine.Register(Name, watched{s.kind, r})
 	s.engine.Register("busy", &jobtest.Kind{OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		select { // some other job that needs a drive
@@ -426,41 +384,22 @@ func content(name string) []byte {
 	case "large":
 		size = 300_000
 	}
-	all, seed := make([]byte, 0, size+32), sha256.Sum256([]byte(name))
-	for len(all) < size {
-		all = append(all, seed[:]...)
-		seed = sha256.Sum256(seed[:])
-	}
-	return all[:size]
+	return jobtest.Noise(name, size)
 }
 
 // scan finds these files and no others.
 func (r *rig) scan(names ...string) {
 	r.t.Helper()
-	ctx := r.t.Context()
-	id, err := r.catalog.StartScan(ctx, time.Now())
-	r.must(err)
-	b := catalog.Batch{Scan: id, Collection: 1}
+	b := catalog.Batch{Collection: 1}
 	for _, name := range names {
-		b.Found = append(b.Found, catalog.Found{Path: name, Item: path.Dir(name), Size: int64(len(content(name))), ModTime: catalogtest.Now, SHA256: new(catalog.SHA256(sha256.Sum256(content(name))))})
+		b.Found = append(b.Found, catalogtest.Found(name, content(name)))
 	}
-	_, err = r.catalog.RecordScan(ctx, b)
-	r.must(err)
+	catalogtest.Scan(r.t, r.catalog, b)
 }
 
 func (r *rig) known(name string) catalog.File {
 	r.t.Helper()
-	folder, err := r.catalog.Folder(r.t.Context(), 1, path.Dir(name))
-	r.must(err)
-	for _, f := range catalogtest.All(r.t, 100, func(p paging.Request) (paging.Page[catalog.File], error) {
-		return r.catalog.Files(r.t.Context(), folder.ID, p)
-	}) {
-		if f.Path == name {
-			return f
-		}
-	}
-	r.t.Fatalf("the catalog does not have %s", name)
-	return catalog.File{}
+	return catalogtest.FileAt(r.t, r.catalog, 1, name)
 }
 
 // original writes the next volume by hand: single files, an empty one, a part, a pack, one that
@@ -471,94 +410,56 @@ func (r *rig) original() (*fake.Tape, string) {
 	job, ctx := int64(1000+r.hands), r.t.Context()
 	tp, err := r.shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: capacity})
 	r.must(err)
-	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HAND", r.hands), Generation: 5, Speed: fake.Instant})
-	r.must(err)
-	r.must(errors.Join(drive.Insert(tp), drive.Load(ctx)))
-	status, err := drive.Status(ctx)
-	r.must(err)
-	var made library.Tape
-	r.must(r.library.Change(ctx, func(t *library.Tx) (err error) {
-		if _, err = t.Reserve(job, cmp.Or(r.target, library.Target{Collection: "games", Copy: 1})); err == nil {
-			made, err = t.Begin(job, *status.Tape)
-		}
-		return err
-	}))
-	r.must(drive.Format(ctx, tape.FormatOptions{Name: made.Name, Barcode: made.Barcode}))
-	v, err := drive.Mount(ctx, tape.ReadWrite)
-	r.must(err)
-	r.must(r.library.Change(ctx, func(t *library.Tx) (err error) {
-		made, err = t.Formatted(job, v.Info(), tape.Usage{Capacity: capacity, Free: capacity})
-		return err
-	}))
+	h := jobtest.NewTape(r.t, r.shelf, tp, r.library, job, cmp.Or(r.target, library.Target{Collection: "games", Copy: 1}), 0)
 
 	var names []string
 	var entries []catalog.Written
 	at := catalogtest.Now.Add(time.Duration(r.hands) * time.Hour)
-	put := func(name string, content []byte) {
-		w, err := v.Create(ctx, name, at)
-		r.must(err)
-		_, err = w.Write(content)
-		r.must(errors.Join(err, w.Close()))
+	put := func(name string, content []byte, e catalog.Written) {
+		h.Put(name, at, content)
+		e.Size = int64(len(content))
+		names, entries = append(names, name), append(entries, e)
 	}
 	of := func(name string) catalog.WrittenContent {
 		f := r.known(name)
 		return catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: sha256.Sum256(content(name))}
 	}
-	record := func(name string, w catalog.Written) { names, entries = append(names, name), append(entries, w) }
 	for _, name := range []string{"a/1", "b/empty", "a/2"} {
-		put(name, content(name))
-		record(name, catalog.Written{Size: int64(len(content(name))), Content: new(of(name))})
+		put(name, content(name), catalog.Written{Content: new(of(name))})
 	}
 	tar, members := r.pack("b/one", "b/two")
 	for i := range members {
 		members[i].WrittenContent = of([]string{"b/one", "b/two"}[i])
 	}
-	put("b/pack-0001.tar", tar)
-	record("b/pack-0001.tar", catalog.Written{Size: int64(len(tar)), Pack: &catalog.WrittenPack{Item: r.known("b/one").Item, Members: members}})
+	put("b/pack-0001.tar", tar, catalog.Written{Pack: &catalog.WrittenPack{Item: r.known("b/one").Item, Members: members}})
 	part := content("c/large")[:100_000]
-	put("c/large.part-0", part)
-	record("c/large.part-0", catalog.Written{Size: int64(len(part)), PartSHA256: new(catalog.SHA256(sha256.Sum256(part))), Content: new(of("c/large"))})
-	put("a/3", content("a/3"))
-	record("a/3", catalog.Written{Size: int64(len(content("a/3"))), Content: new(of("a/3"))})
-	put("d/new", content("d/new")) // nobody reads it back
-	record("d/new", catalog.Written{Size: int64(len(content("d/new"))), Content: new(of("d/new"))})
-	put("x/unknown", []byte("unknown"))
+	put("c/large.part-0", part, catalog.Written{PartSHA256: new(catalog.SHA256(sha256.Sum256(part))), Content: new(of("c/large"))})
+	put("a/3", content("a/3"), catalog.Written{Content: new(of("a/3"))})
+	put("d/new", content("d/new"), catalog.Written{Content: new(of("d/new"))}) // nobody reads it back
+	h.Put("x/unknown", at, []byte("unknown"))
 
-	r.must(v.Sync())
-	for i, name := range names {
-		on, err := v.Stat(name)
-		r.must(err)
-		entries[i].Partition, entries[i].Block = on.Position.Partition, on.Position.Block
-	}
-	usage, err := v.Usage()
-	r.must(errors.Join(err, v.Unmount(), drive.Eject(), drive.TakeOut()))
-	ids, err := r.catalog.RecordWritten(ctx, made.Row, job, time.Now(), entries)
+	h.Place(names, entries)
+	usage := h.End()
+	ids, err := r.catalog.RecordWritten(ctx, h.Made.Row, job, time.Now(), entries)
 	r.must(err)
 	r.must(r.catalog.Verified(ctx, ids[:len(ids)-1], time.Now()))
 	r.must(r.catalog.Forget(ctx, ids[len(ids)-1:])) // as the write job does when it closes a tape
-	r.must(r.library.Change(ctx, func(t *library.Tx) error { return t.Written(made.ID, usage) }))
+	r.must(r.library.Change(ctx, func(t *library.Tx) error { return t.Written(h.Made.ID, usage) }))
 	if !r.open {
-		r.must(r.library.Change(ctx, func(t *library.Tx) error { return t.Fill(made.ID) }))
+		r.must(r.library.Change(ctx, func(t *library.Tx) error { return t.Fill(h.Made.ID) }))
 	}
 	r.originals = append(r.originals, tp)
-	return tp, made.ID
+	return tp, h.Made.ID
 }
 
 func (r *rig) pack(names ...string) (tar []byte, members []catalog.PackMember) {
 	r.t.Helper()
 	var all []pack.Member
 	for _, name := range names {
-		file := filepath.Join(r.dir, filepath.FromSlash(name))
-		r.must(errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, content(name), 0o644)))
-		all = append(all, pack.Member{Name: name, Size: int64(len(content(name))), Source: pipeline.Disk{Path: file}})
+		all = append(all, pack.Member{Name: name, Size: int64(len(content(name))), Source: jobtest.Content(content(name))})
 	}
-	p, err := pack.New(all)
-	r.must(err)
-	source, err := p.Open()
-	r.must(err)
-	tar, err = io.ReadAll(source)
-	r.must(errors.Join(err, source.Check(), source.Close()))
-	for _, one := range p.Results(pipeline.Result{}) {
+	tar, on := jobtest.Pack(r.t, all)
+	for _, one := range on {
 		members = append(members, catalog.PackMember{Offset: one.Offset})
 	}
 	return tar, members
@@ -589,12 +490,7 @@ func (r *rig) queue(request Request) (int64, error) {
 	return j.ID, nil
 }
 
-func (r *rig) get(id int64) *job.Job {
-	r.t.Helper()
-	j, err := r.engine.Get(r.t.Context(), id)
-	r.must(err)
-	return j
-}
+func (r *rig) get(id int64) *job.Job { r.t.Helper(); return jobtest.Get(r.t, r.engine, id) }
 
 func (r *rig) tapeOf(number string) library.Tape {
 	r.t.Helper()
@@ -604,20 +500,9 @@ func (r *rig) tapeOf(number string) library.Tape {
 }
 
 // until waits until f says that the job is there.
-func (r *rig) until(id int64, f func(*job.Job) bool) *job.Job {
+func (r *rig) until(id int64, there func(*job.Job) bool) *job.Job {
 	r.t.Helper()
-	for range 3_000 {
-		j := r.get(id)
-		if f(j) {
-			return j
-		}
-		if j.State.Finished() {
-			break
-		}
-		r.wait(50 * time.Millisecond)
-	}
-	r.t.Fatalf("the job does not get there: %s", r.says(id))
-	return nil
+	return jobtest.Until(r.t, r.engine, id, there)
 }
 
 // waitsFor waits until the job wants a tape: a number, or "" for a blank one.
@@ -666,29 +551,11 @@ func (r *rig) serve(id int64, original *fake.Tape, held <-chan struct{}) *job.Jo
 }
 
 // says returns everything that a job tells the user.
-func (r *rig) says(id int64) string {
-	r.t.Helper()
-	j := r.get(id)
-	text := string(j.State) + ":"
-	for _, s := range j.Steps {
-		text += fmt.Sprintf(" %s:%s %q", s.Name, s.State, s.Detail)
-	}
-	log, err := r.engine.Log(r.t.Context(), id)
-	r.must(err)
-	for _, l := range log {
-		text += "\n" + l.Text
-	}
-	return fmt.Sprintf("%s\nwaits for %+v", text, j.Wait)
-}
+func (r *rig) says(id int64) string { r.t.Helper(); return jobtest.Says(r.t, r.engine, id) }
 
 func (r *rig) wantSays(id int64, parts ...string) {
 	r.t.Helper()
-	text := r.says(id)
-	for _, part := range parts {
-		if !strings.Contains(text, part) {
-			r.t.Errorf("the job does not say %q:\n%s", part, text)
-		}
-	}
+	jobtest.WantSays(r.t, r.engine, id, parts...)
 }
 
 // wantEmpty says that nothing is left in the staging folder.
@@ -767,36 +634,20 @@ func (r *rig) wantCopyOf(original *fake.Tape, from string, tp *fake.Tape, number
 // describes returns what a tape says about itself.
 func (r *rig) describes(tp *fake.Tape) ontape.Info {
 	r.t.Helper()
-	r.hands++
-	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HAND", r.hands), Generation: tp.State().Generation, Speed: fake.Instant})
-	r.must(err)
 	if r.inside == tp {
 		r.must(errors.Join(r.fake.Eject(), r.fake.TakeOut()))
 		r.inside = nil
 	}
-	r.must(errors.Join(drive.Insert(tp), drive.Load(r.t.Context())))
-	v, err := drive.Mount(r.t.Context(), tape.ReadOnly)
-	r.must(err)
-	folder, err := ontape.Open(r.t.Context(), v)
+	h := jobtest.Mount(r.t, r.shelf, tp, tape.ReadOnly)
+	folder, err := ontape.Open(r.t.Context(), h.Volume)
 	r.must(err)
 	r.must(folder.Check(r.t.Context()))
-	r.must(errors.Join(v.Unmount(), drive.Eject(), drive.TakeOut()))
+	h.End()
 	return folder.Info
 }
 
 // untouched remembers what is on a tape. check fails the test if that has changed.
-func (r *rig) untouched(tp *fake.Tape) (check func()) {
+func (r *rig) untouched(tapes ...*fake.Tape) (check func()) {
 	r.t.Helper()
-	print := func() []byte {
-		all, err := tp.Files()
-		r.must(err)
-		return fmt.Appendf(nil, "%+v %+v", tp.State().Volume, all)
-	}
-	before := print()
-	return func() {
-		r.t.Helper()
-		if now := print(); !bytes.Equal(now, before) {
-			r.t.Errorf("the tape has changed from\n%s\nto\n%s", before, now)
-		}
-	}
+	return jobtest.Untouched(r.t, tapes...)
 }

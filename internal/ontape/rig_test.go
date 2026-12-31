@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -19,6 +18,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/pack"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
@@ -171,28 +171,14 @@ func (h *household) tapeAfter(first *written) *written {
 	job := int64(len(h.shelf.Tapes()) + 1)
 	w.tape, err = h.shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: capacity})
 	h.ok(err)
-	w.drive, err = h.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HU", job), Generation: 5, Speed: fake.Instant})
+	var chain int64
+	if first != nil {
+		chain = first.made.Row
+	}
+	hand := jobtest.NewTape(h, h.shelf, w.tape, h.library, job, library.Target{Collection: "games", Copy: 1}, chain)
+	w.drive, w.volume, w.made = hand.Drive, hand.Volume, hand.Made
+	w.names, err = NamesAfter(h.Context(), w.volume)
 	h.ok(err)
-	h.ok(errors.Join(w.drive.Insert(w.tape), w.drive.Load(h.Context())))
-	status, err := w.drive.Status(h.Context())
-	h.ok(err)
-	h.ok(h.library.Change(h.Context(), func(t *library.Tx) error {
-		if _, err := t.Reserve(job, library.Target{Collection: "games", Copy: 1}); err != nil {
-			return err
-		}
-		w.made, err = t.Begin(job, *status.Tape)
-		return err
-	}))
-	h.ok(w.drive.Format(h.Context(), tape.FormatOptions{Name: w.made.Name, Barcode: w.made.Barcode}))
-	w.mount()
-	h.ok(h.library.Change(h.Context(), func(t *library.Tx) (err error) {
-		var chain int64
-		if first != nil {
-			chain = first.made.Row
-		}
-		w.made, err = t.FormattedAfter(job, w.volume.Info(), tape.Usage{Capacity: capacity, Free: capacity}, chain)
-		return err
-	}))
 	return w
 }
 
@@ -255,15 +241,9 @@ func (w *written) pack(paths ...string) {
 		all = append(all, pack.Member{Name: path, Size: f.Size, Source: pipeline.Disk{Path: w.h.onNAS(path)}, Owner: f.Owner, Attributes: f.Attributes})
 		w.h.ok(os.Chtimes(w.h.onNAS(path), noon, w.h.times[path]))
 	}
-	p, err := pack.New(all)
-	w.h.ok(err)
-	source, err := p.Open()
-	w.h.ok(err)
-	content, err := io.ReadAll(source)
-	w.h.ok(errors.Join(err, source.Check(), source.Close()))
+	content, on := jobtest.Pack(w.h, all)
 	var members []catalog.PackMember
-	for _, r := range p.Results(pipeline.Result{}) {
-		w.h.ok(r.Err)
+	for _, r := range on {
 		members = append(members, catalog.PackMember{WrittenContent: w.content(r.Name), Offset: r.Offset})
 	}
 	name := w.names.Pack(filepath.Dir(paths[0]))

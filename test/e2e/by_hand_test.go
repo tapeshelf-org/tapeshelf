@@ -2,21 +2,19 @@ package e2e
 
 import (
 	"crypto/sha256"
-	"errors"
-	"io"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog/catalogtest"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/pack"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
-	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
@@ -26,9 +24,7 @@ type archive struct {
 	s       *scenario
 	job     int64
 	tape    *fake.Tape
-	drive   *fake.Drive
-	volume  tape.Volume
-	row     int64
+	hand    *jobtest.Hand
 	entries []catalog.Written
 	names   []string // of entries, on the tape
 }
@@ -38,39 +34,14 @@ func (s *scenario) beginTape(collection string) *archive {
 	s.t.Helper()
 	a := &archive{s: s, tape: s.blank()}
 	a.job = int64(len(s.shelf.Tapes()))
-	var err error
-	// The application does not see this drive.
-	a.drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: "HAND-" + a.tape.ID(), Generation: s.generation, Speed: fake.Instant})
-	s.must(err)
-	ctx := s.t.Context()
-	s.must(errors.Join(a.drive.Insert(a.tape), a.drive.Load(ctx)))
-	status, err := a.drive.Status(ctx)
-	s.must(err)
-	var made library.Tape
-	s.must(s.library().Change(ctx, func(t *library.Tx) (err error) {
-		if _, err = t.Reserve(a.job, library.Target{Collection: collection, Copy: 1}); err == nil {
-			made, err = t.Begin(a.job, *status.Tape)
-		}
-		return err
-	}))
-	s.must(a.drive.Format(ctx, tape.FormatOptions{Name: made.Name, Barcode: made.Barcode}))
-	a.volume, err = a.drive.Mount(ctx, tape.ReadWrite)
-	s.must(err)
-	s.must(s.library().Change(ctx, func(t *library.Tx) (err error) {
-		made, err = t.Formatted(a.job, a.volume.Info(), tape.Usage{Capacity: tapeSize, Free: tapeSize})
-		return err
-	}))
-	a.row = made.Row
+	a.hand = jobtest.NewTape(s.t, s.shelf, a.tape, s.library(), a.job, library.Target{Collection: collection, Copy: 1}, 0)
 	return a
 }
 
 // put writes a file that the catalog knows nothing about.
 func (a *archive) put(name string, content []byte) {
 	a.s.t.Helper()
-	w, err := a.volume.Create(a.s.t.Context(), name, time.Time{})
-	a.s.must(err)
-	_, err = w.Write(content)
-	a.s.must(errors.Join(err, w.Close()))
+	a.hand.Put(name, time.Time{}, content)
 }
 
 // content returns what the catalog has to say about a file of the first collection,
@@ -102,7 +73,7 @@ func (a *archive) file(path string) {
 func (a *archive) part(path string, from, to int64) {
 	a.s.t.Helper()
 	meta, content := a.content(path)
-	names, err := ontape.NamesAfter(a.s.t.Context(), a.volume)
+	names, err := ontape.NamesAfter(a.s.t.Context(), a.hand.Volume)
 	a.s.must(err)
 	name := names.Part(path, from)
 	a.put(name, content[from:to])
@@ -120,15 +91,9 @@ func (a *archive) pack(name string, paths ...string) {
 		meta, _ := a.content(path)
 		all = append(all, pack.Member{Name: path, Size: meta.Size, Source: pipeline.Disk{Path: a.s.nas.path(path)}})
 	}
-	p, err := pack.New(all)
-	a.s.must(err)
-	source, err := p.Open()
-	a.s.must(err)
-	content, err := io.ReadAll(source)
-	a.s.must(errors.Join(err, source.Check(), source.Close()))
+	content, on := jobtest.Pack(a.s.t, all)
 	var members []catalog.PackMember
-	for i, r := range p.Results(pipeline.Result{}) {
-		a.s.must(r.Err)
+	for i, r := range on {
 		if meta, _ := a.content(r.Name); !strings.HasPrefix(paths[i], "+") {
 			meta.SHA256 = r.SHA256
 			members = append(members, catalog.PackMember{WrittenContent: meta, Offset: r.Offset})
@@ -153,13 +118,13 @@ func (a *archive) remove(name string) {
 	i := slices.Index(a.names, name)
 	a.place(i)
 	a.names[i] = ""
-	a.s.must(a.volume.Remove(name))
+	a.s.must(a.hand.Volume.Remove(name))
 }
 
 // rename gives a file another name on the tape.
 func (a *archive) rename(from, to string) {
 	a.s.t.Helper()
-	a.s.must(a.volume.Remove(from))
+	a.s.must(a.hand.Volume.Remove(from))
 	_, content := a.content(from)
 	a.put(to, content)
 	a.names[slices.Index(a.names, from)] = to
@@ -171,8 +136,8 @@ func (a *archive) place(i int) {
 	if a.names[i] == "" {
 		return // it was removed
 	}
-	a.s.must(a.volume.Sync())
-	f, err := a.volume.Stat(a.names[i])
+	a.s.must(a.hand.Volume.Sync())
+	f, err := a.hand.Volume.Stat(a.names[i])
 	a.s.must(err)
 	a.entries[i].Partition, a.entries[i].Block = f.Position.Partition, f.Position.Block
 }
@@ -183,9 +148,9 @@ func (a *archive) end() {
 	for i := range a.names {
 		a.place(i)
 	}
-	a.s.must(errors.Join(a.volume.Unmount(), a.drive.Eject(), a.drive.TakeOut()))
+	a.hand.End()
 	c, ctx := catalog.New(a.s.process.store), a.s.t.Context()
-	ids, err := c.RecordWritten(ctx, a.row, a.job, time.Now(), a.entries)
+	ids, err := c.RecordWritten(ctx, a.hand.Made.Row, a.job, time.Now(), a.entries)
 	a.s.must(err)
 	a.s.must(c.Verified(ctx, ids, time.Now()))
 }

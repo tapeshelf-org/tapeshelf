@@ -2,14 +2,9 @@ package blanktape_test
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io/fs"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -235,7 +230,7 @@ func (r *rig) start() {
 	registry.Recognize(l.Numbers)
 	go func() { defer close(done); registry.Run(ctx) }()
 	finder := blanktape.New(r.store, l, &asksRegistry{registry, r})
-	engine := job.New(job.Config{Log: log, Store: r.store, Bus: bus, Drives: registry, Explain: explain})
+	engine := job.New(job.Config{Log: log, Store: r.store, Bus: bus, Drives: registry, Explain: jobtest.Explain})
 	engine.Register("uses", &uses{&jobtest.Kind{Steps: []string{job.StepFormat}}, finder, r.drive})
 	engine.Register("next", &jobtest.Kind{})
 	r.must(engine.Start(ctx))
@@ -260,13 +255,6 @@ func (a *asksRegistry) Get(serial string) (drives.Drive, error) {
 		hook(inStep)
 	}
 	return d, err
-}
-
-func explain(err error) *fault.Error {
-	if f, ok := errors.AsType[*fault.Error](err); ok {
-		return f
-	}
-	return &fault.Error{Code: fault.Internal, Message: "internal: " + err.Error(), Cause: err}
 }
 
 // wait lets time pass, and the server do what is due.
@@ -361,12 +349,7 @@ func (r *rig) queue(kind string) int64 {
 	return j.ID
 }
 
-func (r *rig) get(id int64) *job.Job {
-	r.t.Helper()
-	j, err := r.engine.Get(r.t.Context(), id)
-	r.must(err)
-	return j
-}
+func (r *rig) get(id int64) *job.Job { r.t.Helper(); return jobtest.Get(r.t, r.engine, id) }
 
 // want compares the state of a job, such as "waiting decision".
 func (r *rig) want(id int64, want string) *job.Job {
@@ -385,16 +368,7 @@ func (r *rig) want(id int64, want string) *job.Job {
 	return j
 }
 
-func (r *rig) log(id int64) string {
-	r.t.Helper()
-	lines, err := r.engine.Log(r.t.Context(), id)
-	r.must(err)
-	var text []string
-	for _, l := range lines {
-		text = append(text, l.Text)
-	}
-	return strings.Join(text, "\n")
-}
+func (r *rig) log(id int64) string { r.t.Helper(); return jobtest.Lines(r.t, r.engine, id) }
 
 // question returns what the job asks, and the number of the problem.
 func (r *rig) question(id int64) (blanktape.Question, int64) {
@@ -437,19 +411,7 @@ func (r *rig) wantRefused(err error, code fault.Code) {
 }
 
 // print returns a checksum of everything that is on a tape and in its chip.
-func (r *rig) print(tp *fake.Tape) string {
-	r.t.Helper()
-	sum := sha256.New()
-	r.must(filepath.WalkDir(filepath.Join(r.dir, "tapes", tp.ID()), func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		content, err := os.ReadFile(path)
-		fmt.Fprintf(sum, "%s %d %s", path, len(content), content)
-		return err
-	}))
-	return fmt.Sprintf("%x", sum.Sum(nil))
-}
+func (r *rig) print(tp *fake.Tape) string { r.t.Helper(); return jobtest.Checksum(r.t, tp) }
 
 // unchanged returns a check that nothing was written to the tapes since now.
 func (r *rig) unchanged(tapes ...*fake.Tape) (check func()) {

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"reflect"
 	"regexp"
 	"slices"
@@ -63,9 +62,6 @@ func get(s fixture.Scenario, url string, caller access.Caller) *httptest.Respons
 	return rec
 }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 func TestPages(t *testing.T) {
 	for name, tt := range map[string]struct {
 		scenario fixture.Scenario
@@ -88,7 +84,7 @@ func TestPages(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", name, rec.Code)
 		}
-		golden.Check(t, "page-"+name, templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+		golden.CheckPage(t, "page-"+name, rec.Body.String())
 	}
 	if rec := get(fixture.Migration, routes.MigrationVerify("nothing"), accesstest.Owner); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `<nav class="sidebar"`) {
 		t.Errorf("a collection that does not exist: %d %s", rec.Code, rec.Body)
@@ -654,21 +650,11 @@ func TestCapacity(t *testing.T) {
 
 // A misspelt class does nothing in a browser.
 func TestClassesHaveStyles(t *testing.T) {
-	css, err := os.ReadFile("../../static/app.css")
-	if err != nil {
-		t.Fatal(err)
-	}
 	body := ""
 	for _, page := range []string{routes.Migration(), routes.MigrationPlan(), routes.MigrationVerify("ps5"), routes.MigrationVerify("ps4")} {
 		body += get(fixture.Migration, page, accesstest.Owner).Body.String()
 	}
-	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
-		for class := range strings.FieldsSeq(m[1]) {
-			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
-				t.Errorf("app.css has no rule for .%s", class)
-			}
-		}
-	}
+	golden.WantStyles(t, body)
 }
 
 // applying notes what the button sends.

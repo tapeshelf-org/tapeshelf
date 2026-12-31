@@ -2,14 +2,11 @@ package selftest
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
-	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -17,7 +14,6 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
-	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
@@ -218,7 +214,7 @@ func (r *rig) start(st *store.Store) {
 	ctx, cancel := context.WithCancel(r.t.Context())
 	done := make(chan struct{})
 	go func() { defer close(done); registry.Run(ctx) }()
-	engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: explain})
+	engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: jobtest.Explain})
 	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + r.t.TempDir()})
 	r.must(err)
 	current, err := settings.Open(ctx, cfg, st)
@@ -233,14 +229,6 @@ func (r *rig) start(st *store.Store) {
 func (r *rig) wait(d time.Duration) {
 	time.Sleep(d)
 	jobtest.Settle()
-}
-
-// explain stands for app.Explain, which this package cannot import.
-func explain(err error) *fault.Error {
-	if f, ok := errors.AsType[*fault.Error](err); ok {
-		return f
-	}
-	return &fault.Error{Code: fault.Internal, Message: "internal: " + err.Error(), Cause: err}
 }
 
 // add puts a new tape on the shelf.
@@ -277,12 +265,7 @@ func (r *rig) queue() int64 {
 	return j.ID
 }
 
-func (r *rig) get(id int64) *job.Job {
-	r.t.Helper()
-	j, err := r.engine.Get(r.t.Context(), id)
-	r.must(err)
-	return j
-}
+func (r *rig) get(id int64) *job.Job { r.t.Helper(); return jobtest.Get(r.t, r.engine, id) }
 
 // follow calls done with the job now and after every change of its state or step,
 // until done returns true or 40 minutes are over. It returns the last job. It waits
@@ -290,26 +273,7 @@ func (r *rig) get(id int64) *job.Job {
 // millisecond under the race detector.
 func (r *rig) follow(id int64, done func(*job.Job) bool) *job.Job {
 	r.t.Helper()
-	changes := r.bus.Subscribe() // before the first look, so that nothing is missed
-	defer changes.Close()
-	limit := time.After(40 * time.Minute)
-	for {
-		jobtest.Settle()
-		if j := r.get(id); done(j) {
-			return j
-		}
-		for changed := false; !changed; {
-			select {
-			case m, ok := <-changes.C:
-				if !ok {
-					r.t.Fatal("events were lost")
-				}
-				changed = m.Event == events.JobUpdated{Job: id}
-			case <-limit:
-				return r.get(id)
-			}
-		}
-	}
+	return jobtest.Follow(r.t, r.engine, r.bus, id, 40*time.Minute, done)
 }
 
 // await waits for a moment that r.watch tells about.
@@ -370,16 +334,7 @@ func (r *rig) want(id int64, want string) *job.Job {
 const passed = "done format:done write:done verify:done finalize:done"
 
 // lines is the log of a job.
-func (r *rig) lines(id int64) string {
-	r.t.Helper()
-	log, err := r.engine.Log(r.t.Context(), id)
-	r.must(err)
-	var lines []string
-	for _, l := range log {
-		lines = append(lines, l.Text)
-	}
-	return strings.Join(lines, "\n")
-}
+func (r *rig) lines(id int64) string { r.t.Helper(); return jobtest.Lines(r.t, r.engine, id) }
 
 // wantContent checks the tape itself, not what the drive says about it.
 func (r *rig) wantContent(tp *fake.Tape, want tape.Content) {
@@ -390,20 +345,7 @@ func (r *rig) wantContent(tp *fake.Tape, want tape.Content) {
 }
 
 // print returns a checksum of everything that is on a tape and in its chip.
-func (r *rig) print(tp *fake.Tape) string {
-	r.t.Helper()
-	sum := sha256.New()
-	dir := filepath.Join(r.dir, "tapes", tp.ID())
-	r.must(filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		content, err := os.ReadFile(path)
-		fmt.Fprintf(sum, "%s %d %s", path, len(content), content)
-		return err
-	}))
-	return fmt.Sprintf("%x", sum.Sum(nil))
-}
+func (r *rig) print(tp *fake.Tape) string { r.t.Helper(); return jobtest.Checksum(r.t, tp) }
 
 // useElsewhere takes a tape by force and lets another program write a file to it
 // on another drive: into a new volume with a name, or without a name into the volume

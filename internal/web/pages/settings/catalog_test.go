@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/a-h/templ"
-
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
@@ -52,7 +50,7 @@ func TestCatalogPage(t *testing.T) {
 		if !strings.Contains(body, backupID+",") || strings.Count(body, `id="settings-backup"`) != 1 || strings.Count(body, `id="settings-backup-error"`) != 1 {
 			t.Errorf("%s: the stream does not have the backups: %s", name, body)
 		}
-		golden.Check(t, name, templ.Raw(dropStream.ReplaceAllString(body, "")))
+		golden.CheckPage(t, name, body)
 	}
 }
 

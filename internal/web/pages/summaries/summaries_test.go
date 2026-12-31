@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -131,9 +130,6 @@ func get(a *changed, address string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 func TestPage(t *testing.T) {
 	failure := &catalog.SummaryFailure{At: golden.Now, Reason: summary.ForWrite, Took: time.Minute, Message: "No summary from the exporter romm: the exporter answered 500 <b>Error</b>."}
 	for name, c := range map[string]struct {
@@ -158,7 +154,7 @@ func TestPage(t *testing.T) {
 		if rec.Code != http.StatusOK || rec.Header().Get("Content-Security-Policy") != "frame-src 'self'" {
 			t.Errorf("%s: status %d, %v", name, rec.Code, rec.Header())
 		}
-		_, inside, _ := strings.Cut(dropStream.ReplaceAllString(rec.Body.String(), ""), "<main")
+		_, inside, _ := strings.Cut(golden.WithoutStream(rec.Body.String()), "<main")
 		inside, _, _ = strings.Cut(inside, "</main>")
 		golden.Check(t, name, templ.Raw("<main"+inside+"</main>"))
 	}
@@ -206,7 +202,7 @@ func TestPageOfATape(t *testing.T) {
 		if rec.Code != http.StatusOK || rec.Header().Get("Content-Security-Policy") != "frame-src 'self'" {
 			t.Errorf("status %d, %v", rec.Code, rec.Header())
 		}
-		_, inside, _ := strings.Cut(dropStream.ReplaceAllString(rec.Body.String(), ""), "<main")
+		_, inside, _ := strings.Cut(golden.WithoutStream(rec.Body.String()), "<main")
 		inside, _, _ = strings.Cut(inside, "</main>")
 		return "<main" + inside + "</main>"
 	}

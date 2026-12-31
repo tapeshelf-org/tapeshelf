@@ -17,6 +17,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
@@ -38,7 +39,7 @@ func TestUnreadable(t *testing.T) {
 		first, _ := r.tape(g, 1, 1, func(h *hand) {
 			h.files("g/one/large", "g/one/broken", "g/one/flipped")
 			h.pack("g/one/pack-0001.tar", "g/one/a", "g/one/b", "g/one/c", "g/one/d")
-			r.drive.spot = map[string]int64{"g/one/pack-0001.tar": h.entries[3].Pack.Members[1].Offset + 100} // in b
+			r.drive.Spots = map[string]int64{"g/one/pack-0001.tar": h.entries[3].Pack.Members[1].Offset + 100} // in b
 		})
 		second, number := r.tape(g, 1, 2, func(h *hand) { h.files("g/one/broken") })
 		r.must(first.MakeUnreadable("g/one/broken", 100_000))
@@ -52,8 +53,8 @@ func TestUnreadable(t *testing.T) {
 		r.until(id, job.Done)
 		r.wantNew(before, below("back", "g/one/large", "g/one/broken", "g/one/a", "g/one/c", "g/one/d"))
 		r.says(id, "“back/g/one/flipped” could not be restored: T001 does not have what was written to it", "“back/g/one/b” could not be restored: T001 cannot be read there", "2 could not be read")
-		if r.drive.wrong != 1 { // the drive notices the others by itself
-			t.Errorf("the history of the drive gets %d files that came back wrong, want 1", r.drive.wrong)
+		if r.drive.Wrong != 1 { // the drive notices the others by itself
+			t.Errorf("the history of the drive gets %d files that came back wrong, want 1", r.drive.Wrong)
 		}
 	})
 }
@@ -588,9 +589,9 @@ func TestTapeCannotBeMounted(t *testing.T) {
 		before := r.tree()
 		r.insert(first)
 		fail := func(err error) {
-			r.drive.mu.Lock()
-			defer r.drive.mu.Unlock()
-			r.drive.mountError = err
+			r.drive.Lock()
+			defer r.drive.Unlock()
+			r.drive.MountError = err
 		}
 		fail(errors.New("ltfs: exit status 1"))
 		id := r.queue(object{"files": r.selected("g/one/large"), "to": r.path("back")})
@@ -638,13 +639,13 @@ func TestAnotherDriveCannotReadTheTape(t *testing.T) {
 		r.asks(id, first)
 		newer, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1-NEWER", Generation: 8, Speed: 1000})
 		r.must(err)
-		r.drive = &guard{Drive: newer, t: t}
+		r.drive = &jobtest.ReadOnly{Drive: newer, T: t}
 		r.restart()
 		_, err = r.engine.Skip(t.Context(), id) // so that any drive can have it
 		r.must(err)
 		r.wait(time.Minute)
 		if j := r.get(id); !j.State.Finished() && j.State != job.Stopped {
-			t.Errorf("the job is %s", r.summary(id))
+			t.Errorf("the job is %s", r.get(id).State)
 		}
 		r.says(id, "T001 is an LTO-5 tape, which this drive cannot read")
 	})
@@ -679,7 +680,7 @@ func TestPlanWithoutTheOldDrive(t *testing.T) {
 
 		newer, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1-NEWER", Generation: 8, Speed: 1000})
 		r.must(err)
-		r.drive = &guard{Drive: newer, t: t}
+		r.drive = &jobtest.ReadOnly{Drive: newer, T: t}
 		r.restart()
 		wants("files", files, []string{only}, number+":1 "+only+":1")
 		if p := wants("a folder", folder, []string{only}, number+":1 "+only+":1"); p.Takes < changeTape || p.Takes >= 2*changeTape {

@@ -47,7 +47,7 @@ func changesPage(t *testing.T, a changesApp, v routes.ChangesView) string {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%+v: status %d", v, rec.Code)
 	}
-	return dropStream.ReplaceAllString(rec.Body.String(), "")
+	return golden.WithoutStream(rec.Body.String())
 }
 
 func TestChangesPage(t *testing.T) {

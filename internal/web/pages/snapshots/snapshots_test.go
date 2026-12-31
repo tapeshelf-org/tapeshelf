@@ -7,8 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -69,16 +67,13 @@ func get(t *testing.T, a source, address string, element ...string) *httptest.Re
 	return rec
 }
 
-// dropStream removes the id of the last event, which is different every time.
-var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
-
 func TestPage(t *testing.T) {
 	for _, s := range fixture.Scenarios[:2] { // Migration has the same snapshots as Everyday
 		rec := get(t, fixture.Open(s), "projects-docs/snapshots")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", s, rec.Code)
 		}
-		golden.Check(t, "page-"+string(s), templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+		golden.CheckPage(t, "page-"+string(s), rec.Body.String())
 	}
 	for _, tt := range []struct {
 		address, want string
@@ -610,18 +605,8 @@ func TestSpan(t *testing.T) {
 
 // A misspelt class does nothing in a browser.
 func TestClassesHaveStyles(t *testing.T) {
-	css, err := os.ReadFile("../../static/app.css")
-	if err != nil {
-		t.Fatal(err)
-	}
 	body := get(t, fixture.Open(fixture.Everyday), "projects-docs/snapshots").Body.String() +
 		get(t, fixture.Open(fixture.FreshInstall), "projects-docs/snapshots").Body.String() +
 		get(t, fixture.Open(fixture.Everyday), "projects-docs/snapshots/restore?as_of=2026-06-30T01:00:00Z").Body.String()
-	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
-		for class := range strings.FieldsSeq(m[1]) {
-			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
-				t.Errorf("app.css has no rule for .%s", class)
-			}
-		}
-	}
+	golden.WantStyles(t, body)
 }
