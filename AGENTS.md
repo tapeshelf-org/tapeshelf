@@ -46,6 +46,7 @@ make test-extended   # the checks that do not fit into make ci, without those th
 
 docker compose -f compose.dev.yml up   # the same server in a container, without LTFS
 make image                             # the production image, with LTFS; compose.yml runs it
+make image-sources                     # the source of everything in that image, to publish beside it
 ```
 
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
@@ -113,7 +114,7 @@ Rules:
 
 The job `image` of `.github/workflows/ci.yml` builds the production image for linux/amd64 for each push to main after `make ci` has passed, runs `make test-image` on it, and pushes exactly that image to `ghcr.io/tapeshelf-org/tapeshelf`. Pull requests and forks never get there.
 
-**The package must stay private**, although the repository is public: "Passing on the image" in `docs/dependencies.md` says what is missing before anybody else may have the image. A public package cannot be made private again. The job checks before the push and after it that GitHub calls the package private and that the registry refuses a pull without a login. If not, it fails, and deletes what it has just pushed. So it cannot make the first push: the documentation of GitHub says in one place that a new package is private, and in another that one made by a workflow takes the visibility of the repository.
+**The package must stay private**, although the repository is public: "Passing on the image" in `docs/dependencies.md` says what must be done before anybody else may have the image. A public package cannot be made private again. The job checks before the push and after it that GitHub calls the package private and that the registry refuses a pull without a login. If not, it fails, and deletes what it has just pushed. So it cannot make the first push: the documentation of GitHub says in one place that a new package is private, and in another that one made by a workflow takes the visibility of the repository.
 
 **It pushes nothing until the variable `PUSH_IMAGE` of the repository is `yes`**; until then, it only builds and tests. The owner does this first, once:
 
@@ -152,6 +153,8 @@ docker pull ghcr.io/tapeshelf-org/tapeshelf:<commit>
 docker tag ghcr.io/tapeshelf-org/tapeshelf:<commit> tapeshelf/tapeshelf
 docker compose up -d   # for the drive agent: docker compose -f compose.agent.yml up -d
 ```
+
+**Licences and sources.** The build puts the licence texts of everything in the binary into `/usr/local/share/doc/tapeshelf` (`tools/licences`); it fails for a Go module without a licence file. `make image-sources IMAGE=<image> SOURCES=<new folder>` collects the source of everything in an image as an OCI artifact (`tools/imagesources`). It needs a commit without changes, the internet and about 1.5 GB of disk, and pushes nothing. No public image without that artifact: "Passing on the image" in `docs/dependencies.md` has the reasons and the steps.
 
 `TAPESHELF_TEST_IMAGE=<image> make test-image` tests an image that exists already. `tools/registry/workflow_test.go` checks that the workflow keeps these rules. When the image becomes public, change that test and the job together with the steps in `docs/dependencies.md`.
 
@@ -342,6 +345,8 @@ Packages are organised by domain, not by layer. These exist today:
 | `tools/scsiredact` | removes serial numbers and names from recorded SCSI commands before they become fixtures |
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
 | `tools/registry` | checks that the package with the container image is private, and deletes its old versions; see "The image" |
+| `tools/licences` | writes the licence texts for the binary, in the image build; see "The image" |
+| `tools/imagesources` | `make image-sources`: collects the source of everything in an image as an OCI artifact; see "The image" |
 | `tools/lint` | `make lint`: runs the standard tools and the rules of this project |
 | `tools/sqlc`, `tools/templ`, `tools/staticcheck` | separate modules without code that pin the versions of sqlc and templ for `make gen`, and of staticcheck for `make lint` |
 | `tools/htmx` | pins the npm packages of htmx and SortableJS, for the upgrade check and the comparison of the copies in `make lint`; nothing else uses npm |
@@ -1956,7 +1961,7 @@ To add a rule:
 
 ## Open points
 
-- Answered: versions and licences are checked and listed in `docs/dependencies.md`. Open: before an image is published, it needs licence texts and an offer of the source; see "Passing on the image" there.
+- Answered: versions and licences are checked and listed in `docs/dependencies.md`. The image has the licence texts, and `make image-sources` collects the source. Open: publishing both with v1.0.0-rc1; see "Passing on the image" there.
 - Answered: the API choices are confirmed by the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
 - Answered: reference LTFS works on mhvtl, with a fixed commit and not with its release 1.8-0. `make test-vtl` uses it; see "Virtual drives" in `AGENTS.md`. It runs by hand on the owner's Mac until the first release, and nothing runs at night by itself.
 

@@ -46,7 +46,7 @@ TAPESHELF_DEMO=1 make run              # every page with sample data
 | a `stop_grace_period` of minutes | LTFS writes its index to the tape when it stops; being killed at that moment costs a long check of the tape |
 | `/data`, `/staging` and folders under `/storage` | see [docs/install.md](docs/install.md) |
 
-The image contains LTFS 2.4.9.0, built from its source without changes, and the packages `ffmpeg`, `libimage-exiftool-perl` and `libvips-tools` from Debian. The licence texts are in `/usr/local/share/doc/ltfs` and `/usr/share/doc/<package>/copyright` in the image. `tapeshelf version` prints the versions. [docs/dependencies.md](docs/dependencies.md) lists everything that tapeshelf uses from others.
+The image contains LTFS 2.4.9.0, built from its source without changes, and the packages `ffmpeg`, `libimage-exiftool-perl` and `libvips-tools` from Debian. The licence texts are in `/usr/local/share/doc/tapeshelf`, `/usr/local/share/doc/ltfs` and `/usr/share/doc/<package>/copyright` in the image. `tapeshelf version` prints the versions. [docs/dependencies.md](docs/dependencies.md) lists everything that tapeshelf uses from others.
 
 ## Contents
 

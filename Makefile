@@ -1,4 +1,4 @@
-.PHONY: gen gen-check golden-update contract-update lint lint-tools lint-rules test build image run ci
+.PHONY: gen gen-check golden-update contract-update lint lint-tools lint-rules test build image image-sources run ci
 .PHONY: test-extended test-scale test-image test-vtl test-hw
 .PHONY: screenshots screenshots-site screenshots-year ci-linux test-exporters hardware-comments
 
@@ -21,6 +21,14 @@ image: PLATFORM ?= linux/amd64
 image:
 	docker build --platform $(PLATFORM) --tag $(IMAGE) \
 		--build-arg VERSION=$$(git describe --always --dirty --abbrev=12) .
+
+# The source of everything in that image, as an OCI artifact in the folder SOURCES, which must
+# not exist yet: about 1.5 GB. The version of the image must be a commit in this repository.
+image-sources: IMAGE ?= tapeshelf/tapeshelf
+image-sources: SOURCES ?= bin/image-sources
+image-sources:
+	@mkdir -p bin
+	go run ./tools/imagesources $(IMAGE) $(SOURCES)
 
 # Development data stays in .dev, which git ignores. Variables that are already
 # set win.

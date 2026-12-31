@@ -99,7 +99,7 @@ The image has 364 packages from 255 source packages. All come from the section `
 
 ## The image of the public demo
 
-The stage `demo` of `Dockerfile` has the program and nothing else, not even Debian, so it brings nothing that is not listed above. It goes only to the registry of the host that runs the demo, and nobody else gets it; see [public-demo.md](public-demo.md). If it is ever published, "Texts for the binary" below applies to it, and the source of tapeshelf.
+The stage `demo` of `Dockerfile` has the program and nothing else, not even Debian, so it brings nothing that is not listed above. It goes only to the registry of the host that runs the demo, and nobody else gets it; see [public-demo.md](public-demo.md). If it is ever published, "Texts for the binary" below applies to it, and the source of tapeshelf. The texts are not in it: it has no files but the program.
 
 ## The image for exporters
 
@@ -211,22 +211,35 @@ The version must be the same as that of `github.com/a-h/templ` in the binary.
 
 ## Passing on the image
 
-Nobody gets an image from us today: whoever runs `make image` builds it for themselves, and the package that GitHub Actions can push to is private and only for the owner's own computers ("The image" in `AGENTS.md`). Then none of the duties below apply. Before an image is published, these gaps must be closed. This is how we read the licences, not the advice of a lawyer.
+Nobody gets an image from us today: whoever runs `make image` builds it for themselves, and the package that GitHub Actions can push to is private and only for the owner's own computers ("The image" in `AGENTS.md`). Then none of the duties below apply. The owner has decided that the image becomes public with v1.0.0-rc1, and that the source goes into an OCI artifact beside it for each release. The tools for that exist; nothing is published yet. This is how we read the licences, not the advice of a lawyer.
 
-- **Texts for the binary.** MIT and BSD ask for their copyright lines and texts with every copy. Those of the fonts and of SortableJS are in the binary, and the server delivers them. Those of Go and of the Go modules are missing.
-- **Source code for GPL and LGPL.** The image contains programs under them, in Debian's base already: `bash` and `coreutils`, not only `ffmpeg`. Whoever passes on the image must also offer the source of exactly these versions. GPL-3 lets us point to the server of somebody else as long as the source is there; GPL-2 wants it at the same place as the image, or a written offer that is valid for three years. The mirrors of Debian delete old versions; https://snapshot.debian.org keeps them. The source of all packages was 1.3 GB on the day of the check.
+- **Texts for the binary: done.** MIT and BSD ask for their copyright lines and texts with every copy. `/usr/local/share/doc/tapeshelf` in the image has three files: `LICENSE` is ours, `THIRD-PARTY.txt` has the texts of Go, of every Go module in the binary, of the original author of shoutrrr, and of the fonts and scripts, and `SOURCE.txt` says where the source of this version is. To read them without starting anything: `docker run --rm --pull never --entrypoint cat tapeshelf/tapeshelf /usr/local/share/doc/tapeshelf/THIRD-PARTY.txt`. `tools/licences` makes the last two in the image build, from the module cache and the packages that are really compiled. A module without a licence file stops the build, and `make test-image` compares the texts with the modules that the binary names.
+- **Source code for GPL and LGPL: the tool is done, the publishing is not.** The image contains programs under them, in Debian's base already: `bash` and `coreutils`, not only `ffmpeg`. Whoever passes on the image must also offer the source of exactly these versions. GPL-3 lets us point to the server of somebody else as long as the source is there; GPL-2 wants it at the same place as the image, or a written offer that is valid for three years. The mirrors of Debian delete old versions; https://snapshot.debian.org keeps them. `make image-sources` collects the source of an image; see "The artifact with the sources" below.
 - **What is fine already.** The slim image of Debian keeps every `copyright` file and the common licences; all 364 packages had theirs. The texts of LTFS are in the image.
-- **tapeshelf itself.** It runs `ffmpeg`, `vipsthumbnail`, `exiftool` and LTFS as separate programs and links none of them, so the GPL-2 of some of them does not conflict with our licence. tapeshelf has the AGPL-3.0, and the licences of everything in the binary allow that. An image must come with our source as well, or with a link to exactly the version in it.
-- **Patents.** Debian's `ffmpeg` can decode and encode H.264 and H.265, which are covered by patents in some countries. A licence for the program says nothing about them. We did not look into this.
+- **tapeshelf itself.** It runs `ffmpeg`, `vipsthumbnail`, `exiftool` and LTFS as separate programs and links none of them, so the GPL-2 of some of them does not conflict with our licence. tapeshelf has the AGPL-3.0, and the licences of everything in the binary allow that. An image must come with our source as well, or with a link to exactly the version in it: the artifact has it, and `SOURCE.txt` the link. The source of the Go modules is not in the artifact. Their licences do not ask for it, and `go.mod` and `go.sum` name exactly what was compiled. Whether the AGPL asks it of somebody else who passes on the image, we did not look into.
+- **Patents.** Debian's `ffmpeg` can decode and encode H.264 and H.265, which are covered by patents in some countries. A licence for the program says nothing about them. We did not look into this, and it stays open.
+- **Copyright files that nobody read.** 70 packages have one without the fields that a program can read; see "Programs in the image". They come from `main` like the others, and their source is in the artifact too.
 
-The steps, when the owner decides to publish:
+### The artifact with the sources
 
-1. Close the gaps above.
-2. Choose the registry and the name. If it is the package of GitHub Actions, delete its old images first, because they become public too, and change the job `image` and `tools/registry`, which insist on a private one. Put the name into `image:` in `compose.yml` and in `internal/web/copy/compose.go`. Take out `pull_policy: never`; it is there only because the name does not belong to us.
-3. Commit, and tag the commit with the version. The working tree must be clean, because the version in the image comes from git.
-4. `make test-image`, then `make image IMAGE=<registry>/<name>:<version>`, then `docker push <registry>/<name>:<version>`. Push a version and never only `latest`, so that people can go back.
-5. Publish the source of exactly this commit, and what the licences ask for, at the same time.
-6. In `docs/install.md`, replace step 2, and in "Upgrade, and go back" the commands that build and tag.
+`make image-sources IMAGE=<image> SOURCES=<new folder>` writes it to a folder in the OCI layout and pushes nothing. On 2026-12-31, for `linux/amd64`, it took a minute and a quarter for 1.5 GB: 1,034 files of 322 source packages, 255 of them for what is installed and 67 only because parts of them were built in.
+
+- **What is in it:** a tar file for each source package of Debian, with its `.dsc` and the files that this names; one for LTFS with its submodule, at the commit in `Dockerfile`, which we do not patch; one for tapeshelf at the commit of the image; and `SOURCES.tsv`, which lists package, version, file, size and SHA-256 for the Debian packages. It has all packages and not only those under GPL, because that is simpler and certainly enough. The licence of each is in its source and in the image.
+- **Which packages:** those in `/var/lib/dpkg/status` of the image, by their source package and its version. Some contain parts of others, which Debian names in `Built-Using` and `Static-Built-Using`, such as the libraries in a program written in Rust. Their source is there too.
+- **Where they come from:** the mirror of Debian, its server for security updates, and snapshot.debian.org for what is gone there. One file at a time, with a pause before another try. The files must have the checksums in the `.dsc`. The signature of the `.dsc` is not checked: for that one we trust HTTPS and the server.
+- **It fails** if one source cannot be found, or if the version of the image is no commit here, which is so for `-dirty`.
+- **Each source is a layer** that is the same byte for byte in every run, so a registry gets only what is new since the last release. It is no image for `docker pull`, because Docker allows 127 layers at most. `oras pull` saves the layers as files.
+- **Another processor:** the tool never starts the image, so it may be for any. An image for ARM can have other packages and other versions in `Built-Using`, so each architecture that is published needs an artifact of its own, with a tag of its own.
+
+### The steps to publish
+
+1. The package of GitHub Actions is private and has old images whose source nobody has collected; they would become public with it. So delete them first, or publish to a new package and leave that one for the owner. **Every public image needs its source**, also one with the tag of a commit or `main`: push only released versions to the public package. Choose where, and if it is not `ghcr.io/tapeshelf-org/tapeshelf`, change the address in `tools/licences`.
+2. Change the job `image`, `tools/registry` and their tests, which insist on a private package. `tools/registry` never deletes a tag that begins with `v` and a number, so the artifact `v1.0.0-sources` stays as long as its image.
+3. Put the name into `image:` in `compose.yml` and in `internal/web/copy/compose.go`. Take out `pull_policy: never`; it is there only because the name does not belong to us. In `docs/install.md`, replace step 2, and in "Upgrade, and go back" the commands that build and tag.
+4. Commit, and tag the commit with the version. The working tree must be clean, because the version in the image comes from git.
+5. `make test-image` on the image, then `make image-sources` on the same one. If that fails, publish nothing.
+6. Push the artifact first and the image after it, so that there is never an image without its source: `skopeo copy --preserve-digests oci:<folder>:<version>-sources docker://<registry>/<name>:<version>-sources`, then `docker push <registry>/<name>:<version>`. Push a version and never only `latest`, so that people can go back.
+7. Without a login, pull both, and compare `SOURCES.tsv` with the packages of the image.
 
 ## compress
 
@@ -236,7 +249,7 @@ The steps, when the owner decides to publish:
 
 ## shoutrrr
 
-- Its licence file names only the author of the fork. The licence of the original has the line "Copyright (c) 2019 Containrrr", which the MIT licence asks to keep. Add it wherever we print the licence.
+- Its licence file names only the author of the fork. The licence of the original has the line "Copyright (c) 2019 Containrrr", which the MIT licence asks to keep. `tools/licences` adds it to the texts in the image.
 - The original, `containrrr/shoutrrr`, has had no release since 2023, so we use the fork.
 - 0.18.0 is the last version for Go 1.26. Later ones need Go 1.27.
 - This version cannot be cancelled, puts URLs with tokens into its errors, and follows redirects. `internal/notify` gives it an HTTP transport that takes care of that, and shows none of its errors. Versions from 0.22 on can be cancelled; look at what is still needed when you upgrade.

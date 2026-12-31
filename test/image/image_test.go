@@ -8,6 +8,7 @@ package image
 
 import (
 	"context"
+	"debug/buildinfo"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -190,6 +191,27 @@ func TestImage(t *testing.T) {
 
 	t.Run("licences of LTFS", func(t *testing.T) {
 		installation{t, i.compose}.shell("cd /usr/local/share/doc/ltfs && grep -q 'IBM Corp' LICENSE && test -s NOTICES && test -s LICENSE.uthash")
+	})
+
+	t.Run("licences of the program", func(t *testing.T) {
+		i := installation{t, i.compose}
+		binary := filepath.Join(t.TempDir(), "tapeshelf")
+		i.run("cp", "tapeshelf:/usr/local/bin/tapeshelf", binary)
+		info, err := buildinfo.ReadFile(binary)
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts := i.shell("cat /usr/local/share/doc/tapeshelf/THIRD-PARTY.txt")
+		want := []string{"Go " + info.GoVersion + ": "}
+		for _, m := range info.Deps {
+			want = append(want, m.Path+" "+m.Version+": ")
+		}
+		for _, title := range want {
+			if !strings.Contains(texts, "\n"+title) {
+				t.Errorf("there is no licence of %s", title)
+			}
+		}
+		i.shell("cd /usr/local/share/doc/tapeshelf && grep -q 'GNU AFFERO' LICENSE && grep -qF \"tapeshelf $(tapeshelf version | sed -n '1s/tapeshelf //p'),\" SOURCE.txt")
 	})
 
 	t.Run("server", func(t *testing.T) {

@@ -39,11 +39,15 @@ WORKDIR /src
 COPY go.mod go.sum ./
 COPY cmd cmd
 COPY internal internal
+COPY tools/licences tools/licences
+COPY LICENSE /out/doc/
 ARG TARGETOS TARGETARCH VERSION
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/tapeshelf ./cmd/tapeshelf
+    go build -o /tmp/licences ./tools/licences && \
+    export CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH && \
+    go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/tapeshelf ./cmd/tapeshelf && \
+    /tmp/licences "$VERSION" ./cmd/tapeshelf /out/doc
 
 # Demo mode for the internet, see docs/public-demo.md: `docker build --target demo .` builds only
 # this and what it needs, without LTFS. It contains one file, so there is no program to start,
@@ -67,6 +71,11 @@ COPY --from=ltfs /out /
 # Finds the LTFS libraries, and fails the build when one of their own is missing.
 RUN ldconfig && mkltfs --version && ltfsck --version && ltfs --version
 COPY --from=tapeshelf /out/tapeshelf /usr/local/bin/tapeshelf
+# The licences of what is compiled into it, and where the source is.
+COPY --from=tapeshelf /out/doc /usr/local/share/doc/tapeshelf
+# tools/imagesources reads from it which source to collect.
+ARG VERSION
+LABEL org.opencontainers.image.version=$VERSION
 
 # It runs as root: mounting an LTFS tape needs CAP_SYS_ADMIN, which Docker gives
 # only to root, the tape devices belong to root, and the files to archive belong

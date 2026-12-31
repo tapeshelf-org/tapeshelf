@@ -53,7 +53,7 @@ They live in `AGENTS.md`, sections "Package map" to "Anti-patterns". `AGENTS.md`
 ## Open points
 
 - Answered: `<hx-partial>` accepts `hx-swap`, also `outerHTML`. We use `outerMorph`, which keeps focus and typed text. See "htmx" in `AGENTS.md`.
-- Answered: versions and licences are checked and listed in `docs/dependencies.md`. Open: before an image is published, it needs licence texts and an offer of the source; see "Passing on the image" there.
+- Answered: versions and licences are checked and listed in `docs/dependencies.md`. The image has the licence texts, and `make image-sources` collects the source. Open: publishing both with v1.0.0-rc1; see "Passing on the image" there.
 - Answered: the API choices are confirmed by the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
 - Answered: reference LTFS works on mhvtl, with a fixed commit and not with its release 1.8-0. `make test-vtl` uses it; see "Virtual drives" in `AGENTS.md`. It runs by hand on the owner's Mac until the first release, and nothing runs at night by itself.
 
@@ -146,6 +146,7 @@ make test-extended   # the checks that do not fit into make ci, without those th
 
 docker compose -f compose.dev.yml up   # the same server in a container, without LTFS
 make image                             # the production image, with LTFS; compose.yml runs it
+make image-sources                     # the source of everything in that image, to publish beside it
 ```
 
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
