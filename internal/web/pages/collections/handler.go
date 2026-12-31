@@ -19,6 +19,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -106,15 +107,9 @@ func (h *Handler) list(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	waits, err := h.app.NotQueued(ctx)
-	if err != nil {
-		return nil, err
-	}
-	last, err := h.app.Scan(ctx)
-	if err != nil {
-		return nil, err
-	}
-	choices, err := h.app.ItemChoices(ctx)
+	waits := fetch.Get(ctx, &err, h.app.NotQueued)
+	last := fetch.Get(ctx, &err, h.app.Scan)
+	choices := fetch.Get(ctx, &err, h.app.ItemChoices)
 	if err != nil {
 		return nil, err
 	}
@@ -188,27 +183,16 @@ func (h *Handler) facts(ctx context.Context, all []collection.Collection) (f lis
 }
 
 func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {
-	changes, err := h.app.Changes(ctx)
-	if err != nil {
-		return nil, err
-	}
-	all, err := h.app.Collections(ctx)
-	if err != nil {
-		return nil, err
-	}
-	excluded, err := h.app.Exclusions(ctx)
-	if err != nil {
-		return nil, err
-	}
-	s, err := h.app.Suggestions(ctx)
+	var err error
+	changes := fetch.Get(ctx, &err, h.app.Changes)
+	all := fetch.Get(ctx, &err, h.app.Collections)
+	excluded := fetch.Get(ctx, &err, h.app.Exclusions)
+	s := fetch.Get(ctx, &err, h.app.Suggestions)
+	last := fetch.Get(ctx, &err, h.app.Scan)
 	if err != nil {
 		return nil, err
 	}
 	vm := UndecidedOn(routes.Collections(), undecidedID, changes.NotInCollection, excluded.Paths)
-	last, err := h.app.Scan(ctx)
-	if err != nil {
-		return nil, err
-	}
 	vm.AddNotRead(last, all, excluded.Paths, h.now())
 	guesses := NewGuesses(s)
 	for i := range vm.Rows {

@@ -109,7 +109,6 @@
 package archiving
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -117,7 +116,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -127,6 +125,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
@@ -278,9 +277,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 		Collection string `json:"collection"`
 		Force      bool   `json:"force"`
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&p); err != nil {
+	if err := job.ReadParams(raw, &p); err != nil {
 		return job.Description{}, fault.New(fault.BadRequest, "A write job has the parameters collection, the id of a collection, and force, which is true or false.")
 	}
 	if p.Collection == "" {
@@ -423,37 +420,15 @@ func whyNot(p *collection.Planned, of params) error {
 	case c.State == collection.Later && d.Reason == plan.Nothing:
 		return fault.New(fault.Conflict, "%s waits until the other collections are done. Send force to begin with it now.", c.Name)
 	case len(p.Plan.TooLarge) > 0 && of.snapshot:
-		return fault.New(fault.Conflict, "%s has %s, which no tape has room for. %s", c.Name, size(p.Snapshot.Bytes), onOneTape(p.Snapshot.May))
+		return fault.New(fault.Conflict, "%s has %s, which no tape has room for. %s", c.Name, words.Size(p.Snapshot.Bytes), onOneTape(p.Snapshot.May))
 	case len(p.Plan.TooLarge) > 0 && d.Reason == plan.Nothing:
 		return fault.New(fault.Conflict, "What waits in %s is larger than a tape, so it cannot be written.", c.Name)
 	case d.Reason == plan.TooLittle:
-		return fault.New(fault.Conflict, "Only %s wait in %s. A tape is written when %s more have piled up. Send force to write now anyway.", size(d.Waiting), c.Name, size(d.Missing))
+		return fault.New(fault.Conflict, "Only %s wait in %s. A tape is written when %s more have piled up. Send force to write now anyway.", words.Size(d.Waiting), c.Name, words.Size(d.Missing))
 	case d.Reason == plan.NoDrive:
 		return fault.New(fault.Conflict, "No drive can write a tape for %s.", c.Name)
 	}
 	return fault.New(fault.Conflict, "Nothing waits in %s.", c.Name)
-}
-
-func count[N int | int64](n N, what string) string {
-	if n == 1 {
-		return "1 " + what
-	}
-	return fmt.Sprintf("%d %ss", n, what)
-}
-
-// size is such as "96 GB".
-func size(bytes int64) string {
-	unit, name := int64(1), "bytes"
-	for _, next := range []string{"kB", "MB", "GB", "TB"} {
-		if bytes < 1000*unit {
-			break
-		}
-		unit, name = 1000*unit, next
-	}
-	if unit == 1 || bytes >= 10*unit && name != "TB" {
-		return fmt.Sprintf("%d %s", (bytes+unit/2)/unit, name)
-	}
-	return strings.Replace(fmt.Sprintf("%.1f %s", float64(bytes)/float64(unit), name), ".0 ", " ", 1)
 }
 
 // refuse allows one job for a collection: two would put the same items on two tapes. One for the

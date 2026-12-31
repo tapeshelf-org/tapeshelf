@@ -1,6 +1,7 @@
 package job
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,6 +65,13 @@ type Kind interface {
 	// done, cancelled or failed, and it has no drive. After an error or the end of
 	// the process it is called again.
 	Cleanup(ctx context.Context, job Record) error
+}
+
+// ReadParams reads the parameters of a new job. An unknown one is an error.
+func ReadParams(raw json.RawMessage, into any) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(into)
 }
 
 // Description is what is known about a job when it is created.

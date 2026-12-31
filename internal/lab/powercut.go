@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/guard"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/ltfs"
 )
 
@@ -336,7 +337,7 @@ func (w *cutWriter) file(ctx context.Context, name string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
-	content, b := stoppable{ctx, contentOf(name, w.fileSize)}, make([]byte, ioSize)
+	content, b := guard.Reader(ctx, contentOf(name, w.fileSize)), make([]byte, ioSize)
 	for left := w.fileSize; left > 0; {
 		n, err := content.Read(b[:min(left, ioSize)])
 		if err != nil {

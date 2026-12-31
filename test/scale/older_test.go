@@ -50,8 +50,9 @@ func checkOlderCopies(t *testing.T, st *store.Store) {
 	versions := 0
 	more := func(row gen.Tape) {
 		t.Helper()
-		page, err := cat.TapeEntries(ctx, row.ID, paging.Request{Limit: 1})
-		must(err)
+		page := catalogtest.Read(t, st, func(tx catalog.Tx) (paging.Page[catalog.TapeEntry], error) {
+			return tx.TapeEntries(row.ID, "", paging.Request{Limit: 1})
+		})
 		f := page.Items[0].File
 		versions++
 		ids, err := cat.RecordWritten(ctx, row.ID, 1, catalogtest.Now, []catalog.Written{{Partition: "b", Block: int64(1<<40 + versions), Size: f.Size, Content: &catalog.WrittenContent{

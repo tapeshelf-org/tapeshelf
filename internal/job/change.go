@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"slices"
 	"time"
-	"unicode/utf8"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 const (
@@ -324,9 +324,5 @@ func cut(text string) string {
 	if len(text) <= maxLogText {
 		return text
 	}
-	end := maxLogText - len("…")
-	for !utf8.RuneStart(text[end]) {
-		end--
-	}
-	return text[:end] + "…"
+	return tape.Cut(text, maxLogText-len("…")) + "…"
 }

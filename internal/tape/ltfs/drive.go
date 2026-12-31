@@ -19,7 +19,7 @@ import (
 
 // DriveConfig says which drive a Drive is.
 type DriveConfig struct {
-	// Info comes from Identify. Info.Device is the SCSI generic device.
+	// Info.Device is the SCSI generic device.
 	Info tape.DriveInfo
 	// StateDir is a directory that belongs to this drive alone, as an absolute path.
 	// It must be the same after a restart of tapeshelf, because it tells about an LTFS
@@ -30,25 +30,6 @@ type DriveConfig struct {
 
 // mountDir is the mountpoint below DriveConfig.StateDir.
 const mountDir = "mnt"
-
-// Identify asks the device who it is. Do not call it while LTFS may be using the
-// device.
-func Identify(device string) (tape.DriveInfo, error) {
-	dev, err := scsi.Open(device)
-	if err != nil {
-		return tape.DriveInfo{}, cmp.Or(deviceError(err), err)
-	}
-	defer dev.Close()
-	id, err := dev.Inquiry()
-	if err != nil {
-		return tape.DriveInfo{}, cmp.Or(deviceError(err), err)
-	}
-	if !id.Tape {
-		return tape.DriveInfo{}, fmt.Errorf("%s is no tape drive but %s %s", device, id.Vendor, id.Product)
-	}
-	return tape.DriveInfo{Serial: id.Serial, Vendor: id.Vendor, Model: id.Product, Firmware: id.Firmware,
-		Device: device, Generation: generation(id.Generation)}, nil
-}
 
 // Drive is a real tape drive, whose volumes are LTFS. It implements tape.Drive.
 //

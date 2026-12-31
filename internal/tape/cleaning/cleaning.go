@@ -13,7 +13,6 @@
 package cleaning
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -60,9 +59,7 @@ func Spec(serial string) job.Spec {
 // Describe implements job.Kind.
 func (k *Kind) Describe(_ context.Context, raw json.RawMessage) (job.Description, error) {
 	var p params
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&p); err != nil {
+	if err := job.ReadParams(raw, &p); err != nil {
 		return job.Description{}, fault.New(fault.BadRequest, "A cleaning has only the parameter drive, the serial number of the drive.")
 	}
 	if p.Drive == "" {

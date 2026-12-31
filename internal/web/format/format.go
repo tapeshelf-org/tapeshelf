@@ -7,10 +7,16 @@
 package format
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// Dots puts a dot between texts, and leaves out the empty ones: "T001 · at Home".
+func Dots(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " · ")
+}
 
 // Count writes a whole number with separators: "2,046".
 func Count[N int | int64](n N) string {
@@ -130,6 +136,14 @@ func Percent(done, total int64) int {
 	return int(100 * max(0, min(done, total)) / total)
 }
 
+// Share writes which part of a whole something is, exactly enough for a drawing: "12.34%".
+func Share(part, whole int64) string {
+	if whole <= 0 {
+		return "0%"
+	}
+	return strconv.FormatFloat(100*float64(part)/float64(whole), 'f', 2, 64) + "%"
+}
+
 // Rate writes a speed in bytes per second. It stays in megabytes, the unit of
 // tape drives: "108 MB/s", "1850 MB/s".
 func Rate(bytesPerSecond int64) string {
@@ -226,6 +240,9 @@ func Date(t, now time.Time) string {
 func DateTime(t, now time.Time) string {
 	return Date(t, now) + t.In(now.Location()).Format(", 15:04")
 }
+
+// Clock writes the time of something that has just happened: "21:02".
+func Clock(now time.Time) string { return now.Format("15:04") }
 
 // At is DateTime in the middle of a sentence, without the day if that is today: "at 21:54",
 // "on Dec 19, 02:10".

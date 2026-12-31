@@ -26,6 +26,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -152,10 +153,9 @@ func (h *Handler) load(ctx context.Context, id string) (d data, err error) {
 		return d, err
 	}
 	d.months = months.Items
-	if d.tapes, err = h.app.Tapes(ctx); err != nil {
-		return d, err
-	}
-	if d.places, err = h.app.Places(ctx); err != nil {
+	d.tapes = fetch.Get(ctx, &err, h.app.Tapes)
+	d.places = fetch.Get(ctx, &err, h.app.Places)
+	if err != nil {
 		return d, err
 	}
 	d.previews, err = h.app.Previews(ctx)

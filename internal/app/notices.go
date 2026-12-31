@@ -57,7 +57,7 @@ func (a *App) Notices() []notices.Event {
 		if n > 0 {
 			count = format.CountOf(n, "tape", "tapes")
 		}
-		return copy.NoticeTapesAnd(count, copy.ElsewhereJoin(computers))
+		return copy.NoticeTapesAnd(count, copy.And(computers...))
 	}
 	return []notices.Event{
 		{
@@ -218,12 +218,12 @@ func awayNotices(away Away, now time.Time) []notices.Notice {
 	if away.Time > 0 {
 		takes = format.About(away.Time)
 	}
-	text := lines(copy.ElsewhereWait(format.CountOf(n, "job", "jobs"), n == 1), copy.ElsewhereWhere(copy.ElsewhereJoin(away.Computers), why, takes), copy.ElsewhereLeaveOn)
+	text := lines(copy.ElsewhereWait(format.CountOf(n, "job", "jobs"), n == 1), copy.ElsewhereWhere(copy.And(away.Computers...), why, takes), copy.ElsewhereLeaveOn)
 	return []notices.Notice{{
 		Key: "away/" + strings.Join(computers, "/"), Returns: true, ReturnsAtOnce: true, Grace: awayGrace, Page: routes.Jobs(),
-		Message: notices.Text(copy.ElsewhereNotice(copy.ElsewhereJoin(away.Computers)), text),
+		Message: notices.Text(copy.ElsewhereNotice(copy.And(away.Computers...)), text),
 		// It is no tape, so the title of several messages names the computers apart.
-		Apart: copy.ElsewhereJoin(away.Computers),
+		Apart: copy.And(away.Computers...),
 	}}
 }
 
@@ -267,7 +267,7 @@ func (a *App) problemNotices(ctx context.Context, m notices.Moment) (all []notic
 		// Nothing about it can be resolved, so it is told once.
 		all = append(all, notices.Notice{
 			Key: "failed/" + number(j), Job: j.ID, Once: true, Page: routes.JobLog(j.ID),
-			Message: notices.Text(copy.NoticeFailed(j.Title), lines(lastDetail(j), copy.NoticeOfJob(number(j), j.Title))),
+			Message: notices.Text(copy.NoticeFailed(j.Title), lines(j.LastDetail(), copy.NoticeOfJob(number(j), j.Title))),
 		})
 	}
 
@@ -375,16 +375,6 @@ func lines(all ...string) string {
 	return strings.Join(slices.DeleteFunc(all, func(s string) bool { return s == "" }), "\n")
 }
 
-// lastDetail is the reason of a failure.
-func lastDetail(j job.Job) string {
-	for _, s := range slices.Backward(j.Steps) {
-		if s.Detail != "" {
-			return s.Detail
-		}
-	}
-	return ""
-}
-
 // results says what a job has done: one line for each tape that it has written, or the last one.
 func results(j job.Job) (all []string) {
 	for _, s := range j.Steps {
@@ -393,7 +383,7 @@ func results(j job.Job) (all []string) {
 		}
 	}
 	if len(all) == 0 {
-		all = []string{lastDetail(j)}
+		all = []string{j.LastDetail()}
 	}
 	return all
 }
@@ -423,7 +413,7 @@ func (a *App) finishedNotices(ctx context.Context, m notices.Moment) (all []noti
 		}
 		text := []string{copy.NoticeTook(number(j), format.Duration(took))}
 		if len(j.Tapes) > 0 {
-			text = append(text, copy.NoticeOn(list(j.Tapes)))
+			text = append(text, copy.NoticeOn(copy.And(j.Tapes...)))
 		}
 		// What became of the work comes first, because files can have been left out.
 		text = append(text, results(j)...)
@@ -436,14 +426,6 @@ func (a *App) finishedNotices(ctx context.Context, m notices.Moment) (all []noti
 		})
 	}
 	return all, nil
-}
-
-// list writes "T007, T008 and T009".
-func list(names []string) string {
-	if n := len(names); n > 1 {
-		return strings.Join(names[:n-1], ", ") + " and " + names[n-1]
-	}
-	return strings.Join(names, "")
 }
 
 // dueNotices returns the tapes that have to be read back and have no job for that, and the copies
@@ -677,7 +659,7 @@ func (a *App) weeklySummary(ctx context.Context, since, now time.Time) (string, 
 	if len(tapes) > 0 {
 		size = format.Bytes(bytes)
 	}
-	text := []string{copy.NoticeWritten(format.Date(since, now), size, list(tapes))}
+	text := []string{copy.NoticeWritten(format.Date(since, now), size, copy.And(tapes...))}
 
 	if o.Waiting > 0 {
 		text = append(text, copy.NoticeWaiting(format.Bytes(o.Waiting), format.CountOf(o.WaitingIn, "collection", "collections")))
@@ -709,7 +691,7 @@ func (a *App) weeklySummary(ctx context.Context, since, now time.Time) (string, 
 		for _, t := range due {
 			names = append(names, t.ID)
 		}
-		text = append(text, copy.NoticeDue(list(names)))
+		text = append(text, copy.NoticeDue(copy.And(names...)))
 	}
 	open := copy.NoticeProblemsNone
 	if n := len(problems.All) + problems.More; n > 0 {

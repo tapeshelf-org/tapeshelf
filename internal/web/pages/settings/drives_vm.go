@@ -255,7 +255,7 @@ func newWhere(hub remote.HubState, list, counted []drives.Drive, on map[string]i
 		if n[off] < len(counted) {
 			some = format.Count(n[off])
 		}
-		text = append(text, copy.SettingsDrivesOn(some, copy.ElsewhereJoin(names[off]), len(names[off]) > 1, off == 1))
+		text = append(text, copy.SettingsDrivesOn(some, copy.And(names[off]...), len(names[off]) > 1, off == 1))
 	}
 	return strings.Join(text, ", ")
 }

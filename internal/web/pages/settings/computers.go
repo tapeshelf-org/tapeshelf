@@ -21,6 +21,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
@@ -85,11 +86,8 @@ func (h *DrivesHandler) computers(ctx context.Context, e entry) (templ.Component
 	if err != nil {
 		return nil, err
 	}
-	away, err := h.app.Away(ctx)
-	if err != nil {
-		return nil, err
-	}
-	s, err := h.app.Settings(ctx)
+	away := fetch.Get(ctx, &err, h.app.Away)
+	s := fetch.Get(ctx, &err, h.app.Settings)
 	if err != nil {
 		return nil, err
 	}

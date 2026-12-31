@@ -19,6 +19,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 )
@@ -99,11 +100,9 @@ func (h *CatalogHandler) Page(w http.ResponseWriter, r *http.Request) {
 func (h *CatalogHandler) formID() string { return catalogID }
 
 func (h *CatalogHandler) answer(ctx context.Context, s config.Settings, e entry) (templ.Component, error) {
-	status, err := h.app.Catalog(ctx)
-	if err != nil {
-		return nil, err
-	}
-	collections, err := h.app.Collections(ctx)
+	var err error
+	status := fetch.Get(ctx, &err, h.app.Catalog)
+	collections := fetch.Get(ctx, &err, h.app.Collections)
 	if err != nil {
 		return nil, err
 	}

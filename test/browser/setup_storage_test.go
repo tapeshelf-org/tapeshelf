@@ -55,7 +55,7 @@ func (a *sharedBackups) SetExclusions(ctx context.Context, change app.Exclusions
 func TestStorageStep(t *testing.T) {
 	t.Parallel()
 	a := &sharedBackups{App: fixture.Open(fixture.FreshInstall)}
-	pages := web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: a, Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused()})
+	pages := web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: a, Now: func() time.Time { return fixture.Now }})
 	server := serve(t, behindGate(t, pages))
 	p := openSized(t, server+routes.SetupStorage(), 1100, 900)
 	const lines = `[...document.querySelectorAll("#setup-storage-mounts tbody td:nth-child(4)")].map(e => {

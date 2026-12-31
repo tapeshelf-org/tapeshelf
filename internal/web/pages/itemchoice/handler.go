@@ -30,6 +30,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -74,11 +75,9 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 }
 
 func (h *Handler) busy(ctx context.Context, id string) (templ.Component, error) {
-	last, err := h.app.Scan(ctx)
-	if err != nil {
-		return nil, err
-	}
-	jobs, err := h.jobs(ctx)
+	var err error
+	last := fetch.Get(ctx, &err, h.app.Scan)
+	jobs := fetch.Get(ctx, &err, h.jobs)
 	if err != nil {
 		return nil, err
 	}

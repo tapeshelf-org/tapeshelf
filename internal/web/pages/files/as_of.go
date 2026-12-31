@@ -43,8 +43,3 @@ func PlanAsOf(ctx context.Context, a PlanApp, id, target, collection, folder str
 	vm.Bring = bring(d.plan)
 	return vm, nil
 }
-
-// FolderField is a folder as the value of a field, and FolderOf the folder again.
-func FolderField(path string) string { return fieldPath(path) }
-
-func FolderOf(value string) string { return pathOf(value) }

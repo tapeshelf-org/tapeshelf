@@ -70,7 +70,6 @@ const (
 	LabelsPicked         = "Tapes"
 	LabelsNextBlank      = "Next blank numbers"
 	LabelsCount          = "How many"
-	LabelsCountNote      = "Each gets the label for the cartridge and for the case."
 	LabelsUnlabelled     = "not printed yet"
 	LabelsNoneChosen     = "Choose at least one tape."
 	LabelsNoTapes        = "There is no tape yet. Labels for the first ones can be printed in advance, with the number only."

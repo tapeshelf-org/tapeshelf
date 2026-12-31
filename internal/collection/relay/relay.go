@@ -45,6 +45,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
@@ -573,7 +574,7 @@ func (w *Work) Room(what string) (job.Outcome, bool, error) {
 		return job.Outcome{}, false, FolderError{err}
 	}
 	if needed := Needs(max(w.Used-w.Files.Bytes, 0)); free < needed {
-		return job.Stop("The staging folder "+w.StagingDir+" must have "+Size(needed)+" free to take "+what+", and it has "+Size(free)+". Make room there. Then resume the job.", 0), false, nil
+		return job.Stop("The staging folder "+w.StagingDir+" must have "+words.Size(needed)+" free to take "+what+", and it has "+words.Size(free)+". Make room there. Then resume the job.", 0), false, nil
 	}
 	return job.Outcome{}, true, nil
 }
@@ -621,38 +622,7 @@ func Lacking(made, what string, files int64, some []string) string {
 	for i, name := range some {
 		named[i] = "“" + strings.ToValidUTF8(name, "�") + "”"
 	}
-	return text + such + Listed(named) + "."
-}
-
-// Listed is such as "T001, T002 and T003".
-func Listed(all []string) string {
-	if len(all) < 2 {
-		return strings.Join(all, "")
-	}
-	return strings.Join(all[:len(all)-1], ", ") + " and " + all[len(all)-1]
-}
-
-// Count is such as "1 file" or "3 files".
-func Count[N int | int64](n N, what string) string {
-	if n == 1 {
-		return "1 " + what
-	}
-	return fmt.Sprintf("%d %ss", n, what)
-}
-
-// Size is such as "96 GB".
-func Size(bytes int64) string {
-	unit, name := int64(1), "bytes"
-	for _, next := range []string{"kB", "MB", "GB", "TB"} {
-		if bytes < 1000*unit {
-			break
-		}
-		unit, name = 1000*unit, next
-	}
-	if unit == 1 || bytes >= 10*unit && name != "TB" {
-		return fmt.Sprintf("%d %s", (bytes+unit/2)/unit, name)
-	}
-	return strings.Replace(fmt.Sprintf("%.1f %s", float64(bytes)/float64(unit), name), ".0 ", " ", 1)
+	return text + such + words.Listed(named) + "."
 }
 
 // Open reads what the folder has. whole is false if a file that was there is not there any more.

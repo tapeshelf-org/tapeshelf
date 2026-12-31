@@ -2090,73 +2090,6 @@ func (q *Queries) ListFilesUnsaved(ctx context.Context, ids []int64) ([]ListFile
 	return items, nil
 }
 
-const listFilesWithContent = `-- name: ListFilesWithContent :many
-SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, f.owner_id, f.attributes_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
-WHERE f.id IN (
-    SELECT found.id FROM (
-        SELECT a.id FROM files a WHERE a.content_id = ?2 AND a.nas = 0 AND a.id > ?3
-        UNION
-        SELECT a.id FROM files a WHERE a.content_id = ?2 AND a.nas = 1 AND a.id > ?3
-        UNION
-        SELECT a.id FROM files a WHERE a.content_id = ?2 AND a.nas = 2 AND a.id > ?3
-        UNION
-        SELECT a.id FROM files a WHERE a.content_id = ?2 AND a.nas = 3 AND a.id > ?3
-        UNION
-        SELECT v.file_id FROM past_versions v WHERE v.content_id = ?2 AND v.file_id > ?3
-        ORDER BY 1 LIMIT ?1) found)
-ORDER BY f.id
-`
-
-type ListFilesWithContentParams struct {
-	Count   int64
-	Content *int64
-	After   int64
-}
-
-type ListFilesWithContentRow struct {
-	File         File
-	CollectionID int64
-}
-
-// Each status by itself is in the order of the index, so a page reads nothing but its files.
-func (q *Queries) ListFilesWithContent(ctx context.Context, arg ListFilesWithContentParams) ([]ListFilesWithContentRow, error) {
-	rows, err := q.db.QueryContext(ctx, listFilesWithContent, arg.Count, arg.Content, arg.After)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListFilesWithContentRow
-	for rows.Next() {
-		var i ListFilesWithContentRow
-		if err := rows.Scan(
-			&i.File.ID,
-			&i.File.DirID,
-			&i.File.Name,
-			&i.File.ItemID,
-			&i.File.Nas,
-			&i.File.N,
-			&i.File.Size,
-			&i.File.Mtime,
-			&i.File.ContentID,
-			&i.File.MovedTo,
-			&i.File.ScanID,
-			&i.File.OwnerID,
-			&i.File.AttributesID,
-			&i.CollectionID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listFirstOrder = `-- name: ListFirstOrder :many
 SELECT collection_id FROM first_order ORDER BY turn
 `
@@ -3412,59 +3345,6 @@ func (q *Queries) ListUnverified(ctx context.Context, arg ListUnverifiedParams) 
 			&i.ContentSize,
 			&i.FileItem,
 			&i.PackItem,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listWaitingItems = `-- name: ListWaitingItems :many
-SELECT id, collection_id, dir_id, name, files, bytes, unsaved_files, unsaved_bytes, gone_files, written, later, made_by, folder_id, changed, state, waiting_files, waiting_bytes, later_files, later_bytes FROM items WHERE collection_id = ?1 AND state = 0 AND id > ?2 ORDER BY id LIMIT ?3
-`
-
-type ListWaitingItemsParams struct {
-	Collection int64
-	After      int64
-	Count      int64
-}
-
-func (q *Queries) ListWaitingItems(ctx context.Context, arg ListWaitingItemsParams) ([]Item, error) {
-	rows, err := q.db.QueryContext(ctx, listWaitingItems, arg.Collection, arg.After, arg.Count)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Item
-	for rows.Next() {
-		var i Item
-		if err := rows.Scan(
-			&i.ID,
-			&i.CollectionID,
-			&i.DirID,
-			&i.Name,
-			&i.Files,
-			&i.Bytes,
-			&i.UnsavedFiles,
-			&i.UnsavedBytes,
-			&i.GoneFiles,
-			&i.Written,
-			&i.Later,
-			&i.MadeBy,
-			&i.FolderID,
-			&i.Changed,
-			&i.State,
-			&i.WaitingFiles,
-			&i.WaitingBytes,
-			&i.LaterFiles,
-			&i.LaterBytes,
 		); err != nil {
 			return nil, err
 		}

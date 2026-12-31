@@ -292,7 +292,7 @@ func (d restoreData) pastHit(e collection.PastEntry, inside bool, now time.Time)
 	vm.Checked = vm.Value != "" && slices.Contains(d.ask.values(vm.Name), vm.Value)
 	if e.Folder != nil {
 		f := *e.Folder
-		vm.ID, vm.Open = "folder-"+hashOf(f.Path), fieldPath(f.Path)
+		vm.ID, vm.Open = "folder-"+hashOf(f.Path), FieldPath(f.Path)
 		vm.Path, vm.Note = baseName(f.Path)+"/", copy.RestorePart(format.Count(f.Files), string(p.only()), f.Files == 1)
 		if p.only() != catalog.OnlyLeftOut {
 			vm.Size = format.Bytes(f.Bytes)
@@ -318,7 +318,7 @@ func (d restoreData) pastHit(e collection.PastEntry, inside bool, now time.Time)
 				vm.Tapes, vm.Volume = tapesOf(entry.Tapes)
 				if entry.Rest.Files > 0 {
 					vm.Tapes, vm.Volume = tapesOf(entry.Rest.Tapes)
-					vm.Note = join(vm.Note, onlyDamaged(entry.Rest))
+					vm.Note = format.Dots(vm.Note, onlyDamaged(entry.Rest))
 				}
 			}
 		}
@@ -326,7 +326,7 @@ func (d restoreData) pastHit(e collection.PastEntry, inside bool, now time.Time)
 	}
 	if within := p.covers(e.Folder.Path, vm.Value, d.ask.Folders); within != "" && vm.Value != "" {
 		vm.Checked, vm.Covered = true, true
-		vm.Note = join(vm.Note, copy.RestoreWithin(format.Path(within)))
+		vm.Note = format.Dots(vm.Note, copy.RestoreWithin(format.Path(within)))
 	}
 	return vm
 }

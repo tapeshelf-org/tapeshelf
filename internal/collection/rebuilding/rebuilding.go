@@ -44,7 +44,6 @@
 package rebuilding
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -59,6 +58,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
@@ -123,9 +123,7 @@ var (
 func New(c Config) *Kind { return &Kind{Base: relay.New(c.Config, Name), c: c} }
 
 func read(raw json.RawMessage) (r Request, err error) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&r); err != nil {
+	if err := job.ReadParams(raw, &r); err != nil {
 		return r, fault.New(fault.BadRequest, "A rebuild has the parameters tape, the number of a tape, wait_for_copy, which is true or false, and missing_only, which is true for a tape that counts and lacks files. The last two can be missing.")
 	}
 	if r.Tape == "" {
@@ -639,7 +637,7 @@ func (k *Kind) Finished(r job.Record, volume string) (result string, ok bool) {
 		result = fmt.Sprintf("%s has files now that it lacked.", c.State.Tape)
 	}
 	if c.Lacks > 0 {
-		result += fmt.Sprintf(" It still lacks %s, which the page about it lists.", relay.Count(c.Lacks, "file"))
+		result += fmt.Sprintf(" It still lacks %s, which the page about it lists.", words.Count(c.Lacks, "file"))
 	}
 	return result, true
 }
@@ -664,7 +662,7 @@ func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
 		}
 		switch {
 		case w.c.Lacks > 0:
-			text += fmt.Sprintf(" It still lacks %s, which the page about %s lists.", relay.Count(w.c.Lacks, "file"), made.ID)
+			text += fmt.Sprintf(" It still lacks %s, which the page about %s lists.", words.Count(w.c.Lacks, "file"), made.ID)
 		case old.Unlisted:
 			text += fmt.Sprintf(" It has every file of %s that the catalog knows.", old.ID)
 		default:

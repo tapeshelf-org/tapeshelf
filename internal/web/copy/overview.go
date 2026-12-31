@@ -183,8 +183,7 @@ const OverviewThenReadBack = ", then read-back"
 
 // The buttons of a collection.
 const (
-	OverviewOpenJob    = "Open job"
-	OverviewAddToQueue = "Add to queue"
+	OverviewOpenJob = "Open job"
 )
 
 // The folders that nobody has decided about.

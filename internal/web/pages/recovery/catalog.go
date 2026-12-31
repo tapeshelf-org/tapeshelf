@@ -549,7 +549,7 @@ func newDrive(p progress, now time.Time) DriveVM {
 		vm.Name, vm.Text = copy.RecoveryEmpty, copy.RecoveryEmptyNote
 		return vm
 	}
-	vm.Name, vm.Pill, vm.Tone = cmp.Or(join(f.Tape, f.Name), copy.RecoveryUnnamed), copy.RecoveryOurs, ui.Ok
+	vm.Name, vm.Pill, vm.Tone = cmp.Or(format.Dots(f.Tape, f.Name), copy.RecoveryUnnamed), copy.RecoveryOurs, ui.Ok
 	switch f.Kind {
 	case app.FoundForeign:
 		vm.Pill, vm.Tone, vm.Text = copy.RecoveryForeign, ui.Warn, copy.RecoveryForeignNote

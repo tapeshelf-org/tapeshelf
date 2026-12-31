@@ -7,6 +7,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
@@ -19,9 +20,6 @@ import (
 // If the engine lets the job go on with one drive, what is missing goes through the staging folder,
 // and the job never comes back to the way with two. What is on the copy by then stays there.
 
-// least is relay.Base.Least for what is on the original.
-func (k *Kind) least(from library.Tape) tape.Generation { return k.Least(from.Usage.Used()) }
-
 // couple looks for two drives that can make the copy together. begun is the tape that the copy goes
 // on with, or nil for a blank one; see relay.Base.Couple.
 func (k *Kind) couple(from library.Tape, begun *library.Tape, connected bool) *drives.Drive {
@@ -29,14 +27,14 @@ func (k *Kind) couple(from library.Tape, begun *library.Tape, connected bool) *d
 	if begun != nil {
 		onto = begun.Generation
 	}
-	return k.Couple(from.Generation, onto, k.least(from), connected)
+	return k.Couple(from.Generation, onto, k.Least(from.Usage.Used()), connected)
 }
 
 // pairOf says what the job needs two drives for.
 func (k *Kind) pairOf(from library.Tape, c *checkpoint) *job.Pair {
 	alone := &Plan{From: from}
 	k.drive(alone)
-	p := &job.Pair{Reads: from.ID, Least: k.least(from), AloneIn: alone.Drive}
+	p := &job.Pair{Reads: from.ID, Least: k.Least(from.Usage.Used()), AloneIn: alone.Drive}
 	if c.UUID != "" {
 		p.Writes = c.Tape
 	}
@@ -136,7 +134,7 @@ func (w *work) straight(ctx context.Context) (job.Outcome, error) {
 	if err := w.Save(nil); err != nil {
 		return job.Outcome{}, err
 	}
-	text := fmt.Sprintf("Everything on %s is on %s: %s, %s.", w.r.Tape, w.c.Tape, relay.Count(w.c.Read.Done.Files, "file"), relay.Size(w.c.Read.Done.Bytes))
+	text := fmt.Sprintf("Everything on %s is on %s: %s, %s.", w.r.Tape, w.c.Tape, words.Count(w.c.Read.Done.Files, "file"), words.Size(w.c.Read.Done.Bytes))
 	w.Run.Detail(text)
 	return job.End(), w.Tell("%s", text)
 }

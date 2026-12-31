@@ -233,7 +233,7 @@ func newPage(d pageData) PageVM {
 		},
 	}
 	if d.want.asOf != "" {
-		vm.URL = routes.SnapshotsFolder(c.ID, d.want.asOf, files.FolderField(d.want.folder))
+		vm.URL = routes.SnapshotsFolder(c.ID, d.want.asOf, files.FieldPath(d.want.folder))
 	}
 	vm.Settings.Tapes = format.CountOf(max(set.ChainTapes, 1), copy.ChainTape, copy.ChainTapes)
 	if full {
@@ -651,7 +651,7 @@ func newTape(d pageData, tape library.Tape, taken []onTape) TapeVM {
 	end := int64(0)
 	var titles []string
 	part := func(kind PartKind, size int64, title string) {
-		vm.Parts = append(vm.Parts, PartVM{Kind: kind, X: percent(end, tape.Usage.Capacity), Width: percent(size, tape.Usage.Capacity), Title: title})
+		vm.Parts = append(vm.Parts, PartVM{Kind: kind, X: format.Share(end, tape.Usage.Capacity), Width: format.Share(size, tape.Usage.Capacity), Title: title})
 		titles = append(titles, title)
 		end += size
 	}
@@ -854,7 +854,7 @@ func newRestore(d pageData) *RestoreVM {
 		vm.AsOf = append(vm.AsOf, one)
 	}
 	folder := ""
-	vm.Folders = []OptionVM{{Value: files.FolderField(d.root), Label: copy.SnapshotsAll}}
+	vm.Folders = []OptionVM{{Value: files.FieldPath(d.root), Label: copy.SnapshotsAll}}
 	folders := slices.Clone(c.Folders)
 	for _, f := range c.Folders { // a link can choose a folder inside
 		if strings.HasPrefix(d.want.folder, f.Path+"/") {
@@ -863,7 +863,7 @@ func newRestore(d pageData) *RestoreVM {
 		}
 	}
 	for _, f := range folders {
-		one := OptionVM{Value: files.FolderField(f.Path), Label: format.Path(f.Path) + "/", Selected: f.Path == d.want.folder}
+		one := OptionVM{Value: files.FieldPath(f.Path), Label: format.Path(f.Path) + "/", Selected: f.Path == d.want.folder}
 		if one.Selected {
 			folder = one.Value
 		}
@@ -883,7 +883,7 @@ func newPlan(c *collection.Collection, taken []app.Snapshot, plan files.AsOfVM, 
 	}
 	vm := PlanVM{PageURL: routes.SnapshotsAsOf(c.ID, stamp(at)), Title: copy.SnapshotsAllAsOf(label), Needs: plan.RestorePlanVM}
 	if folder != root {
-		vm.PageURL = routes.SnapshotsFolder(c.ID, stamp(at), files.FolderField(folder))
+		vm.PageURL = routes.SnapshotsFolder(c.ID, stamp(at), files.FieldPath(folder))
 		vm.Title = copy.SnapshotsFolderAsOf(format.Path(folder)+"/", label)
 	}
 	if plan.Plan == nil || plan.Never != "" {
@@ -942,13 +942,6 @@ func labelsOf(taken []app.Snapshot, now time.Time) map[int64]string {
 		times[s.ID] = s.TakenAt
 	}
 	return format.Moments(times, now)
-}
-
-func percent(part, whole int64) string {
-	if whole <= 0 {
-		return "0%"
-	}
-	return strconv.FormatFloat(100*float64(part)/float64(whole), 'f', 2, 64) + "%"
 }
 
 // span writes a number of months: "9 years", "6 months".

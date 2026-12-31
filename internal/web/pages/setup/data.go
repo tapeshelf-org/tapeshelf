@@ -21,6 +21,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -120,15 +121,10 @@ const fieldCloud = "include_cloud"
 // What the fragments load.
 
 func (h *DataHandler) scan(ctx context.Context) (templ.Component, error) {
-	status, err := h.app.Scan(ctx)
-	if err != nil {
-		return nil, err
-	}
-	s, err := h.app.Storage(ctx)
-	if err != nil {
-		return nil, err
-	}
-	all, err := h.app.Collections(ctx)
+	var err error
+	status := fetch.Get(ctx, &err, h.app.Scan)
+	s := fetch.Get(ctx, &err, h.app.Storage)
+	all := fetch.Get(ctx, &err, h.app.Collections)
 	if err != nil {
 		return nil, err
 	}
@@ -143,10 +139,8 @@ func (h *DataHandler) collections(ctx context.Context) (templ.Component, error) 
 		return nil, err
 	}
 	with := collections.QuickContext{All: all, Target: collectionsID}
-	if with.Places, err = h.app.Places(ctx); err != nil {
-		return nil, err
-	}
-	excluded, err := h.app.Exclusions(ctx)
+	with.Places = fetch.Get(ctx, &err, h.app.Places)
+	excluded := fetch.Get(ctx, &err, h.app.Exclusions)
 	if err != nil {
 		return nil, err
 	}
@@ -191,27 +185,13 @@ func countsKey(c collection.Collection, status scan.Status) string {
 }
 
 func (h *DataHandler) undecided(ctx context.Context) (templ.Component, error) {
-	changes, err := h.app.Changes(ctx)
-	if err != nil {
-		return nil, err
-	}
-	all, err := h.app.Collections(ctx)
-	if err != nil {
-		return nil, err
-	}
-	excluded, err := h.app.Exclusions(ctx)
-	if err != nil {
-		return nil, err
-	}
-	s, err := h.app.Suggestions(ctx)
-	if err != nil {
-		return nil, err
-	}
-	known, err := h.app.Storage(ctx)
-	if err != nil {
-		return nil, err
-	}
-	last, err := h.app.Scan(ctx)
+	var err error
+	changes := fetch.Get(ctx, &err, h.app.Changes)
+	all := fetch.Get(ctx, &err, h.app.Collections)
+	excluded := fetch.Get(ctx, &err, h.app.Exclusions)
+	s := fetch.Get(ctx, &err, h.app.Suggestions)
+	known := fetch.Get(ctx, &err, h.app.Storage)
+	last := fetch.Get(ctx, &err, h.app.Scan)
 	if err != nil {
 		return nil, err
 	}

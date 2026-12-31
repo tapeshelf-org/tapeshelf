@@ -74,9 +74,6 @@ func UnexpectedError(requestID string) string {
 // ConnectionLost is on every page while the server does not answer.
 const ConnectionLost = "No connection to " + Brand + ". This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again."
 
-// NotBuiltYet is on a page that does not exist yet.
-const NotBuiltYet = "This screen is not built yet."
-
 // Demo mode.
 const (
 	DemoData      = "Demo data"

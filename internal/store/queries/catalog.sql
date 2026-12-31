@@ -260,9 +260,6 @@ SELECT f.name, f.size,
 FROM files f LEFT JOIN items i ON i.id = f.item_id AND i.written > 0
 WHERE f.dir_id = @dir AND f.name > @after AND f.nas = 0 ORDER BY f.name LIMIT @count;
 
--- name: ListWaitingItems :many
-SELECT * FROM items WHERE collection_id = @collection AND state = 0 AND id > @after ORDER BY id LIMIT @count;
-
 -- What the planner of volumes needs of the items that wait, without their paths.
 -- name: ListItemsToPlan :many
 SELECT id, dir_id, waiting_files, waiting_bytes, CAST(name <> '' AS INTEGER) AS single, CAST(written > 0 AS INTEGER) AS on_tape
@@ -379,23 +376,6 @@ WHERE f.dir_id = @dir AND f.name > @after
                 CROSS JOIN tape_files t ON t.pack_id = m.pack_id
             WHERE v.file_id = f.id AND m.file_id = f.id AND t.tape_id = @tape))
 ORDER BY f.name LIMIT @count;
-
--- Each status by itself is in the order of the index, so a page reads nothing but its files.
--- name: ListFilesWithContent :many
-SELECT sqlc.embed(f), d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
-WHERE f.id IN (
-    SELECT found.id FROM (
-        SELECT a.id FROM files a WHERE a.content_id = @content AND a.nas = 0 AND a.id > @after
-        UNION
-        SELECT a.id FROM files a WHERE a.content_id = @content AND a.nas = 1 AND a.id > @after
-        UNION
-        SELECT a.id FROM files a WHERE a.content_id = @content AND a.nas = 2 AND a.id > @after
-        UNION
-        SELECT a.id FROM files a WHERE a.content_id = @content AND a.nas = 3 AND a.id > @after
-        UNION
-        SELECT v.file_id FROM past_versions v WHERE v.content_id = @content AND v.file_id > @after
-        ORDER BY 1 LIMIT @count) found)
-ORDER BY f.id;
 
 -- name: ListPastVersions :many
 SELECT * FROM past_versions WHERE file_id IN (sqlc.slice(files)) ORDER BY file_id, n;

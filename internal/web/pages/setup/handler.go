@@ -25,6 +25,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -72,24 +73,16 @@ func (h *Handler) PlanPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) plan(ctx context.Context) (templ.Component, error) {
-	p, err := h.app.FirstPlan(ctx)
-	if err != nil {
-		return nil, err
-	}
-	all, err := h.app.Collections(ctx)
-	if err != nil {
-		return nil, err
-	}
-	current, err := h.app.Settings(ctx)
+	var err error
+	p := fetch.Get(ctx, &err, h.app.FirstPlan)
+	all := fetch.Get(ctx, &err, h.app.Collections)
+	current := fetch.Get(ctx, &err, h.app.Settings)
 	if err != nil {
 		return nil, err
 	}
 	current = settings.Shown(ctx, current)
-	last, err := h.app.LastMessages(ctx)
-	if err != nil {
-		return nil, err
-	}
-	status, err := h.app.Scan(ctx)
+	last := fetch.Get(ctx, &err, h.app.LastMessages)
+	status := fetch.Get(ctx, &err, h.app.Scan)
 	if err != nil {
 		return nil, err
 	}

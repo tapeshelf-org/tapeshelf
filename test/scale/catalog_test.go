@@ -118,30 +118,6 @@ func TestCatalogOfFiveMillionFiles(t *testing.T) {
 	list("the folders of photos", photos, "photos", catalog.Listing{OnlyFolders: true}, 20)
 	list("the folders of docs/2001", docs, "docs/2001", catalog.Listing{}, 20)
 
-	// Where is this file: the first version of every 5,000th file, and a hash that is not there.
-	var lookups []time.Duration
-	for i, f := range enumerate(catalogtest.Files(files)) {
-		if i%5000 != 1234 {
-			continue
-		}
-		collection := h.Collections[strings.SplitN(f.Path, "/", 2)[0]]
-		hash := catalogtest.Hash(f.Path)
-		lookups = append(lookups, timed("where is "+f.Path, func() error {
-			found, err := catalog.New(st).FindSHA256(ctx, collection, *hash, paging.Request{Limit: 100})
-			if err == nil && len(found.Items) == 0 {
-				err = fmt.Errorf("%s is not found by its hash", f.Path)
-			}
-			return err
-		}))
-	}
-	nothing := catalogtest.Hash("there is nothing like this")
-	lookups = append(lookups, timed("where is something that no file has", func() error {
-		_, err := catalog.New(st).FindSHA256(ctx, games, *nothing, paging.Request{Limit: 100})
-		return err
-	}))
-	slices.Sort(lookups)
-	t.Logf("%-55s %6d hashes, %v at most, %v in the middle", "where is this SHA-256", len(lookups), lookups[len(lookups)-1].Round(10*time.Microsecond), lookups[len(lookups)/2].Round(10*time.Microsecond))
-
 	// The files of a tape in the order of their places there, page by page and all of them.
 	for _, tape := range []int64{h.Tapes["games"][0], h.Copies[h.Tapes["photos"][0]], h.Tapes["projects"][len(h.Tapes["projects"])-1]} {
 		ask(fmt.Sprintf("tape %d in the order of its places", tape), 20, func(tx catalog.Tx, page paging.Request) (int, string, error) {

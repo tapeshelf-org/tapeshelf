@@ -16,7 +16,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/pack"
-	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
@@ -53,7 +52,7 @@ func (s *scenario) differences() []string {
 	s.t.Helper()
 	known, err := s.library().Tapes(s.t.Context())
 	s.must(err)
-	c := comparison{s: s, catalog: catalog.New(s.process.store), tapes: map[int64]*fake.Tape{}, whole: map[joined]string{}}
+	c := comparison{s: s, tapes: map[int64]*fake.Tape{}, whole: map[joined]string{}}
 	for _, k := range known {
 		for _, t := range s.shelf.Tapes() {
 			if t.State().Volume.UUID == k.UUID {
@@ -77,10 +76,9 @@ func (s *scenario) differences() []string {
 
 // comparison collects the differences between the catalog and the tapes.
 type comparison struct {
-	s       *scenario
-	catalog *catalog.Catalog
-	tapes   map[int64]*fake.Tape // by their number in the catalog
-	found   []string
+	s     *scenario
+	tapes map[int64]*fake.Tape // by their number in the catalog
+	found []string
 	// whole has what join has put together, because each of fifty parts asks for it.
 	whole map[joined]string
 }
@@ -95,9 +93,7 @@ func (c *comparison) add(format string, args ...any) {
 func (c *comparison) compare(known library.Tape, t *fake.Tape) {
 	files, err := t.Files()
 	c.s.must(err)
-	entries := catalogtest.All(c.s.t, 1000, func(p paging.Request) (paging.Page[catalog.TapeEntry], error) {
-		return c.catalog.TapeEntries(c.s.t.Context(), known.Row, p)
-	})
+	entries := catalogtest.TapeEntries(c.s.t, c.s.process.store, known.Row)
 	seen := map[string]bool{}
 	for len(entries) > 0 {
 		// The files of a pack follow each other, and share its place.

@@ -10,6 +10,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/plan"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
@@ -125,7 +126,7 @@ func what(p *collection.Planned, v *plan.Volume) string {
 		}
 		return "snapshot"
 	}
-	return count(len(itemsOf(p, v)), "new item")
+	return words.Count(len(itemsOf(p, v)), "new item")
 }
 
 // plan chooses a volume. It is the first step of the job, and after each volume it comes
@@ -212,7 +213,7 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 		return job.Outcome{}, err
 	}
 	w.run.Progress(job.Amount{}, job.Amount{Bytes: v.Bytes})
-	w.run.Detail(what(planned, v) + ", " + size(v.Bytes))
+	w.run.Detail(what(planned, v) + ", " + words.Size(v.Bytes))
 	return w.chosen(ctx)
 }
 

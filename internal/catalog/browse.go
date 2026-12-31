@@ -105,9 +105,6 @@ func toFolder(r gen.Dir, path string) Folder {
 // UTF-8 in a string. Each list has other field names, so that the cursor of one
 // is refused by the others.
 type (
-	afterFolder struct {
-		Folder []byte `json:"folder"`
-	}
 	afterName struct {
 		Name []byte `json:"name"`
 	}
@@ -121,37 +118,7 @@ type (
 		TapeFile  int64  `json:"tape_file"`
 		Offset    int64  `json:"offset"`
 	}
-	afterID struct {
-		ID int64 `json:"id"`
-	}
-	afterItem struct {
-		Item int64 `json:"item"`
-	}
 )
-
-// Subfolders returns the folders directly in a folder, by name.
-func (c *Catalog) Subfolders(ctx context.Context, folder int64, page paging.Request) (paging.Page[Folder], error) {
-	var after afterFolder
-	if err := page.After(&after); err != nil {
-		return paging.Page[Folder]{}, err
-	}
-	var folders []Folder
-	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
-		rows, err := q.ListDirs(ctx, gen.ListDirsParams{Parent: &folder, After: string(after.Folder), Count: int64(page.Limit) + 1})
-		if err != nil {
-			return err
-		}
-		paths, err := folderPaths(ctx, q, []int64{folder})
-		for _, r := range rows {
-			folders = append(folders, toFolder(r, join(paths[folder], r.Name)))
-		}
-		return err
-	})
-	if err != nil {
-		return paging.Page[Folder]{}, err
-	}
-	return paging.Cut(folders, page.Limit, func(f Folder) any { return afterFolder{[]byte(f.Name)} }), nil
-}
 
 // Files returns the files directly in a folder, by name.
 func (c *Catalog) Files(ctx context.Context, folder int64, page paging.Request) (paging.Page[File], error) {
@@ -178,12 +145,8 @@ func (c *Catalog) Files(ctx context.Context, folder int64, page paging.Request) 
 }
 
 // ItemFiles returns the files of an item in the order of folders.
-func (c *Catalog) ItemFiles(ctx context.Context, item int64, page paging.Request) (files paging.Page[File], err error) {
-	err = c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
-		files, err = In(ctx, q).FilesOfItem(item, page)
-		return err
-	})
-	return files, err
+func (c *Catalog) ItemFiles(ctx context.Context, item int64, page paging.Request) (paging.Page[File], error) {
+	return read(ctx, c, func(t Tx) (paging.Page[File], error) { return t.FilesOfItem(item, page) })
 }
 
 // HasOther says whether the NAS has another file with a content in the collection of a file, as far as the last scan
@@ -364,24 +327,6 @@ type TapeEntry struct {
 	Location Location
 }
 
-// TapeEntries returns what was written to a tape, in the order of its place
-// there. The members of a pack follow each other.
-func (c *Catalog) TapeEntries(ctx context.Context, tape int64, page paging.Request) (paging.Page[TapeEntry], error) {
-	var after afterBlock
-	if err := page.After(&after); err != nil {
-		return paging.Page[TapeEntry]{}, err
-	}
-	var entries []TapeEntry
-	err := c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
-		entries, _, err = tapeEntries(ctx, q, tape, after, int64(page.Limit)+1)
-		return err
-	})
-	if err != nil {
-		return paging.Page[TapeEntry]{}, err
-	}
-	return paging.Cut(entries, page.Limit, func(e TapeEntry) any { return behind(e) }), nil
-}
-
 func behind(e TapeEntry) afterBlock {
 	return afterBlock{e.Location.Partition, e.Location.Block, e.Location.TapeFile, e.Location.Offset}
 }
@@ -425,22 +370,6 @@ func tapeEntries(ctx context.Context, q *gen.Queries, tape int64, after afterBlo
 		entries[i] = e
 	}
 	return entries, contents, nil
-}
-
-// File returns a file with all its versions.
-func (c *Catalog) File(ctx context.Context, id int64) (file File, err error) {
-	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
-		r, err := q.GetFile(ctx, id)
-		if err != nil {
-			return unlessMissing(err, "There is no such file in the catalog.")
-		}
-		files, err := load(ctx, q, []row{row(r)})
-		if err == nil {
-			file = files[0]
-		}
-		return err
-	})
-	return file, err
 }
 
 // FilesAt returns the files that a collection has at some paths, by their path, also those
@@ -494,35 +423,6 @@ func (c *Catalog) FilesAt(ctx context.Context, slug string, paths []string) (fil
 	return files, err
 }
 
-// FindSHA256 returns the files of a collection that have a content now or had it
-// in a version that is on tape, the oldest entry first.
-func (c *Catalog) FindSHA256(ctx context.Context, collection int64, hash SHA256, page paging.Request) (paging.Page[File], error) {
-	var after afterID
-	if err := page.After(&after); err != nil {
-		return paging.Page[File]{}, err
-	}
-	var files []File
-	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
-		content, err := q.FindContent(ctx, gen.FindContentParams{CollectionID: collection, Sha256: hash[:]})
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		rows, err := q.ListFilesWithContent(ctx, gen.ListFilesWithContentParams{Content: &content.ID, After: after.ID, Count: int64(page.Limit) + 1})
-		if err != nil {
-			return err
-		}
-		files, err = load(ctx, q, toRows(rows, func(r gen.ListFilesWithContentRow) row { return row(r) }))
-		return err
-	})
-	if err != nil {
-		return paging.Page[File]{}, err
-	}
-	return paging.Cut(files, page.Limit, func(f File) any { return afterID{f.ID} }), nil
-}
-
 // Item is what is never split across tapes: a folder with everything below it,
 // or a single file. A folder that is an item of its own does not belong to the
 // item around it.
@@ -544,41 +444,8 @@ type Item struct {
 func (i Item) Open() bool { return i.WaitingFiles+i.LaterFiles > 0 }
 
 // Item returns an item.
-func (c *Catalog) Item(ctx context.Context, id int64) (item Item, err error) {
-	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
-		r, err := q.GetItem(ctx, id)
-		if err != nil {
-			return unlessMissing(err, "There is no such item.")
-		}
-		items, err := toItems(ctx, q, []gen.Item{r})
-		if err == nil {
-			item = items[0]
-		}
-		return err
-	})
-	return item, err
-}
-
-// WaitingItems returns the items of a collection with files that wait for a tape,
-// the oldest first.
-func (c *Catalog) WaitingItems(ctx context.Context, collection int64, page paging.Request) (paging.Page[Item], error) {
-	var after afterItem
-	if err := page.After(&after); err != nil {
-		return paging.Page[Item]{}, err
-	}
-	var items []Item
-	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
-		rows, err := q.ListWaitingItems(ctx, gen.ListWaitingItemsParams{Collection: collection, After: after.Item, Count: int64(page.Limit) + 1})
-		if err != nil {
-			return err
-		}
-		items, err = toItems(ctx, q, rows)
-		return err
-	})
-	if err != nil {
-		return paging.Page[Item]{}, err
-	}
-	return paging.Cut(items, page.Limit, func(i Item) any { return afterItem{i.ID} }), nil
+func (c *Catalog) Item(ctx context.Context, id int64) (Item, error) {
+	return read(ctx, c, func(t Tx) (Item, error) { return t.ItemByID(id) })
 }
 
 func toItems(ctx context.Context, q *gen.Queries, rows []gen.Item) ([]Item, error) {

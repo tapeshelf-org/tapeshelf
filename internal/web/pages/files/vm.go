@@ -100,7 +100,6 @@ type SearchVM struct {
 type RowVM struct {
 	ID        string
 	Name, URL string
-	IsFolder  bool
 	Inside    bool // of the row above that is open
 	Current   bool
 	OpenURL   string // shows the files of the folder in the list, or hides them
@@ -120,10 +119,6 @@ func number(n int64) string { return strconv.FormatInt(n, 10) }
 func countFiles(n int64) string { return format.CountOf(n, "file", "files") }
 func countItems(n int64) string { return format.CountOf(n, "item", "items") }
 
-func join(parts ...string) string {
-	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " · ")
-}
-
 func newCollectionPicker(all []collection.Collection, id string) PickVM {
 	vm := PickVM{URL: routes.Files(), Name: "collection", Label: copy.FilesCollection}
 	for _, c := range all {
@@ -141,7 +136,7 @@ func newCollectionPicker(all []collection.Collection, id string) PickVM {
 func newTapePicker(all []library.Tape, id string) PickVM {
 	vm := PickVM{URL: routes.FilesOnTape(), Name: "tape", Label: copy.FilesTape}
 	for _, t := range all {
-		label := join(t.ID, t.Name)
+		label := format.Dots(t.ID, t.Name)
 		if t.Copy > 1 {
 			label += ", copy " + strconv.Itoa(t.Copy)
 		}
@@ -247,7 +242,7 @@ func folderNote(f collection.FolderEntry) (string, ui.Tone) {
 	if later > 0 {
 		kept = copy.CollectionForLater(format.Count(later))
 	}
-	return join(on, note, kept), tone
+	return format.Dots(on, note, kept), tone
 }
 
 // The list.
@@ -305,9 +300,9 @@ func newList(d listData, now time.Time) ListVM {
 	link := func(folder string) string {
 		return routes.CollectionFilesWith(id, routes.FilesView{Folder: folder, Status: v.Status})
 	}
-	vm := ListVM{URL: routes.CollectionFiles(id), Folder: fieldPath(d.shown), Status: statusOptions(v.Status), Wrong: d.wrong}
+	vm := ListVM{URL: routes.CollectionFiles(id), Folder: FieldPath(d.shown), Status: statusOptions(v.Status), Wrong: d.wrong}
 	vm.Crumbs, vm.Name = crumbs(d.collection, d.shown, link)
-	vm.Search = SearchVM{Label: copy.FilesIn(vm.Name), Collection: id, Folder: fieldPath(asked(d.shown))}
+	vm.Search = SearchVM{Label: copy.FilesIn(vm.Name), Collection: id, Folder: FieldPath(asked(d.shown))}
 	if d.wrong != "" {
 		return vm
 	}
@@ -315,9 +310,9 @@ func newList(d listData, now time.Time) ListVM {
 	if d.folder.Items > 0 && d.folder.ListedFolder.Item == 0 {
 		vm.Summary = countItems(d.folder.Items)
 	}
-	vm.Summary = join(vm.Summary, format.Bytes(d.folder.Bytes))
+	vm.Summary = format.Dots(vm.Summary, format.Bytes(d.folder.Bytes))
 	if d.folder.WentTo != "" {
-		vm.Summary = join(vm.Summary, copy.FilesMovedSuchAs(format.Path(d.folder.WentTo)))
+		vm.Summary = format.Dots(vm.Summary, copy.FilesMovedSuchAs(format.Path(d.folder.WentTo)))
 	}
 
 	v.Folder = d.shown
@@ -381,7 +376,7 @@ func newRow(e collection.Entry, v routes.FilesView, id string) RowVM {
 		return row
 	}
 	f := *e.Folder
-	row := RowVM{ID: "files-folder-" + number(f.ID), Name: format.Path(f.Name) + "/", IsFolder: true, Size: format.Bytes(f.Bytes), Opened: v.Open == f.Name}
+	row := RowVM{ID: "files-folder-" + number(f.ID), Name: format.Path(f.Name) + "/", Size: format.Bytes(f.Bytes), Opened: v.Open == f.Name}
 	row.URL = routes.CollectionFilesWith(id, routes.FilesView{Folder: f.Path, Status: v.Status})
 	v.Open, row.OpenLabel = f.Name, copy.FilesOpenHere(format.Path(f.Name))
 	if row.Opened {
@@ -399,7 +394,7 @@ func newRow(e collection.Entry, v routes.FilesView, id string) RowVM {
 	}
 	switch {
 	case f.Writer != nil && f.WaitingFiles > 0:
-		row.OnTape = writtenBy(*f.Writer)
+		row.OnTape = WrittenBy(*f.Writer)
 	case len(row.Tapes) == 0:
 		row.OnTape = copy.FilesNone
 	}
@@ -410,11 +405,8 @@ func newRow(e collection.Entry, v routes.FilesView, id string) RowVM {
 	return row
 }
 
-// WrittenBy is writtenBy for the other pages.
-func WrittenBy(w collection.Writer) string { return writtenBy(w) }
-
-// writtenBy says which tape gets something.
-func writtenBy(w collection.Writer) string {
+// WrittenBy says which tape gets something.
+func WrittenBy(w collection.Writer) string {
 	switch {
 	case w.Tape == "":
 		return copy.FilesQueued
@@ -478,7 +470,7 @@ func folderStatus(f collection.FolderEntry) (string, ui.Tone) {
 		case f.MovedAway():
 			return copy.FilesMoved, ui.Muted
 		case counting == 0 && moved != "":
-			return join(moved, copy.FilesLostOf(format.Count(others))), ui.Bad
+			return format.Dots(moved, copy.FilesLostOf(format.Count(others))), ui.Bad
 		case counting == 0:
 			return copy.FilesLost, ui.Bad
 		}
@@ -487,15 +479,15 @@ func folderStatus(f collection.FolderEntry) (string, ui.Tone) {
 			tone = ui.Bad
 		}
 		if moved != "" {
-			status = join(moved, copy.FilesDeleted(format.Count(others)))
+			status = format.Dots(moved, copy.FilesDeleted(format.Count(others)))
 		}
 		return status, tone
 	}
 	switch {
 	case counting == 0 && f.WaitingFiles > 0:
-		return join(copy.FilesWaits, moved), ui.Warn
+		return format.Dots(copy.FilesWaits, moved), ui.Warn
 	case counting == 0 && f.LaterFiles > 0:
-		return join(copy.FilesLater, moved), ui.Muted
+		return format.Dots(copy.FilesLater, moved), ui.Muted
 	}
 	parts, tone := []string{copy.FilesOnNAS}, ui.Muted
 	if moved != "" {
@@ -510,7 +502,7 @@ func folderStatus(f collection.FolderEntry) (string, ui.Tone) {
 	if f.LaterFiles > 0 {
 		parts = append(parts, copy.CollectionForLater(countFiles(f.LaterFiles)))
 	}
-	return join(parts...), tone
+	return format.Dots(parts...), tone
 }
 
 // fileTapes returns the tapes that have the current version of a file, and says why there
@@ -536,16 +528,16 @@ func fileTapes(f collection.File) (tapes []string, text string) {
 	}
 	if len(tapes) > 0 {
 		if f.TapeStatus == catalog.OnlyCopy {
-			text = join(copy.FilesOnlyCopy, text)
+			text = format.Dots(copy.FilesOnlyCopy, text)
 		}
 		return tapes, text
 	}
 	text = copy.FilesNone
 	if f.Writer != nil {
-		text = writtenBy(*f.Writer)
+		text = WrittenBy(*f.Writer)
 	}
 	if len(lost) > 0 {
-		text = join(text, strings.Join(lost, ", ")+" "+copy.FilesUnreadable)
+		text = format.Dots(text, strings.Join(lost, ", ")+" "+copy.FilesUnreadable)
 	}
 	return nil, text
 }
@@ -645,7 +637,7 @@ func newOne(d oneData, now time.Time) OneVM {
 
 	current, earlier, damaged, copies := false, false, false, 0
 	for _, v := range slices.Backward(f.Versions) {
-		one := VersionVM{Name: copy.FilesVersion(number(v.N)), Text: join(format.Bytes(v.Size), format.Date(v.ModTime, now))}
+		one := VersionVM{Name: copy.FilesVersion(number(v.N)), Text: format.Dots(format.Bytes(v.Size), format.Date(v.ModTime, now))}
 		selected := routes.RestoreWith(routes.RestoreView{Files: []string{selectFile(f, v.N)}})
 		var tapes []string
 		for _, l := range inCopyOrder(v.Locations, tapeOf) {
@@ -682,7 +674,7 @@ func newOne(d oneData, now time.Time) OneVM {
 	if len(vm.Where) == 0 {
 		vm.Nowhere = copy.FilesNowhere
 		if f.Writer != nil {
-			vm.Nowhere = copy.FilesNowhereYet + writtenBy(*f.Writer) + "."
+			vm.Nowhere = copy.FilesNowhereYet + WrittenBy(*f.Writer) + "."
 		}
 	}
 	switch {
@@ -700,7 +692,7 @@ func newOne(d oneData, now time.Time) OneVM {
 	}
 	vm.OnNAS = copy.FilesSame
 	if at := seenAt(d.collection, f.Path); at != nil {
-		vm.OnNAS = join(vm.OnNAS, copy.FilesSeen(format.DateTime(*at, now)))
+		vm.OnNAS = format.Dots(vm.OnNAS, copy.FilesSeen(format.DateTime(*at, now)))
 	}
 	switch {
 	case f.NAS == catalog.Moved:
@@ -778,7 +770,7 @@ func newWhere(f collection.File, v collection.FileVersion, places []library.Plac
 	slices.SortStableFunc(at, func(a, b collection.Location) int { return cmp.Compare(unreadable(a), unreadable(b)) }) // what counts first
 	for _, l := range at {
 		one := WhereVM{Tape: l.Tape.ID, URL: routes.TapesWith(routes.TapesView{Tape: l.Tape.ID})}
-		one.Text = join(l.Tape.Name, where(l.Tape, places, trips))
+		one.Text = format.Dots(l.Tape.Name, Where(l.Tape, places, trips))
 		parts := []string{copy.FilesVersionOf(number(v.N), strconv.Itoa(len(f.Versions)))}
 		if l.Partition != "" {
 			parts = append(parts, copy.FilesBlock(format.Count(l.Block)))
@@ -802,7 +794,7 @@ func newWhere(f collection.File, v collection.FileVersion, places []library.Plac
 		if checked != nil {
 			parts = append(parts, copy.FilesChecked(format.Date(*checked, now)))
 		}
-		one.Details = join(parts...)
+		one.Details = format.Dots(parts...)
 		if !l.Readable {
 			one.Out = copy.FilesUnreadable
 			if l.Tape.Condition == library.Lost {
@@ -869,7 +861,7 @@ func newTapeList(d tapeListData) TapeListVM {
 		return routes.TapeFilesWith(id, routes.TapeFilesView{Folder: folder, Order: v.Order})
 	}
 	vm := TapeListVM{
-		URL: routes.TapeFiles(id), Folder: fieldPath(d.shown), Wrong: d.wrong,
+		URL: routes.TapeFiles(id), Folder: FieldPath(d.shown), Wrong: d.wrong,
 		Orders: []OptionVM{{"", copy.TapeFilesByFolder, v.Order == ""}, {inOrder, copy.TapeFilesWritten, v.Order != ""}},
 		Search: SearchVM{Label: copy.FilesIn(id), TapeOnly: id},
 	}
@@ -913,20 +905,20 @@ func newTapeList(d tapeListData) TapeListVM {
 func newTapeRow(e collection.OnTapeEntry, v routes.TapeFilesView, t library.Tape, folder string) RowVM {
 	if f := e.Folder; f != nil {
 		v.Folder, v.Cursor = f.Path, ""
-		row := RowVM{ID: "files-folder-" + number(f.ID), Name: format.Path(f.Name) + "/", IsFolder: true, URL: routes.TapeFilesWith(t.ID, v)}
+		row := RowVM{ID: "files-folder-" + number(f.ID), Name: format.Path(f.Name) + "/", URL: routes.TapeFilesWith(t.ID, v)}
 		for _, on := range f.Tapes {
 			if on.Tape.ID == t.ID {
-				row.Size, row.Note = format.Bytes(on.Bytes), join(itemsOnTape(*f, t), countFiles(on.Files))
+				row.Size, row.Note = format.Bytes(on.Bytes), format.Dots(itemsOnTape(*f, t), countFiles(on.Files))
 			}
 		}
 		if f.Items > 0 && f.ListedFolder.Item == 0 && f.WaitingItems > 0 {
-			row.Note = join(row.Note, copy.FilesNew(format.Count(f.WaitingItems)))
+			row.Note = format.Dots(row.Note, copy.FilesNew(format.Count(f.WaitingItems)))
 		}
 		switch {
 		case f.MovedAway():
-			row.Note = join(row.Note, copy.FilesMoved)
+			row.Note = format.Dots(row.Note, copy.FilesMoved)
 		case f.Files == 0 && f.Gone > 0:
-			row.Note = join(row.Note, copy.FilesGone)
+			row.Note = format.Dots(row.Note, copy.FilesGone)
 		}
 		return row
 	}
@@ -947,13 +939,13 @@ func newTapeRow(e collection.OnTapeEntry, v routes.TapeFilesView, t library.Tape
 	}
 	row.Size = format.Bytes(e.Location.Size)
 	if e.Version != f.N {
-		row.Note = join(copy.TapeFilesOlder(number(e.Version)), row.Note)
+		row.Note = format.Dots(copy.TapeFilesOlder(number(e.Version)), row.Note)
 	}
 	if e.Location.Partition != "" {
 		row.Where = copy.FilesBlock(format.Count(e.Location.Block))
 	}
 	if e.Location.Pack != 0 {
-		row.Where = join(row.Where, copy.FilesInPackAt(format.Count(e.Location.Offset)))
+		row.Where = format.Dots(row.Where, copy.FilesInPackAt(format.Count(e.Location.Offset)))
 	}
 	return row
 }
@@ -1009,21 +1001,9 @@ func (d panelData) known() tapes.Known {
 	return tapes.Known{Tape: d.tape, Collection: d.collection, Tapes: d.tapes, Places: d.places, Trips: d.trips, Contents: d.contents, Due: d.due, Chains: d.chains}
 }
 
-// Where is where for the other pages.
+// Where says where a tape is, in words that follow its number.
 func Where(t library.Tape, places []library.Place, trips []library.Trip) string {
-	return where(t, places, trips)
-}
-
-// where says where a tape is, in words that follow its number.
-func where(t library.Tape, places []library.Place, trips []library.Trip) string {
-	name := func(id string) string {
-		for _, p := range places {
-			if p.ID == id {
-				return p.Name
-			}
-		}
-		return id
-	}
+	name := func(id string) string { return format.PlaceName(places, id) }
 	for _, trip := range trips {
 		if t.Trip != 0 && trip.ID == t.Trip {
 			return copy.TapeFilesOnWay(name(trip.To))
@@ -1042,7 +1022,7 @@ func newTapePanel(d panelData, now time.Time) TapePanelVM {
 	if t.Generation != 0 {
 		generation = format.Generation(t.Generation)
 	}
-	vm.Where = join(generation, where(t, d.places, d.trips))
+	vm.Where = format.Dots(generation, Where(t, d.places, d.trips))
 	in := FactVM{Label: copy.FilesCollection, Text: cmp.Or(c.Name, t.Name)}
 	if c.ID != "" {
 		in.Href = routes.CollectionFiles(c.ID)
@@ -1054,7 +1034,7 @@ func newTapePanel(d panelData, now time.Time) TapePanelVM {
 	if t.Full {
 		state = copy.TapeFilesFull
 	}
-	used := FactVM{Label: copy.TapeFilesUsed, Text: join(format.BytesOf(t.Usage.Used(), t.Usage.Used()+t.Usage.Free), state)}
+	used := FactVM{Label: copy.TapeFilesUsed, Text: format.Dots(format.BytesOf(t.Usage.Used(), t.Usage.Used()+t.Usage.Free), state)}
 	vm.Facts = []FactVM{in, used}
 	if t.WrittenAt != nil {
 		vm.Facts = append(vm.Facts, FactVM{Label: copy.TapeFilesDate, Text: copy.TapeFilesSince(format.Date(t.FormattedAt, now), format.Date(*t.WrittenAt, now))})

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -186,10 +187,8 @@ func capitalLetters(low, high int) func(string) (string, error) {
 
 func oneOf(values ...string) func(string) (string, error) {
 	return func(s string) (string, error) {
-		for _, v := range values {
-			if s == v {
-				return s, nil
-			}
+		if slices.Contains(values, s) {
+			return s, nil
 		}
 		return "", errors.New("must be " + strings.Join(values, " or "))
 	}
@@ -271,8 +270,7 @@ func readSecretFile(path string) (string, error) {
 	}
 	content, err := os.ReadFile(path)
 	if err != nil {
-		var pathError *os.PathError
-		if errors.As(err, &pathError) {
+		if pathError, ok := errors.AsType[*os.PathError](err); ok {
 			err = pathError.Err
 		}
 		if errors.Is(err, fs.ErrPermission) {

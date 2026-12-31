@@ -7,6 +7,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
@@ -322,9 +323,9 @@ func (w *work) summary() string {
 	if w.p.snapshot {
 		return w.summaryOfSnapshot()
 	}
-	text := "Archived " + count(w.c.Read.Files, "file") + ", " + size(w.c.Read.Bytes) + ", on " + w.c.Tape + "."
+	text := "Archived " + words.Count(w.c.Read.Files, "file") + ", " + words.Size(w.c.Read.Bytes) + ", on " + w.c.Tape + "."
 	if w.c.Partly > 0 {
-		large := size(w.c.Partly) + " of a file that is larger than a tape"
+		large := words.Size(w.c.Partly) + " of a file that is larger than a tape"
 		if w.c.Read.Files == 0 {
 			text = w.c.Tape + " has " + large + " now."
 		} else {
@@ -333,15 +334,15 @@ func (w *work) summary() string {
 		text += " That counts as archived when a tape has the rest."
 	}
 	if left := w.c.left(); left > 0 {
-		text += " " + count(left, "file") + " could not be read and go on waiting."
+		text += " " + words.Count(left, "file") + " could not be read and go on waiting."
 	}
 	if w.c.Again > 0 {
-		text += " " + count(w.c.Again, "file") + " had to be written a second time."
+		text += " " + words.Count(w.c.Again, "file") + " had to be written a second time."
 	}
 	if w.c.Wrong == 1 {
 		text += " 1 file on the tape was not right, so it does not count and goes on waiting."
 	} else if w.c.Wrong > 0 {
-		text += " " + count(w.c.Wrong, "file") + " on the tape were not right, so they do not count and go on waiting."
+		text += " " + words.Count(w.c.Wrong, "file") + " on the tape were not right, so they do not count and go on waiting."
 	}
 	return text
 }

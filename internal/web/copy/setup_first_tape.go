@@ -1,7 +1,5 @@
 package copy
 
-import "strings"
-
 // The last step of the setup.
 const (
 	FirstTapeIntro = "Push it into the drive until it pulls itself in. tapeshelf looks at it before anything is written."
@@ -100,12 +98,8 @@ func FirstTapeFrom(size, folders string) string { return size + " from " + folde
 
 // FirstTapeFolders names a few folders, and counts more.
 func FirstTapeFolders(paths []string, n string) string {
-	switch len(paths) {
-	case 0, 1:
-		return strings.Join(paths, "")
-	case 2, 3:
-		last := len(paths) - 1
-		return strings.Join(paths[:last], ", ") + " and " + paths[last]
+	if len(paths) <= 3 {
+		return and(paths)
 	}
 	return n + " folders"
 }

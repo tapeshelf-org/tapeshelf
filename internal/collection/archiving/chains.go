@@ -1,7 +1,6 @@
 package archiving
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +10,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -56,9 +56,7 @@ func (s snapshotCopies) Describe(ctx context.Context, raw json.RawMessage) (job.
 		Collection string `json:"collection"`
 		Copy       int    `json:"copy"`
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&p); err != nil {
+	if err := job.ReadParams(raw, &p); err != nil {
 		return job.Description{}, fault.New(fault.BadRequest, "A job that writes a snapshot to another copy has the parameters collection, the id of a collection, and copy, which is 2 or 3.")
 	}
 	if p.Collection == "" {
@@ -173,13 +171,13 @@ func (w *work) summaryOfCopy() string {
 	if s == nil {
 		return "The snapshot is not on " + w.c.Tape + ". What this tape had before is as it was."
 	}
-	text := w.c.Tape + " has the snapshot of " + s.TakenAt.Format("2006-01-02 15:04") + " now, with " + count(s.Files-s.Lacks, "file") + ": "
+	text := w.c.Tape + " has the snapshot of " + s.TakenAt.Format("2006-01-02 15:04") + " now, with " + words.Count(s.Files-s.Lacks, "file") + ": "
 	if s.Full {
 		text += "a full copy, "
 	}
-	text += size(s.Bytes) + " written."
+	text += words.Size(s.Bytes) + " written."
 	if s.Lacks > 0 {
-		text += " It does not have " + count(s.Lacks, "file") + " of the snapshot that had changed, or could not be read, before this job came to them."
+		text += " It does not have " + words.Count(s.Lacks, "file") + " of the snapshot that had changed, or could not be read, before this job came to them."
 	}
 	return text
 }

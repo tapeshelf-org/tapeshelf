@@ -83,7 +83,6 @@ type Drives interface {
 // Marker marks old tapes. Run does the work.
 type Marker struct {
 	Config
-	wake chan struct{}
 	// failed is for Run alone: the notes that were interrupted, by the serial number of the drive. They
 	// are not tried again before the tape or the note is another one.
 	failed map[string]attempt
@@ -93,54 +92,20 @@ type attempt struct{ stay, text string }
 
 // New returns a marker.
 func New(c Config) *Marker {
-	return &Marker{Config: c, wake: make(chan struct{}, 1), failed: map[string]attempt{}}
+	return &Marker{Config: c, failed: map[string]attempt{}}
 }
 
 // Run looks whenever something has changed. It returns soon after ctx has ended.
 func (m *Marker) Run(ctx context.Context) {
-	// Before the first look, so that nothing that happens after it is missed.
-	sub := m.Bus.Subscribe()
-	listening := make(chan struct{})
-	go func() {
-		defer close(listening)
-		m.listen(ctx, sub)
-	}()
-	defer func() { <-listening }()
-	for ctx.Err() == nil {
-		timer := time.NewTimer(m.look(ctx))
-		select {
-		case <-ctx.Done():
-		case <-m.wake:
-		case <-timer.C:
-		}
-		timer.Stop()
-	}
+	m.Bus.KeepLooking(ctx, make(chan struct{}, 1), matters, m.look)
 }
 
-func (m *Marker) listen(ctx context.Context, sub *events.Subscription) {
-	defer func() { sub.Close() }()
-	again := func() {
-		select {
-		case m.wake <- struct{}{}:
-		default: // it will look already
-		}
+func matters(e events.Event) bool {
+	switch e.(type) {
+	case events.DriveUpdated, events.JobUpdated, events.QueueChanged, events.SetupUpdated, events.TapeUpdated:
+		return true
 	}
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case e, open := <-sub.C:
-			if !open { // it was too slow, so it has missed something
-				sub = m.Bus.Subscribe()
-				again()
-				continue
-			}
-			switch e.Event.(type) {
-			case events.DriveUpdated, events.JobUpdated, events.QueueChanged, events.SetupUpdated, events.TapeUpdated:
-				again()
-			}
-		}
-	}
+	return false
 }
 
 // look marks each old tape that is in a drive, and returns when to look again.

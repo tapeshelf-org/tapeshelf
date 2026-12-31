@@ -13,6 +13,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 	"golang.org/x/sys/unix"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/guard"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
 )
 
@@ -100,7 +101,7 @@ func pack(ctx context.Context, w io.Writer, path string) (size int64, err error)
 		return 0, err
 	}
 	z.ResetContentSize(w, info.Size()) // so that tools can show the size
-	_, err = io.Copy(z, cancellable{ctx, f})
+	_, err = io.Copy(z, guard.Reader(ctx, f))
 	return info.Size(), errors.Join(err, z.Close())
 }
 
@@ -110,7 +111,7 @@ func pack(ctx context.Context, w io.Writer, path string) (size int64, err error)
 func Unpack(ctx context.Context, w io.Writer, r io.Reader) error {
 	// zstd itself accepts no larger window either without being told to. The file may
 	// come from a tape that anybody has written.
-	z, err := zstd.NewReader(cancellable{ctx, r}, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(128<<20))
+	z, err := zstd.NewReader(guard.Reader(ctx, r), zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(128<<20))
 	if err != nil {
 		return err
 	}
@@ -120,17 +121,4 @@ func Unpack(ctx context.Context, w io.Writer, r io.Reader) error {
 		return io.ErrUnexpectedEOF // an empty file is valid for zstd
 	}
 	return err
-}
-
-// cancellable ends with ctx.
-type cancellable struct {
-	ctx context.Context
-	r   io.Reader
-}
-
-func (c cancellable) Read(p []byte) (int, error) {
-	if err := c.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return c.r.Read(p)
 }

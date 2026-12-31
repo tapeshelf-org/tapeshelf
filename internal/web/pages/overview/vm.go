@@ -133,10 +133,6 @@ type EntryVM struct {
 	Action          ui.Action // without a Label for none
 }
 
-func join(parts ...string) string {
-	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " · ")
-}
-
 // toneClass colours a text. The other tones look like the text around it.
 func toneClass(t ui.Tone) string {
 	switch t {
@@ -164,7 +160,7 @@ func newStatus(o app.Overview, last scan.Status, now time.Time) StatusVM {
 			synced = copy.OverviewSyncedPartly(at, format.CountOf(n, "problem", "problems"))
 		}
 	}
-	return StatusVM{Text: join(format.CountOf(o.Volumes+o.Copies+o.Begun, "tape", "tapes"), format.CountOf(o.Collections, "collection", "collections"), synced)}
+	return StatusVM{Text: format.Dots(format.CountOf(o.Volumes+o.Copies+o.Begun, "tape", "tapes"), format.CountOf(o.Collections, "collection", "collections"), synced)}
 }
 
 // The banner for a new drive.
@@ -255,7 +251,7 @@ func waiting(o app.Overview) ui.TileProps {
 	t.Warn, t.Value = true, format.Bytes(o.Waiting)
 	t.Note = copy.OverviewWaitingIn(format.CountOf(o.WaitingIn, "collection", "collections"))
 	if o.NewVolumes > 0 {
-		t.Note = join(t.Note, copy.OverviewNewVolumes(format.CountOf(o.NewVolumes, "new volume", "new volumes")))
+		t.Note = format.Dots(t.Note, copy.OverviewNewVolumes(format.CountOf(o.NewVolumes, "new volume", "new volumes")))
 	}
 	return t
 }
@@ -278,7 +274,7 @@ func oneCopy(o app.Overview) ui.TileProps {
 		}
 	}
 	if o.OnlyAtHome > 0 {
-		t.Note = join(t.Note, copy.OverviewOnePlace(format.Bytes(o.OnlyAtHome)))
+		t.Note = format.Dots(t.Note, copy.OverviewOnePlace(format.Bytes(o.OnlyAtHome)))
 	}
 	return t
 }
@@ -286,9 +282,9 @@ func oneCopy(o app.Overview) ui.TileProps {
 func blankTapes(o app.Overview) ui.TileProps {
 	t := ui.TileProps{Label: copy.OverviewBlank, Value: format.Count(o.Blank)}
 	if o.NotCounted {
-		t.Value, t.Note = copy.OverviewNotCounted, join(notCounted(o.Blank, o.InDrives), copy.OverviewNobodyCounted)
+		t.Value, t.Note = copy.OverviewNotCounted, format.Dots(notCounted(o.Blank, o.InDrives), copy.OverviewNobodyCounted)
 		if n := o.Needed(); n > 0 {
-			t.Note = join(t.Note, copy.OverviewTapesNeeded(format.Count(n)))
+			t.Note = format.Dots(t.Note, copy.OverviewTapesNeeded(format.Count(n)))
 		}
 		return t
 	}
@@ -305,9 +301,9 @@ func blankTapes(o app.Overview) ui.TileProps {
 		} else if o.ToBuy == o.Spare {
 			buy += " " + copy.OverviewForSpare
 		}
-		t.Note = join(t.Note, buy)
+		t.Note = format.Dots(t.Note, buy)
 	}
-	t.Note = join(notCounted(o.Blank, o.InDrives), t.Note)
+	t.Note = format.Dots(notCounted(o.Blank, o.InDrives), t.Note)
 	return t
 }
 
@@ -403,14 +399,14 @@ func newRow(c collection.Collection, d rowData) RowVM {
 	if c.Copies > 1 {
 		facts = append(facts, copy.OverviewKeeps(countCopies(c.Copies)))
 	}
-	row.Facts = join(facts...)
+	row.Facts = format.Dots(facts...)
 	return row
 }
 
 // newVolume has how many copies there are, and in words what becomes of the others.
 func newVolume(c collection.Collection, v library.Volume, d rowData) ui.VolumeProps {
 	s := d.known.Volume(c, v)
-	p := ui.VolumeProps{Title: s.Title, Code: s.Tape, Note: join(s.Used, s.Is), Pct: s.Pct, Fill: s.Fill, BarLabel: copy.OverviewFull(strconv.Itoa(s.Pct))}
+	p := ui.VolumeProps{Title: s.Title, Code: s.Tape, Note: format.Dots(s.Used, s.Is), Pct: s.Pct, Fill: s.Fill, BarLabel: copy.OverviewFull(strconv.Itoa(s.Pct))}
 	if s.Planned {
 		p.State, p.BarLabel = ui.VolumePlanned, ""
 		return p
@@ -431,8 +427,8 @@ func newVolume(c collection.Collection, v library.Volume, d rowData) ui.VolumePr
 	if n := d.snapshots[p.Code]; v.Chains && n > 0 {
 		// The number of snapshots says more than "open", and the bar says how full it is.
 		snaps := format.CountOf(n, copy.OverviewSnap, copy.OverviewSnaps)
-		if p.Note = join(s.Used, s.Is, snaps); v.State == library.VolumeOpen {
-			p.Note = join(s.Used, snaps)
+		if p.Note = format.Dots(s.Used, s.Is, snaps); v.State == library.VolumeOpen {
+			p.Note = format.Dots(s.Used, snaps)
 		}
 	}
 	if p.NoteStrong != "" {
@@ -454,7 +450,7 @@ func newState(c collection.Collection, d rowData) StateVM {
 	for _, note := range d.known.CopyNotes(c, true) {
 		notes = append(notes, copy.CollectionVolumesLack(note.Volumes, note.Copy))
 	}
-	vm.Note = join(notes...)
+	vm.Note = format.Dots(notes...)
 	return vm
 }
 
@@ -506,10 +502,10 @@ func newUndecided(o app.Overview) UndecidedVM {
 	}
 	vm := UndecidedVM{Title: say(format.CountOf(count, "folder", "folders"), format.Path(u.Storage)), Facts: strings.Join(names, ", ")}
 	if u.Bytes > 0 {
-		vm.Facts = join(vm.Facts, format.Bytes(u.Bytes))
+		vm.Facts = format.Dots(vm.Facts, format.Bytes(u.Bytes))
 	}
 	if slices.ContainsFunc(u.Folders, func(f collection.UnassignedFolder) bool { return f.Amount == nil }) {
-		vm.Facts = join(vm.Facts, copy.ChangesUndecidedSizes)
+		vm.Facts = format.Dots(vm.Facts, copy.ChangesUndecidedSizes)
 	}
 	return vm
 }
@@ -629,7 +625,7 @@ func whyBuy(o app.Overview) string {
 		text = copy.OverviewBuyWhy(strings.Join(needs, ", "), format.Count(o.Blank))
 	}
 	if o.Spare > 0 {
-		text = join(text, copy.OverviewWithSpare)
+		text = format.Dots(text, copy.OverviewWithSpare)
 	}
 	return text
 }

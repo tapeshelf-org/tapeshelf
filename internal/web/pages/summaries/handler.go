@@ -28,6 +28,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/summary"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/files"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -185,11 +186,8 @@ func (h *Handler) head(ctx context.Context, arg string) (templ.Component, error)
 	if err != nil {
 		return nil, err
 	}
-	places, err := h.app.Places(ctx)
-	if err != nil {
-		return nil, err
-	}
-	trips, err := h.app.Trips(ctx)
+	places := fetch.Get(ctx, &err, h.app.Places)
+	trips := fetch.Get(ctx, &err, h.app.Trips)
 	if err != nil {
 		return nil, err
 	}

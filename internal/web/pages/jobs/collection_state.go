@@ -3,7 +3,6 @@ package jobs
 import (
 	"context"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
@@ -54,7 +53,7 @@ func (k Known) State(c collection.Collection, fragment string) CollectionState {
 	if j == nil {
 		return k.waiting(c, fragment)
 	}
-	s := CollectionState{Note: join(TitleIn(j.Title, c.Name), Left(*j)), Link: LinkOf(*j)}
+	s := CollectionState{Note: format.Dots(TitleIn(j.Title, c.Name), Left(*j)), Link: LinkOf(*j)}
 	s.State, s.Tone = WorkDone(*j)
 	return s
 }
@@ -113,9 +112,9 @@ func SoFar(c collection.Collection) string {
 		return copy.ScanCounting
 	}
 	if c.Kind == collection.Snapshot || c.Statistics.Items == 0 { // files get their items at the end of a scan
-		return copy.ScanSoFar(join(format.Bytes(c.Statistics.Bytes), format.CountOf(c.Statistics.Files, copy.CollectionFile, copy.CollectionFileMany)))
+		return copy.ScanSoFar(format.Dots(format.Bytes(c.Statistics.Bytes), format.CountOf(c.Statistics.Files, copy.CollectionFile, copy.CollectionFileMany)))
 	}
-	return copy.ScanSoFar(join(format.Bytes(c.Statistics.Bytes), format.CountOf(c.Statistics.Items, copy.CollectionItem, copy.CollectionItems)))
+	return copy.ScanSoFar(format.Dots(format.Bytes(c.Statistics.Bytes), format.CountOf(c.Statistics.Items, copy.CollectionItem, copy.CollectionItems)))
 }
 
 func (k Known) waiting(c collection.Collection, fragment string) CollectionState {
@@ -203,7 +202,7 @@ func (k Known) waiting(c collection.Collection, fragment string) CollectionState
 		why := WhyNot(n)
 		s.Note, s.Short = why.Note, why.Short
 		if n.Reason == collection.NotEnough {
-			s.Note, s.Short = join(why.Note, why.Short), why.Note
+			s.Note, s.Short = format.Dots(why.Note, why.Short), why.Note
 		}
 		if why.Tone == ui.Bad || why.Tone == ui.Warn {
 			s.Tone = why.Tone
@@ -258,8 +257,4 @@ func (k *Known) WhyNoCopies(ctx context.Context, a CopiesApp) (err error) {
 		k.Chains, err = a.ChainsNotQueued(ctx)
 	}
 	return err
-}
-
-func join(parts ...string) string {
-	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " · ")
 }

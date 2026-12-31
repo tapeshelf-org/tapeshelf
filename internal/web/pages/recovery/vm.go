@@ -219,10 +219,6 @@ func nowhere(p app.RecoveryPlan, title, note string, n catalog.Amount) SourceVM 
 	return s
 }
 
-func join(parts ...string) string {
-	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " · ")
-}
-
 func show(id string) string { return routes.TapesWith(routes.TapesView{Tape: id}) }
 
 func number(id int64) string { return strconv.FormatInt(id, 10) }

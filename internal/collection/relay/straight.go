@@ -14,6 +14,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
+	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/pack"
 	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
@@ -72,7 +73,7 @@ func (w *Work) Straight(ctx context.Context, reads tape.Drive, read *checking.St
 	if err != nil {
 		return out, false, StoreError{err}
 	}
-	v, out, err := w.mount(ctx, tape.ReadWrite, fills(settings, read.Total.Bytes-read.Done.Bytes))
+	v, out, err := w.mount(ctx, tape.ReadWrite, worktape.SpoolOptions(settings.Writing, read.Total.Bytes-read.Done.Bytes))
 	if v == nil {
 		return w.BelongsIn(out, w.Drive), false, err
 	}

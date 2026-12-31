@@ -15,7 +15,6 @@
 package drivecheck
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,6 +28,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
@@ -176,9 +176,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 }
 
 func read(raw json.RawMessage) (r Request, err error) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&r); err != nil {
+	if err := job.ReadParams(raw, &r); err != nil {
 		return r, fault.New(fault.BadRequest, "The check of a drive has the parameters drive, its serial number, and tapes, a list of numbers.")
 	}
 	if r.Drive == "" {
@@ -387,12 +385,12 @@ func (w *work) name(at int) error {
 func (w *work) keep(at int, t library.Tape, found sampled) error {
 	serial := w.run.Drive().Info().Serial
 	row := gen.SetDriveCheckParams{Drive: serial, VolumeUuid: t.UUID, CheckedAt: time.Now().Unix(), Files: int64(found.files), Unreadable: int64(found.unreadable)}
-	line := fmt.Sprintf("%s can be read: its index and %s.", t.ID, count(found.files))
+	line := fmt.Sprintf("%s can be read: its index and %s.", t.ID, words.Count(found.files, "file"))
 	switch {
 	case !found.opened:
 		line = fmt.Sprintf("LTFS cannot open %s in this drive.", t.ID)
 	case found.unreadable > 0:
-		line = fmt.Sprintf("%s cannot be read well: %d of %s did not come back as written.", t.ID, found.unreadable, count(found.files))
+		line = fmt.Sprintf("%s cannot be read well: %d of %s did not come back as written.", t.ID, found.unreadable, words.Count(found.files, "file"))
 	default:
 		row.Readable = 1
 	}
@@ -404,13 +402,6 @@ func (w *work) keep(at int, t library.Tape, found sampled) error {
 	}
 	w.Bus.Publish(events.DriveUpdated{Drive: serial})
 	return w.run.Log("%s", line)
-}
-
-func count(files int) string {
-	if files == 1 {
-		return "1 file"
-	}
-	return fmt.Sprintf("%d files", files)
 }
 
 // shown is how many of the tapes that are left have a place in the text next to the job.

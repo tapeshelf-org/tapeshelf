@@ -48,6 +48,23 @@ type Tx struct {
 // In returns the collections for the queries that store.WriteTx or ReadTx gives.
 func In(ctx context.Context, q *gen.Queries) Tx { return Tx{ctx, q} }
 
+// read runs f in a transaction that only reads, and write in one that writes.
+func read[T any](ctx context.Context, c *Catalog, f func(Tx) (T, error)) (result T, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		result, err = f(In(ctx, q))
+		return err
+	})
+	return result, err
+}
+
+func write[T any](ctx context.Context, c *Catalog, f func(Tx) (T, error)) (result T, err error) {
+	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
+		result, err = f(In(ctx, q))
+		return err
+	})
+	return result, err
+}
+
 // Collections returns all collections, the oldest first.
 func (t Tx) Collections() ([]Collection, error) {
 	rows, err := t.q.ListCollections(t.ctx)
@@ -191,12 +208,8 @@ func (t Tx) SetPatterns(patterns []string) error {
 }
 
 // FilesOnTapes is Tx.FilesOnTapes in a transaction of its own.
-func (c *Catalog) FilesOnTapes(ctx context.Context) (files map[int64]int64, err error) {
-	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
-		files, err = In(ctx, q).FilesOnTapes()
-		return err
-	})
-	return files, err
+func (c *Catalog) FilesOnTapes(ctx context.Context) (map[int64]int64, error) {
+	return read(ctx, c, Tx.FilesOnTapes)
 }
 
 // FilesOnTapes returns how many files are on each tape, by its number in the
@@ -245,11 +258,8 @@ func (t Tx) FolderTree(collection int64, path string) ([]Folder, error) {
 // FolderTotals returns the totals of a folder of a collection. They are 0 if the
 // collection never had a file there.
 func (t Tx) FolderTotals(collection int64, path string) (Totals, error) {
-	dir, err := findDir(t.ctx, t.q, collection, path)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return Totals{}, err
-	}
-	return toFolder(dir, path).Totals, nil
+	folder, err := t.FolderAt(collection, path)
+	return folder.Totals, err
 }
 
 // atOnce is how many rows a statement with a list of ids gets.
@@ -412,21 +422,13 @@ func (c *Catalog) SlugsOf(ctx context.Context, ids map[int64]bool) (slugs []stri
 }
 
 // AddCollection stores a collection in a transaction of its own. See Tx.Add.
-func (c *Catalog) AddCollection(ctx context.Context, col Collection) (id int64, err error) {
-	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
-		id, err = In(ctx, q).Add(col)
-		return err
-	})
-	return id, err
+func (c *Catalog) AddCollection(ctx context.Context, col Collection) (int64, error) {
+	return write(ctx, c, func(t Tx) (int64, error) { return t.Add(col) })
 }
 
 // AddSource adds a folder to a collection in a transaction of its own.
-func (c *Catalog) AddSource(ctx context.Context, collection int64, path string, includeSubfolders bool) (id int64, err error) {
-	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
-		id, err = In(ctx, q).AddSource(collection, path, includeSubfolders)
-		return err
-	})
-	return id, err
+func (c *Catalog) AddSource(ctx context.Context, collection int64, path string, includeSubfolders bool) (int64, error) {
+	return write(ctx, c, func(t Tx) (int64, error) { return t.AddSource(collection, path, includeSubfolders) })
 }
 
 // Accepted is a collection that came from a suggestion.

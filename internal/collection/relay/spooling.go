@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"sync/atomic"
 
-	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -22,11 +21,6 @@ type batch struct {
 	mark  tape.Mark
 	files []*File
 	last  func() (undo func()) // see record
-}
-
-// fills says what the spool has to know of the files that come. left is how much they are.
-func fills(s config.Settings, left int64) *tape.SpoolOptions {
-	return worktape.SpoolOptions(s.Writing, left)
 }
 
 // unrecorded says whether something was written that the catalog does not know.

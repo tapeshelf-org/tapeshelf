@@ -25,6 +25,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -135,7 +136,7 @@ func explained(err error) (string, error) {
 
 func filesView(q url.Values) routes.FilesView {
 	file, _ := strconv.ParseInt(q.Get("file"), 10, 64) // no file has the number 0
-	return routes.FilesView{Folder: pathOf(q.Get("folder")), Status: q.Get("status"), Open: q.Get("open"), File: file, Cursor: q.Get("cursor")}
+	return routes.FilesView{Folder: PathOf(q.Get("folder")), Status: q.Get("status"), Open: q.Get("open"), File: file, Cursor: q.Get("cursor")}
 }
 
 // argument is the address of a page without what is the same for all. The functions of the
@@ -313,10 +314,9 @@ func (h *Handler) one(ctx context.Context, arg string) (templ.Component, error) 
 			return nil, err
 		}
 		d.collection, _ = find(all, f.Collection)
-		if d.places, err = h.app.Places(ctx); err != nil {
-			return nil, err
-		}
-		if d.trips, err = h.app.Trips(ctx); err != nil {
+		d.places = fetch.Get(ctx, &err, h.app.Places)
+		d.trips = fetch.Get(ctx, &err, h.app.Trips)
+		if err != nil {
 			return nil, err
 		}
 		if f.File.Item != 0 {
@@ -337,7 +337,7 @@ func (h *Handler) one(ctx context.Context, arg string) (templ.Component, error) 
 // By tape.
 
 func tapeView(q url.Values) routes.TapeFilesView {
-	return routes.TapeFilesView{Folder: pathOf(q.Get("folder")), Order: q.Get("order"), Cursor: q.Get("cursor")}
+	return routes.TapeFilesView{Folder: PathOf(q.Get("folder")), Order: q.Get("order"), Cursor: q.Get("cursor")}
 }
 
 // Tape shows the tape of the address, or of the field "tape", or the first one.

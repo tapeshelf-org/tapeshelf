@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/a-h/templ"
 
@@ -363,7 +362,7 @@ func (vm *SettingsVM) copies(k known) {
 			}
 		}
 		for _, one := range protects {
-			if name := placeName(k.places, one.Place); !slices.Contains(at, name) {
+			if name := format.PlaceName(k.places, one.Place); !slices.Contains(at, name) {
 				at = append(at, name)
 			}
 		}
@@ -401,13 +400,6 @@ func (vm *SettingsVM) copies(k known) {
 	}
 }
 
-func placeName(places []library.Place, id string) string {
-	if i := slices.IndexFunc(places, func(p library.Place) bool { return p.ID == id }); i >= 0 {
-		return places[i].Name
-	}
-	return id
-}
-
 // next finds the label of the next tape.
 func (vm *SettingsVM) next(c collection.Collection) {
 	number := 1
@@ -441,11 +433,6 @@ func (vm *SettingsVM) linkTo(wrong problem) *ui.Link {
 
 func clashOf(fields []string) string {
 	return copy.CollectionSettingsClash(strings.Join(fields, ", "))
-}
-
-func savedAt(now time.Time) string {
-	_, clock, _ := strings.Cut(format.DateTime(now, now), ", ")
-	return copy.CollectionSettingsSaved(clock)
 }
 
 // CountsVM is what settings make of the files.

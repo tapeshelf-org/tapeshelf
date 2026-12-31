@@ -9,9 +9,6 @@ SELECT * FROM restore_files WHERE job = ? AND path = ?;
 -- name: GetRestoreFile :one
 SELECT * FROM restore_files WHERE job = ? AND n = ?;
 
--- name: ListRestoreFiles :many
-SELECT * FROM restore_files WHERE job = @job AND n > @after ORDER BY n LIMIT @count;
-
 -- Files in parts of which something is on the disk.
 -- name: ListRestoreParts :many
 SELECT * FROM restore_files WHERE job = ? AND done <> '' ORDER BY n;

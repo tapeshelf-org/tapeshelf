@@ -6,9 +6,9 @@ import (
 	"slices"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
-	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
@@ -119,13 +119,13 @@ func leaves(ctx context.Context, q *gen.Queries, tx *library.Tx, made library.Ta
 	switch {
 	case len(unknown) > 0 && !r.Unknown:
 		on = unknown
-		refused = fault.New(fault.Conflict, "%s can have files that the catalog does not know. The move leaves them behind, %s If you give up these files too, say so with give_up_unknown_files.", relay.Listed(on), help)
+		refused = fault.New(fault.Conflict, "%s can have files that the catalog does not know. The move leaves them behind, %s If you give up these files too, say so with give_up_unknown_files.", words.Listed(on), help)
 	case files == r.Left:
 		return nil
 	case files == 0:
 		refused = fault.New(fault.Conflict, "The move leaves no file behind now that the catalog knows. Look at the tapes again.")
 	default:
-		refused = fault.New(fault.Conflict, "%s only on %s. The move leaves that behind, %s Or say with left_behind_files that you know this number.", are(files), relay.Listed(on), help)
+		refused = fault.New(fault.Conflict, "%s only on %s. The move leaves that behind, %s Or say with left_behind_files that you know this number.", are(files), words.Listed(on), help)
 	}
 	refused.Details = map[string]any{"left_behind_files": files, "tapes": on}
 	return refused
@@ -183,7 +183,7 @@ func replacing(ctx context.Context, q *gen.Queries, tx *library.Tx, id int64) ([
 		}
 	}
 	if len(left) > 0 {
-		refused := fault.New(fault.Conflict, "What is on %s is on no new tape yet. Move the collection again: the next job brings only that.", relay.Listed(left))
+		refused := fault.New(fault.Conflict, "What is on %s is on no new tape yet. Move the collection again: the next job brings only that.", words.Listed(left))
 		refused.Details = map[string]any{"tapes": left}
 		return nil, refused
 	}
@@ -208,7 +208,7 @@ func hasAll(files catalog.Tx, by library.Tape, all []library.Tape) error {
 			return err
 		}
 		if n > 0 {
-			refused := fault.New(fault.Conflict, "%s has %s that %s does not have. Something was probably added after the tape was read. Mark %s as destroyed, and move the collection again.", old.ID, relay.Count(n, "file"), by.ID, by.ID)
+			refused := fault.New(fault.Conflict, "%s has %s that %s does not have. Something was probably added after the tape was read. Mark %s as destroyed, and move the collection again.", old.ID, words.Count(n, "file"), by.ID, by.ID)
 			refused.Details = map[string]any{"tapes": []string{old.ID}}
 			return refused
 		}

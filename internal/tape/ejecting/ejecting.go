@@ -140,45 +140,14 @@ func (e *Ejector) Wake() {
 
 // Run looks whenever something has changed, and when a tape is due. It returns soon after ctx
 // has ended.
-func (e *Ejector) Run(ctx context.Context) {
-	// Before the first look, so that nothing that happens after it is missed.
-	sub := e.Bus.Subscribe()
-	listening := make(chan struct{})
-	go func() {
-		defer close(listening)
-		e.listen(ctx, sub)
-	}()
-	defer func() { <-listening }()
-	for ctx.Err() == nil {
-		// This clock does not jump when the time of the computer is set.
-		timer := time.NewTimer(e.look(ctx))
-		select {
-		case <-ctx.Done():
-		case <-e.wake:
-		case <-timer.C:
-		}
-		timer.Stop()
-	}
-}
+func (e *Ejector) Run(ctx context.Context) { e.Bus.KeepLooking(ctx, e.wake, matters, e.look) }
 
-func (e *Ejector) listen(ctx context.Context, sub *events.Subscription) {
-	defer func() { sub.Close() }()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case m, open := <-sub.C:
-			if !open { // it was too slow, so it has missed something
-				sub = e.Bus.Subscribe()
-				e.Wake()
-				continue
-			}
-			switch m.Event.(type) {
-			case events.DriveUpdated, events.JobUpdated, events.QueueChanged, events.SetupUpdated:
-				e.Wake()
-			}
-		}
+func matters(e events.Event) bool {
+	switch e.(type) {
+	case events.DriveUpdated, events.JobUpdated, events.QueueChanged, events.SetupUpdated:
+		return true
 	}
+	return false
 }
 
 // after returns the setting, or 0 if nothing is ejected now.

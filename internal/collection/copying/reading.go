@@ -7,6 +7,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
@@ -98,9 +99,9 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 	if err := w.Save(nil); err != nil {
 		return job.Outcome{}, err
 	}
-	text := fmt.Sprintf("Everything on %s is in the staging folder: %s, %s.", w.r.Tape, relay.Count(w.c.Read.Done.Files, "file"), relay.Size(w.Files.Bytes))
+	text := fmt.Sprintf("Everything on %s is in the staging folder: %s, %s.", w.r.Tape, words.Count(w.c.Read.Done.Files, "file"), words.Size(w.Files.Bytes))
 	if w.c.Direct {
-		text = fmt.Sprintf("Everything on %s that %s does not have is in the staging folder: %s.", w.r.Tape, w.c.Tape, relay.Size(w.Files.Bytes))
+		text = fmt.Sprintf("Everything on %s that %s does not have is in the staging folder: %s.", w.r.Tape, w.c.Tape, words.Size(w.Files.Bytes))
 	}
 	w.Run.Detail(text)
 	if err := w.Tell("%s", text); err != nil {
@@ -118,7 +119,7 @@ func (w *work) lacks(missing int64) error {
 	if w.c.UUID != "" {
 		made = w.c.Tape + " is not complete and does not count. The next job for this copy goes on with it."
 	}
-	return relay.Failure(nil, "%s was not copied, because %s on it cannot be read, or not as it was written. A copy without them would not protect them. The page about %s lists them, and where else they are. %s", w.r.Tape, relay.Count(missing, "file"), w.r.Tape, made)
+	return relay.Failure(nil, "%s was not copied, because %s on it cannot be read, or not as it was written. A copy without them would not protect them. The page about %s lists them, and where else they are. %s", w.r.Tape, words.Count(missing, "file"), w.r.Tape, made)
 }
 
 // begin finds out which tape the job goes on with, or which number it has for a new one.

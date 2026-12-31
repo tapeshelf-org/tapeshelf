@@ -21,6 +21,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -100,15 +101,9 @@ func (h *ChangesHandler) numbers(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	waits, err := h.app.NotQueued(ctx)
-	if err != nil {
-		return nil, err
-	}
-	choices, err := h.app.ItemChoices(ctx)
-	if err != nil {
-		return nil, err
-	}
-	last, err := h.app.Scan(ctx)
+	waits := fetch.Get(ctx, &err, h.app.NotQueued)
+	choices := fetch.Get(ctx, &err, h.app.ItemChoices)
+	last := fetch.Get(ctx, &err, h.app.Scan)
 	if err != nil {
 		return nil, err
 	}

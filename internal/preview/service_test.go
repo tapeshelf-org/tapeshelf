@@ -1069,8 +1069,7 @@ func (r *rig) willWrite(job int64, paths ...string) int64 {
 		return errors.Join(err, q.DeleteJobItems(ctx, job))
 	}))
 	for n, path := range paths {
-		f, err := r.catalog.File(ctx, r.file(photos, path).ID)
-		must(r.t, err)
+		f := catalogtest.File(r.t, r.store, r.file(photos, path).ID)
 		must(r.t, r.store.WriteTx(ctx, func(q *gen.Queries) error {
 			return q.AddJobItem(ctx, gen.AddJobItemParams{Job: job, N: int64(n) + 1, Item: f.Item})
 		}))
@@ -1086,8 +1085,7 @@ func (r *rig) onTape(paths ...string) int64 {
 	tape := catalogtest.Tape(r.t, r.store, photos)
 	var written []catalog.Written
 	for i, path := range paths {
-		f, err := r.catalog.File(ctx, r.file(photos, path).ID)
-		must(r.t, err)
+		f := catalogtest.File(r.t, r.store, r.file(photos, path).ID)
 		written = append(written, catalog.Written{
 			Partition: "b", Block: int64(i), Size: f.Size, Content: &catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: *f.SHA256},
 		})

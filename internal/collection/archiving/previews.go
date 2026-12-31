@@ -10,6 +10,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
@@ -83,7 +84,7 @@ func (w *work) waitForPreviews(ctx context.Context) (out job.Outcome, ready bool
 			break
 		}
 		w.run.Detail(fmt.Sprintf("Waiting for the previews of %s, which go on the tape too. The job goes on without them in %s at the latest.",
-			count(missing, "photo"), count(max(int64(rest.Round(time.Minute)/time.Minute), 1), "minute")))
+			words.Count(missing, "photo"), words.Count(max(int64(rest.Round(time.Minute)/time.Minute), 1), "minute")))
 		if w.run.PauseRequested() {
 			return job.Pause(), false, nil
 		}
@@ -95,7 +96,7 @@ func (w *work) waitForPreviews(ctx context.Context) (out job.Outcome, ready bool
 	}
 	w.c.Previewed = true
 	if missing, err = w.Previews.Missing(ctx, c.ID); err == nil && missing > 0 {
-		err = w.log("%s of %s have no preview yet. The job goes on without them.", count(missing, "photo"), c.Name)
+		err = w.log("%s of %s have no preview yet. The job goes on without them.", words.Count(missing, "photo"), c.Name)
 	}
 	if err != nil && ctx.Err() == nil {
 		w.Log.WarnContext(ctx, "cannot say which previews are missing", "job", w.run.ID, "err", err)
@@ -130,9 +131,9 @@ func (w *work) logPreviews(p *ontape.PhotoCount) error {
 	}
 	without := p.Files - p.Previews
 	if without == 0 {
-		return w.log("The page /_tapeshelf/index.html on %s shows %s.", w.c.Tape, count(p.Files, "photo"))
+		return w.log("The page /_tapeshelf/index.html on %s shows %s.", w.c.Tape, words.Count(p.Files, "photo"))
 	}
-	return w.log("The page /_tapeshelf/index.html on %s shows %s, %d of them without a preview.", w.c.Tape, count(p.Files, "photo"), without)
+	return w.log("The page /_tapeshelf/index.html on %s shows %s, %d of them without a preview.", w.c.Tape, words.Count(p.Files, "photo"), without)
 }
 
 // recordPreviews lets tapeshelf delete the previews in some zip files, which are on the tape

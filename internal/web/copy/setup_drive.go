@@ -50,7 +50,7 @@ func SetupComputerDrives(names []string) string {
 	if len(names) == 1 {
 		return "Its tape drive is " + names[0] + "."
 	}
-	return "Its tape drives are " + ElsewhereJoin(names) + "."
+	return "Its tape drives are " + and(names) + "."
 }
 
 // SetupDriveGoneWith is a drive whose computer is not connected.

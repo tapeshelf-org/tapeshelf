@@ -758,7 +758,7 @@ func (t *Tx) changed(row *gen.Tape) {
 		}
 	}
 	if row.VolumeUuid != nil {
-		add(&t.changedTapes, id(row.Prefix, row.Number, row.Digits))
+		add(&t.changedTapes, number(row))
 	}
 	add(&t.changedCollections, t.slug(t.volume(row.VolumeID).CollectionID))
 }
@@ -766,7 +766,7 @@ func (t *Tx) changed(row *gen.Tape) {
 func (t *Tx) view(row *gen.Tape) Tape {
 	v := t.volume(row.VolumeID)
 	result := Tape{
-		ID: id(row.Prefix, row.Number, row.Digits), Row: row.ID, Generation: tape.Generation(row.Generation), Cartridge: row.Cartridge,
+		ID: number(row), Row: row.ID, Generation: tape.Generation(row.Generation), Cartridge: row.Cartridge,
 		Collection: t.slug(v.CollectionID), Volume: int(v.Number), Copy: int(row.Copy), Name: t.nameOf(row),
 		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil, Suspect: row.SuspectAt != nil, Leaving: row.Leaving == 1, WasDamaged: row.WasDamaged == 1,
 		Place: t.at(row), PlacedAt: moment(row.PlacedAt),
@@ -794,13 +794,13 @@ func (t *Tx) view(row *gen.Tape) Tape {
 		result.UUID, result.FormattedAt, result.Unlisted = *row.VolumeUuid, *moment(row.FormattedAt), t.isUnlisted(row)
 	}
 	if first := t.row(row.Chain); first != nil {
-		result.Chain = id(first.Prefix, first.Number, first.Digits)
+		result.Chain = number(first)
 	}
 	if other := t.row(row.Replaces); other != nil {
-		result.Replaces = id(other.Prefix, other.Number, other.Digits)
+		result.Replaces = number(other)
 	}
 	if other := t.row(row.ReplacedBy); other != nil {
-		result.ReplacedBy = id(other.Prefix, other.Number, other.Digits)
+		result.ReplacedBy = number(other)
 	}
 	if other := t.row(row.PartOf); other != nil {
 		result.PartOf, result.PartOfIs = number(other), Condition(other.Condition)

@@ -47,7 +47,6 @@ Requests, each for one page of 100 entries or one lookup, the slowest of up to 2
 | a filter: only on tape, in `projects` | 12 ms | 24 found in 20 pages |
 | the page Files (`Collections.Files`) of `games/retro/psx` | 3.8 ms | |
 | the same with the filter only on tape, in `photos` | 37 ms | the slowest request; 53 found in 7 pages |
-| where is this SHA-256 (`FindSHA256`), 1,001 hashes | 0.06 ms in the middle, 0.34 ms at most | |
 | a tape in the order of its places (`TapeEntries`) | 1.0 to 4.5 ms | |
 | all 505,708 paths of a tape, for its manifest (`TapePaths`) | 4.8 s | not a request of a page |
 | a search by a part of a name (`catalog.Tx.Search`), 25 texts | 0.2 to 15 ms; 3 ms for most | `d.ts 16 stream` is the slowest |

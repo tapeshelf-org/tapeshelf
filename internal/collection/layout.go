@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
@@ -96,7 +95,7 @@ func (l *Layout) LeftOutBy(folder string) string {
 
 // leftOutAt returns that exclusion or folder, or "".
 func (l *Layout) leftOutAt(folder string) string {
-	for path := folder; path != ""; path = path[:max(strings.LastIndexByte(path, '/'), 0)] {
+	for path := folder; path != ""; path = parent(path) {
 		if f := l.at(path); f != nil && (path == folder || f.IncludeSubfolders) {
 			return ""
 		}
@@ -110,7 +109,7 @@ func (l *Layout) leftOutAt(folder string) string {
 // Excluded says whether a folder is inside one that is left out on purpose, or is one: no
 // folder of a collection in between has it. Patterns of names do not count there.
 func (l *Layout) Excluded(folder string) bool {
-	for path := folder; path != ""; path = path[:max(strings.LastIndexByte(path, '/'), 0)] {
+	for path := folder; path != ""; path = parent(path) {
 		if f := l.at(path); f != nil && (path == folder || f.IncludeSubfolders) {
 			return false
 		}

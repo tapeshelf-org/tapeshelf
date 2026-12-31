@@ -29,6 +29,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/askbuffer"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -279,15 +280,9 @@ func (h *Handler) collections(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	waits, err := h.app.NotQueued(ctx)
-	if err != nil {
-		return nil, err
-	}
-	previews, err := h.app.PreviewProgress(ctx)
-	if err != nil {
-		return nil, err
-	}
-	last, err := h.app.Scan(ctx)
+	waits := fetch.Get(ctx, &err, h.app.NotQueued)
+	previews := fetch.Get(ctx, &err, h.app.PreviewProgress)
+	last := fetch.Get(ctx, &err, h.app.Scan)
 	if err != nil {
 		return nil, err
 	}

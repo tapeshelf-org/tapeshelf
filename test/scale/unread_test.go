@@ -21,7 +21,7 @@ import (
 func checkLeftUnreadable(t *testing.T, st *store.Store, h catalogtest.Household) {
 	t.Helper()
 	const limit = 100 * time.Millisecond // the other requests in TestCatalogOfFiveMillionFiles
-	ctx, cat := t.Context(), catalog.New(st)
+	ctx := t.Context()
 	must := func(err error) {
 		if err != nil {
 			t.Helper()
@@ -68,8 +68,7 @@ func checkLeftUnreadable(t *testing.T, st *store.Store, h catalogtest.Household)
 	bad, marked, page := map[int64][]int64{}, 0, paging.Request{Limit: paging.MaxLimit}
 	for _, want := range []int{1000, 10_000} {
 		for marked < want {
-			entries, err := cat.TapeEntries(ctx, other, page)
-			must(err)
+			entries := catalogtest.Read(t, st, func(tx catalog.Tx) (paging.Page[catalog.TapeEntry], error) { return tx.TapeEntries(other, "", page) })
 			for _, e := range entries.Items {
 				offset := int64(0)
 				if e.Location.Pack != 0 {

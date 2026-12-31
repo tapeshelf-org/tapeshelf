@@ -25,6 +25,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 )
@@ -280,11 +281,9 @@ type sheets struct {
 
 // load collects everything on the page that depends on the choice.
 func (h *Handler) load(ctx context.Context, c choice) (PageVM, error) {
-	tapes, err := h.app.Tapes(ctx)
-	if err != nil {
-		return PageVM{}, err
-	}
-	form, err := h.app.LabelCaseForm(ctx)
+	var err error
+	tapes := fetch.Get(ctx, &err, h.app.Tapes)
+	form := fetch.Get(ctx, &err, h.app.LabelCaseForm)
 	if err != nil {
 		return PageVM{}, err
 	}

@@ -199,11 +199,11 @@ func (t *Tx) Reserve(job int64, target Target) (Tape, error) {
 	}
 	copy := int64(target.Copy)
 	if row := t.making(v.ID, copy); row != nil {
-		return Tape{}, fault.New(fault.Conflict, "%s is already being made as copy %d of %s.", id(row.Prefix, row.Number, row.Digits), copy, t.name(v))
+		return Tape{}, fault.New(fault.Conflict, "%s is already being made as copy %d of %s.", number(row), copy, t.name(v))
 	}
 	old := t.current(v.ID, copy)
 	if old != nil && !target.Instead {
-		return Tape{}, fault.New(fault.Conflict, "%s is already copy %d of %s.", id(old.Prefix, old.Number, old.Digits), copy, t.name(v))
+		return Tape{}, fault.New(fault.Conflict, "%s is already copy %d of %s.", number(old), copy, t.name(v))
 	}
 	if old == nil {
 		old = t.missing(v.ID, copy)
@@ -284,7 +284,7 @@ func (t *Tx) Begin(job int64, loaded tape.Tape) (Tape, error) {
 	}
 	// Somebody has erased a tape that the catalog still counts on.
 	if known := t.onCartridge(loaded.Cartridge); known != nil && exists(known) {
-		number := id(known.Prefix, known.Number, known.Digits)
+		number := number(known)
 		return Tape{}, fault.New(fault.Conflict, "This cartridge is %s, and the catalog still counts on it. If it was erased, mark %s as destroyed first.", number, number)
 	}
 	code, err := barcode(row.Prefix, row.Number, loaded.Generation, loaded.Variant)

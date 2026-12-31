@@ -14,6 +14,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape/ontapetest"
 	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
@@ -208,7 +209,7 @@ func (r *rig) check(tp *fake.Tape, want ...map[string]string) {
 
 func sizes(files map[string]string) (list []string) {
 	for _, name := range slices.Sorted(maps.Keys(files)) {
-		list = append(list, name+" "+size(int64(len(files[name]))))
+		list = append(list, name+" "+words.Size(int64(len(files[name]))))
 	}
 	return list
 }

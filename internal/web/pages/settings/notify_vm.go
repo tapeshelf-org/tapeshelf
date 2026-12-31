@@ -225,7 +225,7 @@ func PhoneTest(s config.NotificationSettings, last []notices.Last, fragment stri
 
 // newResult is for a test that has just ended.
 func newResult(r notify.Result, now time.Time) ResultVM {
-	return resultOf(r, timeOf(now), r.Detail)
+	return resultOf(r, format.Clock(now), r.Detail)
 }
 
 // newLast is for the message that a channel got last, which nobody has to have watched.

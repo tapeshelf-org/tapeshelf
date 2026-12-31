@@ -23,7 +23,9 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -149,10 +151,9 @@ func (h *SettingsHandler) load(ctx context.Context, id string) (k known, err err
 		return k, err
 	}
 	k.collection, k.now = *c, h.now()
-	if k.all, err = h.app.Collections(ctx); err != nil {
-		return k, err
-	}
-	if k.places, err = h.app.Places(ctx); err != nil {
+	k.all = fetch.Get(ctx, &err, h.app.Collections)
+	k.places = fetch.Get(ctx, &err, h.app.Places)
+	if err != nil {
 		return k, err
 	}
 	said, err := h.app.Summary(ctx, id)
@@ -316,7 +317,7 @@ func (h *SettingsHandler) saved(w http.ResponseWriter, r *http.Request, s submit
 	case err == nil && typed.Has(fieldNoExporter):
 		said = copy.ExporterRemoved
 	case err == nil:
-		typed, said = nil, savedAt(h.now())
+		typed, said = nil, copy.CollectionSettingsSaved(format.Clock(h.now()))
 	case ok:
 		wrong = of
 	case app.IsStale(err) && len(changed) > 0:

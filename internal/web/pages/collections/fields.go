@@ -2,6 +2,7 @@ package collections
 
 import (
 	"cmp"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -183,9 +184,7 @@ func valuesOf(s collection.Settings) url.Values {
 // defaults are the fields of a new collection, for all kinds.
 func defaults() url.Values {
 	v := valuesOf(app.DefaultSettings(collection.Photos))
-	for field, value := range valuesOf(app.DefaultSettings(collection.Snapshot)) {
-		v[field] = value
-	}
+	maps.Copy(v, valuesOf(app.DefaultSettings(collection.Snapshot)))
 	v.Set(fieldKind, string(collection.Archive))
 	v.Set(fieldCopies, "1")
 	return v

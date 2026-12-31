@@ -89,12 +89,8 @@ type PackMember struct {
 // catalog did not know. It goes into the history, before the current one. But if
 // the size and the time are those that the catalog has, the tape has what the file
 // is now, and the hash in the catalog is out of date: no scan would ever see that.
-func (c *Catalog) RecordWritten(ctx context.Context, tape, job int64, at time.Time, written []Written) (ids []int64, err error) {
-	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
-		ids, err = In(ctx, q).RecordWritten(tape, job, at, written)
-		return err
-	})
-	return ids, err
+func (c *Catalog) RecordWritten(ctx context.Context, tape, job int64, at time.Time, written []Written) ([]int64, error) {
+	return write(ctx, c, func(t Tx) ([]int64, error) { return t.RecordWritten(tape, job, at, written) })
 }
 
 // RecordWritten is the method of Catalog in this transaction.

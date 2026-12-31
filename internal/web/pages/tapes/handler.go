@@ -28,6 +28,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -138,28 +139,15 @@ func (h *Handler) page(w http.ResponseWriter, r *http.Request, live *sse.Page, v
 // What the fragments load.
 
 func (h *Handler) load(ctx context.Context) (d data, err error) {
-	if d.tapes, err = h.app.Tapes(ctx); err != nil {
-		return d, err
-	}
-	if d.collections, err = h.app.Collections(ctx); err != nil {
-		return d, err
-	}
-	if d.places, err = h.app.Places(ctx); err != nil {
-		return d, err
-	}
-	if d.trips, err = h.app.Trips(ctx); err != nil {
-		return d, err
-	}
-	if d.contents, err = h.app.TapeContents(ctx); err != nil {
-		return d, err
-	}
-	if d.blank, err = h.app.BlankShelf(ctx); err != nil {
-		return d, err
-	}
-	if d.due, err = h.app.CopiesNotQueued(ctx); err != nil {
-		return d, err
-	}
-	if d.chains, err = h.app.ChainsNotQueued(ctx); err != nil {
+	d.tapes = fetch.Get(ctx, &err, h.app.Tapes)
+	d.collections = fetch.Get(ctx, &err, h.app.Collections)
+	d.places = fetch.Get(ctx, &err, h.app.Places)
+	d.trips = fetch.Get(ctx, &err, h.app.Trips)
+	d.contents = fetch.Get(ctx, &err, h.app.TapeContents)
+	d.blank = fetch.Get(ctx, &err, h.app.BlankShelf)
+	d.due = fetch.Get(ctx, &err, h.app.CopiesNotQueued)
+	d.chains = fetch.Get(ctx, &err, h.app.ChainsNotQueued)
+	if err != nil {
 		return d, err
 	}
 	d.drives = h.app.Drives()
@@ -167,11 +155,9 @@ func (h *Handler) load(ctx context.Context) (d data, err error) {
 }
 
 func (h *Handler) summary(ctx context.Context) (templ.Component, error) {
-	tapes, err := h.app.Tapes(ctx)
-	if err != nil {
-		return nil, err
-	}
-	all, err := h.app.Collections(ctx)
+	var err error
+	tapes := fetch.Get(ctx, &err, h.app.Tapes)
+	all := fetch.Get(ctx, &err, h.app.Collections)
 	if err != nil {
 		return nil, err
 	}

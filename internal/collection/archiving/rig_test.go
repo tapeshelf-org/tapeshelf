@@ -788,9 +788,7 @@ func (r *rig) waiting(slug string) (paths []string) {
 
 func (r *rig) entries(row int64) []catalog.TapeEntry {
 	r.t.Helper()
-	return catalogtest.All(r.t, 1000, func(p paging.Request) (paging.Page[catalog.TapeEntry], error) {
-		return r.catalog.TapeEntries(r.t.Context(), row, p)
-	})
+	return catalogtest.TapeEntries(r.t, r.store, row)
 }
 
 // onTape is what the comparison of a tape has found.

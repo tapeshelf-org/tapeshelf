@@ -2,35 +2,24 @@ package web
 
 import (
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
-	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/recovery"
 )
 
-// The real application can do everything on the pages about one tape.
-var (
-	_ recovery.App        = (*app.App)(nil)
-	_ recovery.CatalogApp = (*app.App)(nil)
-)
-
 func recoveryScreens(s *site) {
-	if a, ok := appFor[recovery.App](s); ok {
-		h := recovery.New(s.render, s.live, a, s.now)
-		s.mux.HandleFunc("GET /tapes/{id}/lost", access.Read, h.LostPage)
-		s.mux.HandleFunc("GET /tapes/{id}/lost/files", access.Read, h.Files)
-		s.mux.HandleFunc("POST /tapes/{id}/lost", access.Manage, h.Mark)
-		s.mux.HandleFunc("POST /tapes/{id}/found", access.Manage, h.Find)
-		s.mux.HandleFunc("POST /tapes/{id}/keep", access.Manage, h.Keep)
-		s.mux.HandleFunc("GET /tapes/{id}/unreadable", access.Read, h.Unreadable)
-		s.mux.HandleFunc("GET /tapes/{id}/missing", access.Read, h.Missing)
-		s.mux.HandleFunc("GET /tapes/{id}/rebuild", access.Read, h.RebuildPage)
-		s.mux.HandleFunc("POST /tapes/{id}/rebuild", access.Queue, h.Rebuild)
-	}
+	tape := recovery.New(s.render, s.live, s.app, s.now)
+	s.mux.HandleFunc("GET /tapes/{id}/lost", access.Read, tape.LostPage)
+	s.mux.HandleFunc("GET /tapes/{id}/lost/files", access.Read, tape.Files)
+	s.mux.HandleFunc("POST /tapes/{id}/lost", access.Manage, tape.Mark)
+	s.mux.HandleFunc("POST /tapes/{id}/found", access.Manage, tape.Find)
+	s.mux.HandleFunc("POST /tapes/{id}/keep", access.Manage, tape.Keep)
+	s.mux.HandleFunc("GET /tapes/{id}/unreadable", access.Read, tape.Unreadable)
+	s.mux.HandleFunc("GET /tapes/{id}/missing", access.Read, tape.Missing)
+	s.mux.HandleFunc("GET /tapes/{id}/rebuild", access.Read, tape.RebuildPage)
+	s.mux.HandleFunc("POST /tapes/{id}/rebuild", access.Queue, tape.Rebuild)
 
-	if a, ok := appFor[recovery.CatalogApp](s); ok {
-		h := recovery.NewCatalog(s.render, s.live, a, s.now)
-		s.mux.HandleFunc("GET /recovery", access.Read, h.Page)
-		s.mux.HandleFunc("POST /recovery/read-tape", access.Admin, h.ReadTape)
-		s.mux.HandleFunc("POST /recovery/skip-tape", access.Admin, h.SkipTape)
-		s.mux.HandleFunc("POST /recovery/start-fresh", access.Admin, h.StartFresh)
-	}
+	catalog := recovery.NewCatalog(s.render, s.live, s.app, s.now)
+	s.mux.HandleFunc("GET /recovery", access.Read, catalog.Page)
+	s.mux.HandleFunc("POST /recovery/read-tape", access.Admin, catalog.ReadTape)
+	s.mux.HandleFunc("POST /recovery/skip-tape", access.Admin, catalog.SkipTape)
+	s.mux.HandleFunc("POST /recovery/start-fresh", access.Admin, catalog.StartFresh)
 }

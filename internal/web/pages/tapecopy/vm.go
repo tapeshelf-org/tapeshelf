@@ -3,7 +3,6 @@ package tapecopy
 import (
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -119,10 +118,6 @@ func (d data) volume() string { return copy.TapesVolume(d.plan.From.Volumes()) }
 func countCopies(n int) string { return format.CountOf(n, "copy", "copies") }
 func countBlank(n int) string  { return format.CountOf(n, "blank tape", "blank tapes") }
 
-func join(parts ...string) string {
-	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " · ")
-}
-
 func newHead(d data) HeadVM {
 	t, items, state := d.plan.From, "", copy.CopyNeverChanges
 	if d.plan.Items > 0 {
@@ -136,7 +131,7 @@ func newHead(d data) HeadVM {
 	}
 	return HeadVM{sse.ID(headID, t.ID), ui.HeaderProps{
 		Back:  ui.Link{Label: copy.Tapes, Href: routes.TapesWith(routes.TapesView{Tape: t.ID})},
-		Title: copy.CopyTitle(t.Name), Sub: join(t.ID, format.Bytes(t.Usage.Used()), items, state),
+		Title: copy.CopyTitle(t.Name), Sub: format.Dots(t.ID, format.Bytes(t.Usage.Used()), items, state),
 	}}
 }
 

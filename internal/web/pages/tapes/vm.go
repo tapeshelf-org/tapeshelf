@@ -184,14 +184,7 @@ func (d data) collection(id string) collection.Collection {
 	return collection.Collection{ID: id, Name: id, LabelName: id}
 }
 
-func (d data) place(id string) string {
-	for _, p := range d.places {
-		if p.ID == id {
-			return p.Name
-		}
-	}
-	return id
-}
+func (d data) place(id string) string { return format.PlaceName(d.places, id) }
 
 // away is the place where copies go if the collection has none for them.
 func (d data) away() string {
@@ -377,10 +370,6 @@ func (d data) dueCopy(collection string, volume, number int) *app.CopyDue {
 	return nil
 }
 
-func join(parts ...string) string {
-	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " · ")
-}
-
 func countTapes(n int) string   { return format.CountOf(n, "tape", "tapes") }
 func countBlank(n int) string   { return format.CountOf(n, "blank tape", "blank tapes") }
 func countCopies(n int) string  { return format.CountOf(n, "copy", "copies") }
@@ -481,7 +470,7 @@ func newSummary(d data) SummaryVM {
 	if gone > 0 {
 		parts = append(parts, copy.TapesNotCounted(format.Count(gone)))
 	}
-	return SummaryVM{join(parts...) + ". " + copy.TapesNumberNote}
+	return SummaryVM{format.Dots(parts...) + ". " + copy.TapesNumberNote}
 }
 
 // The filter.
@@ -643,7 +632,7 @@ func newRow(d data, t library.Tape, v routes.TapesView, now time.Time) RowVM {
 func snapshotsOn(t library.Tape, contents app.TapeContents) string {
 	all := format.CountOf(contents.Snapshots, "snapshot", "snapshots")
 	if t.Chain != "" && t.Chain != t.ID {
-		all = join(all, copy.ChainOf(t.Chain))
+		all = format.Dots(all, copy.ChainOf(t.Chain))
 	}
 	return all
 }
@@ -718,7 +707,7 @@ func newPanel(d data, id string, now time.Time) PanelVM {
 	if contents.Files > 0 {
 		files = countFiles(contents.Files)
 	}
-	vm.Status = join(status(t).Text, format.Bytes(t.Usage.Used()), cmp.Or(items, files), d.where(t))
+	vm.Status = format.Dots(status(t).Text, format.Bytes(t.Usage.Used()), cmp.Or(items, files), d.where(t))
 	if original := d.original(t); t.Copy > 1 && original != "" {
 		vm.CopyOf = append(vm.CopyOf, ui.Link{Label: copy.TapesCopyNumber(strconv.Itoa(t.Copy)) + " " + copy.TapesCopyOf(original), Href: show(original)})
 	}
@@ -1052,7 +1041,7 @@ func newFacts(d data, t library.Tape, now time.Time) []FactVM {
 		at := 1 + slices.IndexFunc(chain, func(other library.Tape) bool { return other.ID == t.ID })
 		facts = append(facts, FactVM{Label: copy.TapeChain, Text: copy.TapeInChain(format.Count(at), format.Count(len(chain)))})
 		if len(contents.Needs) > 0 {
-			facts = append(facts, FactVM{Label: copy.TapeNeeds, Text: copy.ElsewhereJoin(contents.Needs)})
+			facts = append(facts, FactVM{Label: copy.TapeNeeds, Text: copy.And(contents.Needs...)})
 		}
 		if len(contents.NeededBy) > 0 {
 			facts = append(facts, FactVM{Label: copy.TapeNeededBy, Text: copy.TapeNeededByNote(contents.NeededBy)})

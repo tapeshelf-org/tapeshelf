@@ -6,6 +6,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/plan"
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
@@ -73,9 +74,9 @@ func (w *work) passesOver(ctx context.Context, planned *collection.Planned, next
 			}
 			continue
 		}
-		text := fmt.Sprintf("%s is empty and has room for only %s, so nothing of what waits in %s fits on it.", number, size(max(v.Free-v.Keeps, 0)), planned.Collection.Name)
+		text := fmt.Sprintf("%s is empty and has room for only %s, so nothing of what waits in %s fits on it.", number, words.Size(max(v.Free-v.Keeps, 0)), planned.Collection.Name)
 		if v.Capacity < next.Capacity {
-			text += fmt.Sprintf(" A new tape should hold %s.", size(next.Capacity))
+			text += fmt.Sprintf(" A new tape should hold %s.", words.Size(next.Capacity))
 		}
 		text += " The job can go on with another blank tape, and " + number + " gets what fits later."
 		if !w.p.snapshot {

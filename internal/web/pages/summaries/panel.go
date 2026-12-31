@@ -20,6 +20,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/files"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
@@ -178,10 +179,9 @@ func (h *Handler) side(ctx context.Context, ask asked) (*SideVM, error) {
 		return nil, err
 	}
 	d := panelData{ask: ask, entry: e, picks: picks}
-	if d.places, err = h.app.Places(ctx); err != nil {
-		return nil, err
-	}
-	if d.trips, err = h.app.Trips(ctx); err != nil {
+	d.places = fetch.Get(ctx, &err, h.app.Places)
+	d.trips = fetch.Get(ctx, &err, h.app.Trips)
+	if err != nil {
 		return nil, err
 	}
 	vm.Selected = copy.PhotosNoSelection
@@ -196,9 +196,9 @@ func (h *Handler) side(ctx context.Context, ask asked) (*SideVM, error) {
 		vm.Picked = newPicked(d, reading)
 	}
 	if vm.Picked != nil {
-		vm.Name, vm.Selected = "summary-selected", join(vm.Picked.Title, vm.Picked.Size)
+		vm.Name, vm.Selected = "summary-selected", format.Dots(vm.Picked.Title, vm.Picked.Size)
 		for _, t := range vm.Picked.Tapes {
-			vm.Selected = join(vm.Selected, t.Tape)
+			vm.Selected = format.Dots(vm.Selected, t.Tape)
 		}
 	}
 	if e != nil {
@@ -268,7 +268,7 @@ func newPicked(d panelData, reading *restoring.Reading) *PickedVM {
 		}
 	}
 	if reading.Rest.Files > 0 {
-		vm.Notes = append(vm.Notes, copy.FilesOnlyDamagedSome(files.And(reading.Rest.Damaged())))
+		vm.Notes = append(vm.Notes, copy.FilesOnlyDamagedSome(copy.And(reading.Rest.Damaged()...)))
 	}
 	if none > 0 {
 		vm.Notes = append(vm.Notes, copy.SummaryCannotNow(format.Count(none), none == 1))
@@ -297,9 +297,9 @@ func newPanel(d panelData) *PanelVM {
 	e := d.entry
 	s := e.Entry
 	vm := &PanelVM{Entry: s.Path, Title: s.Title, Description: s.Description, Tags: s.Tags, Path: s.Path, Letter: letter(s.Title)}
-	vm.Sub = join(s.Subtitle, year(s.Year))
+	vm.Sub = format.Dots(s.Subtitle, year(s.Year))
 	if len(e.Versions) == 0 {
-		vm.Sub = join(vm.Sub, s.Edition)
+		vm.Sub = format.Dots(vm.Sub, s.Edition)
 		vm.Tick = d.tick(e.EntryFiles)
 	}
 	if e.PictureTag != "" {
@@ -496,15 +496,15 @@ func newEntryTape(d panelData, t collection.Held) EntryTapeVM {
 		is, _ := whereIs(t.Tape, d.places, d.trips)
 		at = strings.TrimPrefix(is, "is ")
 	case !t.Counts:
-		at = join(copy.FilesUnreadable, at)
+		at = format.Dots(copy.FilesUnreadable, at)
 	case slices.Contains(e.CannotRead, t.Tape.ID):
 		at = copy.RestoreCannotRead
 	case slices.Contains(e.InDrive, t.Tape.ID):
 		at = copy.RestoreInDrive
 	}
-	vm.Text = join(name, at)
+	vm.Text = format.Dots(name, at)
 	if t.Counts && t.Bytes < e.Files.Bytes {
-		vm.Text = join(vm.Text, copy.FilesPart(format.Bytes(t.Bytes)))
+		vm.Text = format.Dots(vm.Text, copy.FilesPart(format.Bytes(t.Bytes)))
 	}
 	return vm
 }
@@ -579,8 +579,4 @@ func letter(title string) string {
 		}
 	}
 	return ""
-}
-
-func join(parts ...string) string {
-	return strings.Join(slices.DeleteFunc(parts, func(part string) bool { return part == "" }), " · ")
 }

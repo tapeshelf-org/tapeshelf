@@ -307,3 +307,45 @@ func All[T any](t testing.TB, limit int, list func(paging.Request) (paging.Page[
 		request.Cursor = page.Next
 	}
 }
+
+// Read returns what do returns in a transaction that reads.
+func Read[T any](t testing.TB, st *store.Store, do func(catalog.Tx) (T, error)) (result T) {
+	t.Helper()
+	ctx := t.Context()
+	if err := st.ReadTx(ctx, func(q *gen.Queries) (err error) {
+		result, err = do(catalog.In(ctx, q))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+// File returns a file with all its versions.
+func File(t testing.TB, st *store.Store, id int64) catalog.File {
+	t.Helper()
+	return Read(t, st, func(tx catalog.Tx) (catalog.File, error) { return tx.FileByID(id) })
+}
+
+// TapeEntries returns everything that was written to a tape, in the order of its place there.
+func TapeEntries(t testing.TB, st *store.Store, tape int64) []catalog.TapeEntry {
+	t.Helper()
+	return All(t, 1000, func(p paging.Request) (paging.Page[catalog.TapeEntry], error) {
+		return Read(t, st, func(tx catalog.Tx) (paging.Page[catalog.TapeEntry], error) { return tx.TapeEntries(tape, "", p) }), nil
+	})
+}
+
+// WaitingItems returns the numbers of the items of a collection with files that wait for a tape.
+func WaitingItems(t testing.TB, st *store.Store, collection int64) (ids []int64) {
+	t.Helper()
+	const limit = 1000
+	for after := int64(0); ; after = ids[len(ids)-1] {
+		items := Read(t, st, func(tx catalog.Tx) ([]catalog.ItemToPlan, error) { return tx.ItemsToPlan(collection, after, limit) })
+		for _, i := range items {
+			ids = append(ids, i.ID)
+		}
+		if len(items) < limit {
+			return ids
+		}
+	}
+}

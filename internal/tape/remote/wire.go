@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
@@ -197,13 +196,7 @@ func (e *agentError) Unwrap() []error { return e.is }
 
 // fit makes a text short and valid.
 func fit(text string, most int) string {
-	if len(text) > most {
-		for most > 0 && !utf8.RuneStart(text[most]) {
-			most--
-		}
-		text = text[:most]
-	}
-	return strings.ToValidUTF8(text, "\uFFFD")
+	return strings.ToValidUTF8(tape.Cut(text, most), "\uFFFD")
 }
 
 // What the calls need.

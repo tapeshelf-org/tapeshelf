@@ -122,7 +122,7 @@ func FillHousehold(t testing.TB, st *store.Store, n int) Household {
 		return *Hash(fmt.Sprintf("%s\x00%d", f.Path, f.N))
 	}
 	writers := map[string]*writer{}
-	items := map[string][]catalog.Item{}
+	items := map[string][]int64{}
 	for _, kind := range households {
 		w := newWriter(t, st, h.Collections[kind.slug], max(n/10, 5000), hash)
 		items[kind.slug] = w.writeWaiting()
@@ -143,10 +143,12 @@ func FillHousehold(t testing.TB, st *store.Store, n int) Household {
 		collection := h.Collections[kind.slug]
 		var changed, moved []catalog.Found
 		var gone []int64
-		for i, item := range items[kind.slug] {
+		for i, id := range items[kind.slug] {
 			if i%40 != 7 && i%60 != 13 && i%80 != 29 {
 				continue
 			}
+			item, err := c.Item(ctx, id)
+			must(err)
 			files := All(t, 1000, func(page paging.Request) (paging.Page[catalog.File], error) {
 				return c.ItemFiles(ctx, item.ID, page)
 			})
@@ -223,9 +225,9 @@ func newWriter(t testing.TB, st *store.Store, collection int64, perTape int, has
 	return &writer{t: t, st: st, collection: collection, perTape: perTape, hash: hash, at: Now, copies: map[int64][]catalog.Written{}}
 }
 
-// writeWaiting writes the files of the items that wait, which no tape has, and returns these
-// items.
-func (w *writer) writeWaiting() []catalog.Item {
+// writeWaiting writes the files of the items that wait, which no tape has, and returns the
+// numbers of these items.
+func (w *writer) writeWaiting() []int64 {
 	t := w.t
 	t.Helper()
 	ctx, c := t.Context(), catalog.New(w.st)
@@ -261,14 +263,12 @@ func (w *writer) writeWaiting() []catalog.Item {
 		}
 		onTape = nil
 	}
-	items := All(t, 1000, func(page paging.Request) (paging.Page[catalog.Item], error) {
-		return c.WaitingItems(ctx, w.collection, page)
-	})
+	items := WaitingItems(t, w.st, w.collection)
 	for _, item := range items {
 		content := slices.DeleteFunc(All(t, 1000, func(page paging.Request) (paging.Page[catalog.File], error) {
-			return c.ItemFiles(ctx, item.ID, page)
+			return c.ItemFiles(ctx, item, page)
 		}), func(f catalog.File) bool { return len(f.Locations) > 0 })
-		entries := pack(item.ID, content, w.hash)
+		entries := pack(item, content, w.hash)
 		for i := range entries {
 			entries[i].Partition, entries[i].Block = "b", w.block
 			w.block += 1 + entries[i].Size/(512<<10)

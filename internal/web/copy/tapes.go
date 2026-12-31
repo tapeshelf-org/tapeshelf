@@ -345,7 +345,7 @@ const (
 
 func TapeInChain(place, tapes string) string { return "tape " + place + " of " + tapes }
 
-func TapeNeededByNote(tapes []string) string { return "the snapshots on " + ElsewhereJoin(tapes) }
+func TapeNeededByNote(tapes []string) string { return "the snapshots on " + and(tapes) }
 
 // TapeNext is the volume after the one on the tape.
 func TapeNext(volume, tape string) string { return volume + " queued as " + tape }

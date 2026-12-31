@@ -58,7 +58,6 @@
 package restoring
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -230,9 +229,7 @@ func (k *Kind) pipeline(serial string) *pipeline.Pipeline {
 const maxSelected = 10000
 
 func read(raw json.RawMessage) (r Request, err error) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&r); err != nil {
+	if err := job.ReadParams(raw, &r); err != nil {
 		return r, fault.New(fault.BadRequest, "A restore has the parameters files, a list of objects with id and version, items, a list of numbers, folders, a list of objects with collection, path and only, photos, a list of objects with collection, first_month, last_month, tape and except, as_of, to, on_conflict and allow_damaged_tapes.")
 	}
 	r.OnConflict = cmp.Or(r.OnConflict, storage.Rename)

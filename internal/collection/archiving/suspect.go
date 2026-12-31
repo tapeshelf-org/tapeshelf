@@ -8,6 +8,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
@@ -80,7 +81,7 @@ func (w *work) relist(ctx context.Context, v *mounted) error {
 		}
 	}
 	if len(ids) > 0 {
-		if err := w.log("%s of %s will be written to it once more.", count(len(ids), "file"), w.c.Tape); err != nil {
+		if err := w.log("%s of %s will be written to it once more.", words.Count(len(ids), "file"), w.c.Tape); err != nil {
 			return err
 		}
 	}
@@ -138,7 +139,7 @@ func (w *work) failed() problem.New {
 	var safe string
 	switch {
 	case w.c.Read != (job.Amount{}) || w.c.Partly > 0:
-		safe = "What was read back is fine: " + size(facts.Bytes) + " of this job."
+		safe = "What was read back is fine: " + words.Size(facts.Bytes) + " of this job."
 	case w.c.New:
 		safe = "Nothing on it counts as archived."
 	default:
@@ -197,7 +198,7 @@ func (w *work) finishWithout() (job.Outcome, error) {
 		if left == 1 {
 			them = "It goes"
 		}
-		if err := w.log("Finished without %s of %d that could not be reached. %s on waiting.", count(left, "item"), w.c.Items, them); err != nil {
+		if err := w.log("Finished without %s of %d that could not be reached. %s on waiting.", words.Count(left, "item"), w.c.Items, them); err != nil {
 			return job.Outcome{}, err
 		}
 	}

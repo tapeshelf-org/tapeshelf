@@ -691,7 +691,6 @@ const (
 	SettingsPreviewsNone   = "none yet"
 	SettingsPreviewsTotal  = "Total"
 	SettingsPreviewsIn     = " in "
-	SettingsPreviewsFile   = "previews.db"
 	SettingsPreviewsOff    = "no previews · "
 	SettingsPreviewsKinds  = "Only collections of the kind Photos have previews. Every tape keeps its own previews, whatever is kept here."
 	SettingsPreviewsNobody = "None of your collections has previews."

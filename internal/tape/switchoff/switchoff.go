@@ -150,45 +150,14 @@ func (s *Switcher) Wake() {
 
 // Run looks whenever something has changed, and when the time of a computer has come. It returns
 // soon after ctx has ended.
-func (s *Switcher) Run(ctx context.Context) {
-	// Before the first look, so that nothing that happens after it is missed.
-	sub := s.Bus.Subscribe()
-	listening := make(chan struct{})
-	go func() {
-		defer close(listening)
-		s.listen(ctx, sub)
-	}()
-	defer func() { <-listening }()
-	for ctx.Err() == nil {
-		// This clock does not jump when the time of the computer is set.
-		timer := time.NewTimer(s.look(ctx))
-		select {
-		case <-ctx.Done():
-		case <-s.wake:
-		case <-timer.C:
-		}
-		timer.Stop()
-	}
-}
+func (s *Switcher) Run(ctx context.Context) { s.Bus.KeepLooking(ctx, s.wake, matters, s.look) }
 
-func (s *Switcher) listen(ctx context.Context, sub *events.Subscription) {
-	defer func() { sub.Close() }()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case m, open := <-sub.C:
-			if !open { // it was too slow, so it has missed something
-				sub = s.Bus.Subscribe()
-				s.Wake()
-				continue
-			}
-			switch m.Event.(type) {
-			case events.DriveUpdated, events.JobUpdated, events.QueueChanged, events.ScanProgress, events.ScanDone, events.SettingsUpdated, events.SetupUpdated:
-				s.Wake()
-			}
-		}
+func matters(e events.Event) bool {
+	switch e.(type) {
+	case events.DriveUpdated, events.JobUpdated, events.QueueChanged, events.ScanProgress, events.ScanDone, events.SettingsUpdated, events.SetupUpdated:
+		return true
 	}
+	return false
 }
 
 // look looks at all computers, switches off those whose time has come, and returns when to look again.

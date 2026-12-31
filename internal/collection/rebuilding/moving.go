@@ -16,6 +16,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
@@ -169,7 +170,7 @@ func (t *MovedTo) old() string {
 	for i, f := range t.From {
 		all[i] = f.Tape
 	}
-	return relay.Listed(all)
+	return words.Listed(all)
 }
 
 // Moved returns how far a job is, or nil if it has not begun.
@@ -514,7 +515,7 @@ func (k *Mover) design(ctx context.Context, w *work, collection string) error {
 		return err
 	}
 	for _, t := range m.Tapes {
-		if err := w.Tell("%s goes on a tape of its own, from %s: %s.", t.Name, t.old(), relay.Size(t.Bytes)); err != nil {
+		if err := w.Tell("%s goes on a tape of its own, from %s: %s.", t.Name, t.old(), words.Size(t.Bytes)); err != nil {
 			return err
 		}
 	}
@@ -534,7 +535,7 @@ func volumes(all []int) string {
 	for i, n := range all {
 		text[i] = fmt.Sprintf("Vol. %d", n)
 	}
-	return relay.Listed(text)
+	return words.Listed(text)
 }
 
 // begin gets a number for the present new tape.
@@ -623,7 +624,7 @@ func (w *work) round(ctx context.Context) error {
 			return err
 		}
 		if n := m.now().from().Older.Files; n > 0 {
-			err := w.Tell("%s that other copies of the volume have %s not on %s, as far as the catalog knows. The job brings what it finds of that too.", relay.Count(n, "file"), isAre(n), old.ID)
+			err := w.Tell("%s that other copies of the volume have %s not on %s, as far as the catalog knows. The job brings what it finds of that too.", words.Count(n, "file"), isAre(n), old.ID)
 			if err != nil {
 				return err
 			}
@@ -683,9 +684,6 @@ func (w *work) cameFrom(t, old library.Tape) *int64 {
 	return &f.FromOthers
 }
 
-// ejectFrom is Eject for one of the drives of the job.
-func (w *work) ejectFrom(drive tape.Drive, uuid string) error { return relay.EjectFrom(drive, uuid) }
-
 // source is the drive that reads old tapes.
 func (w *work) source() tape.Drive {
 	if w.c.Move != nil && w.c.Move.Both && w.Run.Second() != nil {
@@ -728,7 +726,7 @@ func (w *work) straight(ctx context.Context) (job.Outcome, error) {
 	if missing.Files == 0 {
 		return w.nextRound(ctx)
 	}
-	if err := w.Tell("%s of %s did not come from there, so the job looks elsewhere.", relay.Count(missing.Files, "file"), old.ID); err != nil {
+	if err := w.Tell("%s of %s did not come from there, so the job looks elsewhere.", words.Count(missing.Files, "file"), old.ID); err != nil {
 		return job.Outcome{}, err
 	}
 	return job.End(w.c.moveSteps()...), nil
@@ -860,7 +858,7 @@ func (w *work) nextRound(ctx context.Context) (job.Outcome, error) {
 	if err := w.Tell("%s", f.says(w.c.State.Tape)); err != nil {
 		return job.Outcome{}, err
 	}
-	if err := w.ejectFrom(w.source(), old.UUID); err != nil {
+	if err := relay.EjectFrom(w.source(), old.UUID); err != nil {
 		return job.Outcome{}, w.ofSource(err)
 	}
 	w.aim()
@@ -982,25 +980,25 @@ func (p *prober) Tells() bool { return false }
 // says tells what came of an old tape.
 func (f *MovedFrom) says(to string) string {
 	if f.FromNAS == 0 && f.FromOthers == 0 && f.Missing == 0 {
-		return fmt.Sprintf("Everything on %s is on %s: %s.", f.Tape, to, relay.Count(f.Files, "file"))
+		return fmt.Sprintf("Everything on %s is on %s: %s.", f.Tape, to, words.Count(f.Files, "file"))
 	}
 	if f.Missing == f.Files {
 		return fmt.Sprintf("Nothing that is on %s could be read now. %s", f.Tape, lost{elsewhere: f.Away, on: f.AwayOn, nowhere: f.Missing - f.Away})
 	}
 	var parts []string
 	if f.FromNAS > 0 {
-		parts = append(parts, fmt.Sprintf("%s came from the NAS.", relay.Count(f.FromNAS, "file")))
+		parts = append(parts, fmt.Sprintf("%s came from the NAS.", words.Count(f.FromNAS, "file")))
 	}
 	if f.FromOthers > 0 {
-		parts = append(parts, fmt.Sprintf("%s came from %s.", relay.Count(f.FromOthers, "file"), relay.Listed(f.Others)))
+		parts = append(parts, fmt.Sprintf("%s came from %s.", words.Count(f.FromOthers, "file"), words.Listed(f.Others)))
 	}
 	if f.Away > 0 {
-		parts = append(parts, fmt.Sprintf("%s missing and still only on %s.", are(f.Away), relay.Listed(f.AwayOn)))
+		parts = append(parts, fmt.Sprintf("%s missing and still only on %s.", are(f.Away), words.Listed(f.AwayOn)))
 	}
 	if n := f.Missing - f.Away; n > 0 {
 		parts = append(parts, fmt.Sprintf("%s missing, because nobody has the content any more.", are(n)))
 	}
-	return fmt.Sprintf("%s of %s are on %s. %s", relay.Count(f.Files-f.Missing, "file"), f.Tape, to, strings.Join(parts, " "))
+	return fmt.Sprintf("%s of %s are on %s. %s", words.Count(f.Files-f.Missing, "file"), f.Tape, to, strings.Join(parts, " "))
 }
 
 // close is the step finalize. It begins the next new tape if there is one.

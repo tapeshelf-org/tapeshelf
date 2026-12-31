@@ -101,7 +101,7 @@ func TestNobodyNeedsATape(t *testing.T) {
 	mux.HandleFunc("POST /tapes/{id}/give-up", h.GiveUp)
 	mux.HandleFunc("GET /events", live.Events)
 	mux.HandleFunc("GET /frag/{name}", live.ServeFragment)
-	mux.Handle("/", web.DemoRoutes(log, web.Demo{App: a.App, Now: now, Refusal: fixture.Refused()}))
+	mux.Handle("/", web.DemoRoutes(log, web.Demo{App: a.App, Now: now}))
 	server := serve(t, behindGate(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Tapeshelf", "1") // without it, app.js takes this for a proxy
 		mux.ServeHTTP(w, r)

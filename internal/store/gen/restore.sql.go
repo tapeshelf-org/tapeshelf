@@ -193,48 +193,6 @@ func (q *Queries) GetRestoreFile(ctx context.Context, arg GetRestoreFileParams) 
 	return i, err
 }
 
-const listRestoreFiles = `-- name: ListRestoreFiles :many
-SELECT job, n, path, file_id, version, sha256, failed, done FROM restore_files WHERE job = ?1 AND n > ?2 ORDER BY n LIMIT ?3
-`
-
-type ListRestoreFilesParams struct {
-	Job   int64
-	After int64
-	Count int64
-}
-
-func (q *Queries) ListRestoreFiles(ctx context.Context, arg ListRestoreFilesParams) ([]RestoreFile, error) {
-	rows, err := q.db.QueryContext(ctx, listRestoreFiles, arg.Job, arg.After, arg.Count)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []RestoreFile
-	for rows.Next() {
-		var i RestoreFile
-		if err := rows.Scan(
-			&i.Job,
-			&i.N,
-			&i.Path,
-			&i.FileID,
-			&i.Version,
-			&i.Sha256,
-			&i.Failed,
-			&i.Done,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listRestoreFilesOn = `-- name: ListRestoreFilesOn :many
 SELECT f.job, f.n, f.path, f.file_id, f.version, f.sha256, f.failed, f.done FROM restore_files f
 WHERE f.job = ?1 AND f.n > ?2 AND EXISTS (SELECT 1 FROM restore_reads r WHERE r.job = f.job AND r.n = f.n AND r.tape_id = ?3)

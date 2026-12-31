@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"cmp"
 	"slices"
 	"time"
 )
@@ -19,8 +18,7 @@ const (
 	Left NASStatus = "left"
 )
 
-// nasStatuses has the statuses by their number in the table files. The query ListFilesWithContent
-// names each number.
+// nasStatuses has the statuses by their number in the table files.
 var nasStatuses = []NASStatus{Present, Deleted, Moved, Left}
 
 // TapeStatus says how safe the current content of a file is.
@@ -224,15 +222,4 @@ func Copies(size int64, locations []Location) int {
 		}
 	}
 	return fewest
-}
-
-// InTapeOrder compares the places of two locations on the same tape, so that a
-// job which reads in this order never winds back.
-func InTapeOrder(a, b Location) int {
-	return cmp.Or(
-		cmp.Compare(a.Partition, b.Partition),
-		cmp.Compare(a.Block, b.Block),
-		cmp.Compare(a.TapeFile, b.TapeFile),
-		cmp.Compare(a.Offset, b.Offset),
-	)
 }

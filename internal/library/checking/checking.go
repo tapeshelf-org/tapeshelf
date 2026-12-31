@@ -38,7 +38,6 @@
 package checking
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -115,9 +114,7 @@ func (k *Kind) pipeline(serial string) *pipeline.Pipeline {
 }
 
 func read(raw json.RawMessage) (r Request, err error) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&r); err != nil {
+	if err := job.ReadParams(raw, &r); err != nil {
 		return r, fault.New(fault.BadRequest, "A check has the parameter tape, the number of a tape.")
 	}
 	if r.Tape == "" {

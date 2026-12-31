@@ -23,6 +23,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
@@ -77,11 +78,8 @@ func NewFirstTape(rd render.Renderer, live *sse.Live, a FirstTapeApp, now func()
 			if vm.Over {
 				return show(vm), nil
 			}
-			all, err := h.app.Collections(ctx)
-			if err != nil {
-				return nil, err
-			}
-			status, err := h.app.Scan(ctx)
+			all := fetch.Get(ctx, &err, h.app.Collections)
+			status := fetch.Get(ctx, &err, h.app.Scan)
 			if err != nil {
 				return nil, err
 			}
@@ -290,7 +288,7 @@ func newPlanned(f app.FirstTape, there settings.ComputerStates, now time.Time) F
 		vm.Box, vm.State, vm.Tone, vm.How = ui.BoxWarn, copy.FirstTapeNoDrive, ui.Warn, copy.FirstTapeNoDriveHow
 		vm.Link = ui.Link{Label: copy.FirstTapeSeeDrive, Href: routes.Setup()}
 		if names := there.WithoutDrive(); len(names) > 0 {
-			vm.How = copy.FirstTapeNoDriveIn(copy.SetupDriveNoneIn(copy.ElsewhereJoin(names), len(names) > 1))
+			vm.How = copy.FirstTapeNoDriveIn(copy.SetupDriveNoneIn(copy.And(names...), len(names) > 1))
 		}
 	} else {
 		// Without something to write, there is no job that could ask.

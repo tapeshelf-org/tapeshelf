@@ -117,8 +117,7 @@ func TestFiles(t *testing.T) {
 			tapeRow = one.Row
 			return err
 		}))
-		readme, err := s.catalog.File(t.Context(), s.files["games/Żubr/readme"])
-		w.must(err)
+		readme := catalogtest.File(t, w.store, s.files["games/Żubr/readme"])
 		item = readme.Item
 		s.block++
 		written := time.Now().UTC().Truncate(time.Second)
@@ -229,8 +228,7 @@ func TestFiles(t *testing.T) {
 		changed := readme.ModTime.Add(time.Hour).UTC().Format(time.RFC3339)
 		w.want(200, fmt.Sprintf(`{"id":%d,"collection":"ps5","path":"%s/games/Żubr","status":"waiting","files":2,"size_bytes":22,"waiting_files":1,"waiting_bytes":16,"later_files":0,"later_bytes":0,"gone_files":1,"choice":"now","changed_at":%q,"volume":1,`+
 			`"on_tapes":[{"tape":"T001","copy_number":1,"condition":"ok","files":3,"size_bytes":14}]}`, item, w.storage, changed), "GET", fmt.Sprint("/api/v1/items/", item), "")
-		lone, err := s.catalog.File(t.Context(), s.files["games/moved.zip"])
-		w.must(err)
+		lone := catalogtest.File(t, w.store, s.files["games/moved.zip"])
 		w.want(200, fmt.Sprintf(`{"id":%d,"collection":"ps5","path":"%s/games/moved.zip","status":"on_tape","files":1,"size_bytes":4,"waiting_files":0,"waiting_bytes":0,"later_files":0,"later_bytes":0,"gone_files":0,`+
 			`"choice":null,"changed_at":%q,"volume":1,"on_tapes":[{"tape":"T001","copy_number":1,"condition":"ok","files":1,"size_bytes":4}]}`, lone.Item, w.storage, changed), "GET", fmt.Sprint("/api/v1/items/", lone.Item), "")
 

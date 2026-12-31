@@ -19,6 +19,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 )
@@ -73,10 +74,8 @@ func (h *Handler) load(ctx context.Context, id string) (d data, err error) {
 	if d.plan, err = h.app.TapeCopyPlan(ctx, id); err != nil {
 		return d, err
 	}
-	if d.places, err = h.app.Places(ctx); err != nil {
-		return d, err
-	}
-	all, err := h.app.Collections(ctx)
+	d.places = fetch.Get(ctx, &err, h.app.Places)
+	all := fetch.Get(ctx, &err, h.app.Collections)
 	if err != nil {
 		return d, err
 	}

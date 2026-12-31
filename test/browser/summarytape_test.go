@@ -64,7 +64,7 @@ func TestTheSummaryOfATape(t *testing.T) {
 	mux.HandleFunc("GET /collections/{id}/summary", h.Page)
 	mux.HandleFunc("GET /collections/{id}/summary/view/{key}/{path...}", h.File)
 	mux.HandleFunc("GET /events", live.Events)
-	mux.Handle("/", web.DemoRoutes(log, web.Demo{App: a.App, Now: now, Refusal: fixture.Refused()}))
+	mux.Handle("/", web.DemoRoutes(log, web.Demo{App: a.App, Now: now}))
 	server := serve(t, behindGate(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Tapeshelf", "1") // without it, app.js takes this for a proxy
 		mux.ServeHTTP(w, r)

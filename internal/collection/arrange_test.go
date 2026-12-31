@@ -16,7 +16,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
-	pages "github.com/tapeshelf-org/tapeshelf/internal/paging"
 )
 
 // record does what a scan does with the files that it finds, each with 10 bytes, and with
@@ -76,9 +75,9 @@ func (l *library) files(id string) map[string]catalog.File {
 		for _, f := range catalogtest.All(l.t, 100, func(p paging) (files, error) { return l.catalog.Files(l.t.Context(), folder, p) }) {
 			all[f.Path] = f
 		}
-		for _, sub := range catalogtest.All(l.t, 100, func(p paging) (pages.Page[catalog.Folder], error) {
-			return l.catalog.Subfolders(l.t.Context(), folder, p)
-		}) {
+		inside, err := l.catalog.KnownFolders(l.t.Context(), folder)
+		l.must(err)
+		for _, sub := range inside {
 			visit(sub.ID)
 		}
 	}

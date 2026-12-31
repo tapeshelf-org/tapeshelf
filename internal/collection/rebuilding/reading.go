@@ -13,6 +13,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/pack"
@@ -241,7 +242,7 @@ func (w *work) rest(ctx context.Context, old library.Tape) (job.Outcome, bool, e
 			return out, false, err
 		}
 	}
-	return job.Outcome{}, true, w.ejectFrom(w.source(), old.UUID)
+	return job.Outcome{}, true, relay.EjectFrom(w.source(), old.UUID)
 }
 
 func (w *work) missingOn(ctx context.Context, old library.Tape) (map[int64]int64, error) {
@@ -277,7 +278,7 @@ func (w *work) tapes(ctx context.Context, old library.Tape) (job.Outcome, bool, 
 		if err := w.storeRead(nil); err != nil {
 			return job.Outcome{}, false, err
 		}
-		if err := w.ejectFrom(w.source(), next.UUID); err != nil {
+		if err := relay.EjectFrom(w.source(), next.UUID); err != nil {
 			return job.Outcome{}, false, err
 		}
 		if err := w.Run.SetTapes(w.Tapes()...); err != nil {
@@ -538,7 +539,7 @@ func (w *work) from(ctx context.Context, t, old library.Tape) (out job.Outcome, 
 			})
 		})
 		if err == nil {
-			err = w.Tell("%s on %s could not be read, or not as it was written. So it should be checked as a whole.", relay.Count(wrong, "file"), t.ID)
+			err = w.Tell("%s on %s could not be read, or not as it was written. So it should be checked as a whole.", words.Count(wrong, "file"), t.ID)
 		}
 	}
 	return job.Outcome{}, err == nil, err
@@ -588,7 +589,7 @@ func (r *reader) all(ctx context.Context) (out job.Outcome, done bool, err error
 				return out, false, errors.Join(err, r.store(ctx))
 			}
 			if r.inRow >= maxInRow {
-				if err := r.Tell("%s in a row on %s could not be read, so the job does without the rest of that tape.", relay.Count(r.inRow, "file"), r.t.ID); err != nil {
+				if err := r.Tell("%s in a row on %s could not be read, so the job does without the rest of that tape.", words.Count(r.inRow, "file"), r.t.ID); err != nil {
 					return out, false, err
 				}
 				return out, true, r.store(ctx)
@@ -890,7 +891,7 @@ func (w *work) staged(ctx context.Context, old library.Tape) (job.Outcome, error
 	if err := w.storeRead(nil); err != nil {
 		return job.Outcome{}, err
 	}
-	text := fmt.Sprintf("Everything that could be found is in the staging folder: %s. %s", relay.Size(w.Files.Bytes), nobody)
+	text := fmt.Sprintf("Everything that could be found is in the staging folder: %s. %s", words.Size(w.Files.Bytes), nobody)
 	w.Run.Detail(text)
 	return job.End(), w.Tell("%s", text)
 }

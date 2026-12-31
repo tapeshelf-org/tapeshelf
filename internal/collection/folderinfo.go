@@ -203,7 +203,7 @@ func (s *state) measure(info *FolderInfo, path string, owner int64, stats map[st
 		info.Amount, info.Details, info.ScannedAt = &f.Amount, &f.FolderDetails, &f.ScannedAt
 		return nil
 	}
-	amounts, err := s.tx.FolderAmounts(above(path), owner)
+	amounts, err := s.tx.FolderAmounts(parent(path), owner)
 	if err != nil {
 		return err
 	}

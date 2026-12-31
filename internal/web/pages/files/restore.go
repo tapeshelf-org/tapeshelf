@@ -29,6 +29,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -148,7 +149,7 @@ func (r request) listKey() string {
 
 func readRequest(q url.Values) request {
 	r := request{RestoreView: routes.RestoreView{
-		Text: strings.TrimSpace(q.Get("q")), Collection: q.Get("collection"), Include: q.Get("include"), Path: pathOf(q.Get("path")), Tape: q.Get("tape"),
+		Text: strings.TrimSpace(q.Get("q")), Collection: q.Get("collection"), Include: q.Get("include"), Path: PathOf(q.Get("path")), Tape: q.Get("tape"),
 		AsOf: q.Get("as_of"), Only: q.Get("only"), To: strings.TrimSuffix(q.Get("to"), "/"), Other: strings.TrimSpace(q.Get("other")), Files: q["file"], Items: q["item"], Folders: q["folder"], Photos: q["photos"], Versions: q.Get("versions"),
 	}, at: q.Get("select")}
 	if r.Path != "" {
@@ -166,7 +167,7 @@ func readRequest(q url.Values) request {
 	// Nobody should get back another state than the one in which they have selected something.
 	r.turns = !r.opens && q.Get(fieldThen) != r.AsOf
 	if q.Has(fieldOpen) {
-		r.Path, r.moves = asked(cleaned(pathOf(q.Get(fieldOpen)))), true
+		r.Path, r.moves = asked(cleaned(PathOf(q.Get(fieldOpen)))), true
 	}
 	if q.Has(fieldAnytape) {
 		r.Tape, r.moves = "", true
@@ -223,17 +224,17 @@ func (r *request) unique() {
 	}
 }
 
-// fieldPath is a path as the value of a field. A browser changes bytes there that are not
+// FieldPath is a path as the value of a field. A browser changes bytes there that are not
 // UTF-8, and line breaks. So such a path is encoded, and begins with "%" and not with "/".
-func fieldPath(path string) string {
+func FieldPath(path string) string {
 	if utf8.ValidString(path) && !strings.ContainsFunc(path, unicode.IsControl) {
 		return path
 	}
 	return "%" + url.QueryEscape(path)
 }
 
-// pathOf is the opposite of fieldPath. It takes a path from an address as it is.
-func pathOf(value string) string {
+// PathOf is the opposite of FieldPath. It takes a path from an address as it is.
+func PathOf(value string) string {
 	if encoded, ok := strings.CutPrefix(value, "%"); ok {
 		value, _ = url.QueryUnescape(encoded) // what cannot be read is no folder
 	}
@@ -243,7 +244,7 @@ func pathOf(value string) string {
 // selectFolder is a folder of a collection in a routes.RestoreView, which is also the value of
 // a checkbox: "retro-games:/storage/games", or "retro-games%..." if the path is encoded.
 func selectFolder(collection, path string) string {
-	if value := fieldPath(path); strings.HasPrefix(value, "%") {
+	if value := FieldPath(path); strings.HasPrefix(value, "%") {
 		return collection + value
 	}
 	return collection + ":" + path
@@ -261,7 +262,7 @@ func folderValue(f collection.SelectedFolder) string {
 func selectedFolder(value string) (f collection.SelectedFolder) {
 	f.Collection = value
 	if i := strings.IndexAny(value, ":%"); i >= 0 {
-		f.Collection, f.Path = value[:i], pathOf(value[i:])
+		f.Collection, f.Path = value[:i], PathOf(value[i:])
 		if value[i] == ':' {
 			f.Path = value[i+1:]
 		}
@@ -427,10 +428,9 @@ type planData struct {
 // plan asks for the dry run. A restore that is refused has the reason, but not yet its tapes.
 func plan(ctx context.Context, a PlanApp, ask request) (d planData, err error) {
 	d.ask = ask
-	if d.places, err = a.Places(ctx); err != nil {
-		return d, err
-	}
-	if d.trips, err = a.Trips(ctx); err != nil {
+	d.places = fetch.Get(ctx, &err, a.Places)
+	d.trips = fetch.Get(ctx, &err, a.Trips)
+	if err != nil {
 		return d, err
 	}
 	restore := ask.job()
@@ -468,7 +468,7 @@ func damagedOf(f *fault.Error) []string {
 // its field.
 func refusal(f *fault.Error, folder string) string {
 	if tapes := damagedOf(f); len(tapes) > 0 {
-		return copy.RestoreDamagedNow(and(tapes), len(tapes) == 1)
+		return copy.RestoreDamagedNow(copy.And(tapes...), len(tapes) == 1)
 	}
 	if reason, ok := strings.CutPrefix(f.Message, "as_of "); ok && f.Details["field"] == "as_of" {
 		return copy.RestoreDate + " " + reason
@@ -577,13 +577,10 @@ func (h *RestoreHandler) load(ctx context.Context, ask request) (d restoreData, 
 	folders := h.app.RestoreFolders()
 	ask.chooses(folders)
 	d = restoreData{ask: ask, folders: folders}
-	if d.collections, err = h.app.Collections(ctx); err != nil {
-		return d, err
-	}
-	if d.places, err = h.app.Places(ctx); err != nil {
-		return d, err
-	}
-	if d.trips, err = h.app.Trips(ctx); err != nil {
+	d.collections = fetch.Get(ctx, &err, h.app.Collections)
+	d.places = fetch.Get(ctx, &err, h.app.Places)
+	d.trips = fetch.Get(ctx, &err, h.app.Trips)
+	if err != nil {
 		return d, err
 	}
 	if ask.at != "" {

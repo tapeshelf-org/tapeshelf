@@ -136,7 +136,7 @@ func newBuy(p app.FirstPlan) TaskVM {
 	if p.Spare() > 0 {
 		spare = format.Count(p.Spare())
 	}
-	buy.Text = join(buy.Text, copy.FirstDayBuyWhy(finish, spare))
+	buy.Text = format.Dots(buy.Text, copy.FirstDayBuyWhy(finish, spare))
 	return buy
 }
 
@@ -146,9 +146,9 @@ func newFirstStatus(p app.FirstPlan, collections int) StatusVM {
 	if p.Begun > 0 {
 		begun = copy.FirstDayInProgress(format.CountOf(p.Begun, "tape", "tapes"))
 	}
-	vm.Text = join(begun, format.CountOf(collections, "collection", "collections"))
+	vm.Text = format.Dots(begun, format.CountOf(collections, "collection", "collections"))
 	if n := p.Needed(); n > 0 {
-		vm.Text = join(vm.Text, copy.FirstDayPlan(format.CountOf(n, "tape", "tapes")))
+		vm.Text = format.Dots(vm.Text, copy.FirstDayPlan(format.CountOf(n, "tape", "tapes")))
 	}
 	return vm
 }
@@ -161,7 +161,7 @@ func newFirstTiles(o app.Overview) TilesVM {
 	}
 	write := ui.TileProps{
 		Label: copy.OverviewWaiting, Value: format.Bytes(p.Bytes()), Warn: true,
-		Note: join(format.CountOf(len(p.Order), "collection", "collections"), copy.FirstDayPlanned(format.CountOf(p.Needed(), "tape", "tapes"))),
+		Note: format.Dots(format.CountOf(len(p.Order), "collection", "collections"), copy.FirstDayPlanned(format.CountOf(p.Needed(), "tape", "tapes"))),
 	}
 	left := ui.TileProps{Label: copy.FirstDayLeft, Value: format.About(o.FirstDay.Left), Note: copy.FirstDayDaily(inDays(p.Needed()))}
 	const day = 24 * time.Hour
@@ -185,11 +185,11 @@ func newFirstTiles(o app.Overview) TilesVM {
 	}
 	switch {
 	case p.NotCounted:
-		blank.Note = join(copy.OverviewNobodyCounted, blank.Note)
+		blank.Note = format.Dots(copy.OverviewNobodyCounted, blank.Note)
 	case p.Begun > 0:
-		blank.Note = join(copy.FirstDayAfterThis(p.Begun == 1), blank.Note)
+		blank.Note = format.Dots(copy.FirstDayAfterThis(p.Begun == 1), blank.Note)
 	}
-	blank.Note = join(notCounted(p.Blank, p.InDrives), blank.Note)
+	blank.Note = format.Dots(notCounted(p.Blank, p.InDrives), blank.Note)
 	return TilesVM{[]ui.TileProps{onTape(o), write, left, blank}}
 }
 
@@ -232,7 +232,7 @@ func newFirstCollections(o app.Overview, d rowData) CollectionsVM {
 			number := numbers[volumeOf{r.Collection, n + 1}]
 			note := copy.FirstDayNumber(format.Count(number.place))
 			if number.next {
-				note, next = join(note, copy.FirstDayNext), true
+				note, next = format.Dots(note, copy.FirstDayNext), true
 			}
 			row.Volumes = append(row.Volumes, ui.VolumeProps{Title: copy.CollectionVolumeName(format.Count(n + 1)), State: ui.VolumePlanned, Note: note})
 		}
@@ -249,7 +249,7 @@ func newFirstCollections(o app.Overview, d rowData) CollectionsVM {
 			case next:
 				row.Note = copy.FirstDayWhenInserted
 			}
-			row.Note = join(row.Note, previewsNote(c, d.previews))
+			row.Note = format.Dots(row.Note, previewsNote(c, d.previews))
 		}
 		vm.Rows = append(vm.Rows, row)
 	}

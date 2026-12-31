@@ -114,12 +114,11 @@ func (p *program) wait() bool {
 
 // problem says why a program that ended by itself did not do its work.
 func (p *program) problem() string {
-	var exit *exec.ExitError
 	said := p.stderr.String()
 	if said != "" {
 		said = ": " + said
 	}
-	if errors.As(p.result, &exit) {
+	if exit, ok := errors.AsType[*exec.ExitError](p.result); ok {
 		if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
 			return fmt.Sprintf("%s crashed (%s)%s", p.name, status.Signal(), said)
 		}

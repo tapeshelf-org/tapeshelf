@@ -127,14 +127,12 @@ func FillPhotos(t testing.TB, st *store.Store, n int) PhotoLibrary {
 	}
 	result.Recording = time.Since(started)
 
-	items := All(t, 1000, func(page paging.Request) (paging.Page[catalog.Item], error) {
-		return c.WaitingItems(ctx, result.Collection, page)
-	})
+	items := WaitingItems(t, st, result.Collection)
 	perTape := max(n/5, 1000)
 	var block int64
 	for written, i := 0, 0; i < len(items); i++ {
 		files := All(t, 1000, func(page paging.Request) (paging.Page[catalog.File], error) {
-			return c.ItemFiles(ctx, items[i].ID, page)
+			return c.ItemFiles(ctx, items[i], page)
 		})
 		started := time.Now()
 		for part := range slices.Chunk(files, batch) {
@@ -158,7 +156,7 @@ func FillPhotos(t testing.TB, st *store.Store, n int) PhotoLibrary {
 			result.Tapes = append(result.Tapes, Tape(t, st, result.Collection))
 		}
 		started = time.Now()
-		entries := Pack(items[i].ID, files)
+		entries := Pack(items[i], files)
 		for e := range entries {
 			entries[e].Partition, entries[e].Block = "b", block
 			block++

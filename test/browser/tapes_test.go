@@ -123,7 +123,7 @@ func tapesSite(t *testing.T, around ...func(http.Handler) http.Handler) (string,
 	mux.HandleFunc("PATCH /tapes/{id}", h.Edit)
 	mux.HandleFunc("PUT /inventory/blank-tapes", setup.New(rd, live, a, now).SetBlankTapes)
 	mux.HandleFunc("GET /events", live.Events)
-	mux.Handle("/", web.DemoRoutes(log, web.Demo{App: a.App, Now: now, Refusal: fixture.Refused()}))
+	mux.Handle("/", web.DemoRoutes(log, web.Demo{App: a.App, Now: now}))
 	var site http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Tapeshelf", "1") // without it, app.js takes this for a proxy
 		mux.ServeHTTP(w, r)

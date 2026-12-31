@@ -174,11 +174,11 @@ func SnapshotsNeeds(always, sometimes []string) string {
 	case len(always)+len(sometimes) == 0:
 		return "needs no other tape"
 	case len(sometimes) == 0:
-		return "also needs " + ElsewhereJoin(always)
+		return "also needs " + and(always)
 	case len(always) == 0:
-		return "some also need " + ElsewhereJoin(sometimes)
+		return "some also need " + and(sometimes)
 	}
-	return "also needs " + ElsewhereJoin(always) + ", and some " + ElsewhereJoin(sometimes)
+	return "also needs " + and(always) + ", and some " + and(sometimes)
 }
 
 // SnapshotsAbout and SnapshotsMore are how many more snapshots there is room for.
@@ -202,7 +202,7 @@ func SnapshotsChainNoMore(tape string) string {
 	return "Nothing more is written to " + tape + ". For the next snapshot,"
 }
 func SnapshotsChainEnded(tapes []string) string {
-	return "This chain has ended, because nobody can rely on " + ElsewhereJoin(tapes) + ". For the next snapshot,"
+	return "This chain has ended, because nobody can rely on " + and(tapes) + ". For the next snapshot,"
 }
 
 // SnapshotsChainTooLong is for a number in the settings that is lower than when the chain got its tapes.
@@ -260,7 +260,7 @@ func SnapshotsRestoreMany(tapes string) string { return "Restore · insert " + t
 
 // SnapshotsNothingOn is about tapes of the chain that a restore does not need.
 func SnapshotsNothingOn(tapes []string) string {
-	return "Nothing in it is on " + ElsewhereJoin(tapes) + "."
+	return "Nothing in it is on " + and(tapes) + "."
 }
 
 // SnapshotsNearest says that there is no snapshot of the time in the address.

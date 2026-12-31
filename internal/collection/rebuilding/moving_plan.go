@@ -1,7 +1,6 @@
 package rebuilding
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -15,6 +14,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/plan"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
@@ -144,9 +144,9 @@ func (k *Mover) planMove(ctx context.Context, q *gen.Queries, slug string) (*Mov
 	for _, to := range p.Tapes {
 		if to.Bytes > room {
 			if only := p.older[to.Tapes[0].ID]; only.Files > 0 {
-				return refuse("%s and what only older copies of it have are %s together, and an %s tape has room for %s. A volume is always on one tape.", to.Tapes[0].ID, relay.Size(to.Bytes), p.Generation.Printed(), relay.Size(room))
+				return refuse("%s and what only older copies of it have are %s together, and an %s tape has room for %s. A volume is always on one tape.", to.Tapes[0].ID, words.Size(to.Bytes), p.Generation.Printed(), words.Size(room))
 			}
-			return refuse("%s has %s on it, and an %s tape has room for %s. A volume is always on one tape.", to.Tapes[0].ID, relay.Size(to.Bytes), p.Generation.Printed(), relay.Size(room))
+			return refuse("%s has %s on it, and an %s tape has room for %s. A volume is always on one tape.", to.Tapes[0].ID, words.Size(to.Bytes), p.Generation.Printed(), words.Size(room))
 		}
 		for _, t := range to.Tapes {
 			sum, err := files.SumToCheck(t.Row)
@@ -246,7 +246,7 @@ func (p *MovePlan) stay(files catalog.Tx, all []library.Tape, slug string) (says
 				return nil, err
 			}
 			if sum.Files > 0 {
-				says = append(says, fmt.Sprintf("%s has %s that the catalog does not have on %s, and a move does not bring them there. Keep %s and a drive that reads it. Or restore these files to the NAS, and then say that nobody needs %s any more, so that they wait for a tape.", old.ID, relay.Count(sum.Files, "file"), t.ID, old.ID, old.ID))
+				says = append(says, fmt.Sprintf("%s has %s that the catalog does not have on %s, and a move does not bring them there. Keep %s and a drive that reads it. Or restore these files to the NAS, and then say that nobody needs %s any more, so that they wait for a tape.", old.ID, words.Count(sum.Files, "file"), t.ID, old.ID, old.ID))
 			}
 		}
 	}
@@ -336,7 +336,7 @@ func (k *Mover) onlyThere(ctx context.Context, p *MovePlan) (refused, err error)
 				return nil, err
 			}
 			if missing > 0 {
-				return fault.New(fault.Conflict, "%s has %s that tapeshelf does not keep itself, so the new tape would not get them. Load them from %s first, on the page Photos.", t.ID, relay.Count(missing, "preview"), t.ID), nil
+				return fault.New(fault.Conflict, "%s has %s that tapeshelf does not keep itself, so the new tape would not get them. Load them from %s first, on the page Photos.", t.ID, words.Count(missing, "preview"), t.ID), nil
 			}
 		}
 	}
@@ -346,9 +346,7 @@ func (k *Mover) onlyThere(ctx context.Context, p *MovePlan) (refused, err error)
 // Describe implements job.Kind.
 func (k *Mover) Describe(ctx context.Context, raw json.RawMessage) (job.Description, error) {
 	var r MoveRequest
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&r); err != nil {
+	if err := job.ReadParams(raw, &r); err != nil {
 		return job.Description{}, fault.New(fault.BadRequest, "A move has the parameter collection, the id of a collection.")
 	}
 	if r.Collection == "" {
@@ -475,7 +473,7 @@ func (p *MovePlan) noRoom() error {
 	if p.HasRoom || p.Pair != nil {
 		return nil
 	}
-	f := fault.New(fault.Conflict, "With one drive, each old tape goes through the staging folder. For the largest one, with some room for other jobs, that needs %s, and it has %s free. Make room there, or give tapeshelf a larger one.", relay.Size(p.Needed), relay.Size(p.Free))
+	f := fault.New(fault.Conflict, "With one drive, each old tape goes through the staging folder. For the largest one, with some room for other jobs, that needs %s, and it has %s free. Make room there, or give tapeshelf a larger one.", words.Size(p.Needed), words.Size(p.Free))
 	f.Details = map[string]any{"needed_bytes": p.Needed, "free_bytes": p.Free}
 	return f
 }

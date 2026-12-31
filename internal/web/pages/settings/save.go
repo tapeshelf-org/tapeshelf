@@ -105,7 +105,7 @@ func (h *SaveHandler) Save(w http.ResponseWriter, r *http.Request) {
 		h.refused(w, r, form, before, err)
 		return
 	}
-	answer, err := form.answer(r.Context(), after, entry{saved: copy.SettingsSaved(timeOf(h.now()))})
+	answer, err := form.answer(r.Context(), after, entry{saved: copy.SettingsSaved(format.Clock(h.now()))})
 	if err != nil {
 		h.live.Answer(w, r, form.formID(), err)
 		return
@@ -246,10 +246,4 @@ func ticked(v url.Values, name string) (on, sent bool) {
 		return false, false
 	}
 	return all[len(all)-1] == "true", true
-}
-
-// timeOf is the time of something that has just happened: "21:02".
-func timeOf(now time.Time) string {
-	_, clock, _ := strings.Cut(format.DateTime(now, now), ", ")
-	return clock
 }

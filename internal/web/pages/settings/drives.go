@@ -25,6 +25,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -185,15 +186,9 @@ func (h *DrivesHandler) load(ctx context.Context, hub remote.HubState, list []dr
 	if err != nil {
 		return driveData{}, err
 	}
-	histories, err := h.app.DriveHistories(ctx)
-	if err != nil {
-		return driveData{}, err
-	}
-	tapes, err := h.app.Tapes(ctx)
-	if err != nil {
-		return driveData{}, err
-	}
-	work, err := h.app.DriveWork(ctx)
+	histories := fetch.Get(ctx, &err, h.app.DriveHistories)
+	tapes := fetch.Get(ctx, &err, h.app.Tapes)
+	work := fetch.Get(ctx, &err, h.app.DriveWork)
 	if err != nil {
 		return driveData{}, err
 	}

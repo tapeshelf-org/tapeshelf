@@ -59,7 +59,7 @@ func NewCard(id string, away app.Away, now time.Time) CardVM {
 	if away.Time > 0 {
 		takes = format.About(away.Time)
 	}
-	vm.Text = copy.ElsewhereWhere(copy.ElsewhereJoin(away.Computers), why, takes)
+	vm.Text = copy.ElsewhereWhere(copy.And(away.Computers...), why, takes)
 	return vm
 }
 

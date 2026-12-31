@@ -12,6 +12,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
@@ -30,11 +31,9 @@ type ScanApp interface {
 // tests.
 func AddScan(live *sse.Live, a ScanApp, now func() time.Time) {
 	live.Add(ScanID, access.Read, func(ctx context.Context) (templ.Component, error) {
-		status, err := a.Scan(ctx)
-		if err != nil {
-			return nil, err
-		}
-		all, err := a.Collections(ctx)
+		var err error
+		status := fetch.Get(ctx, &err, a.Scan)
+		all := fetch.Get(ctx, &err, a.Collections)
 		if err != nil {
 			return nil, err
 		}

@@ -91,17 +91,17 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 		case Standby:
 			is = "has not taken the place of the old tapes yet"
 		}
-		number := id(row.Prefix, row.Number, row.Digits)
+		number := number(row)
 		refused := fault.New(fault.Conflict, "%s %s, so it %s.", number, is, a.refused)
 		refused.Details = map[string]any{"state": string(t.state(row))}
 		return refused
 	}
 	if a.to == OK {
 		if row.MovedBy != nil {
-			return fault.New(fault.Conflict, "%s never took the place of the old tapes of its collection, so it %s.", id(row.Prefix, row.Number, row.Digits), a.refused)
+			return fault.New(fault.Conflict, "%s never took the place of the old tapes of its collection, so it %s.", number(row), a.refused)
 		}
 		if other := t.inPlaceOf(row); other != nil {
-			return fault.New(fault.Conflict, "%s is already copy %d of %s.", id(other.Prefix, other.Number, other.Digits), row.Copy, t.name(t.volume(row.VolumeID)))
+			return fault.New(fault.Conflict, "%s is already copy %d of %s.", number(other), row.Copy, t.name(t.volume(row.VolumeID)))
 		}
 	}
 	if a.to == Destroyed || a.to == Retired || a.to == Replaced {
@@ -137,7 +137,7 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 	if a.to != OK && a.to != Damaged {
 		// Whoever has lost a tape or does not need it any more cannot do anything about what
 		// its check has found.
-		if err := t.endProblem(id(row.Prefix, row.Number, row.Digits)); err != nil {
+		if err := t.endProblem(number(row)); err != nil {
 			return err
 		}
 	}
@@ -659,7 +659,7 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 		result.Broken = p.broken
 		for _, h := range p.holders {
 			row := h.row
-			result.Holders = append(result.Holders, Copy{Number: int(row.Copy), Tape: id(row.Prefix, row.Number, row.Digits), Place: t.at(row), State: CopyWritten})
+			result.Holders = append(result.Holders, Copy{Number: int(row.Copy), Tape: number(row), Place: t.at(row), State: CopyWritten})
 		}
 	}
 	for n := int64(1); n <= copies; n++ {
@@ -680,7 +680,7 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 			continue // no tape of this volume is ever made for it later
 		}
 		if row != nil {
-			one.Tape, one.Place = id(row.Prefix, row.Number, row.Digits), t.at(row)
+			one.Tape, one.Place = number(row), t.at(row)
 		}
 		if one.State != CopyLost && row != nil && row.VolumeUuid != nil && !t.complete(row) {
 			use := t.facts.inUse[one.Tape]

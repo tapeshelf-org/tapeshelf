@@ -310,7 +310,7 @@ func FitVolumeName(text string) string {
 		}
 		return r
 	}, text)
-	return strings.TrimSpace(cut(strings.TrimSpace(norm.NFC.String(text)), maxNameBytes))
+	return strings.TrimSpace(Cut(strings.TrimSpace(norm.NFC.String(text)), maxNameBytes))
 }
 
 // maxLabelBytes is the size of the attribute "user medium text label".
@@ -318,14 +318,15 @@ const maxLabelBytes = 160
 
 // FitLabel cuts a text to what fits into the chip of a cartridge, without
 // cutting a character in half.
-func FitLabel(text string) string { return cut(text, maxLabelBytes) }
+func FitLabel(text string) string { return Cut(text, maxLabelBytes) }
 
-func cut(text string, limit int) string {
+// Cut returns what of a text fits into a number of bytes, without cutting a character in half.
+func Cut(text string, limit int) string {
 	if len(text) <= limit {
 		return text
 	}
 	end := limit
-	for !utf8.RuneStart(text[end]) {
+	for end > 0 && !utf8.RuneStart(text[end]) {
 		end--
 	}
 	return text[:end]

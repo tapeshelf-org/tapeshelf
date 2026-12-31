@@ -1594,7 +1594,7 @@ As of December 31, 2026: 1597 decisions; 1573 with a test, 24 not testable here;
 
 | Decision | Proved by |
 | --- | --- |
-| `TAPESHELF_DEMO=1` serves every finished screen with sample data; each mockup has its page or a reason. | `internal/web/demo` `TestEveryScreenHasItsPage`, `TestScreensFollowTheDesign` |
+| `TAPESHELF_DEMO=1` serves every screen with sample data; each mockup has its page or a reason. | `internal/web/demo` `TestEveryScreenHasItsPage`, `TestScreensFollowTheDesign` |
 | The time of the demo is always Dec 18, 2026, 21:24. | `internal/web/demo` `TestJobs` (golden `test/golden/demo/jobs.html`) |
 | Everyday at `/demo/everyday/` is a library after one year, with job #57 writing to T008. | `internal/web/demo` `TestJobs`; `internal/app/fixture` `TestTotals` |
 | Fresh install: the setup is done and job #1 writes the first tape, which stops too often without `/staging`. | `internal/web/pages/overview` `TestPage` (golden `test/golden/pages/overview/page-fresh-install.html`); `internal/app/fixture` `TestTheFirstDayEnds` |

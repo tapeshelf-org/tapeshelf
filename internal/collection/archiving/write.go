@@ -20,6 +20,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/pack"
@@ -183,13 +184,13 @@ func (w *work) list(ctx context.Context, v *mounted) (again bool, err error) {
 		return false, err
 	}
 	if n := len(planned.Plan.TooLarge); n > 0 {
-		if err := w.log("%s of %s cannot be written, because no tape has room for it as a whole.", count(n, "item"), planned.Collection.Name); err != nil {
+		if err := w.log("%s of %s cannot be written, because no tape has room for it as a whole.", words.Count(n, "item"), planned.Collection.Name); err != nil {
 			return false, err
 		}
 	}
 	if len(items) == 0 && !toRead && len(planned.Plan.Volumes)+len(planned.Plan.TooLarge) > 0 {
 		// Otherwise it would look as if everything was done.
-		text := fmt.Sprintf("Nothing of what waits in %s fits on %s, which has room for %s.", planned.Collection.Name, w.c.Tape, size(usage.Free))
+		text := fmt.Sprintf("Nothing of what waits in %s fits on %s, which has room for %s.", planned.Collection.Name, w.c.Tape, words.Size(usage.Free))
 		files, err := w.Catalog.FilesOnTapes(ctx)
 		if err != nil {
 			return false, storeError{err}
@@ -488,7 +489,7 @@ func (t *writing) all(ctx context.Context) (job.Outcome, error) {
 			if left == 1 {
 				what = "It waits"
 			}
-			err = t.log("%s did not fit on %s any more. %s for the next tape.", count(left, "item"), t.c.Tape, what)
+			err = t.log("%s did not fit on %s any more. %s for the next tape.", words.Count(left, "item"), t.c.Tape, what)
 			t.c.Items = dropped - 1
 		}
 	}
@@ -914,7 +915,7 @@ func (w *work) takeOff(v tape.Volume, names []string) error {
 	for i, name := range names {
 		err := v.Remove(name)
 		if errors.Is(err, tape.ErrNoSpace) {
-			stay, what := count(len(names)-i, "file"), "stay on it and do not count"
+			stay, what := words.Count(len(names)-i, "file"), "stay on it and do not count"
 			if len(names)-i == 1 {
 				what = "stays on it and does not count"
 			}

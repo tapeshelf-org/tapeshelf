@@ -127,7 +127,7 @@ func textOf(t *testing.T, pages http.Handler, url, from, until string) string {
 }
 
 func pagesOf(a App) http.Handler {
-	return accesstest.As(accesstest.Owner, DemoRoutes(slog.New(slog.DiscardHandler), Demo{App: a, Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused()}))
+	return accesstest.As(accesstest.Owner, DemoRoutes(slog.New(slog.DiscardHandler), Demo{App: a, Now: func() time.Time { return fixture.Now }}))
 }
 
 // Every page that shows a volume says the same about its copies, and none counts one that is not

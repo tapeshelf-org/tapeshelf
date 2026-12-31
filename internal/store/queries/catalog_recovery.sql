@@ -23,9 +23,6 @@ DELETE FROM recovery_tapes WHERE volume_uuid = ?;
 -- name: ReopenSetup :exec
 UPDATE setup_state SET ended_at = NULL, tested_channel = '';
 
--- name: CountTapeFiles :one
-SELECT count(*) FROM tape_files WHERE tape_id = ?;
-
 -- Whether a tape has something at a place. Empty files have no place, so only the file
 -- tells them apart.
 -- name: FindRecorded :one

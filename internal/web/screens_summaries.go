@@ -2,18 +2,11 @@ package web
 
 import (
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
-	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/summaries"
 )
 
-var _ summaries.App = (*app.App)(nil)
-
 func summaryScreens(s *site) {
-	a, ok := appFor[summaries.App](s)
-	if !ok {
-		return
-	}
-	h := summaries.New(s.render, s.live, a, s.now)
+	h := summaries.New(s.render, s.live, s.app, s.now)
 	s.mux.HandleFunc("GET /collections/{id}/summary", access.Read, h.Page)
 	s.mux.HandleFunc("GET /collections/{id}/summary/entry", access.Read, h.Entry)
 	s.mux.HandleFunc("GET /collections/{id}/summary/pictures/{hash}", access.Read, h.Picture)

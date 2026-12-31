@@ -4,10 +4,9 @@ import "strings"
 
 // The pages about collections.
 const (
-	CollectionNew      = "New collection"
-	CollectionSettings = "Collection settings"
-	CollectionChoose   = "Choose items"
-	Changes            = "What changed"
+	CollectionNew    = "New collection"
+	CollectionChoose = "Choose items"
+	Changes          = "What changed"
 )
 
 // The list of collections.

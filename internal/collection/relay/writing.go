@@ -13,6 +13,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
@@ -39,7 +40,7 @@ func (w *Work) Format(ctx context.Context) (job.Outcome, error) {
 		return job.Outcome{}, Failure(nil, "%s", why)
 	}
 	if room := w.RoomOn(w.Drive.Info().Generation); w.Used > room {
-		return job.Outcome{}, Failure(nil, "%s has %s on it, and a tape that this drive writes has room for %s. All of it must go on one tape.", w.all(), Size(w.Used), Size(room))
+		return job.Outcome{}, Failure(nil, "%s has %s on it, and a tape that this drive writes has room for %s. All of it must go on one tape.", w.all(), words.Size(w.Used), words.Size(room))
 	}
 	in, out, err := w.Blank.Find(ctx, w.Run, w.next())
 	if in == nil {
@@ -49,7 +50,7 @@ func (w *Work) Format(ctx context.Context) (job.Outcome, error) {
 		return w.OnTape().Eject(why, in, w.next())
 	}
 	if room := w.capacityOf(in); w.Used > room {
-		return w.OnTape().Eject(fmt.Sprintf("The tape has room for %s, and %s has %s on it.", Size(room), w.all(), Size(w.Used)), in, w.next())
+		return w.OnTape().Eject(fmt.Sprintf("The tape has room for %s, and %s has %s on it.", words.Size(room), w.all(), words.Size(w.Used)), in, w.next())
 	}
 	// The number is stored before it is on a tape, so no other tape ever gets it.
 	var begun library.Tape
@@ -166,7 +167,7 @@ func (w *Work) Write(ctx context.Context) (out job.Outcome, err error) {
 	if err != nil {
 		return job.Outcome{}, err
 	}
-	v, out, err := w.mount(ctx, tape.ReadWrite, fills(s, left))
+	v, out, err := w.mount(ctx, tape.ReadWrite, worktape.SpoolOptions(s.Writing, left))
 	if v == nil {
 		return out, err
 	}
@@ -201,7 +202,7 @@ func (w *Work) Write(ctx context.Context) (out job.Outcome, err error) {
 		if err := t.record(adopted, nil); err != nil {
 			return job.Outcome{}, err
 		}
-		if err := w.Tell("%s had reached %s before the interruption. Nothing of that is written again.", Count(len(adopted), "file"), w.State.Tape); err != nil {
+		if err := w.Tell("%s had reached %s before the interruption. Nothing of that is written again.", words.Count(len(adopted), "file"), w.State.Tape); err != nil {
 			return job.Outcome{}, err
 		}
 	}

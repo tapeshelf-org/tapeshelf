@@ -51,7 +51,7 @@ func NewKeepTwo(c collection.Collection, follows app.SecondCopies, places []libr
 	send(fieldCopies, "1", "2")
 	place := ""
 	if len(c.CopyPlaces) > 0 && c.CopyPlaces[0] != "" {
-		place = placeName(places, c.CopyPlaces[0])
+		place = format.PlaceName(places, c.CopyPlaces[0])
 	} else {
 		for _, p := range places {
 			if !p.HasDrive {

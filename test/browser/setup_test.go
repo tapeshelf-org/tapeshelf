@@ -95,7 +95,7 @@ func TestSetupPlan(t *testing.T) {
 	t.Parallel()
 	a := &planned{App: fixture.Open(fixture.FreshInstall)}
 	a.plan, _ = a.App.FirstPlan(t.Context())
-	app := record(web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: a, Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused()}))
+	app := record(web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: a, Now: func() time.Time { return fixture.Now }}))
 	p := open(t, serve(t, behindGate(t, app))+routes.SetupPlan())
 
 	const order = `[...document.querySelectorAll("#setup-plan-order ol > li:not(.sortable-fallback)")].map(e => e.id.replace("setup-plan-", "")).join(" ")`
@@ -188,7 +188,7 @@ func heldPlan(t *testing.T) (p *page, a *planned, h *held, sent *recorder) {
 	t.Helper()
 	a = &planned{App: fixture.Open(fixture.FreshInstall)}
 	a.plan, _ = a.App.FirstPlan(t.Context())
-	sent = record(web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: a, Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused()}))
+	sent = record(web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: a, Now: func() time.Time { return fixture.Now }}))
 	h = hold(sent, "PUT "+routes.Plan())
 	p = open(t, serve(t, behindGate(t, h))+routes.SetupPlan())
 	p.waitUntil("the plan is there", planOrder+` === "projects-docs family-archive photos ps5 ps4 retro-games"`)

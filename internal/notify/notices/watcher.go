@@ -47,12 +47,8 @@ type Watcher struct {
 // Run looks now, whenever something has changed, and when something becomes due. It returns
 // soon after ctx has ended.
 func (w *Watcher) Run(ctx context.Context) {
-	wake, listening := make(chan struct{}, 1), make(chan struct{})
-	go func() {
-		defer close(listening)
-		w.listen(ctx, wake)
-	}()
-	defer func() { <-listening }()
+	wake := make(chan struct{}, 1)
+	defer w.Bus.Wake(ctx, wake, matters)()
 	next := time.Now()
 	for schedule.Wait(ctx, wake, func(time.Time) time.Time { return next }) {
 		select {
@@ -68,29 +64,12 @@ func (w *Watcher) Run(ctx context.Context) {
 	}
 }
 
-// listen says on wake that something may have changed.
-func (w *Watcher) listen(ctx context.Context, wake chan<- struct{}) {
-	sub := w.Bus.Subscribe()
-	defer func() { sub.Close() }()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case m, open := <-sub.C:
-			if !open { // it was too slow, so it has missed something
-				sub = w.Bus.Subscribe()
-			} else {
-				switch m.Event.(type) {
-				case events.JobProgress, events.ScanProgress, events.PreviewsProgress:
-					continue
-				}
-			}
-			select {
-			case wake <- struct{}{}:
-			default:
-			}
-		}
+func matters(e events.Event) bool {
+	switch e.(type) {
+	case events.JobProgress, events.ScanProgress, events.PreviewsProgress:
+		return false
 	}
+	return true
 }
 
 // work sends everything that is due now, and returns when to look again. It looks again after

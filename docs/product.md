@@ -1616,7 +1616,7 @@ What happens to a job, by its state at the click:
 
 ## Demo mode
 
-With `TAPESHELF_DEMO=1`, tapeshelf shows every finished screen with sample data, for somebody who wants to look at it without a tape drive. Screens that are not built yet say so. The household is made up, and so is the time: it is always Dec 18, 2026, 21:24.
+With `TAPESHELF_DEMO=1`, tapeshelf shows every screen with sample data, for somebody who wants to look at it without a tape drive. The household is made up, and so is the time: it is always Dec 18, 2026, 21:24.
 
 | Scenario | Address | Shows |
 | --- | --- | --- |

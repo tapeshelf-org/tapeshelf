@@ -9,7 +9,6 @@ const (
 	DevDriveSeen      = "What the application knows"
 	DevDriveSeenNote  = "It asks the drive every two seconds, but not while a job uses it. This page does not update itself."
 	DevDriveNotFound  = "The application has not found the drive yet."
-	DevDriveState     = "State"
 	DevDriveModel     = "Drive"
 	DevDriveRole      = "Role"
 	DevDriveTape      = "Tape"

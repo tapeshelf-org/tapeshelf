@@ -170,7 +170,7 @@ func newRestore(d restoreData, now time.Time) RestoreVM {
 	}
 	for _, f := range []OptionVM{
 		{Value: fieldWas, Label: ask.Collection}, {Value: fieldOf, Label: ask.listKey()}, {Value: fieldCursor, Label: ask.cursor},
-		{Value: "path", Label: fieldPath(ask.Path)}, {Value: "tape", Label: ask.Tape}, {Value: fieldThen, Label: ask.AsOf},
+		{Value: "path", Label: FieldPath(ask.Path)}, {Value: "tape", Label: ask.Tape}, {Value: fieldThen, Label: ask.AsOf},
 		{Value: "versions", Label: open},
 	} {
 		// The server has to know that the form was sent once, so the first one is always there.
@@ -200,7 +200,7 @@ func listOfHits(vm *RestoreVM, d restoreData, names map[string]string, now time.
 		above, name := crumbs(c, folder, func(folder string) string { return folder })
 		vm.Name = name
 		for _, one := range above {
-			vm.Crumbs = append(vm.Crumbs, OptionVM{Value: fieldPath(one.Href), Label: one.Label})
+			vm.Crumbs = append(vm.Crumbs, OptionVM{Value: FieldPath(one.Href), Label: one.Label})
 		}
 	} else if ask.Path != "" {
 		vm.Name = format.Path(ask.Path)
@@ -238,7 +238,7 @@ func listOfHits(vm *RestoreVM, d restoreData, names map[string]string, now time.
 		vm.Title = copy.RestoreFound(format.Count(files+items), vm.First, d.next != "")
 	}
 	if d.searches && pictures {
-		vm.Sub = join(vm.Sub, copy.RestorePreviews)
+		vm.Sub = format.Dots(vm.Sub, copy.RestorePreviews)
 	}
 	vm.Next = d.next
 	switch {
@@ -301,7 +301,7 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 		if entry, ok := f.Select(version, d.home()); ok {
 			vm.Tapes, vm.Volume = tapesOf(entry.Tapes)
 			if entry.Rest.Files > 0 {
-				vm.Note = join(vm.Note, onlyDamaged(entry.Rest))
+				vm.Note = format.Dots(vm.Note, onlyDamaged(entry.Rest))
 				vm.Tapes, vm.Volume = tapesOf(entry.Rest.Tapes)
 			}
 		}
@@ -319,11 +319,11 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 	case one.folder != nil:
 		f := *one.folder
 		entry := f.Select(d.ask.Collection, d.home())
-		vm.ID, vm.Open = "folder-"+number(f.ID), fieldPath(f.Path)
+		vm.ID, vm.Open = "folder-"+number(f.ID), FieldPath(f.Path)
 		vm.Path, vm.Size, vm.Collection = format.Path(f.Name)+"/", sizeOf(entry.Bytes, entry.About), names[d.ask.Collection]
 		vm.Note = countFiles(entry.Files)
 		if f.WaitingFiles+f.LaterFiles > 0 {
-			vm.Note = join(vm.Note, copy.FilesNew(format.Count(f.WaitingFiles+f.LaterFiles)))
+			vm.Note = format.Dots(vm.Note, copy.FilesNew(format.Count(f.WaitingFiles+f.LaterFiles)))
 		}
 		if vm.Value == "" {
 			vm.Size, vm.Note = format.Bytes(f.Bytes), cannot(f.Totals, f.Tapes)
@@ -336,9 +336,9 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 		if slices.Contains(d.ask.values(above.name), above.value) {
 			note = copy.FoundAboveTicked
 		}
-		vm.Value, vm.Note = "", join(vm.Note, note)
+		vm.Value, vm.Note = "", format.Dots(vm.Note, note)
 	} else if above.around != "" && vm.Value != "" && !vm.Checked {
-		vm.Value, vm.Note = "", join(vm.Note, copy.RestoreWithin(format.Path(above.around)+"/"))
+		vm.Value, vm.Note = "", format.Dots(vm.Note, copy.RestoreWithin(format.Path(above.around)+"/"))
 	}
 	return vm
 }
@@ -346,7 +346,7 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 // onlyDamaged says which tapes marked as damaged have what no other one has.
 func onlyDamaged(r collection.Rest) string {
 	tapes := r.Damaged()
-	return copy.RestoreOnlyDamaged(and(tapes), len(tapes) == 1)
+	return copy.RestoreOnlyDamaged(copy.And(tapes...), len(tapes) == 1)
 }
 
 // ofRest makes the line about a folder or an item of which only damaged tapes have something.
@@ -354,7 +354,7 @@ func (vm *HitVM) ofRest(e collection.SelectedEntry) {
 	if e.Rest.Files == 0 {
 		return
 	}
-	vm.Size, vm.Note = sizeOf(e.Rest.Bytes, e.Rest.About), join(countFiles(e.Rest.Files), onlyDamaged(e.Rest))
+	vm.Size, vm.Note = sizeOf(e.Rest.Bytes, e.Rest.About), format.Dots(countFiles(e.Rest.Files), onlyDamaged(e.Rest))
 	vm.Tapes, vm.Volume = tapesOf(e.Rest.Tapes)
 }
 
@@ -416,10 +416,10 @@ func fileNote(f collection.File, version int64, restorable bool, now time.Time) 
 			continue
 		}
 		if v.N != f.N {
-			return join(nas, copy.RestoreEarlier(number(v.N), format.Date(v.ModTime, now)))
+			return format.Dots(nas, copy.RestoreEarlier(number(v.N), format.Date(v.ModTime, now)))
 		}
 		if slices.ContainsFunc(v.Locations, func(l collection.Location) bool { return l.Readable && l.Pack != 0 }) {
-			return join(nas, copy.RestorePacked(format.Bytes(v.Size)))
+			return format.Dots(nas, copy.RestorePacked(format.Bytes(v.Size)))
 		}
 	}
 	return nas
@@ -532,7 +532,7 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 	} else if s.Rest.Files > 0 {
 		files := countFiles(s.Rest.Files)
 		vm.Heading, vm.Size = copy.RestoreWhat(files), sizeOf(s.Rest.Bytes, s.Rest.About)
-		vm.Summary = join(copy.RestoreSelected(files, vm.Size), onlyDamaged(s.Rest))
+		vm.Summary = format.Dots(copy.RestoreSelected(files, vm.Size), onlyDamaged(s.Rest))
 		s.Tapes = s.Rest.Tapes
 	}
 	if d.past.is() {
@@ -550,7 +550,7 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 	case 0:
 		vm.Bar = vm.AsOf // of a snapshot
 	case 1:
-		vm.Bar = join(vm.Tapes[0].Tape, vm.Tapes[0].Text)
+		vm.Bar = format.Dots(vm.Tapes[0].Tape, vm.Tapes[0].Text)
 	default:
 		var numbers []string
 		for _, t := range vm.Tapes {
@@ -586,7 +586,7 @@ func searchKind(ctx context.Context, vm RestoreVM) ui.BtnKind {
 // numbers of those in a drive, and never of those that no drive here can read.
 func needed(tapes []collection.OnTapes, inside, never []string, places []library.Place, trips []library.Trip) (all []NeededVM, title string) {
 	for _, on := range tapes {
-		at := where(on.Tape, places, trips)
+		at := Where(on.Tape, places, trips)
 		if slices.Contains(inside, on.Tape.ID) {
 			at = copy.RestoreInDrive
 		}
@@ -594,9 +594,9 @@ func needed(tapes []collection.OnTapes, inside, never []string, places []library
 			at = copy.RestoreCannotRead
 		}
 		if on.Tape.Condition == library.Damaged {
-			at = join(at, copy.RestoreDamagedMark)
+			at = format.Dots(at, copy.RestoreDamagedMark)
 		}
-		all = append(all, NeededVM{Tape: on.Tape.ID, Text: join(on.Tape.Name, at), Size: format.Bytes(on.Bytes)})
+		all = append(all, NeededVM{Tape: on.Tape.ID, Text: format.Dots(on.Tape.Name, at), Size: format.Bytes(on.Bytes)})
 	}
 	if len(all) > 1 {
 		return all, copy.RestoreTapes
@@ -650,24 +650,24 @@ func newPlan(d planData, now time.Time) RestorePlanVM {
 		vm.Free = copy.RestoreFree(format.Bytes(*p.Free), format.Path(p.To))
 	}
 	if p.Unreadable() {
-		vm.Never = copy.RestoreNever(and(p.CannotRead), len(p.CannotRead) == 1)
+		vm.Never = copy.RestoreNever(copy.And(p.CannotRead...), len(p.CannotRead) == 1)
 		return vm
 	}
 	if p.Rest.Files > 0 {
 		vm.Damaged = newDamaged(p, d.damaged)
 	}
 	if len(p.CannotRead) > 0 {
-		vm.CannotRead = copy.RestoreOnlyThere(and(p.CannotRead), len(p.CannotRead) == 1)
+		vm.CannotRead = copy.RestoreOnlyThere(copy.And(p.CannotRead...), len(p.CannotRead) == 1)
 	}
 	if len(p.Tapes) > 0 {
-		vm.When = copy.RestoreWhen(and(bring(p)), format.About(p.Takes))
+		vm.When = copy.RestoreWhen(copy.And(bring(p)...), format.About(p.Takes))
 	}
 	return vm
 }
 
 // newDamaged asks about what only damaged tapes have. only means that nothing else is selected.
 func newDamaged(p *restoring.Plan, only bool) *DamagedVM {
-	files, tapes, one := countFiles(p.Rest.Files), and(p.Rest.Damaged()), len(p.Rest.Damaged()) == 1
+	files, tapes, one := countFiles(p.Rest.Files), copy.And(p.Rest.Damaged()...), len(p.Rest.Damaged()) == 1
 	if p.Rest.About {
 		files = copy.RestoreAbout(files)
 	}
@@ -708,16 +708,6 @@ func valuesOf(e collection.SelectedEntry) []string {
 }
 
 func countEntries(n int) string { return format.CountOf(n, "entry", "entries") }
-
-func and(all []string) string {
-	if len(all) < 2 {
-		return strings.Join(all, "")
-	}
-	return strings.Join(all[:len(all)-1], ", ") + " and " + all[len(all)-1]
-}
-
-// And is a list in a sentence, such as "T001, T002 and T004".
-func And(all []string) string { return and(all) }
 
 func hashOf(value string) string {
 	h := fnv.New64a()

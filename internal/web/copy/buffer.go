@@ -11,7 +11,6 @@ const (
 
 	BufferHelps   = "The tape keeps stopping. A buffer would help"
 	BufferChanges = "The tape keeps stopping. The buffer needs a change"
-	BufferAhead   = "The tape would keep stopping"
 
 	// What a stop is. It comes after how often that has happened.
 	BufferStops = "Each time, the drive brakes, winds the tape back a little and starts again. That wears the tape and the drive. Nothing is lost, and the job goes on."
@@ -174,10 +173,7 @@ func andPaths(paths []string) string {
 	for _, p := range paths {
 		all = append(all, "`"+p+"`")
 	}
-	if len(all) < 2 {
-		return strings.Join(all, "")
-	}
-	return strings.Join(all[:len(all)-1], ", ") + " and " + all[len(all)-1]
+	return and(all)
 }
 
 func isOrAre(n int) string {

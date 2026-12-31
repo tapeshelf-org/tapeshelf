@@ -1,6 +1,8 @@
 package catalog_test
 
 import (
+	"cmp"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -235,8 +237,8 @@ func TestAFileGetsANewVersionOnlyWhenATapeHasTheOldOne(t *testing.T) {
 	}
 	// Nothing needs the hash any more that was replaced.
 	l.record(found("a/f", "one", 2))
-	if page, err := l.FindSHA256(t.Context(), l.collection, *catalogtest.Hash("three"), paging.Request{Limit: 10}); err != nil || len(page.Items) != 0 {
-		t.Errorf("the forgotten version is found: %v, %v", page.Items, err)
+	if _, err := l.store.Read().FindContent(t.Context(), gen.FindContentParams{Sha256: catalogtest.Hash("three")[:], CollectionID: l.collection}); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("the forgotten version is still there: %v", err)
 	}
 
 	l.archive(1, "a/f", "one")
@@ -581,12 +583,12 @@ func TestNamesAreKeptExactly(t *testing.T) {
 	}
 	slices.Sort(names) // byte by byte
 	for _, limit := range []int{1, 3, 1000} {
-		folders := catalogtest.All(t, limit, func(p paging.Request) (paging.Page[catalog.Folder], error) {
-			return l.Subfolders(t.Context(), l.root(), p)
-		})
+		folders := catalogtest.All(t, limit, page(l, func(tx catalog.Tx, p paging.Request) (paging.Page[catalog.Entry], error) {
+			return tx.List(l.collection, "", catalog.Listing{OnlyFolders: true}, p)
+		}))
 		var got []string
 		for _, f := range folders {
-			got = append(got, f.Path)
+			got = append(got, f.Folder.Path)
 		}
 		if !slices.Equal(got, names) {
 			t.Errorf("limit %d: folders = %q, want %q", limit, got, names)
@@ -643,7 +645,12 @@ func TestPagesWhileTheListChanges(t *testing.T) {
 	}
 	flat, err := l.Folder(t.Context(), l.collection, "flat")
 	l.must(err)
-	hash := *catalogtest.Hash("one")
+	folders := page(l, func(tx catalog.Tx, p paging.Request) (paging.Page[catalog.Entry], error) {
+		return tx.List(l.collection, "", catalog.Listing{OnlyFolders: true}, p)
+	})
+	onTape := page(l, func(tx catalog.Tx, p paging.Request) (paging.Page[catalog.TapeEntry], error) {
+		return tx.TapeEntries(1, "", p)
+	})
 
 	paths := func(files []catalog.File) []string {
 		var all []string
@@ -657,10 +664,10 @@ func TestPagesWhileTheListChanges(t *testing.T) {
 			p, err := l.Files(t.Context(), flat.ID, r)
 			return paths(p.Items), p.Next, err
 		},
-		"Subfolders": func(r paging.Request) (names []string, next string, err error) {
-			p, err := l.Subfolders(t.Context(), l.root(), r)
-			for _, f := range p.Items {
-				names = append(names, f.Path)
+		"folders": func(r paging.Request) (names []string, next string, err error) {
+			p, err := folders(r)
+			for _, e := range p.Items {
+				names = append(names, e.Folder.Path)
 			}
 			return names, p.Next, err
 		},
@@ -677,15 +684,11 @@ func TestPagesWhileTheListChanges(t *testing.T) {
 			return paths(p.Items), p.Next, err
 		},
 		"TapeEntries": func(r paging.Request) (names []string, next string, err error) {
-			p, err := l.TapeEntries(t.Context(), 1, r)
+			p, err := onTape(r)
 			for _, e := range p.Items {
 				names = append(names, e.File.Path)
 			}
 			return names, p.Next, err
-		},
-		"FindSHA256": func(r paging.Request) ([]string, string, error) {
-			p, err := l.FindSHA256(t.Context(), l.collection, hash, r)
-			return paths(p.Items), p.Next, err
 		},
 	} {
 		before, next, err := page(paging.Request{Limit: 1_000_000})
@@ -757,9 +760,9 @@ func TestAPageEndsInsideAPack(t *testing.T) {
 	l.must(err)
 	want = slices.Concat([]string{"empty", "first"}, want, []string{"last"})
 	for limit := 1; limit <= len(want)+1; limit++ {
-		entries := catalogtest.All(t, limit, func(p paging.Request) (paging.Page[catalog.TapeEntry], error) {
-			return l.TapeEntries(t.Context(), 1, p)
-		})
+		entries := catalogtest.All(t, limit, page(l, func(tx catalog.Tx, p paging.Request) (paging.Page[catalog.TapeEntry], error) {
+			return tx.TapeEntries(1, "", p)
+		}))
 		var got []string
 		for _, e := range entries {
 			got = append(got, e.File.Path)
@@ -770,7 +773,10 @@ func TestAPageEndsInsideAPack(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("limit %d: %q, want %q", limit, got, want)
 		}
-		if !slices.IsSortedFunc(entries, func(a, b catalog.TapeEntry) int { return catalog.InTapeOrder(a.Location, b.Location) }) {
+		if !slices.IsSortedFunc(entries, func(a, b catalog.TapeEntry) int {
+			x, y := a.Location, b.Location
+			return cmp.Or(cmp.Compare(x.Partition, y.Partition), cmp.Compare(x.Block, y.Block), cmp.Compare(x.TapeFile, y.TapeFile), cmp.Compare(x.Offset, y.Offset))
+		}) {
 			t.Errorf("limit %d: not in the order of the tape", limit)
 		}
 	}
@@ -789,15 +795,9 @@ func TestTapeFilesShowsOldVersions(t *testing.T) {
 		if len(page.Items) != 1 || page.Items[0].Path != "a/f" || len(page.Items[0].Versions) != 2 {
 			t.Errorf("tape %d has %+v", tape, page.Items)
 		}
-		entries, err := l.TapeEntries(t.Context(), tape, paging.Request{Limit: 10})
-		l.must(err)
-		if len(entries.Items) != 1 || entries.Items[0].N != n {
-			t.Errorf("tape %d has %+v, want version %d", tape, entries.Items, n)
+		if entries := catalogtest.TapeEntries(t, l.store, tape); len(entries) != 1 || entries[0].N != n {
+			t.Errorf("tape %d has %+v, want version %d", tape, entries, n)
 		}
-	}
-	page, err := l.FindSHA256(t.Context(), l.collection, *catalogtest.Hash("one"), paging.Request{Limit: 10})
-	if err != nil || len(page.Items) != 1 || page.Items[0].Path != "a/f" {
-		t.Errorf("the old version is found as %+v, %v", page.Items, err)
 	}
 }
 
@@ -815,9 +815,7 @@ func TestItems(t *testing.T) {
 	add("g/psx/rom", "g/psx/rom")                 // a file
 	add("g/other", "")
 
-	items := catalogtest.All(t, 1, func(p paging.Request) (paging.Page[catalog.Item], error) {
-		return l.WaitingItems(t.Context(), l.collection, p)
-	})
+	items := catalogtest.WaitingItems(t, l.store, l.collection)
 	want := map[string][]string{
 		"g/psx/ff7":       {"g/psx/ff7/disc1", "g/psx/ff7/art/cover"},
 		"g/psx/ff7/extra": {"g/psx/ff7/extra/own"},
@@ -826,7 +824,9 @@ func TestItems(t *testing.T) {
 	if len(items) != len(want) {
 		t.Errorf("items = %+v", items)
 	}
-	for _, item := range items {
+	for _, id := range items {
+		item, err := l.Item(t.Context(), id)
+		l.must(err)
 		files := catalogtest.All(t, 1, func(p paging.Request) (paging.Page[catalog.File], error) {
 			return l.ItemFiles(t.Context(), item.ID, p)
 		})
@@ -876,7 +876,9 @@ func TestWhatDoesNotExist(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t)
 	for name, get := range map[string]func() error{
-		"file":       func() error { _, err := l.File(t.Context(), 99); return err },
+		"file": func() error {
+			return l.store.ReadTx(t.Context(), func(q *gen.Queries) error { _, err := catalog.In(t.Context(), q).FileByID(99); return err })
+		},
 		"item":       func() error { _, err := l.Item(t.Context(), 99); return err },
 		"item files": func() error { _, err := l.ItemFiles(t.Context(), 99, paging.Request{Limit: 1}); return err },
 		"folder":     func() error { _, err := l.Folder(t.Context(), l.collection, "a/b"); return err },
@@ -1047,9 +1049,11 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 				items[f.Item] = plus(items[f.Item], one)
 			}
 		}
-		for _, sub := range catalogtest.All(t, 1000, func(p paging.Request) (paging.Page[catalog.Folder], error) {
-			return l.Subfolders(ctx, folder.ID, p)
-		}) {
+		subfolders, err := l.KnownFolders(ctx, folder.ID)
+		l.must(err)
+		for _, f := range subfolders {
+			sub, err := l.Folder(ctx, l.collection, strings.TrimPrefix(folder.Path+"/"+f.Name, "/"))
+			l.must(err)
 			inside, movedInside, keptInside := visit(sub)
 			sum, moved, kept = plus(sum, inside), moved+movedInside, kept+keptInside
 		}

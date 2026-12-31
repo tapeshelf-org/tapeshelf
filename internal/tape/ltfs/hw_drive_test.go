@@ -4,6 +4,7 @@ package ltfs
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -53,7 +54,7 @@ func TestRealDrive(t *testing.T) {
 	if device == "" || serial == "" {
 		t.Fatal("set TAPESHELF_HW_DEVICE to the tape drive, such as /dev/sg1, and TAPESHELF_HW_CARTRIDGE to the serial number in the chip of the tape in it, which this test erases")
 	}
-	info, err := Identify(device)
+	info, err := identifyDevice(device)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -495,4 +496,23 @@ func testAskedDuringUnmount(t *testing.T, d *Drive) {
 			t.Errorf("the log says: %s", wrong)
 		}
 	}
+}
+
+// identifyDevice asks the device who it is. Do not call it while LTFS may be using the
+// device.
+func identifyDevice(device string) (tape.DriveInfo, error) {
+	dev, err := scsi.Open(device)
+	if err != nil {
+		return tape.DriveInfo{}, cmp.Or(deviceError(err), err)
+	}
+	defer dev.Close()
+	id, err := dev.Inquiry()
+	if err != nil {
+		return tape.DriveInfo{}, cmp.Or(deviceError(err), err)
+	}
+	if !id.Tape {
+		return tape.DriveInfo{}, fmt.Errorf("%s is no tape drive but %s %s", device, id.Vendor, id.Product)
+	}
+	return tape.DriveInfo{Serial: id.Serial, Vendor: id.Vendor, Model: id.Product, Firmware: id.Firmware,
+		Device: device, Generation: generation(id.Generation)}, nil
 }

@@ -260,7 +260,7 @@ func TestRealCatalog(t *testing.T) {
 
 	// A browser changes line breaks and bytes that are not UTF-8 in a field, so the forms have
 	// such a folder encoded, and understand it.
-	encoded := fieldPath(root + "/" + oddFolder)
+	encoded := FieldPath(root + "/" + oddFolder)
 	if encoded[0] != '%' {
 		t.Errorf("a field can have %q", encoded)
 	}

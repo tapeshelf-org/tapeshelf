@@ -92,7 +92,6 @@ func TripPacked(from, day string) string {
 const (
 	TripHere       = "It is here"
 	TripAllHere    = "All of them are here"
-	TripOneHere    = "It is here now"
 	TripScan       = "Until you confirm it, a tape counts as being on the way, and protects nothing yet. You can also scan the QR code on its case."
 	TripCorrect    = "The list is wrong"
 	TripCorrectHow = "Remove the tick from a tape that stayed, or add one that was forgotten. Without any tick, the trip was not packed after all."

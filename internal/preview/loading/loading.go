@@ -13,7 +13,6 @@
 package loading
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -27,6 +26,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/preview"
@@ -90,9 +90,7 @@ var _ job.Kind = (*Kind)(nil)
 func New(c Config) *Kind { return &Kind{c} }
 
 func read(raw json.RawMessage) (p Params, err error) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&p); err != nil {
+	if err := job.ReadParams(raw, &p); err != nil {
 		return p, fault.New(fault.BadRequest, "Loading previews has the parameters collection and tape, which are texts.")
 	}
 	return p, nil
@@ -552,25 +550,18 @@ func (l *loader) end() (job.Outcome, error) {
 	if n == 0 && l.damaged {
 		return job.Outcome{}, fault.New(fault.Conflict, "None of the previews that are missing here can be read from %s.", l.tape.ID)
 	}
-	text := fmt.Sprintf("Loaded %s from %s.", count(n, "preview"), l.tape.ID)
+	text := fmt.Sprintf("Loaded %s from %s.", words.Count(n, "preview"), l.tape.ID)
 	switch {
 	case n == 0:
 		text = fmt.Sprintf("%s has no preview that is missing in tapeshelf.", l.tape.ID)
 	case len(l.missing) > 0:
-		text += fmt.Sprintf(" %s could not be read.", count(int64(len(l.missing)), "preview"))
+		text += fmt.Sprintf(" %s could not be read.", words.Count(int64(len(l.missing)), "preview"))
 	}
 	l.run.Detail(text)
 	if err := l.run.Log("%s", text); err != nil {
 		return job.Outcome{}, storeError{err}
 	}
 	return job.End(), nil
-}
-
-func count(n int64, what string) string {
-	if n == 1 {
-		return "1 " + what
-	}
-	return fmt.Sprintf("%d %ss", n, what)
 }
 
 // size is such as "3.6 GB".

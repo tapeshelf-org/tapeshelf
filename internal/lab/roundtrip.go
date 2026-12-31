@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/guard"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/ltfs"
 )
 
@@ -144,7 +145,7 @@ func writeContent(ctx context.Context, room *space, path, name string, size int6
 		return err
 	}
 	// Neither side has a method that would pass by the buffer and the limit.
-	_, err = io.CopyBuffer(limitedWriter{f, room}, stoppable{ctx, contentOf(name, size)}, make([]byte, ioSize))
+	_, err = io.CopyBuffer(limitedWriter{f, room}, guard.Reader(ctx, contentOf(name, size)), make([]byte, ioSize))
 	return errors.Join(err, f.Close())
 }
 
@@ -190,19 +191,6 @@ func compareContent(ctx context.Context, path, name string, size int64) error {
 			return nil
 		}
 	}
-}
-
-// stoppable is a reader that ends with its context.
-type stoppable struct {
-	ctx context.Context
-	r   io.Reader
-}
-
-func (s stoppable) Read(p []byte) (int, error) {
-	if err := s.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return s.r.Read(p)
 }
 
 func roundtripSummary(results roundtripResults) string {

@@ -113,7 +113,6 @@ const (
 	FilesVersions    = "Versions"
 	FilesCurrent     = "current"
 	FilesRestore     = "Restore"
-	FilesRestoreOld  = "Restore this version"
 	FilesCannot      = "It cannot be restored, because no tape that can be read has it."
 	FilesCannotYet   = "There is nothing to restore yet: it is only on the NAS."
 	FilesNeverHere   = "It was moved, and no tape has anything under this path. Select it where it is now."
@@ -156,7 +155,6 @@ const (
 	TapeFilesOwnNote  = "tapeshelf's own files: README, manifest, catalog copy"
 	TapeFilesEmpty    = "This tape has no files in this folder."
 	TapeFilesFoot     = "Every tape holds one collection, shown on the right, plus tapeshelf's own folder."
-	TapeFilesAll      = "All of the tape"
 	TapeFilesUsed     = "Used"
 	TapeFilesFull     = "full, closed"
 	TapeFilesOpen     = "open"
@@ -169,7 +167,6 @@ const (
 	TapeFilesLost     = "This tape is lost. The list says what was on it. Nothing can be restored from it."
 	TapeFilesDamaged  = "This tape is marked as damaged, so nothing on it counts. What no other tape has can still be restored from it, after a question."
 	TapeFilesOut      = "This tape does not count any more. The list says what was written to it. Nothing is restored from it."
-	TapeFilesShown    = "shown in the order written"
 	TapeFilesSnapshot = "The list has every file once. A snapshot tape can have earlier versions of it too."
 )
 
@@ -209,7 +206,6 @@ const (
 	RestoreColumnPath  = "Path"
 	RestoreSelectShown = "Select all shown"
 	RestoreOpen        = "Open"
-	RestoreUp          = "Up"
 	RestoreEverywhere  = "Look everywhere"
 	SelectNothing      = "Select nothing" // also on Photos and in the summaries
 
@@ -256,7 +252,6 @@ const (
 	RestoreEstimate      = "The size is an estimate, because the catalog keeps only totals for folders with deleted or older files."
 	RestoreButton        = "Restore · add to queue"
 	RestoreChecking      = "Looking at the drives and at the folder…"
-	RestoreLatest        = "Take the last versions instead"
 	// RestoreDate begins the reason why a date is refused, such as "is before the first snapshot".
 	RestoreDate = "The date"
 	// RestoreOtherMissing is the error next to the field for another folder.

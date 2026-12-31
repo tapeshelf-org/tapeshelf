@@ -54,7 +54,7 @@ func (a *slowFiles) set(endless bool, hold string) {
 func filesSite(t *testing.T) (string, *slowFiles) {
 	log := slog.New(slog.NewTextHandler(t.Output(), nil))
 	a := &slowFiles{App: fixture.Open(fixture.Everyday), held: make(chan struct{}, 10)}
-	pages := behindGate(t, web.DemoRoutes(log, web.Demo{App: a, Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused()}))
+	pages := behindGate(t, web.DemoRoutes(log, web.Demo{App: a, Now: func() time.Time { return fixture.Now }}))
 	return serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		hold := a.hold != "" && strings.Contains(r.URL.RawQuery, a.hold)

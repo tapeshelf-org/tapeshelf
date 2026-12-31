@@ -11,6 +11,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
@@ -328,7 +329,7 @@ func (p *Plan) Refused() error {
 	case p.NoDrive:
 		return refuse("No drive here can read %s and write its copy. Both happen in the same drive.", id)
 	case p.TooSmall:
-		return refuse("%s has %s on it, and a tape that this drive writes has room for %s. A copy is always on one tape.", id, relay.Size(p.From.Usage.Used()), relay.Size(p.Room))
+		return refuse("%s has %s on it, and a tape that this drive writes has room for %s. A copy is always on one tape.", id, words.Size(p.From.Usage.Used()), words.Size(p.Room))
 	}
 	return nil
 }
@@ -338,7 +339,7 @@ func (p *Plan) noRoom() error {
 	if p.HasRoom {
 		return nil
 	}
-	f := fault.New(fault.Conflict, "The staging folder must take everything that is on %s. With some room for other jobs, that needs %s, and it has %s free. Make room there, or give tapeshelf a larger one.", p.From.ID, relay.Size(p.Needed), relay.Size(p.Free))
+	f := fault.New(fault.Conflict, "The staging folder must take everything that is on %s. With some room for other jobs, that needs %s, and it has %s free. Make room there, or give tapeshelf a larger one.", p.From.ID, words.Size(p.Needed), words.Size(p.Free))
 	f.Details = map[string]any{"needed_bytes": p.Needed, "free_bytes": p.Free}
 	return f
 }

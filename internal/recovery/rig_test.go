@@ -52,7 +52,7 @@ type rig struct {
 	*testing.T
 	nas   string
 	shelf *fake.Shelf
-	drive *guard
+	drive *guarded
 	room  int64 // that is free, or 0 for a lot
 	env   []string
 	// compares is true if the recovered catalog is compared with the NAS. Otherwise it is the
@@ -78,8 +78,8 @@ type instance struct {
 	stop        func()
 }
 
-// guard is the drive. While reading is true, nothing may change a tape.
-type guard struct {
+// guarded is the drive. While reading is true, nothing may change a tape.
+type guarded struct {
 	*fake.Drive
 	t       *testing.T
 	mu      sync.Mutex
@@ -94,7 +94,7 @@ type guard struct {
 // watched is a volume with onCreate and onUnmount.
 type watched struct {
 	tape.Volume
-	g *guard
+	g *guarded
 }
 
 // Unwrap lets tape.As find what is inside.
@@ -116,7 +116,7 @@ func (v *watched) Unmount() error {
 	return v.Volume.Unmount()
 }
 
-func (g *guard) check(what string, harmless bool) {
+func (g *guarded) check(what string, harmless bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.reading && !harmless {
@@ -124,17 +124,17 @@ func (g *guard) check(what string, harmless bool) {
 	}
 }
 
-func (g *guard) Format(ctx context.Context, o tape.FormatOptions) error {
+func (g *guarded) Format(ctx context.Context, o tape.FormatOptions) error {
 	g.check("formats", false)
 	return g.Drive.Format(ctx, o)
 }
 
-func (g *guard) Erase(ctx context.Context, cartridge string) error {
+func (g *guarded) Erase(ctx context.Context, cartridge string) error {
 	g.check("erases", false)
 	return g.Drive.Erase(ctx, cartridge)
 }
 
-func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
+func (g *guarded) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
 	g.check("mounts so that it can change", mode == tape.ReadOnly)
 	if f := g.onMount; f != nil {
 		g.onMount = nil
@@ -160,7 +160,7 @@ func with(t *testing.T, f func(*rig)) {
 		r.must(err)
 		drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: 1000})
 		r.must(err)
-		r.drive = &guard{Drive: drive, t: t}
+		r.drive = &guarded{Drive: drive, t: t}
 		r.open(t.TempDir())
 		setuptest.Done(t, r.store, r.bus)
 		defer func() { r.close() }()

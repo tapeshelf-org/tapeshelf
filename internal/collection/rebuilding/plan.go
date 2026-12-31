@@ -10,6 +10,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -115,7 +116,7 @@ func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, 
 		}
 		p.To, p.Total, used = t.ID, job.Amount{Files: sum.Files, Bytes: sum.Bytes}, sum.Bytes
 		if sum.Bytes > t.Usage.Free {
-			return refuse(p, "%s lacks %s, and it has room for %s.", t.ID, relay.Size(sum.Bytes), relay.Size(t.Usage.Free))
+			return refuse(p, "%s lacks %s, and it has room for %s.", t.ID, words.Size(sum.Bytes), words.Size(t.Usage.Free))
 		}
 	} else {
 		sum, err := files.SumToCheck(t.Row)
@@ -127,7 +128,7 @@ func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, 
 			return nil, err
 		}
 		if room := k.RoomOn(best.Generation); used > room {
-			return refuse(p, "%s has %s on it, and a tape that this drive writes has room for %s. A volume is always on one tape.", t.ID, relay.Size(used), relay.Size(room))
+			return refuse(p, "%s has %s on it, and a tape that this drive writes has room for %s. A volume is always on one tape.", t.ID, words.Size(used), words.Size(room))
 		}
 	}
 	p.Needed = relay.Needs(used)
@@ -214,7 +215,7 @@ func (p *Plan) NoRoom() error {
 	if p.HasRoom {
 		return nil
 	}
-	f := fault.New(fault.Conflict, "All files go through the staging folder. For %s, with some room for other jobs, that needs %s, and it has %s free. Make room there, or give tapeshelf a larger one.", p.Tape.ID, relay.Size(p.Needed), relay.Size(p.Free))
+	f := fault.New(fault.Conflict, "All files go through the staging folder. For %s, with some room for other jobs, that needs %s, and it has %s free. Make room there, or give tapeshelf a larger one.", p.Tape.ID, words.Size(p.Needed), words.Size(p.Free))
 	f.Details = map[string]any{"needed_bytes": p.Needed, "free_bytes": p.Free}
 	return f
 }

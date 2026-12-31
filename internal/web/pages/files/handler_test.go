@@ -849,8 +849,8 @@ func TestFoldersWithAnyName(t *testing.T) {
 		if got := selectedFolder(folderValue(part)); got != part {
 			t.Errorf("a part of %q becomes %q, and then %+v", path, folderValue(part), got)
 		}
-		if field := fieldPath(path); pathOf(field) != path || strings.ContainsAny(field, "\r\n") {
-			t.Errorf("%q becomes the field %q, and then %q", path, field, pathOf(field))
+		if field := FieldPath(path); PathOf(field) != path || strings.ContainsAny(field, "\r\n") {
+			t.Errorf("%q becomes the field %q, and then %q", path, field, PathOf(field))
 		}
 	}
 	if selectFolder("a", "/b") != "a:/b" {

@@ -307,7 +307,7 @@ func (s *state) unassigned(stats []catalog.FolderStats, places []storage.Place) 
 	for i, f := range stats {
 		known[f.Path] = &stats[i]
 		if f.Path != "" {
-			inside[above(f.Path)] = append(inside[above(f.Path)], f.Path)
+			inside[parent(f.Path)] = append(inside[parent(f.Path)], f.Path)
 		}
 	}
 	var all []UnassignedFolder
@@ -387,15 +387,13 @@ func (s *state) unassigned(stats []catalog.FolderStats, places []storage.Place) 
 	return result, nil
 }
 
-func above(path string) string { return path[:max(strings.LastIndexByte(path, '/'), 0)] }
-
 // around returns every folder in which one of a collection or one that is left out lies, at
 // any depth. The storage folder is "".
 func (l *Layout) around() map[string]bool {
 	all := map[string]bool{}
 	add := func(path string) {
-		for path != "" && !all[above(path)] {
-			path = above(path)
+		for path != "" && !all[parent(path)] {
+			path = parent(path)
 			all[path] = true
 		}
 	}

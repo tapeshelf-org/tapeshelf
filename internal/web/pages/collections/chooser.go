@@ -18,6 +18,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -245,10 +246,8 @@ func (h *Chooser) chosen(ctx context.Context, v url.Values, wrong problem) (vm C
 		}
 		k.guesses = NewGuesses(s)
 	}
-	if k.places, err = h.app.Places(ctx); err != nil {
-		return vm, err
-	}
-	known, err := h.app.Storage(ctx)
+	k.places = fetch.Get(ctx, &err, h.app.Places)
+	known := fetch.Get(ctx, &err, h.app.Storage)
 	if err != nil {
 		return vm, err
 	}

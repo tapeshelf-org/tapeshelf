@@ -157,14 +157,7 @@ func newTapes(d data, tapes []library.Tape, places []library.Place, trips []libr
 
 // whereIs says where a tape is or what has become of it, in words that follow its number.
 func whereIs(t library.Tape, places []library.Place, trips []library.Trip) (is string, bad bool) {
-	name := func(id string) string {
-		for _, p := range places {
-			if p.ID == id {
-				return p.Name
-			}
-		}
-		return id
-	}
+	name := func(id string) string { return format.PlaceName(places, id) }
 	at := ""
 	if t.Place != "" {
 		at = copy.SummaryTapeAt(name(t.Place))

@@ -1,7 +1,6 @@
 package archiving
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,6 +13,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/plan"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
@@ -74,9 +74,7 @@ func (s snapshots) Describe(ctx context.Context, raw json.RawMessage) (job.Descr
 	var p struct {
 		Collection string `json:"collection"`
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&p); err != nil {
+	if err := job.ReadParams(raw, &p); err != nil {
 		return job.Description{}, fault.New(fault.BadRequest, "A snapshot job has one parameter, collection, the id of a collection.")
 	}
 	if p.Collection == "" {
@@ -175,7 +173,7 @@ func (w *work) scan(ctx context.Context) (job.Outcome, error) {
 			}
 			switch s.Result {
 			case scan.Complete:
-				w.run.Detail("The scan has found " + count(s.Found.Files, "file") + ".")
+				w.run.Detail("The scan has found " + words.Count(s.Found.Files, "file") + ".")
 				return w.seen(ctx)
 			case scan.Incomplete:
 				if err := w.log("The scan before the snapshot could not look everywhere. Folders that it could not read are in the snapshot as they were before."); err != nil {
@@ -188,7 +186,7 @@ func (w *work) scan(ctx context.Context) (job.Outcome, error) {
 		if s.WaitsForJob != 0 {
 			w.run.Detail(fmt.Sprintf("The scan for changes waits for job %d, which reads files.", s.WaitsForJob))
 		} else {
-			w.run.Detail("Looking for changes, " + count(s.Found.Files, "file") + " so far")
+			w.run.Detail("Looking for changes, " + words.Count(s.Found.Files, "file") + " so far")
 		}
 		if w.run.PauseRequested() {
 			return job.Pause(), nil
@@ -527,18 +525,18 @@ func (w *work) summaryOfSnapshot() string {
 	}
 	s := w.c.Taken
 	if s == nil && w.stays {
-		return w.c.Tape + " has " + size(w.c.Read.Bytes) + " of the snapshot, and nothing more is written to it. The snapshot counts when another tape has the rest."
+		return w.c.Tape + " has " + words.Size(w.c.Read.Bytes) + " of the snapshot, and nothing more is written to it. The snapshot counts when another tape has the rest."
 	}
 	if s == nil {
 		return "There is no snapshot on " + w.c.Tape + " from this job. The ones before it are as they were."
 	}
-	text := "Took a snapshot with " + count(s.Files, "file") + " on " + w.c.Tape + ": "
+	text := "Took a snapshot with " + words.Count(s.Files, "file") + " on " + w.c.Tape + ": "
 	if s.Full {
 		text += "a full copy, "
 	}
-	text += size(s.Bytes) + " written, " + fmt.Sprintf("%d new, %d changed, %d deleted.", s.New, s.Changed, s.Deleted)
+	text += words.Size(s.Bytes) + " written, " + fmt.Sprintf("%d new, %d changed, %d deleted.", s.New, s.Changed, s.Deleted)
 	if s.LeftOut > 0 {
-		text += " It does not have " + count(s.LeftOut, "file") + " that could not be read or have changed since the scan."
+		text += " It does not have " + words.Count(s.LeftOut, "file") + " that could not be read or have changed since the scan."
 	}
 	return text
 }

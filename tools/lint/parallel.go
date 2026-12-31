@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -369,9 +370,7 @@ func (w *walker) call(fn function, args []value) value {
 	}
 	result := w.result
 	if w.depth[fn.body]--; w.depth[fn.body] > 0 {
-		for param, v := range overwritten {
-			w.vars[param] = v
-		}
+		maps.Copy(w.vars, overwritten)
 	}
 	w.info, w.result = before, outer
 	return result

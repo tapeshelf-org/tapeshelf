@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 )
 
@@ -279,7 +279,7 @@ func TestMoveBesideAnOlderCopyWithTheNAS(t *testing.T) {
 					t.Errorf("the job has used %d tapes and says %+v", len(m.made), from)
 				}
 				if tt.others > 0 {
-					m.wantSays(id, fmt.Sprintf("%s came from the NAS. %s came from T001.", relay.Count(tt.nas, "file"), relay.Count(tt.others, "file")))
+					m.wantSays(id, fmt.Sprintf("%s came from the NAS. %s came from T001.", words.Count(tt.nas, "file"), words.Count(tt.others, "file")))
 				}
 				_, err := m.mover.Replace(t.Context(), id, Replacement{})
 				m.must(err)

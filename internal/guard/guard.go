@@ -11,6 +11,7 @@ package guard
 import (
 	"context"
 	"errors"
+	"io"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -167,4 +168,19 @@ func (g *Guard) Running() int {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return len(g.runs)
+}
+
+// Reader returns a reader that has the content of r until ctx has ended.
+func Reader(ctx context.Context, r io.Reader) io.Reader { return reader{ctx, r} }
+
+type reader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r reader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(p)
 }

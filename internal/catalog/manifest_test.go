@@ -43,9 +43,7 @@ func TestTapePathsHasEverythingOnce(t *testing.T) {
 	}
 
 	var want, got []int64
-	for _, e := range catalogtest.All(t, 700, func(p paging.Request) (paging.Page[catalog.TapeEntry], error) {
-		return c.TapeEntries(t.Context(), row, p)
-	}) {
+	for _, e := range catalogtest.TapeEntries(t, st, row) {
 		want = append(want, e.File.ID)
 	}
 	seen := map[int64]bool{}

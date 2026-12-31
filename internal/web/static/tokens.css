@@ -30,7 +30,6 @@
 	/* Kinds of collection: the stripe next to a name. The Archive pill uses the
 	   ok colours and the Snapshot pill the warn colours. */
 	--archive: #4CC38A;
-	--snapshot: var(--accent);
 	--photos: #A37BF2;
 	--photos-text: #D2B8FF; /* also #D2B6F2 */
 	--photos-bg: #2A1F3D; /* also #2A2234 */
@@ -72,9 +71,7 @@
 	   tokens. */
 	--paper: #FBFAF7; /* also #F3F1EA, #FFF */
 	--paper-mat: #E9E6DE;
-	--paper-line: #C9C4B8; /* also #D9D4C8, #A9A49A */
 	--ink: #15171B; /* also #111 */
-	--ink-muted: #55514A; /* also #4A4F57 */
 
 	--font: "Inter", system-ui, sans-serif;
 	--font-mono: "JetBrains Mono", ui-monospace, monospace;

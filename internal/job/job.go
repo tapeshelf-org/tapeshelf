@@ -357,6 +357,16 @@ func unfinishedJobs(ctx context.Context, q *gen.Queries) ([]*gen.Job, error) {
 	return jobs, nil
 }
 
+// LastDetail is the reason of a failure, or what the last step with something to say has done.
+func (j Job) LastDetail() string {
+	for _, s := range slices.Backward(j.Steps) {
+		if s.Detail != "" {
+			return s.Detail
+		}
+	}
+	return ""
+}
+
 // Holds reports whether a drive is kept for the job, also while the job waits or is paused.
 func (j Job) Holds(serial string) bool {
 	return j.HoldsDrive && serial != "" && (j.Drive == serial || j.SecondDrive == serial)

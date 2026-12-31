@@ -138,17 +138,7 @@ type HistoryVM struct{ Rows []HistoryRowVM }
 
 type HistoryRowVM struct{ ID, Date, Route, Tapes string }
 
-func (k known) place(id string) string { return placeName(k.places, id) }
-
-// placeName returns the id for a place that was deleted since.
-func placeName(places []library.Place, id string) string {
-	for _, p := range places {
-		if p.ID == id {
-			return p.Name
-		}
-	}
-	return id
-}
+func (k known) place(id string) string { return format.PlaceName(k.places, id) }
 
 // name describes a tape by what is on it.
 func (k known) name(tape string) string {
@@ -564,7 +554,7 @@ func newHistory(all []library.Trip, places []library.Place, now time.Time) Histo
 		}
 		vm.Rows = append(vm.Rows, HistoryRowVM{
 			historyID + "-" + strconv.FormatInt(trip.ID, 10), format.Date(trip.Date, now),
-			copy.TripRoute(placeName(places, trip.From), placeName(places, trip.To)), strings.Join(tapes, ", "),
+			copy.TripRoute(format.PlaceName(places, trip.From), format.PlaceName(places, trip.To)), strings.Join(tapes, ", "),
 		})
 	}
 	return vm

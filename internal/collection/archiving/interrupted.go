@@ -12,6 +12,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/words"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
@@ -153,7 +154,7 @@ func (w *work) adopt(ctx context.Context, v *mounted, known []announced) error {
 		if err := w.takeOff(v, again); err != nil {
 			return err
 		}
-		if err := w.log("%s had %s that nobody has recorded before the interruption. They are written again.", w.c.Tape, count(len(again), "new file")); err != nil {
+		if err := w.log("%s had %s that nobody has recorded before the interruption. They are written again.", w.c.Tape, words.Count(len(again), "new file")); err != nil {
 			return err
 		}
 	}
@@ -181,7 +182,7 @@ func (w *work) adopt(ctx context.Context, v *mounted, known []announced) error {
 	if err != nil || len(found) == 0 {
 		return err
 	}
-	return w.log("%s had reached %s before the interruption. Nothing of that is written again.", count(len(found), "new file"), w.c.Tape)
+	return w.log("%s had reached %s before the interruption. Nothing of that is written again.", words.Count(len(found), "new file"), w.c.Tape)
 }
 
 // waits says whether a file on the tape is a copy of one that still waits on the NAS, or a pack

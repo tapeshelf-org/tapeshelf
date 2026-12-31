@@ -38,17 +38,6 @@ func (q *Queries) CountRecordedAt(ctx context.Context, arg CountRecordedAtParams
 	return count, err
 }
 
-const countTapeFiles = `-- name: CountTapeFiles :one
-SELECT count(*) FROM tape_files WHERE tape_id = ?
-`
-
-func (q *Queries) CountTapeFiles(ctx context.Context, tapeID int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTapeFiles, tapeID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const deleteRecoveryState = `-- name: DeleteRecoveryState :exec
 DELETE FROM recovery_state
 `

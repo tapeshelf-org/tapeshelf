@@ -17,6 +17,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/files"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -64,7 +65,7 @@ type wanted struct{ asOf, folder string }
 
 func wantedIn(r *http.Request) wanted {
 	q := r.URL.Query()
-	return wanted{q.Get("as_of"), files.FolderOf(q.Get("path"))}
+	return wanted{q.Get("as_of"), files.PathOf(q.Get("path"))}
 }
 
 // Page shows one collection. With as_of in the address, the form begins with that snapshot and
@@ -142,13 +143,10 @@ func (h *Handler) load(ctx context.Context, id string, want wanted) (PageVM, err
 	if d.all, err = h.app.Snapshots(ctx, id); err != nil {
 		return PageVM{}, err
 	}
-	if d.tapes, err = h.app.Tapes(ctx); err != nil {
-		return PageVM{}, err
-	}
-	if d.places, err = h.app.Places(ctx); err != nil {
-		return PageVM{}, err
-	}
-	if d.trips, err = h.app.Trips(ctx); err != nil {
+	d.tapes = fetch.Get(ctx, &err, h.app.Tapes)
+	d.places = fetch.Get(ctx, &err, h.app.Places)
+	d.trips = fetch.Get(ctx, &err, h.app.Trips)
+	if err != nil {
 		return PageVM{}, err
 	}
 	return newPage(d), nil

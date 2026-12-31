@@ -208,7 +208,7 @@ func newDriveSummary(list []app.TestedDrive, refused int, there settings.Compute
 			}
 		}
 		if len(names) > 0 {
-			return copy.SetupDriveThere(copy.ElsewhereJoin(names), len(names) > 1)
+			return copy.SetupDriveThere(copy.And(names...), len(names) > 1)
 		}
 		return copy.SetupDriveSearching
 	case 1:
@@ -306,7 +306,7 @@ func newDriveHelp(device string, there settings.ComputerStates) *DriveHelpVM {
 	}
 	if names := there.WithoutDrive(); len(names) > 0 {
 		help.There, help.Open = true, false
-		help.Title = copy.SetupDriveNoneThere(copy.ElsewhereJoin(names), len(names) > 1)
+		help.Title = copy.SetupDriveNoneThere(copy.And(names...), len(names) > 1)
 	}
 	return help
 }

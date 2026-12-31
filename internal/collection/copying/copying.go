@@ -34,7 +34,6 @@
 package copying
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -93,9 +92,7 @@ var (
 func New(c relay.Config) *Kind { return &Kind{Base: relay.New(c, Name)} }
 
 func read(raw json.RawMessage) (r Request, err error) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&r); err != nil {
+	if err := job.ReadParams(raw, &r); err != nil {
 		return r, fault.New(fault.BadRequest, "A copy has the parameters tape, the number of a tape, copy, which is 2 or 3, and place, the id of a place. The last one can be missing.")
 	}
 	if r.Tape == "" {

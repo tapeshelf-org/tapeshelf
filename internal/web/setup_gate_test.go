@@ -32,10 +32,7 @@ func askHTMX(h http.Handler, method, path string) *httptest.ResponseRecorder {
 func TestRoutesDuringTheSetup(t *testing.T) {
 	mux := routesInSetup(t)
 	opened, closed := 0, 0
-	mux.Walk(func(pattern string, _ access.Scope, handlers ...any) {
-		if len(handlers) == 0 {
-			return // Later has announced it, so it does nothing at any time
-		}
+	mux.Walk(func(pattern string, _ access.Scope, _ ...any) {
 		method, path, _ := strings.Cut(pattern, " ")
 		path = strings.Replace(wildcard.ReplaceAllString(path, "x"), "/x/x", "/x/app.css", 1) // of the static files
 		if pattern == "GET /{$}" {

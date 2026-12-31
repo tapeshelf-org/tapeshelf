@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -13,7 +12,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -51,9 +49,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/devcatalogue"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
-	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
-	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
 // usersRoutes returns the routes as users have them, without those for developers.
@@ -245,7 +241,7 @@ func allBuilders(areas ...map[string]builder) map[string]builder {
 // demoRoutes returns the routes of demo mode, with an example.
 func demoRoutes() *Mux {
 	return DemoRoutes(slog.New(slog.DiscardHandler), Demo{
-		App: fixture.Open(fixture.Everyday), Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused(), Catalogue: true,
+		App: fixture.Open(fixture.Everyday), Now: func() time.Time { return fixture.Now }, Catalogue: true,
 		Screens: []devcatalogue.ScreenSection{{Title: "Setup", Screens: []devcatalogue.ScreenVM{{Number: "1", File: "SetupDrive", Title: "Setup: drive"}}}},
 	})
 }
@@ -484,103 +480,12 @@ func buttons(t *testing.T, mode string, mux *Mux, scope access.Scope, url string
 		found++
 		_, pattern := mux.Handler(httptest.NewRequest(method, html.UnescapeString(m[2]), nil))
 		if pattern == "" {
-			t.Errorf("%s: %s: %s %s is no route. Register its handler, or announce it with Later", mode, url, method, m[2])
+			t.Errorf("%s: %s: %s %s is no route. Register its handler", mode, url, method, m[2])
 		} else if needed := mux.scopes[pattern]; !scope.Includes(needed) {
 			t.Errorf("%s: %s: a caller with the scope %s sees a button for %s, which needs %s", mode, url, scope, pattern, needed)
 		}
 	}
 	return found
-}
-
-// TestLater has a page with a button whose action does not exist yet.
-func TestLater(t *testing.T) {
-	const pattern = "POST /tapes/{id}/melt"
-	page := func(mux *Mux) string {
-		mux.Later(pattern, access.Manage)
-		mux.HandleFunc("GET /melting", access.Read, func(w http.ResponseWriter, r *http.Request) {
-			ui.ActionBtn(ui.Action{Label: "Melt", URL: "/tapes/T001/melt", Target: "#tapes-list"}).Render(r.Context(), w)
-		})
-		return ask(mux, "GET", "/melting").Body.String()
-	}
-	real, demo := usersRoutes(t), demoRoutes()
-	if body := page(real); body != "" {
-		t.Errorf("the page has the button %s", body)
-	}
-	if rec := ask(real, "POST", "/tapes/T001/melt"); rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
-		t.Errorf("the action answers %d", rec.Code)
-	}
-	if body := page(demo); !strings.Contains(body, "Melt") {
-		t.Error("in demo mode, the page has no button")
-	}
-	if rec := ask(demo, "POST", "/tapes/T001/melt"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), fixture.Refused().Error()) {
-		t.Errorf("in demo mode, the action answers %d %s", rec.Code, rec.Body)
-	}
-	if rec := askAs(access.Caller{Scope: access.Read}, demo, "POST", "/tapes/T001/melt"); rec.Code != http.StatusForbidden {
-		t.Errorf("in demo mode, somebody who may only read gets %d", rec.Code)
-	}
-}
-
-// TestPagesThatWait looks at the pages that have a placeholder because app.App lacks a
-// method. A method that exists with another signature would keep the page away for ever,
-// and nobody would notice.
-func TestPagesThatWait(t *testing.T) {
-	for _, page := range usersRoutes(t).waiting {
-		for _, problem := range mismatches(page, reflect.TypeFor[*app.App]()) {
-			t.Error(problem)
-		}
-	}
-	if waiting := demoRoutes().waiting; len(waiting) != 0 {
-		t.Errorf("the sample data lacks methods of %v", waiting)
-	}
-
-	// A page that waits for a method of app.App which only the sample data has.
-	type later interface {
-		MeltTapes(ctx context.Context) error
-	}
-	for _, tt := range []struct {
-		app  App
-		want bool
-	}{{(*app.App)(nil), false}, {demoOnly{fixture.Open(fixture.Everyday)}, true}} {
-		s := &site{app: tt.app, mux: newMux(render.New(slog.New(slog.DiscardHandler)))}
-		if _, ok := appFor[later](s); ok != tt.want || ok == (len(s.mux.waiting) == 1) {
-			t.Errorf("%T has the page: %t, and waiting are %v", tt.app, ok, s.mux.waiting)
-		}
-	}
-
-	type wrong interface {
-		Drive(serial int) error
-		MeltTape(id string) error
-	}
-	if got := mismatches(reflect.TypeFor[wrong](), reflect.TypeFor[*app.App]()); len(got) != 1 || !strings.Contains(got[0], "Drive") {
-		t.Errorf("found %q, want only the method Drive", got)
-	}
-}
-
-// demoOnly is sample data with a method that app.App does not have.
-type demoOnly struct{ *fixture.App }
-
-func (demoOnly) MeltTapes(context.Context) error { return nil }
-
-func mismatches(page, application reflect.Type) (problems []string) {
-	for i := range page.NumMethod() {
-		want := page.Method(i)
-		got, exists := application.MethodByName(want.Name)
-		if !exists {
-			continue
-		}
-		in := []reflect.Type{application}
-		for j := range want.Type.NumIn() {
-			in = append(in, want.Type.In(j))
-		}
-		var out []reflect.Type
-		for j := range want.Type.NumOut() {
-			out = append(out, want.Type.Out(j))
-		}
-		if needed := reflect.FuncOf(in, out, want.Type.IsVariadic()); got.Type != needed {
-			problems = append(problems, fmt.Sprintf("%v wants %s as %v, but app.App has it as %v", page, want.Name, needed, got.Type))
-		}
-	}
-	return problems
 }
 
 // Generated code calls the templ runtime, so both must have the same version.

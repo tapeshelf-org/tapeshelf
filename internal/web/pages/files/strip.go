@@ -160,7 +160,7 @@ func newStrip(d restoreData, names map[string]string) *StripVM {
 		if first.Year != 0 {
 			sub = append(sub, strconv.Itoa(first.Year))
 		}
-		card.Sub = join(sub...)
+		card.Sub = format.Dots(sub...)
 		if first.PictureTag != "" {
 			card.Picture = routes.SummaryPicture(first.Collection, first.PictureHash.String(), first.PictureTag)
 			vm.Picture = true
@@ -212,7 +212,7 @@ func (d restoreData) newVersions(thing collection.SummaryThing, card CardVM, vie
 			of = e.Of.Folder.Select(e.Collection, d.home())
 		}
 		if of.Files > 0 {
-			v.Where = join(v.Where, sizeOf(of.Bytes, of.About))
+			v.Where = format.Dots(v.Where, sizeOf(of.Bytes, of.About))
 		}
 		vm.All = vm.All || b.value != ""
 		vm.List = append(vm.List, v)
@@ -244,7 +244,7 @@ func (d restoreData) onTapes(entries []collection.SummaryEntry) (tapes []string,
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(needed)) {
-		place := where(needed[id], d.places, d.trips)
+		place := Where(needed[id], d.places, d.trips)
 		if len(tapes) == 0 {
 			at = place
 		} else if place != at {

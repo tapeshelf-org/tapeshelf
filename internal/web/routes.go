@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"reflect"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
@@ -15,18 +14,69 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/devcatalogue"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/devdrive"
-	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/placeholder"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/files"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/itemchoice"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/labels"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/migration"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/overview"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/photos"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/recovery"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/setup"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/snapshots"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/summaries"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/tapecase"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/tapecopy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/tapes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/trips"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/static"
 )
 
-// App is what every page needs. A page asks for the rest with appFor.
+// App is what all pages need together. app.App has it, and the sample data of demo mode.
 type App interface {
 	sse.App
 	StillAllowed(ctx context.Context) error
 	// Ready decides which routes work before the setup has ended.
 	Ready(ctx context.Context, pattern string) error
+
+	collections.ChooserApp
+	collections.ScanApp
+	collections.LeftOutApp
+	collections.SettingsApp
+	collections.App
+	collections.ChangesApp
+	itemchoice.App
+	files.RestoreApp
+	jobs.App
+	labels.App
+	migration.App
+	overview.App
+	photos.App
+	recovery.App
+	recovery.CatalogApp
+	elsewhere.KnocksApp
+	settings.DrivesApp
+	settings.BufferApp
+	settings.NotifyApp
+	settings.AccessApp
+	settings.CatalogApp
+	settings.SaveApp
+	setup.App
+	setup.DriveApp
+	setup.StorageApp
+	setup.DataApp
+	setup.FirstTapeApp
+	setup.RecoveryApp
+	snapshots.App
+	summaries.App
+	tapes.App
+	tapecase.App
+	tapecopy.App
+	trips.App
 }
 
 // site is a user interface while its routes are registered: the one of app.App, or a
@@ -37,7 +87,6 @@ type site struct {
 	mux    *Mux
 	render render.Renderer
 	live   *sse.Live
-	soon   *placeholder.Handler
 	// chooser is the dialog that several pages have.
 	chooser *collections.Chooser
 }
@@ -48,16 +97,6 @@ var screens = []func(*site){
 	tripScreens, labelScreens, settingsScreens, recoveryScreens, migrationScreens,
 }
 
-// appFor returns the application as the interface T of a page. ok is false if it
-// lacks a method, because the use case does not exist yet. Then a placeholder takes
-// the place of the page; in demo mode the sample data has all methods.
-func appFor[T any](s *site) (a T, ok bool) {
-	if a, ok = s.app.(T); !ok {
-		s.mux.waiting = append(s.mux.waiting, reflect.TypeFor[T]())
-	}
-	return a, ok
-}
-
 // Routes returns the handler for the user interface. Every route has a URL builder in
 // the package routes.
 //
@@ -66,7 +105,7 @@ func appFor[T any](s *site) (a T, ok bool) {
 // sim is the simulated drive of TAPESHELF_DEV=1. Without it, which is nil, the
 // routes for developers do not exist.
 func Routes(log *slog.Logger, a *app.App, bus *events.Bus, sim *simulator.Simulator) *Mux {
-	s := newSite(log, a, bus, time.Now, nil, false)
+	s := newSite(log, a, bus, time.Now, false)
 	if sim != nil {
 		s.catalogue(bus, nil)
 
@@ -88,9 +127,6 @@ func Routes(log *slog.Logger, a *app.App, bus *events.Bus, sim *simulator.Simula
 type Demo struct {
 	App App
 	Now func() time.Time
-	// Refusal is the error of every action that the application cannot do yet. The
-	// other actions get theirs from App.
-	Refusal error
 	// Still says that nothing ever changes, so the pages have no event stream; see sse.Live.Still.
 	// It does not go with Catalogue, whose samples change.
 	Still bool
@@ -103,7 +139,7 @@ type Demo struct {
 // demo calls it.
 func DemoRoutes(log *slog.Logger, d Demo) *Mux {
 	bus := events.New()
-	s := newSite(log, d.App, bus, d.Now, d.Refusal, d.Still)
+	s := newSite(log, d.App, bus, d.Now, d.Still)
 	if d.Catalogue {
 		s.catalogue(bus, d.Screens)
 	}
@@ -111,11 +147,11 @@ func DemoRoutes(log *slog.Logger, d Demo) *Mux {
 }
 
 // newSite registers the pages. still says that nothing changes; see sse.Live.Still.
-func newSite(log *slog.Logger, a App, bus *events.Bus, now func() time.Time, refusal error, still bool) *site {
+func newSite(log *slog.Logger, a App, bus *events.Bus, now func() time.Time, still bool) *site {
 	rd := render.New(log)
 	live := sse.New(rd, a, eventstream.New(bus, a.StillAllowed))
-	s := &site{app: a, now: now, mux: newMux(rd), render: rd, live: live, soon: placeholder.New(rd, live)}
-	s.mux.refusal, s.mux.ready = refusal, a.Ready
+	s := &site{app: a, now: now, mux: newMux(rd), render: rd, live: live}
+	s.mux.ready = a.Ready
 	s.mux.failPage = func(w http.ResponseWriter, r *http.Request, err error) { live.Page(r).Fail(w, 0, err) }
 
 	// Open, because the page that refuses a request needs them too. They are the

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog/catalogtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
 )
@@ -221,9 +222,7 @@ func TestDetailsInLists(t *testing.T) {
 	l.record(with(found("a", "one", 0), "text/plain", want))
 	f := l.at("a")
 	l.archive(1, "a", "one")
-	one, err := l.File(t.Context(), f.ID)
-	l.must(err)
-	l.wantDetails(one.Version, "text/plain", want)
+	l.wantDetails(catalogtest.File(t, l.store, f.ID).Version, "text/plain", want)
 	l.must(l.TapePaths(t.Context(), 1, func(p catalog.TapePath) error {
 		l.wantDetails(p.Version(), "text/plain", want)
 		return nil

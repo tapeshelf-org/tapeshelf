@@ -1,7 +1,6 @@
 package migration
 
 import (
-	"fmt"
 	"slices"
 	"strconv"
 	"time"
@@ -310,7 +309,7 @@ func newTape(d data, m app.Move, t app.NewTape) TapeVM {
 	var ids []string
 	first, last, end, added := 0, 0, int64(0), int64(0)
 	for i, p := range t.Parts {
-		part := PartVM{Kind: PartOld, X: percent(end, t.Capacity), Width: percent(p.Bytes, t.Capacity), Label: copy.MovePart(volume(p.Volume), p.Tape)}
+		part := PartVM{Kind: PartOld, X: format.Share(end, t.Capacity), Width: format.Share(p.Bytes, t.Capacity), Label: copy.MovePart(volume(p.Volume), p.Tape)}
 		if i%2 == 1 {
 			part.Kind = PartOther
 		}
@@ -370,13 +369,6 @@ func newTape(d data, m app.Move, t app.NewTape) TapeVM {
 		vm.Notes = append(vm.Notes, copy.MoveDuplicates(c.Name))
 	}
 	return vm
-}
-
-func percent(part, whole int64) string {
-	if whole <= 0 {
-		return "0%"
-	}
-	return fmt.Sprintf("%.2f%%", 100*float64(part)/float64(whole))
 }
 
 // stateOf says how far a move is that has begun.

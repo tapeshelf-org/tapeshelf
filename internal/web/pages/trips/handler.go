@@ -26,6 +26,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 )
@@ -114,10 +115,8 @@ type known struct {
 func (h *Handler) known(ctx context.Context, on []library.TripTape) (known, error) {
 	k := known{tapes: map[string]library.Tape{}, drives: h.app.Drives(), now: h.now()}
 	var err error
-	if k.places, err = h.app.Places(ctx); err != nil {
-		return k, err
-	}
-	tapes, err := h.app.Tapes(ctx)
+	k.places = fetch.Get(ctx, &err, h.app.Places)
+	tapes := fetch.Get(ctx, &err, h.app.Tapes)
 	if err != nil {
 		return k, err
 	}
@@ -142,11 +141,9 @@ func (h *Handler) known(ctx context.Context, on []library.TripTape) (known, erro
 }
 
 func (h *Handler) next(ctx context.Context) (templ.Component, error) {
-	next, err := h.app.NextTrip(ctx)
-	if err != nil {
-		return nil, err
-	}
-	all, err := h.app.Trips(ctx)
+	var err error
+	next := fetch.Get(ctx, &err, h.app.NextTrip)
+	all := fetch.Get(ctx, &err, h.app.Trips)
 	if err != nil {
 		return nil, err
 	}
@@ -159,25 +156,19 @@ func (h *Handler) next(ctx context.Context) (templ.Component, error) {
 		return nil, err
 	}
 	k.jobs = page.Items
-	if k.ready, err = h.app.TapesReady(ctx); err != nil {
-		return nil, err
-	}
-	if k.due, err = h.app.CopiesNotQueued(ctx); err != nil {
+	k.ready = fetch.Get(ctx, &err, h.app.TapesReady)
+	k.due = fetch.Get(ctx, &err, h.app.CopiesNotQueued)
+	if err != nil {
 		return nil, err
 	}
 	return Next(newNext(next, all, k)), nil
 }
 
 func (h *Handler) exposure(ctx context.Context) (templ.Component, error) {
-	e, err := h.app.Exposure(ctx)
-	if err != nil {
-		return nil, err
-	}
-	next, err := h.app.NextTrip(ctx)
-	if err != nil {
-		return nil, err
-	}
-	all, err := h.app.Trips(ctx)
+	var err error
+	e := fetch.Get(ctx, &err, h.app.Exposure)
+	next := fetch.Get(ctx, &err, h.app.NextTrip)
+	all := fetch.Get(ctx, &err, h.app.Trips)
 	if err != nil {
 		return nil, err
 	}
@@ -205,11 +196,9 @@ func (h *Handler) places(ctx context.Context) (templ.Component, error) {
 }
 
 func (h *Handler) history(ctx context.Context) (templ.Component, error) {
-	all, err := h.app.Trips(ctx)
-	if err != nil {
-		return nil, err
-	}
-	places, err := h.app.Places(ctx)
+	var err error
+	all := fetch.Get(ctx, &err, h.app.Trips)
+	places := fetch.Get(ctx, &err, h.app.Places)
 	if err != nil {
 		return nil, err
 	}

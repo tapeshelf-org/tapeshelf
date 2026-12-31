@@ -360,9 +360,7 @@ func (r *rig) files(slug string) map[string]string {
 				all[f.Path] = "unread"
 			}
 			if f.MovedTo != 0 {
-				to, err := r.Catalog.File(ctx, f.MovedTo)
-				r.must(err)
-				all[f.Path] = "moved to " + to.Path
+				all[f.Path] = "moved to " + catalogtest.File(r.t, r.store, f.MovedTo).Path
 			}
 		}
 		folders, err := r.Catalog.KnownFolders(ctx, folder)

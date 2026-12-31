@@ -44,7 +44,7 @@ type Described struct {
 func (t *Tx) Describe(d Described) (Tape, error) {
 	if row := t.byUUID(d.UUID); row != nil {
 		v := t.volume(row.VolumeID)
-		if id(row.Prefix, row.Number, row.Digits) != d.ID || t.slug(v.CollectionID) != d.Collection || v.Number != int64(d.Volume) {
+		if number(row) != d.ID || t.slug(v.CollectionID) != d.Collection || v.Number != int64(d.Volume) {
 			return Tape{}, ErrNotOurs
 		}
 		if row.FullAt != nil && inUse(row) {
@@ -190,7 +190,7 @@ func (t *Tx) CloseDescribed(d Described) error {
 		if err := t.closeEarlier(row); err != nil {
 			return err
 		}
-		return t.Complete(id(row.Prefix, row.Number, row.Digits))
+		return t.Complete(number(row))
 	}
 	return t.settleDescribed(row)
 }

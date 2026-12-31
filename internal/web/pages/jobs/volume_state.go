@@ -58,7 +58,7 @@ func (v VolumeState) CopyTone() ui.Tone {
 func (v VolumeState) CopyText() string {
 	var all []string
 	for _, c := range v.Copies {
-		all = append(all, join(c.Text, c.Tape))
+		all = append(all, format.Dots(c.Text, c.Tape))
 	}
 	return strings.Join(all, " · ")
 }

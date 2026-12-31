@@ -694,7 +694,7 @@ func newHistory(shell layout.ShellVM, page paging.Page[job.Job], late map[int64]
 
 // newDoneRow gets the problems that the job got over.
 func newDoneRow(j job.Job, late []app.Setback, now time.Time) DoneRowVM {
-	row := DoneRowVM{Title: j.Title, What: lastDetail(j), LogURL: routes.JobLog(j.ID)}
+	row := DoneRowVM{Title: j.Title, What: j.LastDetail(), LogURL: routes.JobLog(j.ID)}
 	if j.State == job.Cancelled {
 		row.What = howFar(j)
 	}
@@ -775,17 +775,6 @@ func whyLate(late []app.Setback, now time.Time) string {
 		why = copy.JobLateTooSmall(first.Tape)
 	}
 	return copy.JobLate(format.DateTime(first.From, now), why, format.DateTime(last.Until, now))
-}
-
-// lastDetail is the reason of a failure, or what the last step with something to say
-// has done.
-func lastDetail(j job.Job) string {
-	for _, s := range slices.Backward(j.Steps) {
-		if s.Detail != "" {
-			return s.Detail
-		}
-	}
-	return ""
 }
 
 // howFar says at which step a job was when it was cancelled, and what it has left behind.

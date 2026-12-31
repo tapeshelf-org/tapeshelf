@@ -21,6 +21,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/fetch"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -83,11 +84,9 @@ func (h *StorageHandler) mounts(ctx context.Context) (templ.Component, error) {
 }
 
 func (h *StorageHandler) notes(ctx context.Context) (templ.Component, error) {
-	s, err := h.app.Storage(ctx)
-	if err != nil {
-		return nil, err
-	}
-	b, err := h.app.Buffer(ctx)
+	var err error
+	s := fetch.Get(ctx, &err, h.app.Storage)
+	b := fetch.Get(ctx, &err, h.app.Buffer)
 	if err != nil {
 		return nil, err
 	}
@@ -283,7 +282,7 @@ func newOwn(s app.Storage, there settings.ComputerStates) []OwnVM {
 			Link: ui.Link{Label: copy.SetupOwnCheck, Href: routes.Setup()},
 		}
 		if names := there.WithoutDrive(); len(names) > 0 {
-			vm.Text = copy.SetupDriveNoneIn(copy.ElsewhereJoin(names), len(names) > 1)
+			vm.Text = copy.SetupDriveNoneIn(copy.And(names...), len(names) > 1)
 		} else if i := slices.IndexFunc(s.Drives, func(d drives.Drive) bool { return there.IsAway(d.Computer) }); i >= 0 {
 			vm.Text = copy.SetupDriveGoneWith(s.Drives[i].Computer)
 		}

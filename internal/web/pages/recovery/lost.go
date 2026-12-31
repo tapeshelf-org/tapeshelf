@@ -286,15 +286,15 @@ var reasons = map[library.Condition]reason{
 func newAsk(d data, now time.Time) AskVM {
 	p, t := d.plan, d.plan.Tape
 	ask := AskVM{MarkURL: routes.TapeLost(t.ID), Title: copy.LostWhat(t.ID)}
-	ask.Sub = join(t.Name, format.Bytes(t.Usage.Used()))
+	ask.Sub = format.Dots(t.Name, format.Bytes(t.Usage.Used()))
 	if c := d.chain(); c != nil {
-		ask.Sub = join(t.Name, copy.LostChainOfTape(c.Place, len(c.Tapes)), format.Bytes(t.Usage.Used()))
+		ask.Sub = format.Dots(t.Name, copy.LostChainOfTape(c.Place, len(c.Tapes)), format.Bytes(t.Usage.Used()))
 	}
 	switch to := d.goesTo(t); {
 	case to != "":
-		ask.Sub = join(ask.Sub, copy.LostOnTheWay(to))
+		ask.Sub = format.Dots(ask.Sub, copy.LostOnTheWay(to))
 	case t.Place != "" && t.Condition != library.Destroyed:
-		ask.Sub = join(ask.Sub, copy.LostLastSeen(d.place(t.Place).Name))
+		ask.Sub = format.Dots(ask.Sub, copy.LostLastSeen(d.place(t.Place).Name))
 	}
 	if t.Condition != library.OK {
 		ask.Title = copy.LostWhatElse(t.ID)

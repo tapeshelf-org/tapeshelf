@@ -1,7 +1,5 @@
 package copy
 
-import "strings"
-
 // A drive on another computer, see docs/drive-agent.md: the card on Overview and Jobs while the
 // computer is off, the computers on the page Drives, and what a spool says about the way of the
 // files there, on Jobs and on the page Drives.
@@ -341,14 +339,3 @@ const (
 	ElsewhereAlone  = "The computer goes on alone"
 	ElsewhereGoesOn = "with what waited in its spool, up to the last place that tapeshelf knows. The job goes on by itself when the drive is back; what the tape did not get comes from the NAS again."
 )
-
-// ElsewhereJoin names several computers.
-func ElsewhereJoin(names []string) string {
-	switch len(names) {
-	case 0:
-		return ""
-	case 1:
-		return names[0]
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
-}

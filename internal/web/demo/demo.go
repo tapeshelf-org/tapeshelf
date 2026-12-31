@@ -47,7 +47,7 @@ func handler(log *slog.Logger, catalogue bool, wrap func(fixture.Scenario, http.
 	mux, screens := http.NewServeMux(), screenList()
 	for _, s := range fixture.Scenarios {
 		pages := web.DemoRoutes(log, web.Demo{
-			App: fixture.Open(s), Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused(),
+			App: fixture.Open(s), Now: func() time.Time { return fixture.Now },
 			Catalogue: catalogue, Screens: screens, Still: !catalogue,
 		})
 		prefix := URL(s, "")

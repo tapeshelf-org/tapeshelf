@@ -316,7 +316,7 @@ func treeOf(stats []catalog.FolderStats) map[string]*measured {
 		tree[f.Path] = &measured{FolderStats: f}
 	}
 	for _, f := range stats {
-		if up := tree[above(f.Path)]; f.Path != "" && up != nil {
+		if up := tree[parent(f.Path)]; f.Path != "" && up != nil {
 			up.inside = append(up.inside, tree[f.Path])
 		}
 	}
@@ -562,7 +562,7 @@ func (s *state) suggest(all *Suggestions, tree map[string]*measured, free []Unas
 
 	around := map[string]bool{} // the folders above those in about
 	guessed := func(rel string) {
-		for up := above(rel); up != "" && !around[up]; up = above(up) {
+		for up := parent(rel); up != "" && !around[up]; up = parent(up) {
 			around[up] = true
 		}
 	}
@@ -625,7 +625,7 @@ func part(g FolderGuess, rel string, about map[string]FolderGuess, wraps bool) F
 	if g.Action == GuessLeaveOut {
 		return g
 	}
-	for up := above(rel); up != ""; up = above(up) {
+	for up := parent(rel); up != ""; up = parent(up) {
 		if of, ok := about[up]; ok && of.With == "" {
 			g.Action, g.Kind, g.To, g.Suggestion, g.With = of.Action, of.Kind, of.To, of.Suggestion, of.Path
 			return g
@@ -764,8 +764,8 @@ func suggestedName(kind Kind, paths, taken []string) string {
 		if len(name) > maxFolderName {
 			name = smallOnes[kind]
 		}
-	} else if !free(name) && above(paths[0]) != "" {
-		name = folderName(above(paths[0])) + " " + lowerFirst(name)
+	} else if !free(name) && parent(paths[0]) != "" {
+		name = folderName(parent(paths[0])) + " " + lowerFirst(name)
 	}
 	first := name
 	for n := 2; !free(name); n++ {

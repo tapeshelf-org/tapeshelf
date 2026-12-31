@@ -34,8 +34,7 @@ type exceptions struct {
 	// onlyHTML has actions of the user interface that are not in the API. Almost
 	// nothing belongs here, because scripts can do everything that a button does.
 	onlyHTML map[string]string
-	// onlyAPI has actions of the API that no button calls. "The <name> screen is
-	// not built yet" is a reason.
+	// onlyAPI has actions of the API that no button calls.
 	onlyAPI map[string]string
 	// withoutApp has endpoints of the API that do not call app.
 	withoutApp map[string]string
@@ -93,15 +92,11 @@ var accepted = exceptions{
 // walk is the method Walk of web.Mux and api.API.
 type walk func(visit func(pattern string, scope access.Scope, handlers ...any))
 
-// TestRoutes also looks at the pages that only demo mode has, because the application
-// cannot do everything yet that they need. Their buttons must fit to the API before the
-// page gets its real data.
 func TestRoutes(t *testing.T) {
 	t.Parallel()
 	log := slog.New(slog.DiscardHandler)
-	real := web.Routes(log, nil, nil, &simulator.Simulator{})
-	demo := web.DemoRoutes(log, web.Demo{App: fixture.Open(fixture.Everyday), Now: time.Now, Refusal: fixture.Refused()})
-	for _, problem := range routeProblems(union(real.Walk, demo.Walk), api.New(log, nil, nil).Walk, accepted) {
+	ui := web.Routes(log, nil, nil, &simulator.Simulator{})
+	for _, problem := range routeProblems(ui.Walk, api.New(log, nil, nil).Walk, accepted) {
 		t.Error(problem)
 	}
 }
@@ -115,26 +110,11 @@ func TestOpenDuringTheSetup(t *testing.T) {
 		known[strings.Replace(pattern, " /api/v1/", " /", 1)] = true
 	}
 	web.Routes(log, nil, nil, &simulator.Simulator{}).Walk(note)
-	web.DemoRoutes(log, web.Demo{App: fixture.Open(fixture.Everyday), Now: time.Now, Refusal: fixture.Refused(), Catalogue: true}).Walk(note)
+	web.DemoRoutes(log, web.Demo{App: fixture.Open(fixture.Everyday), Now: time.Now, Catalogue: true}).Walk(note)
 	api.New(log, nil, nil).Walk(note)
 	for _, pattern := range app.DuringSetup() {
 		if !known[pattern] {
 			t.Errorf("internal/app/setup_gate.go has %q, which is no route", pattern)
-		}
-	}
-}
-
-// union visits every pattern once.
-func union(walks ...walk) walk {
-	return func(visit func(pattern string, scope access.Scope, handlers ...any)) {
-		seen := map[string]bool{}
-		for _, w := range walks {
-			w(func(pattern string, scope access.Scope, handlers ...any) {
-				if !seen[pattern] {
-					seen[pattern] = true
-					visit(pattern, scope, handlers...)
-				}
-			})
 		}
 	}
 }
@@ -193,12 +173,6 @@ func routeProblems(ui, api walk, except exceptions) []string {
 		}
 		actions[pattern] = true
 		inAPI, exists := endpoints[pattern]
-		if len(handlers) == 0 { // announced with Mux.Later
-			if exists {
-				report("%s is announced with Later, but the API has it already. Register its handler with HandleFunc", pattern)
-			}
-			return
-		}
 		if !exists {
 			if !excuse(except.onlyHTML, pattern) {
 				report("%s is not in the API. Add %s /api/v1%s, or a reason to onlyHTML", pattern, method, path)
@@ -400,9 +374,6 @@ func TestDeliberateViolationsAreFound(t *testing.T) {
 			except: exceptions{open: reason("GET /jobs")}},
 		{name: "twins with different scopes", ui: walkOver(with(access.Read, button, h.pause)), api: walkOver(on(endpoint, h.pauseInAPI)),
 			want: `its twin in the API needs "queue"`},
-		{name: "button for later", ui: walkOver(on(button)), api: walkOver()},
-		{name: "button for later whose twin exists", ui: walkOver(on(button)), api: walkOver(on(endpoint, h.pauseInAPI)),
-			want: "but the API has it already"},
 		{name: "handler without a name", ui: walkOver(), api: walkOver(on("GET /api/v1/jobs", func() {})), want: "must be a method"},
 	}
 	for _, tt := range tests {

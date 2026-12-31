@@ -57,8 +57,7 @@ func (s snippet) line(pos token.Pos) int { return s.firstLine + s.fset.Position(
 func parseTemplate(path, text string) (template, int, error) {
 	file, err := templ.ParseString(text)
 	if err != nil {
-		var parseError parse.ParseError
-		if errors.As(err, &parseError) {
+		if parseError, ok := errors.AsType[parse.ParseError](err); ok {
 			return template{}, parseError.Pos.Line + 1, errors.New(parseError.Msg)
 		}
 		return template{}, 1, err

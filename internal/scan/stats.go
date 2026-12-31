@@ -7,7 +7,6 @@ import (
 	"path"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
@@ -24,11 +23,9 @@ const (
 )
 
 // stats collects what lies in the folders near the top. What is further down counts
-// for the folder above it. It is safe for concurrent use.
+// for the folder above it. One goroutine uses it at a time.
 type stats struct {
-	now time.Time
-
-	mu      sync.Mutex
+	now     time.Time
 	folders map[string]*catalog.FolderStats
 }
 
@@ -42,8 +39,6 @@ func noFiles(folder string) *catalog.FolderStats {
 
 // add counts the files directly in a folder that was listed.
 func (s *stats) add(folder string, entries []storage.Entry) (found catalog.Amount) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	to := s.at(top(folder, catalog.StatsDepth))
 	for _, e := range entries {
 		if e.Type != storage.File {
@@ -73,7 +68,6 @@ func group[T cmp.Ordered](limits []T, v T) int {
 	return len(limits)
 }
 
-// at needs s.mu.
 func (s *stats) at(folder string) *catalog.FolderStats {
 	for s.folders[folder] == nil && folder != "" && len(s.folders) >= statsFolders {
 		folder = parent(folder)
@@ -149,8 +143,6 @@ func (r *run) listed() *stats {
 // result adds each folder to those above it. kept are the folders of which the numbers of an
 // earlier scan stay. They are in the sums of the others and not in the result.
 func (s *stats) result(kept map[string]catalog.FolderStats) []catalog.FolderStats {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	for p, f := range kept {
 		s.folders[p] = &f
 	}
