@@ -16,6 +16,22 @@ make ci     # everything that has to pass
 
 [AGENTS.md](AGENTS.md#build--test) lists the programs that `make ci` needs besides, such as Chrome and FFmpeg. `make ci-linux` needs only Docker.
 
+## Where things are
+
+| Path | What |
+| --- | --- |
+| `cmd/`, `internal/` | the application |
+| [AGENTS.md](AGENTS.md) | package map, commands, conventions and what is forbidden; [CLAUDE.md](CLAUDE.md) is the short version for Claude Code |
+| [docs/product.md](docs/product.md) | what the product does, and every decision |
+| [docs/implementation-plan.md](docs/implementation-plan.md) | stack, architecture and risks |
+| [docs/api.md](docs/api.md), [docs/tape-format.md](docs/tape-format.md), [docs/exporters.md](docs/exporters.md) | what others can rely on: the API, the tapes, the contract for exporters |
+| [docs/drive-agent.md](docs/drive-agent.md) | design of a tape drive in another computer |
+| [docs/hardware-runs.md](docs/hardware-runs.md) | the measurements with the real drive |
+| [docs/performance.md](docs/performance.md) | how fast the catalog is with five million files |
+| [docs/public-demo.md](docs/public-demo.md) | how the public demo runs |
+| [docs/release.md](docs/release.md) | the steps of a release |
+| [design/](design/README.md) | the mockups of all screens, and their pictures |
+
 ## A pull request
 
 - `make ci` passes. GitHub runs it again.

@@ -1,5 +1,5 @@
 # The production image: tapeshelf, LTFS built from source and the media tools.
-# `make image` builds it. "Runtime requirements" in README.md says what the host
+# `make image` builds it. "What you need" in docs/install.md says what the host
 # must provide, and compose.yml is an example of how to run it.
 #
 # LTFS comes before everything that depends on the Go code, so a change there

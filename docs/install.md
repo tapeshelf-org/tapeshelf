@@ -674,6 +674,7 @@ The container runs as root, with fewer rights than root on the NAS. Still, treat
 | --- | --- |
 | mount file systems (`SYS_ADMIN`, and no AppArmor profile) | a tape is mounted with LTFS |
 | read every file in the folders that you give it, whoever owns it (`DAC_OVERRIDE`) | to archive them. `:ro` keeps tapeshelf from changing them, but not somebody who runs commands in the container, because mounting is allowed |
+| give files another owner and other permissions (`CHOWN`, `FOWNER`) | restored files get theirs back |
 | open all tape drives and **all SCSI generic devices**, `/dev/sg*` | LTFS reaches the drive through such a device. Every SATA, SAS and USB disk of the NAS has one too, and through it a program can read and write the whole disk |
 
 Docker cannot tell the `sg` device of a drive from that of a disk: the rule `c 21:* rmw` is for all of them. **It is only tapeshelf itself that leaves the disks alone.** It opens a device only if the kernel says at that moment that it is a tape drive. The rules do keep the container from the disks under their normal names, such as `/dev/sda`.
