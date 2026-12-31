@@ -315,14 +315,19 @@ func TestExifToolThatMisbehaves(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			// It answers each question with a process of its own.
+			// It answers each question with a process of its own. The limit of "hangs" counts for
+			// the good files too, and a busy computer can need longer than that to start Perl.
+			answer := `printf '%s\n' "$args" | "` + real + `" -@ -`
+			if name == "hangs" {
+				answer = `echo '[{"ExifIFD:DateTimeOriginal": "2024:05:01 12:30:00"}]'`
+			}
 			script := previewtest.Script(t, `args=
 while IFS= read -r line; do
   case $line in
   -execute*)
     case $args in
     *bad*) `+do+` ;;
-    *) printf '%s\n' "$args" | "`+real+`" -@ - ;;
+    *) `+answer+` ;;
     esac
     echo "{ready${line#-execute}}"; args= ;;
   *) args="$args$line
