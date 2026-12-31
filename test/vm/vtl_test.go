@@ -123,12 +123,17 @@ func (m machine) install() {
 		rm -rf /srv/repo /srv/tapeshelf /srv/bin /mnt/nas
 		mkdir -p /srv/repo /srv/bin /srv/tapeshelf/data /srv/tapeshelf/staging
 		mkdir -p /mnt/nas/photos /mnt/nas/projects /mnt/nas/backup/tapeshelf /mnt/nas/restore
-		# With the daemons, the tapes leave the drives.
-		systemctl restart vtltape@11
-		systemctl restart vtltape@12
-		systemctl restart vtltape@13
+		# With the daemons, the tapes leave the drives. As in guest.sh, one after the other, because
+		# the first that appears gets the first name.
+		systemctl stop vtltape@11 vtltape@12 vtltape@13
+		for n in 0 1 2; do
+			systemctl start vtltape@1$((n + 1))
+			for _ in $(seq 300); do [ -e /dev/nst$n ] && [ -e /dev/sg$n ] && continue 2; sleep 0.2; done
+			echo "the virtual drive $((n + 1)) does not appear" >&2
+			exit 1
+		done
 		rm -rf /var/lib/mhvtl/*L5 /var/lib/mhvtl/*L9 /var/lib/mhvtl/*[LP]A`)
-	host(`COPYFILE_DISABLE=1 tar cz Dockerfile .dockerignore Makefile compose.yml go.mod go.sum cmd internal test/exporters |
+	host(`COPYFILE_DISABLE=1 tar cz Dockerfile .dockerignore Makefile compose.yml go.mod go.sum LICENSE cmd internal tools/licences test/exporters |
 		test/vm/vm.sh ssh tar xz -C /srv/repo`)
 
 	binary := filepath.Join(m.t.TempDir(), "ltfs.test")
@@ -364,7 +369,8 @@ func (m machine) powerCut() {
 	before := m.run(boot)
 	// Docker must not start the container again. mhvtl has to end properly, because it does not
 	// find its own list of blocks after a reset, and then writes over the beginning of the tape.
-	m.when("C00001L5", 100_000_000, "pkill -STOP dockerd; kill -9 $pid; vtlcmd 11 exit; sync; echo b > /proc/sysrq-trigger")
+	m.when("C00001L5", 100_000_000, "pkill -STOP dockerd; kill -9 $pid; vtlcmd 11 exit; "+
+		"for _ in $(seq 600); do pgrep -x vtltape || break; sleep 0.1; done; sync; echo b > /proc/sysrq-trigger")
 	id := m.write("photos")
 	m.await("the computer to start again", func() bool {
 		now, err := m.try(boot, "")
