@@ -124,6 +124,29 @@ func (m machine) chain() {
 		m.must(m.ask("POST", "/jobs", map[string]any{"kind": "snapshot", "collection": "papers"}, &j))
 		return j.ID
 	}
+	// What has changed since the last snapshot is as it was then only on the tape. So the first job that adds to a
+	// tape asks whether it may, and no later one.
+	adds := func(id int64, tape string) {
+		m.t.Helper()
+		var j struct {
+			State   string `json:"state"`
+			Problem *int64 `json:"problem"`
+		}
+		m.await("the question whether the job may add to "+tape, func() bool {
+			m.must(m.ask("GET", fmt.Sprintf("/jobs/%d", id), nil, &j))
+			return j.State == "stopped" && j.Problem != nil
+		})
+		var p struct {
+			Kind string `json:"kind"`
+			Tape string `json:"tape"`
+		}
+		m.must(m.ask("GET", fmt.Sprintf("/problems/%d", *j.Problem), nil, &p))
+		if p.Kind != "only_copy" || p.Tape != tape {
+			m.t.Fatalf("the problem is %+v", p)
+		}
+		m.must(m.ask("POST", fmt.Sprintf("/problems/%d/resolve", *j.Problem), map[string]any{"action": "continue"}, nil))
+		m.finished(id)
+	}
 	// The plan keeps 2 MB at the end of such a tape, and some 100 KB for what the tape says about itself.
 	rest := func(tape string) int64 {
 		m.t.Helper()
@@ -150,7 +173,7 @@ func (m machine) chain() {
 	m.must(m.ask("POST", "/setup/complete", map[string]any{"start_first_tape": false}, nil))
 	m.finished(snapshot())
 	change(rest("T001"))
-	m.finished(snapshot())
+	adds(snapshot(), "T001")
 	rest("T001")
 
 	change(0)
@@ -183,7 +206,7 @@ func (m machine) chain() {
 	}
 
 	change(rest("T002"))
-	m.finished(snapshot())
+	adds(snapshot(), "T002")
 	rest("T002")
 	change(0)
 	id = snapshot()
@@ -193,7 +216,7 @@ func (m machine) chain() {
 	m.insert(hp, names["T003"])
 	m.finished(id)
 	change(0)
-	m.finished(snapshot())
+	adds(snapshot(), "T003")
 
 	taken := m.snapshots("papers")
 	on := []string{"T001 full []", "T001 changes []", "T002 changes [T001]", "T002 changes [T001]", "T003 changes [T001 T002]", "T003 changes [T001 T002]"}

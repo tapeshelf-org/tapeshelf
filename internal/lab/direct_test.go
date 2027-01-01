@@ -1,6 +1,7 @@
 package lab
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"slices"
 	"strings"
@@ -52,6 +53,10 @@ func TestDirect(t *testing.T) {
 			t.Errorf("%s has the name of a file or of the volume:\n%s", name, text)
 		}
 	}
+	sum := fmt.Sprintf("sha256 %x  %q\n", sha256.Sum256([]byte("Dear K")), "letter 3.txt")
+	if out := f.out.String(); !strings.Contains(out, sum) || strings.Count(out, "\nsha256 ") != 2 {
+		t.Errorf("the terminal does not say %q, or not two checksums:\n%s", sum, out)
+	}
 	if !strings.Contains(f.out.String(), "letter 2.txt") || f.drive.written != nil {
 		t.Errorf("the terminal does not list the files, or the drive was written to:\n%s", f.out)
 	}
@@ -59,6 +64,19 @@ func TestDirect(t *testing.T) {
 		if path != "/dev/sg1" {
 			t.Errorf("the command opened %s", path)
 		}
+	}
+}
+
+func TestDirectBackwards(t *testing.T) {
+	f := newFakeLab(t)
+	f.connect()
+	f.ltfsTape()
+	dir := f.must("direct", "--backwards", "--most", "5B")
+	if got := column(t, dir, "locates.csv", "block"); !slices.Equal(got, []string{"3", "9000", "6", "5"}) {
+		t.Errorf("LOCATE to %q", got)
+	}
+	if out := f.out.String(); strings.Contains(out, "sha256") {
+		t.Errorf("there is a checksum of a part of a file:\n%s", out)
 	}
 }
 

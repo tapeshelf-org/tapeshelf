@@ -322,7 +322,11 @@ func (as Attributes) Coherency() (Coherency, bool) {
 	// The length of the first number (1), three numbers (8 each), the length of the
 	// rest (2), "LTFS" with a NUL (5), the UUID with a NUL (37), the version (1). LTFS
 	// does not rely on version 0.
-	if !ok || len(v) != 70 || v[0] != 8 || string(v[27:32]) != "LTFS\x00" || v[69] == 0 {
+	//
+	// The NUL behind "LTFS" can be any byte: tape_set_cart_coherency of LTFS 2.4.9.0 does not write it, so what
+	// was in its memory goes into the chip. LTFS itself refuses such a note then (12062W) and reads the tape
+	// instead. The rest of the note is right.
+	if !ok || len(v) != 70 || v[0] != 8 || string(v[27:31]) != "LTFS" || v[69] == 0 {
 		return Coherency{}, false
 	}
 	return Coherency{

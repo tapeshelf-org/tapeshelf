@@ -53,6 +53,11 @@ func TestVirtualDrives(t *testing.T) {
 	t.Run("restarted in the middle of a write", func(t *testing.T) { m.with(t).restarted() })
 	t.Run("power cut in the middle of a write", func(t *testing.T) { m.with(t).powerCut() })
 	t.Run("summary that is replaced", func(t *testing.T) { m.with(t).summaries() })
+	t.Run("read without LTFS", func(t *testing.T) {
+		for _, drive := range []string{hp, ibm9} {
+			t.Run(media[drive], func(t *testing.T) { m.with(t).direct(drive) })
+		}
+	})
 	t.Run("snapshots on three tapes", func(t *testing.T) { m.with(t).chain() })
 	t.Run("full tape", func(t *testing.T) { m.with(t).full() })
 }
@@ -105,7 +110,21 @@ func (m machine) run(script string) string {
 
 // contain runs a command in a new container of tapeshelf.
 func (m machine) contain(options, command string) (string, error) {
-	return m.try(m.compose+"run --rm -T "+options+" tapeshelf "+command+" 2>&1", "")
+	m.t.Helper()
+	out, err := m.try(m.compose+"run --rm -T "+options+" tapeshelf "+command+" 2>&1", "")
+	m.noDeepRecovery(out)
+	return out, err
+}
+
+// noDeepRecovery looks for the repair that can ruin a tape without an end of data. ltfsck prints its whole
+// command line (16088I), and then what it does (17139I, 17141I).
+func (m machine) noDeepRecovery(log string) {
+	m.t.Helper()
+	for line := range strings.Lines(log) {
+		if strings.Contains(line, "Launched by") && strings.Contains(line, "deep-recovery") || strings.Contains(line, "deep recovery operation") {
+			m.t.Errorf("ltfsck was started with a deep recovery: %s", line)
+		}
+	}
 }
 
 // install builds the production image of this checkout and prepares the folders that
@@ -552,14 +571,19 @@ func (m machine) compare(folder string, tapes ...string) {
 	m.t.Logf("compared %d files with those on %q", files, tapes)
 }
 
-// begin starts the application with an empty catalog and the first drive alone, so that it
-// is known which drive a job takes. A test that failed can have left a container and a tape
-// in the drive.
+// begin starts the application with an empty catalog and the first drive alone.
 func (m machine) begin() {
 	m.t.Helper()
+	m.beginWith(hp)
+}
+
+// beginWith does it with another drive. There is only one, so that it is known which drive a job takes. A test
+// that failed can have left a container and a tape in the drive.
+func (m machine) beginWith(drive string) {
+	m.t.Helper()
 	m.run(m.compose + `down 2>&1
-		systemctl stop vtltape@12 vtltape@13
-		systemctl restart vtltape@11
+		for n in 11 12 13; do if [ $n != ` + drive + ` ]; then systemctl stop vtltape@$n; fi; done
+		systemctl restart vtltape@` + drive + `
 		rm -rf /srv/tapeshelf/data/*`)
 	m.t.Cleanup(func() {
 		if m.t.Failed() {
@@ -570,8 +594,14 @@ func (m machine) begin() {
 	m.run(m.compose + "up --detach --wait --wait-timeout 60 2>&1")
 }
 
+// end looks at the whole log of the application before it goes.
 func (m machine) end() {
 	m.t.Helper()
+	log := m.run(m.compose + "logs --no-color 2>&1")
+	m.noDeepRecovery(log)
+	if !strings.Contains(log, "Launched by") {
+		m.t.Error("the log does not say how the programs of LTFS were started, so it shows nothing about a deep recovery")
+	}
 	m.run(m.compose + "down 2>&1")
 }
 

@@ -101,6 +101,11 @@ func TestCoherency(t *testing.T) {
 	if got, ok := (Attributes{{ID: AttrCoherency, Value: value}}).Coherency(); got != want || !ok {
 		t.Errorf("Coherency = %+v, %t", got, ok)
 	}
+	// As LTFS 2.4.9.0 has written it to a virtual drive: what was in its memory is behind "LTFS".
+	dirty := bytes.Replace(value, []byte("LTFS\x00"), []byte("LTFSi"), 1)
+	if got, ok := (Attributes{{ID: AttrCoherency, Value: dirty}}).Coherency(); got != want || !ok {
+		t.Errorf("without the NUL behind LTFS, Coherency = %+v, %t", got, ok)
+	}
 	for name, as := range map[string]Attributes{
 		"none":           nil,
 		"cut off":        {{ID: AttrCoherency, Value: value[:60]}},

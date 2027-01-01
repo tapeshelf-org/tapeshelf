@@ -2,10 +2,12 @@ package lab
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -42,6 +44,7 @@ func (l *lab) direct(ctx context.Context, args []string) (err error) {
 	fs.StringVar(&dir, "report", "", "new `directory` for the report (default: one in /data/lab, named after the time)")
 	fs.IntVar(&files, "files", files, "how `many` files to read, spread over the tape; 0 means every file")
 	fs.Var(&most, "most", "the most to read of one file, a `size` such as 500MB")
+	backwards := fs.Bool("backwards", false, "read the files from the end of the tape to its beginning, with a LOCATE for each")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -112,18 +115,25 @@ func (l *lab) direct(ctx context.Context, args []string) (err error) {
 		fmt.Fprintf(l.out, "  %6d  %s, block %d of partition %s, %s\n", i+1, f.Path, f.Position.Block, f.Position.Partition, formatSize(f.Size))
 	}
 
-	for _, i := range spreadOver(len(list), files) {
+	chosen := spreadOver(len(list), files)
+	if *backwards {
+		slices.Reverse(chosen)
+	}
+	for _, i := range chosen {
 		number = i + 1
 		f := list[i]
 		r.redact.add(f.Path) // errors have it
 		result := directFile{Number: number, Partition: f.Position.Partition, Block: f.Position.Block}
 		r.say("Reading file %d, %s", number, f.Path)
 		begun := time.Now()
-		result.Bytes, err = readDirectly(ctx, v, f, min(f.Size, int64(most)))
+		sum := sha256.New()
+		result.Bytes, err = readDirectly(ctx, v, f, min(f.Size, int64(most)), sum)
 		result.Seconds = round(time.Since(begun).Seconds(), 3)
 		if err != nil {
 			result.Error = err.Error()
 			r.say("File %d: %v", number, err)
+		} else if result.Bytes == f.Size {
+			fmt.Fprintf(l.out, "sha256 %x  %q\n", sum.Sum(nil), f.Path) // not in the report, like the names
 		}
 		r.change(func() { results.Read = append(results.Read, result) })
 		if saved := r.save(); saved != nil {
@@ -156,12 +166,12 @@ func (r *report) located(table *table, number, count *int, longest *float64) fun
 	}
 }
 
-func readDirectly(ctx context.Context, v tape.Volume, f tape.File, length int64) (int64, error) {
+func readDirectly(ctx context.Context, v tape.Volume, f tape.File, length int64, to io.Writer) (int64, error) {
 	file, err := v.Open(ctx, f.Path, 0, length)
 	if err != nil {
 		return 0, err
 	}
-	n, err := io.Copy(io.Discard, file)
+	n, err := io.Copy(to, file)
 	return n, errors.Join(err, file.Close())
 }
 

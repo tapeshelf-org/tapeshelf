@@ -101,10 +101,10 @@ kit.serve = with_page
 runpy.run_path("/exporter/exporter.py")
 `
 
-// summaries adds to one tape four times. Each time the summary in _tapeshelf is replaced: by a
-// longer one, by a page that the exporter has brought, and by another one that has folders where
-// the first has files. After each time, the tape is read without tapeshelf.
-func (m machine) summaries() {
+// films makes the folder of films and the table of the sample exporter, and returns a machine with both
+// in its compose file.
+func (m machine) films() machine {
+	m.t.Helper()
 	m.run(`rm -rf /srv/films /mnt/nas/films
 		mkdir -p /srv/films /srv/out /mnt/nas/films/'Metropolis (1927)'
 		cp -r /srv/repo/test/exporters/sample/entries.csv /srv/repo/test/exporters/sample/pictures /srv/films
@@ -118,6 +118,14 @@ func (m machine) summaries() {
 	m.give("/srv/films/more.py", moreFilms)
 	m.give("/srv/films/page.py", pagePy)
 	m.compose += "-f compose.films.yml "
+	return m
+}
+
+// summaries adds to one tape four times. Each time the summary in _tapeshelf is replaced: by a
+// longer one, by a page that the exporter has brought, and by another one that has folders where
+// the first has files. After each time, the tape is read without tapeshelf.
+func (m machine) summaries() {
+	m = m.films()
 	// 4 of the 6 in the sample have a picture, and two of them the same one.
 	const names = 11
 	m.more("names", 0, names)

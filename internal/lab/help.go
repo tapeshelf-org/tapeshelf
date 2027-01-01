@@ -330,7 +330,8 @@ Send back:  the whole report directory. It has no serial numbers, and no names o
 It shows the files as the last proper unmount has left them. What was written after
 it is missing, also if it was synced. Only if the power failed during an unmount, it
 may show the files of that one. Then it reads files that are spread over the
-tape. It does not compare them with anything.
+tape. It does not compare them with anything, but the terminal shows the SHA-256
+of each file that was read as a whole.
 
 It answers:
   - Can the list of the files be read, and how long does it take? Number:
@@ -345,4 +346,5 @@ Examples:
   tapeshelf lab direct
   tapeshelf lab direct --files 0 --most 1MB    the beginning of every file
   tapeshelf lab direct --files 2 --most 50GB
+  tapeshelf lab direct --files 50 --backwards  the drive goes back for each file
 `
