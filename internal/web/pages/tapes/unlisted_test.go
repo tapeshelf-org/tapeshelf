@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -32,12 +33,13 @@ func TestUnlisted(t *testing.T) {
 		buttons    int    // for a check, in all notices and beside "Browse files"
 		link       string
 	}{
-		"counts":               {is(library.OK), false, false, "A check reads these files and adds them to the catalog.", 1, ""},
-		"no drive for it":      {is(library.OK), true, false, "A check reads these files", 0, ""},
-		"check has failed":     {func(t *library.Tape) { is(library.OK)(t); t.Suspect, t.CheckFailedAt = true, new(now) }, false, false, "not all of them can be read", 1, ""},
-		"lost":                 {is(library.Lost), false, false, "mark it as found, and then check it", 0, "Mark it as found"},
-		"damaged":              {is(library.Damaged), false, false, "also if the tape stays marked as damaged. Then rebuild it.", 1, "Rebuild it"},
-		"a damaged older copy": {func(t *library.Tape) { is(library.Damaged)(t); t.PartOf = "T005" }, false, false, "this tape is not rebuilt, so restore then what only it has. “Find and restore” asks before it reads a damaged tape. What the catalog does not know, you can only copy yourself. Mount the tape", 1, "What to do now"},
+		"counts":                       {is(library.OK), false, false, "A check reads these files and adds them to the catalog.", 1, ""},
+		"no drive for it":              {is(library.OK), true, false, "A check reads these files", 0, ""},
+		"check has failed":             {func(t *library.Tape) { is(library.OK)(t); t.Suspect, t.CheckFailedAt = true, new(now) }, false, false, "not all of them can be read", 1, ""},
+		"lost":                         {is(library.Lost), false, false, "mark it as found, and then check it", 0, "Mark it as found"},
+		"damaged":                      {is(library.Damaged), false, false, "also if the tape stays marked as damaged. Then rebuild it.", 1, "Rebuild it"},
+		"a damaged older copy":         {func(t *library.Tape) { is(library.Damaged)(t); t.PartOf = "T005" }, false, false, "this tape is not rebuilt, so restore then what only it has. “Find and restore” asks before it reads a damaged tape. What the catalog does not know, you can only copy yourself. Mount the tape", 1, "What to do now"},
+		"an older copy without an end": {func(t *library.Tape) { is(library.Damaged)(t); t.PartOf, t.NoEndAt = "T005", new(now) }, false, false, "asks before it reads a damaged tape. Do not repair it with another program", 1, "What to do now"},
 		"an older copy, check has failed": {func(t *library.Tape) {
 			is(library.OK)(t)
 			t.Suspect, t.CheckFailedAt, t.PartOf = true, new(now), "T005"
@@ -99,6 +101,16 @@ func TestUnlisted(t *testing.T) {
 				t.Errorf("while it counts, the page says %q", n.Text)
 			}
 		}
+	})
+
+	t.Run("without an end of data", func(t *testing.T) {
+		one, _, err := fixture.Open(fixture.Everyday).NoEnd(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := everyday(t)
+		d.change(one.ID, func(t *library.Tape) { *t = one })
+		golden.Check(t, "panel-no-end", Panel(newPanel(d, one.ID, now)))
 	})
 
 	d := everyday(t)

@@ -312,7 +312,7 @@ const (
 	ProblemsScanNote = "What the last scan has found about folders is here again when this one is done, if it is still so."
 
 	ProblemsWhySafe   = "Why nothing is lost"
-	ProblemsWhyIndex  = "The tape's index is saved every few minutes, so a stopped job loses at most those minutes."
+	ProblemsWhyIndex  = "The tape's index is saved every few minutes, so a stopped job loses at most those minutes, unless a power cut takes the end of data from the tape."
 	ProblemsWhyVerify = "The catalog counts a file as archived only after it was read back from the tape."
 	ProblemsWhyNAS    = "tapeshelf never deletes files from the NAS. “Free to delete” is a suggestion."
 

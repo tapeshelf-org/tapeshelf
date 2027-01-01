@@ -21,6 +21,7 @@
 // A problem without a job only reports something. Whoever opens it closes it when it is over:
 // package cleaning those about drives. Package checking opens those about tapes, and package
 // library closes them, when a check finds nothing wrong or when nobody needs the tape any more.
+// Package library also opens, counts and closes those about tapes without an end of data.
 package problem
 
 import (

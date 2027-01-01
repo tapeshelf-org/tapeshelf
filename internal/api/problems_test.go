@@ -241,12 +241,36 @@ func (w *workshop) open(kind problem.Kind) Problem {
 	return w.problem(id)
 }
 
+// The problem of a tape without an end of data has its numbers, and every other one has null there.
+func TestNumbersOfATapeWithoutAnEnd(t *testing.T) {
+	t.Parallel()
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		if p := w.open(problem.DriveDirty); p.NoEnd != nil {
+			t.Errorf("another problem has %+v", p.NoEnd)
+		}
+		found := time.Date(2026, 12, 18, 20, 15, 0, 0, time.UTC)
+		p := w.open(problem.TapeNoEnd)
+		if p.NoEnd == nil || p.NoEnd.Counted || p.Job != nil || p.Check != nil {
+			t.Fatalf("the new problem is %+v with %+v", p, p.NoEnd)
+		}
+		w.must(w.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+			return problem.Update(t.Context(), q, p.ID, problem.New{Kind: problem.TapeNoEnd, Tape: "T001", Message: "M", Facts: problem.NoEndFacts{
+				FoundAt: found, Counted: true, Files: 10, Bytes: 100, OnNASFiles: 5, OnNASBytes: 50, OnTapesFiles: 3, OnTapesBytes: 30, OnlyFiles: 2, OnlyBytes: 20,
+				NotSeenFiles: 1, NotSeenBytes: 10, Unknown: true,
+			}})
+		}))
+		if got, want := *w.problem(p.ID).NoEnd, (NoEndFacts{found, true, 10, 100, 5, 50, 3, 30, 2, 20, 1, 10, true}); got != want {
+			t.Errorf("the numbers are %+v, want %+v", got, want)
+		}
+	})
+}
+
 // Each kind takes exactly the actions that its card has, and every other one changes nothing.
 func TestEveryKindTakesItsActionsOnly(t *testing.T) {
 	t.Parallel()
 	want := map[problem.Kind]string{ // the buttons of the screens, and docs/api.md
 		problem.Erase: "erase", problem.PowerCut: "continue later", problem.Source: "retry finish_without", problem.WriteError: "use_blank_tape",
-		problem.VerifyFailed: "use_blank_tape", problem.TapeUnreadable: "retry use_blank_tape", problem.TapeTooSmall: "use_blank_tape", problem.TapeCheck: "check_again", problem.DriveDirty: "", problem.DriveGone: "continue",
+		problem.VerifyFailed: "use_blank_tape", problem.TapeUnreadable: "retry use_blank_tape", problem.TapeTooSmall: "use_blank_tape", problem.TapeCheck: "check_again", problem.TapeNoEnd: "", problem.DriveDirty: "", problem.DriveGone: "continue",
 		problem.CommandFailed: "retry",
 	}
 	actions := []string{"erase", "continue", "retry", "finish_without", "use_blank_tape", "check_again", "later", "", "cancel", "Retry"}
@@ -266,7 +290,7 @@ func TestEveryKindTakesItsActionsOnly(t *testing.T) {
 			for _, action := range actions {
 				url, body := fmt.Sprintf("%s/%d/resolve", problemsURL, p.ID), fmt.Sprintf(`{"action":%q}`, action)
 				if !slices.Contains(p.Actions, action) {
-					if kind == problem.DriveDirty {
+					if kind == problem.DriveDirty || kind == problem.TapeNoEnd {
 						w.wantError(409, "conflict", "POST", url, body)
 					} else if details := w.wantError(400, "bad_request", "POST", url, body); details["field"] != "action" {
 						t.Errorf("%s: %s is refused with %v", kind, action, details)
@@ -329,7 +353,7 @@ func TestEveryKindTakesItsActionsOnly(t *testing.T) {
 		all, _ := w.problems("")
 		first, next := w.problems("?limit=2")
 		second, _ := w.problems("?limit=2&cursor=" + next)
-		if len(open) != 2 || len(all) < 10 || len(first) != 2 || len(second) != 2 {
+		if len(open) != 3 || len(all) < 10 || len(first) != 2 || len(second) != 2 {
 			t.Fatalf("%d of %d problems are open, and the pages have %d and %d", len(open), len(all), len(first), len(second))
 		}
 		for i, p := range append(first, second...) {

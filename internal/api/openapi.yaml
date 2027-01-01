@@ -6202,12 +6202,12 @@ components:
         now, or goes on, nothing changes, and the answer is `conflict`.
     Problem:
       type: object
-      required: [id, kind, job, tape, drive, message, actions, action, opened_at, resolved_at, erase, check]
+      required: [id, kind, job, tape, drive, message, actions, action, opened_at, resolved_at, erase, check, no_end]
       properties:
         id: { type: integer }
         kind:
           type: string
-          enum: [erase, power_cut, source_unreachable, write_error, verify_failed, tape_unreadable, tape_too_small, tape_failed_check, drive_dirty, drive_gone, command_failed]
+          enum: [erase, power_cut, source_unreachable, write_error, verify_failed, tape_unreadable, tape_too_small, tape_failed_check, tape_no_end, drive_dirty, drive_gone, command_failed]
           description: |
             `erase`: the tape in the drive is not blank; see `erase`. `power_cut`: a job was
             writing when the computer lost its power. `source_unreachable`: files on
@@ -6219,7 +6219,10 @@ components:
             dirty, so the tape is `suspect` only when the job goes on or ends without it, and it
             stays open. `tape_too_small`: nothing of what waits fits on a tape that is empty, so
             the job asks before it takes the next blank one. `tape_failed_check`: files on a tape
-            could not be read in a check.
+            could not be read in a check. `tape_no_end`: a damaged tape has no end of data after a
+            power cut, and has something that is nowhere else; see `no_end`. Nothing repairs the
+            tape, and no answer helps. It is over when nothing is only on this tape any more, or
+            when the tape is marked as destroyed or retired, or another one takes its place.
             `drive_dirty`: the drive asks for cleaning, and no answer helps. It is over when the
             drive does not ask any more. `drive_gone`: the drive was gone several times at the
             same place of a job, or LTFS ended too early; `message` says which. `command_failed`: the command before a snapshot has failed or
@@ -6237,6 +6240,30 @@ components:
         resolved_at: { type: [string, "null"], format: date-time }
         erase: { anyOf: [{ $ref: "#/components/schemas/EraseQuestion" }, { type: "null" }] }
         check: { anyOf: [{ $ref: "#/components/schemas/CheckFacts" }, { type: "null" }] }
+        no_end: { anyOf: [{ $ref: "#/components/schemas/NoEndFacts" }, { type: "null" }] }
+    NoEndFacts:
+      type: object
+      description: |
+        For the kind `tape_no_end`, where the files of the tape are now. Every file counts once:
+        in `on_nas_files` if the NAS has the same content, or else in `on_tapes_files` if another
+        tape that counts has it, or else in `only_files`. These numbers follow the scans and the
+        jobs until the problem is over. `GET /tapes/{id}/recovery-plan` has
+        the folders of those in `only_files`.
+      required: [found_at, counted, files, size_bytes, on_nas_files, on_nas_bytes, on_tapes_files, on_tapes_bytes, only_files, only_bytes, not_seen_files, not_seen_bytes, may_have_unknown_files]
+      properties:
+        found_at: { type: string, format: date-time, description: When somebody noticed that the end is missing. }
+        counted: { type: boolean, description: "false for the first moments, while every number is still 0." }
+        files: { type: integer, format: int64, description: "What is on the tape, as far as the catalog knows." }
+        size_bytes: { type: integer, format: int64 }
+        on_nas_files: { type: integer, format: int64 }
+        on_nas_bytes: { type: integer, format: int64 }
+        on_tapes_files: { type: integer, format: int64 }
+        on_tapes_bytes: { type: integer, format: int64 }
+        only_files: { type: integer, format: int64, description: Files that exist nowhere else. }
+        only_bytes: { type: integer, format: int64 }
+        not_seen_files: { type: integer, format: int64, description: "Files of `on_nas_files` that no scan has found there since the catalog came back from the tapes." }
+        not_seen_bytes: { type: integer, format: int64 }
+        may_have_unknown_files: { type: boolean, description: "The catalog may lack files of the tape, so the numbers are not about all of them." }
     CheckFacts:
       type: object
       description: |

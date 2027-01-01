@@ -134,8 +134,10 @@ type FactVM struct {
 
 // FilesVM is the folder with which a tape explains itself.
 type FilesVM struct {
-	Files []FileVM // empty before the first job has written
-	Name  string   // in the chip of the cartridge
+	// Hidden is for a tape without an end of data, which nobody should try to read with another program.
+	Hidden bool
+	Files  []FileVM // empty before the first job has written
+	Name   string   // in the chip of the cartridge
 }
 
 type FileVM struct{ Name, Text string }
@@ -717,7 +719,7 @@ func newPanel(d data, id string, now time.Time) PanelVM {
 
 	vm.Notices = newNotices(d, t, now)
 	vm.Facts = newFacts(d, t, now)
-	vm.Files = FilesVM{Name: t.Name}
+	vm.Files = FilesVM{Name: t.Name, Hidden: t.NoEndAt != nil}
 	if contents.CatalogAt != nil {
 		packs := ""
 		if contents.Packs > 0 {
@@ -836,6 +838,9 @@ func unlistedHelp(t library.Tape, snapshots bool) string {
 	case library.Lost:
 		return copy.UnlistedLost
 	case library.Damaged:
+		if alone(t, snapshots) && t.NoEndAt != nil {
+			return copy.UnlistedAloneNoEnd
+		}
 		if alone(t, snapshots) {
 			return copy.UnlistedAlone
 		}
@@ -911,7 +916,7 @@ func newGone(t library.Tape, snapshots bool) NoticeVM {
 		n.Kind, n.Text = ui.BoxWarn, copy.CaseLost
 		n.Links = []ui.Link{{Label: copy.TapeMarkFound, Href: routes.TapeLost(t.ID)}, rebuild}
 	case library.Damaged:
-		n.Kind, n.Text, n.Links = ui.BoxWarn, copy.CaseDamaged, []ui.Link{rebuild}
+		n.Kind, n.Text, n.Links = ui.BoxWarn, Damaged(t), []ui.Link{rebuild}
 	case library.Destroyed:
 		n.Text = copy.CaseDestroyed
 		if t.ReplacedBy == "" {
@@ -926,7 +931,7 @@ func newGone(t library.Tape, snapshots bool) NoticeVM {
 	case library.Standby:
 		n.Title, n.Text = copy.TapesStandby, copy.CaseStandby
 	default: // library.Retired
-		n.Text = copy.CaseRetired
+		n.Text = Retired(t)
 	}
 	return n
 }

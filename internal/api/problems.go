@@ -22,6 +22,24 @@ type Problem struct {
 	ResolvedAt *time.Time      `json:"resolved_at"`
 	Erase      *EraseQuestion  `json:"erase"`
 	Check      *CheckFacts     `json:"check"`
+	NoEnd      *NoEndFacts     `json:"no_end"`
+}
+
+// NoEndFacts says where the files of a tape without an end of data are now, in JSON.
+type NoEndFacts struct {
+	FoundAt      time.Time `json:"found_at"`
+	Counted      bool      `json:"counted"`
+	Files        int64     `json:"files"`
+	SizeBytes    int64     `json:"size_bytes"`
+	OnNASFiles   int64     `json:"on_nas_files"`
+	OnNASBytes   int64     `json:"on_nas_bytes"`
+	OnTapesFiles int64     `json:"on_tapes_files"`
+	OnTapesBytes int64     `json:"on_tapes_bytes"`
+	OnlyFiles    int64     `json:"only_files"`
+	OnlyBytes    int64     `json:"only_bytes"`
+	NotSeenFiles int64     `json:"not_seen_files"`
+	NotSeenBytes int64     `json:"not_seen_bytes"`
+	MayHaveMore  bool      `json:"may_have_unknown_files"`
 }
 
 // CheckFacts is what a check could not read, in JSON.
@@ -65,6 +83,12 @@ func toProblem(p app.Problem) Problem {
 	}
 	if c := p.Check; p.Kind == app.ProblemTapeCheck {
 		result.Check = &CheckFacts{c.Files, c.Unreadable, c.OnNAS, c.OnTapes, c.Lost, c.Description}
+	}
+	if f := p.NoEnd; p.Kind == app.ProblemTapeNoEnd {
+		result.NoEnd = &NoEndFacts{
+			f.FoundAt.UTC(), f.Counted, f.Files, f.Bytes, f.OnNASFiles, f.OnNASBytes, f.OnTapesFiles, f.OnTapesBytes, f.OnlyFiles, f.OnlyBytes,
+			f.NotSeenFiles, f.NotSeenBytes, f.Unknown,
+		}
 	}
 	if q := p.Erase; q != nil {
 		e := &EraseQuestion{Name: q.Name, Cartridge: q.Cartridge, Generation: generation(q.Generation), Folders: []string{}}

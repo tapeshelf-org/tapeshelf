@@ -48,7 +48,7 @@ func (q *Queries) CountNowhereBut(ctx context.Context, arg CountNowhereButParams
 }
 
 const listNowhereElse = `-- name: ListNowhereElse :many
-SELECT m.file_id, c.size AS length
+SELECT m.file_id, c.size AS length, m.content_id
 FROM tape_files t JOIN pack_members m ON m.pack_id = t.pack_id JOIN files o ON o.id = m.file_id JOIN contents c ON c.id = m.content_id
 WHERE t.tape_id = ?1 AND (o.nas <> 0 OR o.content_id IS NOT m.content_id)
     AND NOT EXISTS (SELECT 1 FROM files f WHERE f.content_id = m.content_id AND f.nas = 0)
@@ -58,7 +58,7 @@ WHERE t.tape_id = ?1 AND (o.nas <> 0 OR o.content_id IS NOT m.content_id)
     AND NOT EXISTS (SELECT 1 FROM tape_files u
         WHERE u.content_id = m.content_id AND u.tape_id <> t.tape_id AND u.readable = 1 AND u.part_offset = 0 AND u.size = c.size)
 UNION ALL
-SELECT t.file_id, t.size
+SELECT t.file_id, t.size, t.content_id
 FROM tape_files t JOIN files o ON o.id = t.file_id
 WHERE t.tape_id = ?1 AND t.content_id IS NOT NULL AND (o.nas <> 0 OR o.content_id IS NOT t.content_id)
     AND NOT EXISTS (SELECT 1 FROM files f WHERE f.content_id = t.content_id AND f.nas = 0)
@@ -70,8 +70,9 @@ WHERE t.tape_id = ?1 AND t.content_id IS NOT NULL AND (o.nas <> 0 OR o.content_i
 `
 
 type ListNowhereElseRow struct {
-	FileID int64
-	Length int64
+	FileID    int64
+	Length    int64
+	ContentID int64
 }
 
 // The files that exist nowhere else, each with the path under which it was written.
@@ -84,7 +85,44 @@ func (q *Queries) ListNowhereElse(ctx context.Context, tape int64) ([]ListNowher
 	var items []ListNowhereElseRow
 	for rows.Next() {
 		var i ListNowhereElseRow
-		if err := rows.Scan(&i.FileID, &i.Length); err != nil {
+		if err := rows.Scan(&i.FileID, &i.Length, &i.ContentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVersionsOfContent = `-- name: ListVersionsOfContent :many
+SELECT f.id AS file_id, f.n, 0 AS past FROM files f WHERE f.content_id = ?1 AND f.nas <> 2
+UNION ALL
+SELECT v.file_id, v.n, 1 FROM past_versions v WHERE v.content_id = ?1
+`
+
+type ListVersionsOfContentRow struct {
+	FileID int64
+	N      int64
+	Past   int64
+}
+
+// The versions with a content, without those of files that have moved, whose content is under the new path. past is 1
+// for a version before the current one.
+func (q *Queries) ListVersionsOfContent(ctx context.Context, content *int64) ([]ListVersionsOfContentRow, error) {
+	rows, err := q.db.QueryContext(ctx, listVersionsOfContent, content)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVersionsOfContentRow
+	for rows.Next() {
+		var i ListVersionsOfContentRow
+		if err := rows.Scan(&i.FileID, &i.N, &i.Past); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

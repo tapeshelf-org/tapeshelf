@@ -763,6 +763,33 @@ func TestTellingThatAnExporterHasFailed(t *testing.T) {
 	})
 }
 
+// Somebody is told once about a tape without an end of data, as soon as it is known what is only there, and not if
+// that is nothing.
+func TestTellsOnceAboutATapeWithoutAnEnd(t *testing.T) {
+	whenTold(t, noon, func(r *told) {
+		r.watching()
+		do := func(err error) {
+			t.Helper()
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		do(r.library.Change(r.ctx, func(tx *library.Tx) error { return errors.Join(tx.SetUnlisted("T001", true), tx.NoEnd("T001")) }))
+		r.pass(time.Hour)
+		r.want("nobody has counted")
+		do(r.library.CountNoEnd(r.ctx))
+		r.pass(time.Minute)
+		r.want("counted", "T001 has no end of data | The power was gone while this tape was written, and now its end of data is missing."+
+			" tapeshelf cannot say yet whether everything on it exists somewhere else. tapeshelf can still restore from it. Do not repair this tape with ltfsck or another program, because that has made tapes unreadable.")
+		r.pass(26 * time.Hour)
+		r.want("the next morning")
+	})
+	n := problemNotice(Problem{ID: 1, Kind: ProblemTapeNoEnd, Tape: "T001", NoEnd: problem.NoEndFacts{Counted: true, OnlyFiles: 1_204}})
+	if _, text, err := n.Message(t.Context()); err != nil || !n.Once || n.Unsure || !strings.Contains(text, "1,204 files on it exist nowhere else.") {
+		t.Errorf("with files that only the tape has, the message is %q, %v, %+v", text, err, n)
+	}
+}
+
 // Every problem has a title of its own, also a new kind.
 func TestTitlesOfProblems(t *testing.T) {
 	var all []Problem

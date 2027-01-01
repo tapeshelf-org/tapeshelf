@@ -27,6 +27,22 @@ type Known struct {
 	Chains     []app.ChainDue
 }
 
+// Damaged says what it means that a tape is damaged, also without an end of data.
+func Damaged(t library.Tape) string {
+	if t.NoEndAt != nil {
+		return copy.CaseNoEnd
+	}
+	return copy.CaseDamaged
+}
+
+// Retired says what it means that a tape is retired.
+func Retired(t library.Tape) string {
+	if t.NoEndAt != nil {
+		return copy.CaseNoEndRetired
+	}
+	return copy.CaseRetired
+}
+
 // Copies says in one line how the copies of the volume are. It is "" for a tape that does not
 // count, and if nobody can say anything about them.
 func Copies(k Known) string {

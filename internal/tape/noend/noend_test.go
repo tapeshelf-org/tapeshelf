@@ -16,6 +16,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
@@ -245,5 +246,42 @@ func TestADriveThatDoesNotSayIt(t *testing.T) {
 		jobtest.LoseEnd(t, r.shelf, r.ours)
 		r.insert(r.ours)
 		r.wantCounts("in a drive that does not say it")
+	})
+}
+
+// The problem of the tape has the numbers of now, and it ends by itself.
+func TestTheProblemFollowsTheScans(t *testing.T) {
+	with(t, false, func(t *testing.T, r *rig) {
+		only := func() (files int64, open bool) {
+			t.Helper()
+			p, err := problem.OfTape(t.Context(), r.store.Read(), problem.TapeNoEnd, "T001")
+			r.must(err)
+			if p == nil {
+				return 0, false
+			}
+			var f problem.NoEndFacts
+			r.must(p.Facts(&f))
+			if !f.Counted {
+				t.Error("nobody has counted")
+			}
+			return f.OnlyFiles, true
+		}
+		scan := func(b catalog.Batch) {
+			t.Helper()
+			b.Collection = 1
+			catalogtest.Scan(t, catalog.New(r.store), b)
+			r.bus.Publish(events.ScanDone{})
+			r.wait(enough)
+		}
+		scan(catalog.Batch{Gone: []int64{1}})
+		jobtest.LoseEnd(t, r.shelf, r.ours)
+		r.insert(r.ours)
+		if n, open := only(); n != 1 || !open {
+			t.Errorf("%d files are only on the tape, and the problem is open: %t", n, open)
+		}
+		scan(catalog.Batch{Found: []catalog.Found{catalogtest.Found(file, []byte("a"))}})
+		if _, open := only(); open {
+			t.Error("the problem is open although the NAS has the file again")
+		}
 	})
 }

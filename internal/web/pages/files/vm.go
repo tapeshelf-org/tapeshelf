@@ -1056,6 +1056,9 @@ func newTapePanel(d panelData, now time.Time) TapePanelVM {
 		vm.Out = copy.TapeFilesLost
 	case library.Damaged:
 		vm.Out, vm.RestoreURL = copy.TapeFilesDamaged, routes.RestoreWith(routes.RestoreView{Tape: t.ID})
+		if t.NoEndAt != nil {
+			vm.Out = copy.TapeFilesNoEnd
+		}
 	default:
 		vm.Out = copy.TapeFilesOut
 	}

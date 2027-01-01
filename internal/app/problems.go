@@ -82,6 +82,8 @@ type Problem struct {
 	// over, or if there are so many files that it would take too long for a list.
 	Check    problem.CheckFacts
 	CheckNow *problem.CheckFacts
+	// NoEnd is for ProblemTapeNoEnd. Its numbers are those of now.
+	NoEnd problem.NoEndFacts
 	// Gone is for ProblemDriveGone.
 	Gone problem.GoneFacts
 }
@@ -106,6 +108,7 @@ const (
 	ProblemTapeUnreadable = ProblemKind(problem.TapeUnreadable)
 	ProblemTapeTooSmall   = ProblemKind(problem.TapeTooSmall)
 	ProblemTapeCheck      = ProblemKind(problem.TapeCheck)
+	ProblemTapeNoEnd      = ProblemKind(problem.TapeNoEnd)
 	ProblemDriveDirty     = ProblemKind(problem.DriveDirty)
 	ProblemDriveGone      = ProblemKind(problem.DriveGone)
 	ProblemCommand        = ProblemKind(problem.CommandFailed)
@@ -188,6 +191,26 @@ func (a *App) Problems(ctx context.Context) (Problems, error) {
 	}
 	p.All = slices.Concat(p.All, questions, others)
 	return p, nil
+}
+
+// TapesWithoutEnd returns the open problems of the kind ProblemTapeNoEnd, the oldest first. Problems has them too,
+// but takes longer.
+func (a *App) TapesWithoutEnd(ctx context.Context) (all []Problem, err error) {
+	stored, err := problem.List(ctx, a.store.Read(), true, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return nil, err
+	}
+	for _, one := range slices.Backward(stored.Items) {
+		if one.Kind != problem.TapeNoEnd {
+			continue
+		}
+		shown, err := a.toProblem(ctx, one)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, shown)
+	}
+	return all, nil
 }
 
 // ListProblems returns the problems that have a number, the newest first, or only those that
@@ -307,6 +330,8 @@ func (p *Problem) setFacts(stored *problem.Problem, all *drives.Registry) error 
 		return err
 	case problem.TapeCheck:
 		return stored.Facts(&p.Check)
+	case problem.TapeNoEnd:
+		return stored.Facts(&p.NoEnd)
 	case problem.DriveGone:
 		return stored.Facts(&p.Gone)
 	case problem.DriveDirty:

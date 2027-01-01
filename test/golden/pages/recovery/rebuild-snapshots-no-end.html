@@ -1,0 +1,26 @@
+<section id="recovery-rebuild-T009" class="stack" aria-label="Rebuild a damaged tape">
+  <div class="box box--warn">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>T009 is marked as damaged</h2>
+        <p>It has no end of data after a power cut, so it never counts again, not even after a check. tapeshelf writes nothing to it any more, but can still read what was on it at its last proper unmount. A restore asks before it reads it, and only for what no other tape has. Do not repair it with another program: that can make files on it unreadable.</p>
+      </div>
+      <div class="row">
+        <a class="btn" href="/tapes/T009/lost">What happened to it</a>
+      </div>
+    </div>
+  </div>
+  <div class="box box--bad">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>Your folders are not safe on a tape now</h2>
+        <p>No other tape has the last snapshot. The next one is a full copy on a new tape, on Dec 30. Until then, only your NAS is sure to have your folders. The 3 snapshots on T009 are on no other tape. Keep the tape if you need what only T009 has: a restore can bring back the snapshots that it had at its last proper unmount, after a question.</p>
+      </div>
+      <div class="row">
+        <button type="button" id="recovery-rebuild-T009:post:/collections/projects-docs/snapshot" class="btn btn--primary btn--40" hx-action="/collections/projects-docs/snapshot" hx-method="post" hx-target="#recovery-rebuild-T009" hx-swap="outerMorph" hx-sync="drop">Take a snapshot now</button>
+        <a class="btn" href="/collections/projects-docs/snapshots">See the snapshots</a>
+      </div>
+    </div>
+  </div>
+  <div id="recovery-job-T009" class="recovery-job" role="status"></div>
+</section>

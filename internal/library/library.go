@@ -412,6 +412,9 @@ func (l *Library) Publish(t *Tx) {
 	for _, id := range t.changedTrips {
 		l.bus.Publish(events.TripUpdated{Trip: id})
 	}
+	for _, id := range t.openedProblems {
+		l.bus.Publish(events.ProblemOpened{Problem: id})
+	}
 	for _, id := range t.endedProblems {
 		l.bus.Publish(events.ProblemResolved{Problem: id})
 	}
@@ -642,7 +645,8 @@ type Tx struct {
 	unlisted    map[string]bool // by the volume; see Tape.Unlisted
 
 	changedTapes, changedCollections []string
-	changedTrips, endedProblems      []int64
+	changedTrips                     []int64
+	openedProblems, endedProblems    []int64
 	changedPlaces, changedBlank      bool
 }
 

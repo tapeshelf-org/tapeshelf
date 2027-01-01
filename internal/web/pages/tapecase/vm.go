@@ -7,6 +7,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/tapes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
@@ -136,13 +137,13 @@ func notice(t library.Tape) (text string, tone ui.BoxKind) {
 	case library.Lost:
 		return copy.CaseLost, ui.BoxWarn
 	case library.Damaged:
-		return copy.CaseDamaged, ui.BoxWarn
+		return tapes.Damaged(t), ui.BoxWarn
 	case library.Destroyed:
 		return copy.CaseDestroyed, ui.BoxBad
 	case library.Replaced:
 		return copy.CaseReplaced(t.ReplacedBy), ui.BoxInfo
 	case library.Retired:
-		return copy.CaseRetired, ui.BoxInfo
+		return tapes.Retired(t), ui.BoxInfo
 	case library.Standby:
 		return copy.CaseStandby, ui.BoxInfo
 	}

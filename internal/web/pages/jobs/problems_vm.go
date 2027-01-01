@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -210,6 +211,8 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 		if p.Check.Unreadable > 0 {
 			vm.addLink(ui.BtnProps{Label: copy.ProblemShowUnreadable, Href: routes.TapeUnreadable(p.Tape, false, "")})
 		}
+	case app.ProblemTapeNoEnd:
+		newNoEnd(&vm, p, at(p.NoEnd.FoundAt))
 	case app.ProblemFolder:
 		newFolderProblem(&vm, p, at(p.OpenedAt))
 	case app.ProblemDriveDirty:
@@ -228,6 +231,65 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 		newJobProblem(&vm, *p.Job)
 	}
 	return vm
+}
+
+// NoEnds are the cards about tapes without an end of data, which the Overview has too.
+func NoEnds(all []app.Problem, now time.Time) (cards []ProblemVM) {
+	for _, p := range all {
+		cards = append(cards, newProblem(p, now))
+	}
+	return cards
+}
+
+// newNoEnd is about a tape without an end of data. Nothing repairs it, so there are only links.
+func newNoEnd(vm *ProblemVM, p app.Problem, found string) {
+	f := p.NoEnd
+	vm.Box, vm.Title, vm.Meta = ui.BoxBad, copy.ProblemNoEnd(p.Tape), format.Dots(cmp.Or(p.Volume, p.CollectionName), found)
+	vm.Text = []string{copy.ProblemNoEndText + " " + copy.ProblemNoEndSafe}
+	count := func(n int64) string { return format.CountOf(n, "file", "files") }
+	number := func(n int64) string {
+		if n == 0 {
+			return ""
+		}
+		return format.Count(n)
+	}
+	where := copy.ProblemNoEndCounting
+	if f.Counted && f.Files > 0 {
+		where = copy.ProblemNoEndFiles(count(f.Files), number(f.OnNASFiles), number(f.OnTapesFiles), number(f.OnlyFiles), format.Bytes(f.OnlyBytes), f.OnlyFiles)
+	} else if f.Counted {
+		where = ""
+	}
+	if f.NotSeenFiles > 0 {
+		where += " " + copy.ProblemNoEndNotSeen(count(f.NotSeenFiles))
+	}
+	if f.Unknown {
+		where += " " + copy.ProblemNoEndUnknown
+	}
+	if where = strings.TrimSpace(where); where != "" {
+		vm.Text = append(vm.Text, where)
+	}
+	var next []string
+	switch {
+	case f.OnNASFiles == 0:
+	case p.Snapshots:
+		next = append(next, copy.ProblemNoEndSnapshot)
+	default:
+		next = append(next, copy.ProblemNoEndNext)
+	}
+	if f.OnlyFiles > 0 {
+		next = append(next, copy.ProblemNoEndRestore)
+		view, label := routes.RestoreView{Tape: p.Tape}, copy.ProblemNoEndChoose // the page lists what is on it
+		for _, one := range f.Only {
+			view.Files = append(view.Files, strconv.FormatInt(one.File, 10)+":"+strconv.FormatInt(one.Version, 10))
+		}
+		if len(f.Only) > 0 {
+			view.Tape, label = "", copy.ProblemNoEndButton(count(f.OnlyFiles))
+		}
+		vm.addLink(ui.BtnProps{Label: label, Href: routes.RestoreWith(view), Kind: ui.BtnPrimary})
+		vm.addLink(ui.BtnProps{Label: copy.ProblemNoEndList, Href: routes.TapeLostFiles(p.Tape)})
+	}
+	vm.Text = append(vm.Text, strings.Join(append(next, copy.ProblemNoEndNoRepair), " "))
+	vm.addLink(ui.BtnProps{Label: copy.SnapshotsWhatNow, Href: routes.TapeRebuild(p.Tape)})
 }
 
 // tapeCheckText says how much cannot be read, and where else it is. unread is about files that the catalog does not

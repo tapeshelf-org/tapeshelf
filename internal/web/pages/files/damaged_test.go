@@ -33,6 +33,12 @@ func TestPlanWithADamagedTape(t *testing.T) {
 		t.Run(name, func(t *testing.T) { golden.Check(t, name, RestorePlan(newPlan(d, golden.Now))) })
 	}
 
+	// It is read in another way without an end of data, and the page says so.
+	rest.Tapes[0].Tape.NoEndAt = &golden.Now
+	if vm := newPlan(planData{ask: ask, damaged: true, plan: &restoring.Plan{Amount: bad.Amount, Rest: rest, Tapes: rest.Tapes}}, golden.Now); vm.Damaged.Means != "T004 has no end of data after a power cut, so tapeshelf reads it without LTFS. "+copy.RestoreDamagedMeans {
+		t.Errorf("without an end of data, the page says %q", vm.Damaged.Means)
+	}
+
 	// A drive that cannot read the tape at all is no reason to ask.
 	never := newPlan(planData{ask: ask, damaged: true, plan: &restoring.Plan{Amount: bad.Amount, Rest: rest, Tapes: rest.Tapes, CannotRead: []string{"T004"}}}, golden.Now)
 	if never.Damaged != nil || never.Never == "" {

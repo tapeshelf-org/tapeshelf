@@ -113,6 +113,11 @@ func TestReasonsAndNotices(t *testing.T) {
 			t.Errorf("there is no text for a tape that is %s", condition)
 		}
 	}
+	for _, condition := range []library.Condition{library.Damaged, library.Retired} {
+		if text, _ := notice(library.Tape{Condition: condition, NoEndAt: &fixture.Now}); !strings.Contains(text, "no end of data after a power cut") {
+			t.Errorf("a tape without an end of data that is %s has the notice %q", condition, text)
+		}
+	}
 	for condition, want := range map[library.Condition]string{library.OK: "", library.Lost: "Mark it as found", library.Replaced: "I still have this tape", library.Destroyed: ""} {
 		if vm := newPage(sample(t, func(c *library.Case) { c.Tape.Condition = condition }), "", fixture.Now); vm.Found.Label != want {
 			t.Errorf("a tape that is %s has the button %q", condition, vm.Found.Label)

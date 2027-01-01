@@ -314,6 +314,15 @@ func problemNotice(p Problem) notices.Notice {
 		title = copy.ProblemTapeTooSmall(p.Tape)
 	case ProblemTapeCheck:
 		title = copy.ProblemTapeCheck(p.Tape)
+	case ProblemTapeNoEnd:
+		// Nobody can end it at once, so once is enough. What is only on the tape is the point of it, and if that is
+		// nothing, the problem ends with the first count.
+		n.Once, n.Unsure = true, !p.NoEnd.Counted
+		only := ""
+		if f := p.NoEnd; f.OnlyFiles > 0 {
+			only = format.CountOf(f.OnlyFiles, "file", "files")
+		}
+		title, text = copy.ProblemNoEnd(p.Tape), copy.NoticeNoEnd(only, p.NoEnd.OnlyFiles == 1)
 	case ProblemDriveDirty:
 		title = copy.ProblemDirty
 	case ProblemDriveGone:

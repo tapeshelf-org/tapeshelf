@@ -142,8 +142,13 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 	}
 	if a.to != OK && a.to != Damaged {
 		// Whoever has lost a tape or does not need it any more cannot do anything about what
-		// its check has found.
-		if err := t.endProblem(number(row)); err != nil {
+		// its check has found, or about its missing end.
+		if err := errors.Join(t.endProblem(number(row)), t.endNoEnd(number(row))); err != nil {
+			return err
+		}
+	}
+	if a.to == Damaged && row.NoEndAt != nil {
+		if err := t.openNoEnd(row, problem.NoEndFacts{}); err != nil {
 			return err
 		}
 	}
@@ -154,8 +159,10 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 }
 
 // endProblem closes the problem that a tape has failed its check, if it is open.
-func (t *Tx) endProblem(number string) error {
-	p, err := problem.OfTape(t.ctx, t.q, problem.TapeCheck, number)
+func (t *Tx) endProblem(number string) error { return t.endProblemOf(problem.TapeCheck, number) }
+
+func (t *Tx) endProblemOf(kind problem.Kind, number string) error {
+	p, err := problem.OfTape(t.ctx, t.q, kind, number)
 	if err != nil || p == nil {
 		return err
 	}

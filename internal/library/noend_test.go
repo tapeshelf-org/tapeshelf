@@ -2,7 +2,9 @@ package library_test
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
@@ -280,4 +283,180 @@ func TestFoundNoEnd(t *testing.T) {
 	if old := s.tape("T001"); next.NoEndAt != nil || next.Condition != library.OK || old.Condition != library.Destroyed || old.NoEndAt == nil {
 		t.Errorf("the new tape is %+v, and the old one %+v", next, old)
 	}
+}
+
+// noEndProblem is the open problem of a tape, such as "2 files: 1 NAS, 0 tapes, 1 only [1:1]", or "".
+func (s *shelf) noEndProblem(id string) string {
+	s.Helper()
+	p, err := problem.OfTape(s.Context(), s.store.Read(), problem.TapeNoEnd, id)
+	s.must(err)
+	if p == nil {
+		return ""
+	}
+	var f problem.NoEndFacts
+	s.must(p.Facts(&f))
+	if at := s.tape(id).NoEndAt; at == nil || !f.FoundAt.Equal(*at) || p.Job != 0 || !strings.HasPrefix(p.Message, id+" has no end of data") {
+		s.Errorf("the problem is %+v with %+v", p, f)
+	}
+	if !f.Counted {
+		return "not counted"
+	}
+	text := fmt.Sprintf("%d files: %d NAS, %d tapes, %d only", f.Files, f.OnNASFiles, f.OnTapesFiles, f.OnlyFiles)
+	if len(f.Only) > 0 {
+		text += fmt.Sprintf(" %v", f.Only)
+	}
+	if f.Unknown {
+		text += ", and unknown ones"
+	}
+	return text
+}
+
+func (s *shelf) count() {
+	s.Helper()
+	s.must(s.CountNoEnd(s.Context()))
+}
+
+// onNAS makes the first file be on the NAS, or not any more.
+func (s *shelf) onNAS(is bool) {
+	s.Helper()
+	scan, err := s.catalog.StartScan(s.Context(), catalogtest.Now)
+	s.must(err)
+	b := catalog.Batch{Scan: scan, Collection: s.ps5, Gone: []int64{1}}
+	if is {
+		found := catalogtest.Found("games/a", []byte("games/a"))
+		found.Size = 5 // as on the tape
+		b.Gone, b.Found = nil, []catalog.Found{found}
+	}
+	_, err = s.catalog.RecordScan(s.Context(), b)
+	s.must(err)
+}
+
+// A damaged tape without an end of data has a problem as long as something is only there.
+func TestProblemOfATapeWithoutAnEnd(t *testing.T) {
+	t.Parallel()
+	// problems are the events about problems since the last call.
+	problems := func(s *shelf) (opened, resolved int) {
+		for len(s.events.C) > 0 {
+			switch (<-s.events.C).Event.(type) {
+			case events.ProblemOpened:
+				opened++
+			case events.ProblemResolved:
+				resolved++
+			}
+		}
+		return opened, resolved
+	}
+	want := func(s *shelf, when, want string, opened, resolved int) {
+		s.Helper()
+		if got := s.noEndProblem("T001"); got != want {
+			s.Errorf("%s, the problem is %q, want %q", when, got, want)
+		}
+		if o, r := problems(s); o != opened || r != resolved {
+			s.Errorf("%s, %d problems were opened and %d resolved, want %d and %d", when, o, r, opened, resolved)
+		}
+	}
+	damaged := func(t *testing.T) *shelf {
+		s := newShelf(t)
+		s.write(ps5(0, 1))
+		s.onTape("T001", "games/a")
+		problems(s)
+		s.noEnd("T001")
+		want(s, "at once", "not counted", 1, 0)
+		return s
+	}
+	const only = "1 files: 0 NAS, 0 tapes, 1 only [{1 1}]"
+
+	t.Run("the numbers follow the scans", func(t *testing.T) {
+		t.Parallel()
+		s := damaged(t)
+		s.onNAS(false)
+		s.count()
+		want(s, "without the file on the NAS", only, 0, 0)
+		s.count()
+		if s.updated("T001") {
+			t.Error("a count without a change says that the tape has changed")
+		}
+		s.onNAS(true)
+		s.count()
+		want(s, "when a scan has found it again", "", 0, 1)
+		s.count()
+		want(s, "after that", "", 0, 0)
+		s.onNAS(false)
+		s.count()
+		want(s, "when it is deleted once more", only, 1, 0)
+	})
+	t.Run("another tape gets the file", func(t *testing.T) {
+		t.Parallel()
+		s := damaged(t)
+		s.onNAS(false)
+		s.count()
+		want(s, "before", only, 0, 0)
+		id := s.write(ps5(0, 1))
+		s.entry(s.tape(id).Row, catalog.Written{CopyOf: 1})
+		s.count()
+		want(s, "after", "", 0, 1)
+	})
+	t.Run("nobody knows all of it", func(t *testing.T) {
+		t.Parallel()
+		s := damaged(t)
+		s.do(func(t *library.Tx) error { return t.SetUnlisted("T001", true) })
+		s.count()
+		want(s, "after the count", "1 files: 1 NAS, 0 tapes, 0 only, and unknown ones", 0, 0)
+	})
+	for _, is := range []library.Condition{library.Destroyed, library.Retired, library.Replaced} {
+		t.Run(string(is), func(t *testing.T) {
+			t.Parallel()
+			s := damaged(t)
+			s.onNAS(false)
+			s.count()
+			switch is {
+			case library.Retired:
+				s.do(func(t *library.Tx) error { return t.Retire("T001") })
+			case library.Replaced:
+				s.rebuilt("T001", ps5(1, 1))
+			default:
+				s.mark("T001", is)
+			}
+			want(s, "then", "", 0, 1)
+			s.count()
+			want(s, "after a count", "", 0, 0)
+		})
+	}
+	t.Run("lost", func(t *testing.T) {
+		t.Parallel()
+		s := newShelf(t)
+		s.write(ps5(0, 1))
+		s.onTape("T001", "games/a")
+		s.mark("T001", library.Lost)
+		problems(s)
+		s.noEnd("T001")
+		want(s, "while it is lost", "", 0, 0)
+		if _, err := s.Mark(t.Context(), "T001", library.OK); err != nil {
+			t.Fatal(err)
+		}
+		want(s, "when it is found", "not counted", 1, 0)
+	})
+	t.Run("marked as damaged before", func(t *testing.T) {
+		t.Parallel()
+		s := newShelf(t)
+		s.write(ps5(0, 1))
+		s.onTape("T001", "games/a")
+		s.mark("T001", library.Damaged)
+		problems(s)
+		s.noEnd("T001")
+		want(s, "then", "not counted", 1, 0)
+		// A check that reads all of it ends its own problem only.
+		s.do(func(t *library.Tx) error { _, err := t.CheckPassed("T001"); return err })
+		want(s, "after a check", "not counted", 0, 0)
+	})
+	t.Run("nothing has ever counted", func(t *testing.T) {
+		t.Parallel()
+		s := newShelf(t)
+		s.write(ps5(0, 1))
+		problems(s)
+		s.noEnd("T001")
+		want(s, "then", "", 0, 0)
+		s.count()
+		want(s, "after a count", "", 0, 0)
+	})
 }

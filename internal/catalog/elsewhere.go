@@ -284,6 +284,40 @@ type NowhereElse struct {
 	Size int64
 }
 
+// FileVersion is a version of a file, by their numbers.
+type FileVersion struct{ File, Version int64 }
+
+// VersionsNowhereElse returns the files that only this tape has as somebody selects them for a restore, or none
+// if it does not know one of them.
+func (t Tx) VersionsNowhereElse(tape int64) ([]FileVersion, error) {
+	rows, err := t.q.ListNowhereElse(t.ctx, tape)
+	if err != nil {
+		return nil, err
+	}
+	var all []FileVersion
+	for _, r := range rows {
+		versions, err := t.q.ListVersionsOfContent(t.ctx, &r.ContentID)
+		if err != nil || len(versions) == 0 {
+			return nil, err
+		}
+		// The file under which it was written is better than another one with the same content, and then the newest.
+		other := func(v gen.ListVersionsOfContentRow) int {
+			if v.FileID == r.FileID {
+				return 0
+			}
+			return 1
+		}
+		found := slices.MinFunc(versions, func(a, b gen.ListVersionsOfContentRow) int {
+			return cmp.Or(cmp.Compare(other(a), other(b)), cmp.Compare(a.Past, b.Past), cmp.Compare(b.N, a.N))
+		})
+		// The parts of a large file are rows of their own, and so are two places of a file that has moved.
+		if one := (FileVersion{found.FileID, found.N}); !slices.Contains(all, one) {
+			all = append(all, one)
+		}
+	}
+	return all, nil
+}
+
 // NowhereElse returns the files that only this tape has, by their path.
 func (t Tx) NowhereElse(tape int64) ([]NowhereElse, error) {
 	rows, err := t.q.ListNowhereElse(t.ctx, tape)

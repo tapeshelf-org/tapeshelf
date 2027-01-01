@@ -8,7 +8,9 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/notify"
+	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 )
@@ -149,6 +151,27 @@ func (a *App) Problems(context.Context) (app.Problems, error) {
 		one.CollectionName = h.collection(one.Collection).Name
 	}
 	return p, nil
+}
+
+// TapesWithoutEnd returns none, because there are no examples of problems on the Overview.
+func (a *App) TapesWithoutEnd(context.Context) ([]app.Problem, error) { return nil, nil }
+
+// NoEnd is a moment of the everyday household in which the power was gone while a job added files to T005. It is
+// not in any scenario, and no mockup shows it: tests use it for the pages that say something about it.
+func (a *App) NoEnd(ctx context.Context) (library.Tape, app.Problem, error) {
+	plan, err := a.RecoveryPlan(ctx, "T005")
+	if err != nil {
+		return library.Tape{}, app.Problem{}, err
+	}
+	t, at := plan.Tape, on(20, 15)
+	t.Condition, t.State, t.NoEndAt = library.Damaged, library.State(library.Damaged), &at
+	return t, app.Problem{
+		ID: 6, Kind: app.ProblemTapeNoEnd, OpenedAt: at, Tape: t.ID, Volume: t.Name, Collection: t.Collection, CollectionName: a.home.collection(t.Collection).Name, Damaged: true,
+		NoEnd: problem.NoEndFacts{
+			FoundAt: at, Counted: true, Files: plan.Files.Files, Bytes: plan.Files.Bytes, OnNASFiles: plan.OnNAS.Files, OnNASBytes: plan.OnNAS.Bytes,
+			OnTapesFiles: plan.OnTapes.Files, OnTapesBytes: plan.OnTapes.Bytes, OnlyFiles: plan.Nowhere.Files, OnlyBytes: plan.Nowhere.Bytes,
+		},
+	}, nil
 }
 
 // The actions.

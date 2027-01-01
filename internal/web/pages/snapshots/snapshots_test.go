@@ -391,6 +391,7 @@ func TestTapeOfAChain(t *testing.T) {
 		"no room":    {func(*library.Tape) {}, "", "", "at Home", copy.SnapshotsNoRoom, true},
 		"lost":       {func(tape *library.Tape) { tape.Condition = library.Lost }, "Lost", copy.SnapshotsTapeLost, "", copy.SnapshotsNoMore, false},
 		"damaged":    {func(tape *library.Tape) { tape.Condition = library.Damaged }, "Damaged", copy.SnapshotsTapeDamaged, "", copy.SnapshotsNoMore, false},
+		"no end":     {func(tape *library.Tape) { tape.Condition, tape.NoEndAt = library.Damaged, new(time.Now()) }, "Damaged", copy.SnapshotsTapeNoEnd, "", copy.SnapshotsNoMore, false},
 		"destroyed":  {func(tape *library.Tape) { tape.Condition = library.Destroyed }, "Destroyed", copy.SnapshotsTapeGone, "", copy.SnapshotsNoMore, false},
 		"retired":    {func(tape *library.Tape) { tape.Condition = library.Retired }, "Retired", copy.SnapshotsTapeGone, "", copy.SnapshotsNoMore, false},
 		"replaced":   {func(tape *library.Tape) { tape.Condition = library.Replaced }, "Replaced", copy.SnapshotsTapeMoved, "", copy.SnapshotsNoMore, false},

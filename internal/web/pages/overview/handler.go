@@ -43,6 +43,7 @@ type App interface {
 	NotQueued(ctx context.Context) ([]collection.NotQueued, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	TapeRequest(ctx context.Context, id int64) (app.TapeRequest, error)
+	TapesWithoutEnd(ctx context.Context) ([]app.Problem, error)
 	Drives() []drives.Drive
 	DriveAgents() remote.HubState
 	Scan(ctx context.Context) (scan.Status, error)
@@ -81,7 +82,7 @@ type Handler struct {
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	live.Add(statusID, access.Read, h.status, events.TapeUpdated{}, events.CollectionUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.SetupUpdated{})
-	live.Add(decisionID, access.Read, h.decisions, events.JobUpdated{}, events.DriveUpdated{}, events.ProblemOpened{}, events.ProblemResolved{})
+	live.Add(decisionID, access.Read, h.decisions, events.JobUpdated{}, events.DriveUpdated{}, events.ProblemOpened{}, events.ProblemResolved{}, events.TapeUpdated{})
 	live.Add(newDrivesID, access.Read, h.newDrives, events.DriveUpdated{}, events.TapeUpdated{})
 	live.Add(tilesID, access.Read, h.tiles, events.TapeUpdated{}, events.TripUpdated{}, events.CollectionUpdated{}, events.ScanDone{}, events.QueueChanged{}, events.JobUpdated{},
 		events.SetupUpdated{}, events.BlankTapesChanged{}, events.DriveUpdated{})
@@ -197,7 +198,8 @@ func (h *Handler) fromOverview(ctx context.Context, show func(app.Overview) temp
 	return show(o), nil
 }
 
-// decisions has the jobs that wait until somebody has said what becomes of the tape in the drive.
+// decisions has the jobs that wait until somebody has said what becomes of the tape in the drive, and the tapes
+// without an end of data.
 func (h *Handler) decisions(ctx context.Context) (templ.Component, error) {
 	waiting, err := h.jobs(ctx, []job.State{job.Waiting})
 	if err != nil {
@@ -214,7 +216,11 @@ func (h *Handler) decisions(ctx context.Context) (templ.Component, error) {
 		}
 		asked = append(asked, r)
 	}
-	return Decisions(newDecisions(asked)), nil
+	noEnds, err := h.app.TapesWithoutEnd(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return Decisions(newDecisions(asked, noEnds, h.now())), nil
 }
 
 func (h *Handler) newDrives(ctx context.Context) (templ.Component, error) {

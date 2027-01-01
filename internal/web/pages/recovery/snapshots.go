@@ -72,11 +72,19 @@ func (d data) olderSnapshots(is library.Condition) string {
 	case library.Lost:
 		text += " " + copy.SnapshotsIfFound(t.ID)
 	case library.Damaged:
-		text += " " + copy.SnapshotsByHand(t.ID)
+		text += " " + d.onlyHere()
 	case library.Destroyed:
 		text += " " + copy.SnapshotsGone
 	}
 	return text
+}
+
+// onlyHere says how what only a damaged tape has can still come back.
+func (d data) onlyHere() string {
+	if d.plan.Tape.NoEndAt != nil {
+		return copy.SnapshotsNoEnd(d.plan.Tape.ID)
+	}
+	return copy.SnapshotsByHand(d.plan.Tape.ID)
 }
 
 // newSnapshots is what the page Rebuild says in place of a plan.
@@ -129,7 +137,8 @@ func newSnapshots(d data, now time.Time) *NoticeVM {
 			Label: copy.SnapshotsTake, URL: routes.CollectionSnapshot(t.Collection), Target: "#" + sse.ID(rebuildID, t.ID), Kind: kind, Size: ui.Size40,
 		})
 	}
-	if hasTape(d) && (p.Damage == nil || p.Damage.NotRead.Files > 0) {
+	// Without an end of data, a check would change nothing, and a restore tries every file all the same.
+	if hasTape(d) && t.NoEndAt == nil && (p.Damage == nil || p.Damage.NotRead.Files > 0) {
 		offerCheck(d, n)
 	}
 	return n

@@ -17,10 +17,10 @@ templ Status(vm StatusVM) {
 	</p>
 }
 
-// Decisions is for a job that would not go on by itself, so it is above everything else. It is hidden
-// without one.
+// Decisions is for a job that would not go on by itself, and for a tape without an end of data that has something
+// which is nowhere else. So it is above everything else. It is hidden without one.
 templ Decisions(vm DecisionsVM) {
-	<section id="overview-decision" class="stack" aria-label={ copy.JobWaitsForAnswer } hidden?={ len(vm.Jobs) == 0 }>
+	<section id="overview-decision" class="stack" aria-label={ vm.Label } hidden?={ len(vm.Jobs)+len(vm.NoEnds) == 0 }>
 		for _, j := range vm.Jobs {
 			<article id={ j.ID } aria-label={ copy.QuestionTitle }>
 				@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
@@ -35,6 +35,9 @@ templ Decisions(vm DecisionsVM) {
 					</div>
 				}
 			</article>
+		}
+		for _, p := range vm.NoEnds {
+			@jobs.ProblemCard(p)
 		}
 	</section>
 }

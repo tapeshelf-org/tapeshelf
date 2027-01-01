@@ -273,7 +273,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/cleaning` | the job kind `clean`, and the watcher that stores as a problem that a drive asks for cleaning |
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
 | `internal/tape/marking` | writes the note on an old tape, in its chip and in `REPLACED.txt`, when it is in a drive that nobody needs. It is the only code that writes to such a tape. Its package comment has the rules, and `library.Mark` is what is known about the note |
-| `internal/tape/noend` | the watcher that records in the library that a tape has no end of data, as soon as a drive says so. `library.Tx.NoEnd` has what becomes of the tape |
+| `internal/tape/noend` | the watcher that records in the library that a tape has no end of data, as soon as a drive says so. `library.Tx.NoEnd` has what becomes of the tape. It also has the files of such a tape counted again after each scan and each job, for its problem; see `library.CountNoEnd` |
 | `internal/tape/ejecting` | ejects a tape that no job needs any more, if the user has switched that on. `job.NeedsTape` decides whether one does, next to how the queue chooses a job. Its package comment has the rules |
 | `internal/tape/switchoff` | switches off a computer with a drive agent that nothing needs any more, if the user has switched that on and the computer allows it. `job.NeedsOne` decides whether a job does. Its package comment has the rules |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |

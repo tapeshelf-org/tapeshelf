@@ -4244,6 +4244,44 @@ answer MountSpeed.state: value not_measured
 answer MountSpeed.state: value too_little_data
 answer MountSpeed.state: value waiting
 answer MountSpeed: object
+answer NoEndFacts.counted: always there
+answer NoEndFacts.counted: boolean
+answer NoEndFacts.files: always there
+answer NoEndFacts.files: format int64
+answer NoEndFacts.files: integer
+answer NoEndFacts.found_at: always there
+answer NoEndFacts.found_at: format date-time
+answer NoEndFacts.found_at: string
+answer NoEndFacts.may_have_unknown_files: always there
+answer NoEndFacts.may_have_unknown_files: boolean
+answer NoEndFacts.not_seen_bytes: always there
+answer NoEndFacts.not_seen_bytes: format int64
+answer NoEndFacts.not_seen_bytes: integer
+answer NoEndFacts.not_seen_files: always there
+answer NoEndFacts.not_seen_files: format int64
+answer NoEndFacts.not_seen_files: integer
+answer NoEndFacts.on_nas_bytes: always there
+answer NoEndFacts.on_nas_bytes: format int64
+answer NoEndFacts.on_nas_bytes: integer
+answer NoEndFacts.on_nas_files: always there
+answer NoEndFacts.on_nas_files: format int64
+answer NoEndFacts.on_nas_files: integer
+answer NoEndFacts.on_tapes_bytes: always there
+answer NoEndFacts.on_tapes_bytes: format int64
+answer NoEndFacts.on_tapes_bytes: integer
+answer NoEndFacts.on_tapes_files: always there
+answer NoEndFacts.on_tapes_files: format int64
+answer NoEndFacts.on_tapes_files: integer
+answer NoEndFacts.only_bytes: always there
+answer NoEndFacts.only_bytes: format int64
+answer NoEndFacts.only_bytes: integer
+answer NoEndFacts.only_files: always there
+answer NoEndFacts.only_files: format int64
+answer NoEndFacts.only_files: integer
+answer NoEndFacts.size_bytes: always there
+answer NoEndFacts.size_bytes: format int64
+answer NoEndFacts.size_bytes: integer
+answer NoEndFacts: object
 answer NotQueued.can_force: always there
 answer NotQueued.can_force: boolean
 answer NotQueued.cannot_read: always there
@@ -4688,12 +4726,16 @@ answer Problem.kind: value erase
 answer Problem.kind: value power_cut
 answer Problem.kind: value source_unreachable
 answer Problem.kind: value tape_failed_check
+answer Problem.kind: value tape_no_end
 answer Problem.kind: value tape_too_small
 answer Problem.kind: value tape_unreadable
 answer Problem.kind: value verify_failed
 answer Problem.kind: value write_error
 answer Problem.message: always there
 answer Problem.message: string
+answer Problem.no_end: NoEndFacts
+answer Problem.no_end: always there
+answer Problem.no_end: can be null !
 answer Problem.opened_at: always there
 answer Problem.opened_at: format date-time
 answer Problem.opened_at: string

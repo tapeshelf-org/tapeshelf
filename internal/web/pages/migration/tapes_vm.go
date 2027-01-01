@@ -242,7 +242,7 @@ func newUnread(u rebuilding.Unread) UnreadVM {
 // newLeft is about a damaged older copy, which the job does not read. A check is all that can change that.
 func newLeft(u rebuilding.Unread) UnreadVM {
 	id := u.Tape.ID
-	vm := UnreadVM{Title: copy.MoveLeaves(id, leftFiles(u)), Text: copy.MoveLeavesNote(id, u.Files > 0, u.Unknown, false)}
+	vm := UnreadVM{Title: copy.MoveLeaves(id, leftFiles(u)), Text: copy.MoveLeavesNote(id, u.Files > 0, u.Unknown, false, u.Tape.NoEndAt != nil)}
 	if u.Job != 0 {
 		vm.Text += " " + copy.RebuildInUse(id, strconv.FormatInt(u.Job, 10))
 		vm.See = ui.Link{Label: copy.TapeSeeJob, Href: routes.Jobs()}

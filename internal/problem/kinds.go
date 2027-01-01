@@ -38,6 +38,10 @@ const (
 	// TapeCheck means that some files on a tape could not be read during a check of the whole
 	// tape. Its facts are CheckFacts.
 	TapeCheck Kind = "tape_failed_check"
+	// TapeNoEnd is a damaged tape that has no end of data, as after a power cut while it was written, and has
+	// something that is nowhere else. It ends when that is somewhere else too, or when nobody relies on the
+	// tape any more. Its facts are NoEndFacts.
+	TapeNoEnd Kind = "tape_no_end"
 	// DriveDirty is a drive that asks for a cleaning cartridge. It ends when the drive does
 	// not ask any more. Its facts are DirtyFacts.
 	DriveDirty Kind = "drive_dirty"
@@ -91,6 +95,7 @@ var kinds = []struct {
 	{TapeUnreadable, Stops, []string{Retry, UseBlankTape}}, // or POST /drives/{id}/clean first
 	{TapeTooSmall, Stops, []string{UseBlankTape}},
 	{TapeCheck, Reports, []string{CheckAgain}}, // or POST /tapes/{id}/rebuild
+	{TapeNoEnd, Reports, nil},                  // nothing repairs the tape, and only a restore helps its files
 	{DriveDirty, Reports, nil},                 // only POST /drives/{id}/clean helps
 	{DriveGone, Stops, []string{Continue}},
 	{CommandFailed, Stops, []string{Retry}},
@@ -188,6 +193,42 @@ type CheckFacts struct {
 	// Unlisted means that the tape has files which the catalog does not know and which the check
 	// could not read. Nobody has a list of them.
 	Unlisted bool `json:"unlisted,omitempty"`
+}
+
+// NoEndFacts are those of TapeNoEnd. The numbers are those of now: package library counts again when a scan or
+// a job can have changed them.
+type NoEndFacts struct {
+	FoundAt time.Time `json:"found_at"` // when somebody noticed that the end is missing
+	// Counted says that the numbers are there. They take too long for the transaction that opens the problem.
+	Counted bool `json:"counted"`
+	// Files and Bytes are on the tape, as far as the catalog knows. Each file is in one of these: the NAS has
+	// it, or otherwise another tape that counts, or nothing else has it.
+	Files        int64 `json:"files"`
+	Bytes        int64 `json:"bytes"`
+	OnNASFiles   int64 `json:"on_nas_files"`
+	OnNASBytes   int64 `json:"on_nas_bytes"`
+	OnTapesFiles int64 `json:"on_tapes_files"`
+	OnTapesBytes int64 `json:"on_tapes_bytes"`
+	OnlyFiles    int64 `json:"only_files"`
+	OnlyBytes    int64 `json:"only_bytes"`
+	// NotSeenFiles and NotSeenBytes are those on the NAS that no scan has seen there since the catalog came
+	// back from the tapes.
+	NotSeenFiles int64 `json:"not_seen_files,omitempty"`
+	NotSeenBytes int64 `json:"not_seen_bytes,omitempty"`
+	// Unknown means that the tape can have files that the catalog does not know.
+	Unknown bool `json:"unknown,omitempty"`
+	// Only has the files that nothing else has, so that somebody can restore just these. It is empty if there
+	// are more than NoEndListed.
+	Only []FileVersion `json:"only,omitempty"`
+}
+
+// NoEndListed is how many files NoEndFacts.Only has at most. The page Find and restore takes no more at once.
+const NoEndListed = 100
+
+// FileVersion is a version of a file, by their numbers in the catalog.
+type FileVersion struct {
+	File    int64 `json:"file"`
+	Version int64 `json:"version"`
 }
 
 // DirtyFacts are those of DriveDirty.

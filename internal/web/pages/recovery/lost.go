@@ -208,11 +208,17 @@ func newNow(d data) *NoticeVM {
 	if d.alone() {
 		rebuild.Label, damaged = copy.SnapshotsWhatNow, copy.LostIsDamagedSnapshots
 	}
+	if t.NoEndAt != nil {
+		damaged = d.noEndNote()
+	}
 	switch t.Condition {
 	case library.OK:
 		return newFound(d)
 	case library.Lost:
 		n.Title, n.Text = copy.LostIsLost(t.ID), copy.LostIsLostNote
+		if t.NoEndAt != nil {
+			n.Text = copy.LostIsLostNoEnd
+		}
 		if !slices.Contains(p.Can, library.OK) {
 			n.Text = copy.LostTooLate(p.Successor)
 			break
@@ -235,6 +241,9 @@ func newNow(d data) *NoticeVM {
 			if t.WasDamaged {
 				label, note = copy.LostKeepDamaged(t.ID), copy.LostKeepDamagedNote(as)
 			}
+			if t.NoEndAt != nil {
+				label, note = copy.LostKeepDamaged(t.ID), copy.LostKeepNoEndNote
+			}
 			n.Text += " " + note
 			n.Actions = []ui.Action{{Label: label, URL: routes.TapeKeep(t.ID), Version: t.Version, Target: "#" + sse.ID(lostID, t.ID), Kind: ui.BtnOutline, Size: ui.Size40}}
 		} else {
@@ -252,6 +261,14 @@ func newNow(d data) *NoticeVM {
 		}
 	}
 	return n
+}
+
+// noEndNote is about a damaged tape without an end of data.
+func (d data) noEndNote() string {
+	if d.alone() {
+		return copy.LostIsNoEndSnapshots
+	}
+	return copy.LostIsNoEndNote
 }
 
 // newFound is about a tape that counts while a new one is made in its place, or nil.
@@ -330,12 +347,18 @@ func newAsk(d data, now time.Time) AskVM {
 
 func newDo(d data, is library.Condition, r reason, now time.Time) DoVM {
 	p, t := d.plan, d.plan.Tape
+	if t.NoEndAt != nil && is == library.Damaged {
+		r.confirm = copy.LostConfirmNoEnd
+	}
 	if d.alone() && is == library.Damaged {
-		only := filesOrNone(p.Nowhere)
-		r.keep = func(id string) string {
-			return copy.LostStepKeepAlone(id, only, t.Condition == library.Lost, t.Unlisted)
+		only, first := filesOrNone(p.Nowhere), filesOrNone(p.Nowhere)
+		if t.NoEndAt != nil {
+			first = "" // it does not count either when it is found, so nothing has to come first
 		}
-		r.confirm = func(id string) string { return copy.LostConfirmDamagedAlone(id, only, t.Unlisted) }
+		r.keep = func(id string) string {
+			return copy.LostStepKeepAlone(id, first, t.Condition == library.Lost, t.Unlisted)
+		}
+		r.confirm = func(id string) string { return copy.LostConfirmDamagedAlone(id, only, t.Unlisted, t.NoEndAt != nil) }
 	}
 	if is == library.Destroyed {
 		doubts := d.notSeen()

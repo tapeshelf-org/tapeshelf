@@ -691,6 +691,9 @@ func conditionOf(t library.Tape) (pill string, tone ui.Tone, note string) {
 	case library.Lost:
 		return copy.TapesLost, ui.Bad, copy.SnapshotsTapeLost
 	case library.Damaged:
+		if t.NoEndAt != nil {
+			return copy.TapesDamaged, ui.Bad, copy.SnapshotsTapeNoEnd
+		}
 		return copy.TapesDamaged, ui.Bad, copy.SnapshotsTapeDamaged
 	case library.Destroyed:
 		return copy.TapesDestroyed, ui.Muted, copy.SnapshotsTapeGone

@@ -464,7 +464,7 @@ type ChangedFile struct {
 }
 type Problem struct {
     // erase|power_cut|source_unreachable|write_error|verify_failed|tape_unreadable|tape_too_small|
-    // tape_failed_check|drive_dirty|drive_gone|command_failed
+    // tape_failed_check|tape_no_end|drive_dirty|drive_gone|command_failed
     ID int; Kind string
     Job *int; Tape, Drive string; Message string
     // the verbs accepted by /problems/{id}/resolve; empty when it is resolved, and while the job tries again
@@ -473,10 +473,20 @@ type Problem struct {
     OpenedAt time.Time; ResolvedAt *time.Time
     Erase *EraseQuestion // only for the kind erase
     Check *CheckFacts    // only for the kind tape_failed_check
+    NoEnd *NoEndFacts    // only for the kind tape_no_end
 }
 type CheckFacts struct { // as the check has found it
     Files, Unreadable, OnNAS, OnTapes, Lost int // each unreadable file is in one of the last three
     DescriptionDamaged bool // of the folder _tapeshelf on the tape
+}
+type NoEndFacts struct { // where the files of the tape are now
+    FoundAt time.Time
+    Counted bool // false for the first moments, while every number is still 0
+    Files, SizeBytes int // on the tape, as far as the catalog knows; each file is in one of the next three
+    OnNASFiles, OnNASBytes, OnTapesFiles, OnTapesBytes, OnlyFiles, OnlyBytes int
+    // what counts as on the NAS, although no scan has found it there since the catalog came back from the tapes
+    NotSeenFiles, NotSeenBytes int
+    MayHaveUnknownFiles bool // the catalog may lack files of the tape, so the numbers are not about all of them
 }
 type UnreadableFile struct {
     Path, SHA256 string; SizeBytes int
@@ -1286,6 +1296,7 @@ The other kinds, with their `actions`:
 - **`command_failed`**: `retry`. The job of a snapshot is `stopped` because the `pre_command` of its collection has failed or took longer than an hour. Nothing was written. `retry` runs the command again, also another one that was saved meanwhile.
 - **`power_cut`**: `continue`, `later`. `later` takes the problem away and leaves the job `stopped`, until `POST /jobs/{id}/resume`. Only a job that had its tape mounted for writing asks, and only if the computer was started anew; after a restart of tapeshelf alone, a job goes on by itself.
 - **`tape_failed_check`**: `check_again` adds a job of the kind `check` for the tape. It is over without an answer when a later check reads everything, or when the tape is marked as lost or destroyed or another one takes its place. `check` in the problem has the numbers as the check has found them: `files`, `unreadable`, and how many of those are `on_nas`, else `on_tapes`, else `lost`. `description_damaged` says that the folder `_tapeshelf` on the tape cannot be read completely, also if every file can. `GET /tapes/{id}/unreadable` has the files.
+- **`tape_no_end`**: none, and there is no `job`. A damaged tape has no end of data after a power cut, and has something that is nowhere else. Nothing repairs the tape, and nothing is written to it. `no_end` in the problem says where its files are now: `on_nas_files`, else `on_tapes_files`, else `only_files`, each with its bytes. The numbers change when a scan or a job changes them, and are 0 until `counted` is `true`, a moment after the problem has opened. To bring back what only this tape has, send `POST /jobs` with a restore and `allow_damaged_tapes`. It is over when nothing is only on this tape any more, or when the tape is marked as destroyed or retired, or another one takes its place. If something is only on this tape again later, as when files are deleted from the NAS, it is a new problem.
 - **`drive_dirty`**: none, and there is no `job`. It is over when the drive does not ask any more.
 
 Answers:

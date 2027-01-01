@@ -24,6 +24,7 @@ var answers = map[problem.Kind][]string{
 	problem.TapeUnreadable: {"retry", "use_blank_tape"},
 	problem.TapeTooSmall:   {"use_blank_tape"},
 	problem.TapeCheck:      {"check_again"},
+	problem.TapeNoEnd:      nil,
 	problem.DriveDirty:     nil,
 	problem.DriveGone:      {"continue"},
 	problem.CommandFailed:  {"retry"},

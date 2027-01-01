@@ -338,6 +338,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 	// All of them look for every file of one tape, on the NAS and on the other tapes.
 	elsewhere := []string{"tape_files_by_position (tape_id=?)", "files_by_content (content_id=?)", "tape_files_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)", "pack_members_by_content (content_id=?)"}
 	want["SumElsewhere"], want["ListNowhereElse"] = elsewhere, elsewhere
+	want["ListVersionsOfContent"] = []string{"files_by_content (content_id=?)", "past_versions_by_content (content_id=?)"}
 	want["SumNotSeen"] = []string{"dirs_by_name (parent_id=?)", "tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)", "files_by_content (content_id=? AND nas=?)"}
 	want["CountNowhereBut"] = append([]string{"SCAN one VIRTUAL TABLE"}, elsewhere...)
 	want["SumUnreadableElsewhere"] = append([]string{"unreadable_files_by_tape (tape_id=?)", "PRIMARY KEY (pack_id=? AND offset=?)"}, elsewhere[1:]...)

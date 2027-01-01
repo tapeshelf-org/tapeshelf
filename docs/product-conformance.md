@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of January 1, 2027: 1653 decisions; 1607 with a test, 21 with an issue, 25 not testable here.
+As of January 1, 2027: 1655 decisions; 1611 with a test, 19 with an issue, 25 not testable here.
 
 ## Who it is for
 
@@ -542,7 +542,7 @@ As of January 1, 2027: 1653 decisions; 1607 with a test, 21 with an issue, 25 no
 | After a loss, the next snapshot puts everything from the NAS on a new tape, in each chain. | `internal/collection/archiving` `TestSecondTapeIsLost` |
 | Why no rebuild: cost, gaps in old states, advice to restore old states to the NAS. | Not testable here: reasoning and advice, not behaviour |
 | The page says per case what is safe and offers only what helps, such as "Take a snapshot now" or a check. | `internal/web/pages/recovery` `TestSnapshotsInsteadOfARebuild` |
-| For a tape of snapshots without an end of data, it says that a restore brings back what the last proper unmount had and that no check makes it count; it offers "Take a snapshot now". | tapeshelf-dti.8 |
+| For a tape of snapshots without an end of data, it says that a restore brings back what the last proper unmount had and that no check makes it count; it offers "Take a snapshot now". | `internal/web/pages/recovery` `TestNothingHelpsATapeWithoutAnEnd` |
 | The page counts snapshots, not files; it is not green while a snapshot is on no other tape. | `internal/web/pages/recovery` `TestLostSnapshots`, `TestSnapshotsInsteadOfARebuild` |
 | Without a tape of a chain on several tapes, the plan says how many snapshots are whole, lack files or are gone, and what another chain has. | `internal/library` `TestLostTapeOfAChain`; `internal/collection/archiving` `TestAChainOnThreeTapes`; `internal/api` `TestATapeInTheMiddleOfAChain` |
 | The page shows these snapshots in groups, and is not green while one lacks a file that no other chain has; the first tape is a case of its own. | `internal/web/pages/recovery` `TestLostTapeOfAChain`, `TestTapeOfAChainInOtherStates`, `TestWhenSnapshotsWereTaken`, `TestLostSnapshots` |
@@ -774,7 +774,8 @@ As of January 1, 2027: 1653 decisions; 1607 with a test, 21 with an issue, 25 no
 | Nothing fits an empty tape: stopped before the next blank tape. | `internal/collection/archiving` `TestNothingFits` |
 | A drive gone three times at the same place stops the job; Continue. | `internal/job` `TestTheDriveIsGoneAgainAndAgain`, `TestTheSecondDriveFailsAgainAndAgain` |
 | A power cut stops the job without its drive; Continue, or Later until somebody resumes it. | `test/e2e` `TestPowerCutQuestion` |
-| A tape without an end of data has a card that takes no answer, with the files that the NAS, another tape or only this one has; it ends when nothing is only there, or when the tape is retired, replaced or destroyed. | tapeshelf-dti.8 |
+| A tape without an end of data has a card that takes no answer, with the files that the NAS, another tape or only this one has; it ends when nothing is only there, or when the tape is retired, replaced or destroyed. | `internal/library` `TestProblemOfATapeWithoutAnEnd`; `internal/web/pages/jobs` `TestTapeWithoutAnEnd`; `internal/problem` `TestEveryKindTakesItsAnswersOnly` |
+| The numbers of that card follow each scan and each job, there is a new card if something is only on the tape again, and Overview has it too. | `internal/tape/noend` `TestTheProblemFollowsTheScans`; `internal/library` `TestProblemOfATapeWithoutAnEnd`; `internal/web/pages/overview` `TestATapeWithoutAnEnd` |
 | A tape with files that exist nowhere else stops the job before the mount; Add to this tape, or Use a blank tape. | tapeshelf-dti.11 |
 | A failed check closes the tape as suspect; Rebuild or Check again. | `internal/library` `TestResultsOfChecks`; `internal/library/checking` `TestUnreadableFiles` |
 | A drive that asks for cleaning: the job goes on, and the problem ends when the drive stops asking. | `test/e2e` `TestDirtyDriveIsAProblem` |
@@ -1347,6 +1348,7 @@ As of January 1, 2027: 1653 decisions; 1607 with a test, 21 with an issue, 25 no
 | Sent together with tape messages, the title counts only tapes: "2 tapes to insert, and switch on workshop". | `internal/app` `TestSwitchOnIsNoTape`; `internal/notify/notices` `TestANoticeApart` |
 | A job waiting for its drive or a cleaning cartridge becomes a problem after five minutes. | `internal/app` `TestTellingProblems` (case "after a while") |
 | A failed job is told once and never repeated. | `internal/app` `TestTellingProblems` (case "a job has failed"); `internal/notify/notices` `TestAProblemIsRepeatedEveryMorning` |
+| A tape without an end of data is told once, as soon as it is known what is only on it, and not at all if that is nothing. | `internal/app` `TestTellsOnceAboutATapeWithoutAnEnd`; `internal/library` `TestProblemOfATapeWithoutAnEnd` (the problem ends with the first count) |
 | A catalog without a new backup for two days is a problem; one night is not. | `internal/app` `TestTellingProblems` (backup cases 47 h and 48 h) |
 | Each morning all open problems go in one message; one told less than an hour before waits a day. | `internal/notify/notices` `TestAProblemIsRepeatedEveryMorning` |
 | A finished job is told only if it ran longer than the rule's limit, with what it did on each tape and files left out. | `internal/app` `TestTellingThatAJobIsDone` |

@@ -243,7 +243,7 @@ func (vm *MoveVM) leaves(left []rebuilding.Unread, job int64, keep, done bool) {
 			on, files = append(on, u.Tape.ID), files+u.Files
 			link = ui.Link{Label: copy.RecoverySeeFiles(leftFiles(u)), Href: routes.TapeLostFiles(u.Tape.ID)}
 		}
-		vm.Hard = append(vm.Hard, HardVM{Title: copy.MoveLeaves(u.Tape.ID, leftFiles(u)), Text: copy.MoveLeavesNote(u.Tape.ID, u.Files > 0, u.Unknown, done), Link: link})
+		vm.Hard = append(vm.Hard, HardVM{Title: copy.MoveLeaves(u.Tape.ID, leftFiles(u)), Text: copy.MoveLeavesNote(u.Tape.ID, u.Files > 0, u.Unknown, done, u.Tape.NoEndAt != nil), Link: link})
 		if u.Unknown {
 			unknown = append(unknown, u.Tape.ID)
 		}

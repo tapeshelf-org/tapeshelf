@@ -378,12 +378,15 @@ func LostConfirmDestroyed(tape, doubts string) string {
 	return "Mark " + tape + " as destroyed? " + doubts + "Nothing can undo this."
 }
 
-func LostConfirmDamaged(tape string) string {
-	return "Mark " + tape + " as damaged? It counts again only after a check has read all of it without an error."
-}
+func LostConfirmDamaged(tape string) string { return "Mark " + tape + " as damaged? " + damagedCounts }
+
+// LostConfirmNoEnd is LostConfirmDamaged for a tape without an end of data.
+func LostConfirmNoEnd(tape string) string { return "Mark " + tape + " as damaged? " + noEndNever }
+
+const damagedCounts = "It counts again only after a check has read all of it without an error."
 
 // LostConfirmDamagedAlone is LostConfirmDamaged for a tape that nothing rebuilds. only is as in LostStepKeepAlone.
-func LostConfirmDamagedAlone(tape, only string, unlisted bool) string {
+func LostConfirmDamagedAlone(tape, only string, unlisted, noEnd bool) string {
 	text := "Mark " + tape + " as damaged? "
 	if only != "" {
 		text += "Only this tape has " + only + ". They count as safe nowhere after that. They can still be restored from it, after a question, as far as they can be read. "
@@ -393,7 +396,10 @@ func LostConfirmDamagedAlone(tape, only string, unlisted bool) string {
 	if unlisted {
 		text += LostUnlistedAlone + " "
 	}
-	return text + "It counts again only after a check has read all of it without an error."
+	if noEnd {
+		return text + noEndNever
+	}
+	return text + damagedCounts
 }
 
 func LostFound(tape string) string { return "I found " + tape }

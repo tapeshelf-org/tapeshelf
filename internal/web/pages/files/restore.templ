@@ -419,7 +419,7 @@ templ RestorePlan(vm RestorePlanVM) {
 templ damaged(vm DamagedVM) {
 	@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
 		<b>{ vm.Title }</b>
-		<p class="small">{ copy.RestoreDamagedMeans }</p>
+		<p class="small">{ vm.Means }</p>
 		if len(vm.Fields) > 0 {
 			<form class="row">
 				for _, f := range vm.Fields {

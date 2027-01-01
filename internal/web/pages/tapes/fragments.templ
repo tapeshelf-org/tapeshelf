@@ -203,20 +203,22 @@ templ fact(f FactVM) {
 
 // files is what the tape says about itself to somebody who does not have tapeshelf.
 templ files(vm FilesVM) {
-	@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
-		<div class="tapes-readable">
-			<h3>{ copy.TapeReadable }</h3>
-			<code>{ copy.TapeReadableFolder }</code>
-		</div>
-		if len(vm.Files) == 0 {
-			<p class="hint">{ copy.TapeReadableNothing }</p>
-		} else {
-			<ul class="tapes-files">
-				for _, f := range vm.Files {
-					<li><code>{ f.Name }</code> { f.Text }</li>
-				}
-			</ul>
-			<p class="hint">{ copy.TapeReadableNote } <span class="soft">{ vm.Name }</span>.</p>
+	if !vm.Hidden {
+		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+			<div class="tapes-readable">
+				<h3>{ copy.TapeReadable }</h3>
+				<code>{ copy.TapeReadableFolder }</code>
+			</div>
+			if len(vm.Files) == 0 {
+				<p class="hint">{ copy.TapeReadableNothing }</p>
+			} else {
+				<ul class="tapes-files">
+					for _, f := range vm.Files {
+						<li><code>{ f.Name }</code> { f.Text }</li>
+					}
+				</ul>
+				<p class="hint">{ copy.TapeReadableNote } <span class="soft">{ vm.Name }</span>.</p>
+			}
 		}
 	}
 }

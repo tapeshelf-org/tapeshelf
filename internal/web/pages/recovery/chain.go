@@ -203,7 +203,7 @@ func (d data) chainHint(is library.Condition) string {
 	case library.Lost:
 		return copy.SnapshotsIfFound(d.plan.Tape.ID)
 	case library.Damaged:
-		return copy.SnapshotsByHand(d.plan.Tape.ID)
+		return d.onlyHere()
 	case library.Destroyed:
 		return copy.SnapshotsGone
 	}

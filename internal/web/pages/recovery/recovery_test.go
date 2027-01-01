@@ -299,6 +299,8 @@ func onlyThere(p *app.RecoveryPlan) {
 }
 
 // replaced is a tape whose place another one has taken.
+func noEnd(p *app.RecoveryPlan) { p.Tape.NoEndAt = &golden.Now }
+
 func replaced(p *app.RecoveryPlan) {
 	if p.Tape.Condition == library.Replaced {
 		p.Tape.ReplacedBy = "T012"
@@ -360,6 +362,9 @@ func TestLost(t *testing.T) {
 		{"being replaced", of(t, fixture.Everyday, "T005", is(library.Lost), inPlace), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as lost", "damaged destroyed", "I found T005"},
 		{"too late", of(t, fixture.Everyday, "T005", is(library.Lost), replaced), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as lost", "damaged destroyed", ""},
 		{"damaged", of(t, fixture.Everyday, "T005", is(library.Damaged)), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as damaged", "destroyed", ""},
+		{"damaged without an end", of(t, fixture.Everyday, "T005", is(library.Damaged), noEnd), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as damaged", "destroyed", ""},
+		{"lost without an end", of(t, fixture.Everyday, "T005", is(library.Lost), noEnd), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as lost", "damaged destroyed", "I found T005"},
+		{"replaced without an end", of(t, fixture.Everyday, "T001", is(library.Replaced), replaced, keepAs, noEnd), "Without T001, you still have everything that is on it: 12,903 files.", "T001 was replaced", "destroyed", "Keep T001 as damaged"},
 		{"destroyed", of(t, fixture.Everyday, "T005", is(library.Destroyed)), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as destroyed", "", ""},
 		{"replaced", of(t, fixture.Everyday, "T001", is(library.Replaced), replaced, keepAs), "Without T001, you still have everything that is on it: 12,903 files.", "T001 was replaced", "destroyed", "Keep T001 as copy 3"},
 		{"replaced when it was damaged", of(t, fixture.Everyday, "T001", is(library.Replaced), replaced, keepAs, wasDamaged), "Without T001, you still have everything that is on it: 12,903 files.", "T001 was replaced", "destroyed", "Keep T001 as damaged"},
@@ -407,6 +412,48 @@ func TestLost(t *testing.T) {
 			t.Errorf("%s: the page offers %q", name, do.Rebuild.Label)
 		}
 	}
+}
+
+// No page promises that a check makes a tape without an end of data count again, and none sends somebody to LTFS
+// on another computer, which can make the tape unreadable.
+func TestNothingHelpsATapeWithoutAnEnd(t *testing.T) {
+	older := func(p *app.RecoveryPlan) { p.Tape.PartOf, p.Refused = "T007", "T005 is an older copy of T007." }
+	for name, d := range map[string]data{
+		"photos":                        of(t, fixture.Everyday, "T005", is(library.Damaged), noEnd),
+		"read by a check":               of(t, fixture.Everyday, "T005", is(library.Damaged), noEnd, reads(80, 20_000, 4_310)),
+		"nobody knows all of it":        of(t, fixture.Everyday, "T005", is(library.Damaged), noEnd, unlisted),
+		"an older copy":                 of(t, fixture.Everyday, "T005", older, is(library.Damaged), noEnd),
+		"an older copy, not all known":  of(t, fixture.Everyday, "T005", older, is(library.Damaged), noEnd, unlisted),
+		"snapshots":                     of(t, fixture.Migration, "T009", is(library.Damaged), noEnd),
+		"snapshots, not all known":      of(t, fixture.Everyday, "T009", is(library.Damaged), noEnd, unlisted),
+		"in a chain":                    of(t, fixture.LongChain, "T010", is(library.Damaged), noEnd),
+		"lost":                          of(t, fixture.Everyday, "T005", is(library.Lost), noEnd),
+		"lost, and nothing rebuilds it": of(t, fixture.Everyday, "T005", older, is(library.Lost), noEnd),
+		"replaced":                      of(t, fixture.Everyday, "T001", is(library.Replaced), replaced, keepAs, noEnd),
+	} {
+		lost := newLost(d, golden.Now)
+		pages := text(t, Lost(lost)) + text(t, Rebuild(newRebuild(d, golden.Now)))
+		for _, r := range lost.Ask.Reasons {
+			pages += " " + r.Do.Mark.Confirm
+		}
+		for _, not := range []string{"it counts again", "It counts again", "counts again only after", "makes it copy", "Mount the tape with LTFS", "by hand", "while it counts", "it is what it was"} {
+			if strings.Contains(pages, not) {
+				t.Errorf("%s: the pages say %q", name, not)
+			}
+		}
+		if !strings.Contains(pages, "no end of data after a power cut") {
+			t.Errorf("%s: the pages do not say what has happened", name)
+		}
+		if snapshots := strings.HasPrefix(name, "snapshots") || name == "in a chain"; snapshots && strings.Contains(pages, "Add a check") {
+			t.Errorf("%s: the page offers a check, which changes nothing", name)
+		}
+	}
+	d := of(t, fixture.Migration, "T009", is(library.Damaged), noEnd)
+	vm := newRebuild(d, golden.Now)
+	if vm.Stop == nil || !slices.ContainsFunc(vm.Stop.Actions, func(a ui.Action) bool { return a.Label == copy.SnapshotsTake }) {
+		t.Errorf("the page about the tape of snapshots does not offer to take one now: %+v", vm.Stop)
+	}
+	golden.Check(t, "rebuild-snapshots-no-end", Rebuild(vm))
 }
 
 // Nothing makes a new tape in the place of an older copy or of a tape of snapshots, and only a

@@ -1,7 +1,9 @@
 package catalog_test
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -100,6 +102,32 @@ func TestElsewhere(t *testing.T) {
 	l.setReadable(1, false)
 	l.wantElsewhere(1, "5 = 2 NAS + 1 tapes (T3:1) + 2 nowhere (a:1 b:1)")
 	l.wantElsewhere(3, "1 = 0 NAS + 0 tapes () + 1 nowhere (b:1)")
+}
+
+// A restore selects what only a tape has by the version that is there. What has moved is under its new path.
+func TestVersionsNowhereElse(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	l.record(found("a/gone", "gone!", 0), found("b/changed", "before", 0), found("b/moved", "moved", 0), found("b/kept", "kept", 0))
+	for path, text := range map[string]string{"a/gone": "gone!", "b/changed": "before", "b/moved": "moved", "b/kept": "kept"} {
+		l.archive(1, path, text)
+	}
+	to := found("c/moved", "moved", 0)
+	to.MovedFrom = l.at("b/moved").ID
+	l.record(found("b/changed", "after", 5), to)
+	gone, changed, moved := l.at("a/gone").ID, l.at("b/changed").ID, l.at("c/moved").ID
+	l.gone(gone, moved)
+	var got []catalog.FileVersion
+	l.read(func(tx catalog.Tx) (err error) {
+		got, err = tx.VersionsNowhereElse(1)
+		return err
+	})
+	slices.SortFunc(got, func(a, b catalog.FileVersion) int { return cmp.Compare(a.File, b.File) })
+	want := []catalog.FileVersion{{File: gone, Version: 1}, {File: changed, Version: 1}, {File: moved, Version: 1}}
+	slices.SortFunc(want, func(a, b catalog.FileVersion) int { return cmp.Compare(a.File, b.File) })
+	if !slices.Equal(got, want) {
+		t.Errorf("only the tape has %+v, want %+v", got, want)
+	}
 }
 
 // Small files are in packs, and a file that is larger than a tape is in parts.

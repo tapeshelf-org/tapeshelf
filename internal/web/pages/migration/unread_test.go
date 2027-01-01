@@ -15,6 +15,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
@@ -113,6 +114,11 @@ func TestLeftBehind(t *testing.T) {
 	} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("the page with the new tapes does not have %q:\n%s", want, rec.Body)
+		}
+	}
+	for _, done := range []bool{false, true} {
+		if text := copy.MoveLeavesNote("T001", true, true, done, true); !strings.Contains(text, "it never counts again") || strings.Contains(text, "the move takes these") || strings.Contains(text, "Mount the tape") {
+			t.Errorf("about a tape without an end of data, the page says %q", text)
 		}
 	}
 	for name, tt := range map[string]struct {

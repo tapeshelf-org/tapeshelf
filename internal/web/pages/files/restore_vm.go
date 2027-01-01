@@ -105,6 +105,7 @@ type RestorePlanVM struct {
 // DamagedVM is the question whether to read tapes that are marked as damaged.
 type DamagedVM struct {
 	Title string
+	Means string // to read them
 	Queue ui.Action
 	// Fields are what the button sends, if it is in no form.
 	Fields [][2]string
@@ -671,9 +672,18 @@ func newDamaged(p *restoring.Plan, only bool) *DamagedVM {
 	if p.Rest.About {
 		files = copy.RestoreAbout(files)
 	}
-	vm := &DamagedVM{Title: copy.RestoreDamagedTitle(files, tapes, p.Rest.Files == 1, one), Queue: ui.Action{
+	vm := &DamagedVM{Title: copy.RestoreDamagedTitle(files, tapes, p.Rest.Files == 1, one), Means: copy.RestoreDamagedMeans, Queue: ui.Action{
 		Label: copy.RestoreDamagedToo(tapes), URL: routes.QueueJob(), Name: fieldDamaged, Value: "true", Target: "#" + restoreID, Confirm: copy.RestoreDamagedAsk(tapes, one), Size: ui.Size44,
 	}}
+	var noEnd []string
+	for _, on := range p.Rest.Tapes {
+		if on.Tape.NoEndAt != nil && on.Tape.Condition == library.Damaged {
+			noEnd = append(noEnd, on.Tape.ID)
+		}
+	}
+	if len(noEnd) > 0 {
+		vm.Means = copy.RestoreNoEnd(copy.And(noEnd...), len(noEnd) == 1) + " " + vm.Means
+	}
 	if only {
 		vm.Queue.Label, vm.Queue.Kind = copy.RestoreDamagedOnly(tapes), ui.BtnPrimary
 	}

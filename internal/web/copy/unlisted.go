@@ -24,7 +24,12 @@ const UnlistedUnread = unlistedNotAll + "If that does not help, rebuild it: the 
 // so it matters whether it still counts.
 const (
 	UnlistedUnreadAlone   = unlistedNotAll + "If that does not help, restore what only this tape has now, while it still counts, to a folder of a collection, so that it goes on another tape. Do that before you mark it as damaged: nothing makes a new tape in its place, no move reads a damaged tape, and a restore asks before it does. " + UnlistedYourself
-	UnlistedUnreadDamaged = unlistedNotAll + "If that does not help, restore what only this tape has, to a folder of a collection, so that it goes on another tape: nothing makes a new tape in its place. “Find and restore” asks before it reads a damaged tape. " + UnlistedYourself
+	unlistedUnreadDamaged = unlistedNotAll + "If that does not help, restore what only this tape has, to a folder of a collection, so that it goes on another tape: nothing makes a new tape in its place. “Find and restore” asks before it reads a damaged tape. "
+)
+
+const (
+	UnlistedUnreadDamaged = unlistedUnreadDamaged + UnlistedYourself
+	UnlistedUnreadNoEnd   = unlistedUnreadDamaged + OtherNoRepair // for one without an end of data
 )
 
 // UnlistedYourself is about files that no restore can bring back.
@@ -50,10 +55,13 @@ const TapesUnlisted = "May have more files"
 const (
 	UnlistedLost    = "If you find the tape, mark it as found, and then check it. The check reads these files and adds them to the catalog."
 	UnlistedDamaged = "A rebuild copies only the files that the catalog knows. So check the tape first: the check reads the other files and adds them to the catalog, also if the tape stays marked as damaged. Then rebuild it."
-	// UnlistedAlone is for a damaged tape in whose place no new one is made.
-	UnlistedAlone    = "A check reads these files and adds them to the catalog, also if the tape stays marked as damaged. But this tape is not rebuilt, so restore then what only it has. “Find and restore” asks before it reads a damaged tape. " + UnlistedYourself
-	UnlistedReplaced = "If you want to know, choose “" + TapeKeep + "”, and then check it. The check reads these files and adds them to the catalog."
-	UnlistedRetired  = "tapeshelf does not read this tape any more, but you can. " + RecoveryWithoutNote
+	// UnlistedAlone is for a damaged tape in whose place no new one is made, and UnlistedAloneNoEnd for one that
+	// has no end of data too.
+	UnlistedAlone      = unlistedAlone + UnlistedYourself
+	UnlistedAloneNoEnd = unlistedAlone + OtherNoRepair
+	unlistedAlone      = "A check reads these files and adds them to the catalog, also if the tape stays marked as damaged. But this tape is not rebuilt, so restore then what only it has. “Find and restore” asks before it reads a damaged tape. "
+	UnlistedReplaced   = "If you want to know, choose “" + TapeKeep + "”, and then check it. The check reads these files and adds them to the catalog."
+	UnlistedRetired    = "tapeshelf does not read this tape any more, but you can. " + RecoveryWithoutNote
 )
 
 // GiveUpUnlistedAsk is the last question about a tape of which the catalog knows some files. lost has those that

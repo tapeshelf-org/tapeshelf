@@ -18,6 +18,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
@@ -107,6 +108,64 @@ func TestProblemFragments(t *testing.T) {
 		"none": {}, "examples": {Examples: true, All: real(t)}, "one": {All: real(t)[:1]}, "many": {All: real(t), More: 1_200},
 	} {
 		golden.Check(t, "problem-note-"+name, ProblemNote(newProblemNote(p)))
+	}
+}
+
+// noEnd is the card about a tape without an end of data in the sample data.
+func noEnd(t *testing.T) app.Problem {
+	t.Helper()
+	_, p, err := fixture.Open(fixture.Everyday).NoEnd(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// The card says where the files are now, and what somebody can do. Nothing on it changes the tape.
+func TestTapeWithoutAnEnd(t *testing.T) {
+	golden.Check(t, "problems-no-end", Problems(newProblems(app.Problems{All: []app.Problem{noEnd(t)}}, golden.Now)))
+
+	const list, what = "See the files", "What to do now"
+	for name, tt := range map[string]struct {
+		change func(*app.Problem)
+		says   string
+		not    string
+		links  string
+	}{
+		"nobody has counted": {func(p *app.Problem) { p.NoEnd = problem.NoEndFacts{FoundAt: p.NoEnd.FoundAt} }, "tapeshelf is looking now where else its files are.", "Of 0 files", what},
+		"many files":         {func(*app.Problem) {}, "Of 24,310 files on it, 24,201 are on the NAS and 109 (3.1 GB) exist nowhere else.", "", "Choose what to restore " + list + " " + what},
+		"one file": {func(p *app.Problem) {
+			f := &p.NoEnd
+			f.Files, f.OnNASFiles, f.OnTapesFiles, f.OnlyFiles, f.OnlyBytes = 6, 3, 2, 1, 5e9
+			f.Only = []problem.FileVersion{{File: 88213, Version: 2}}
+		}, "Of 6 files on it, 3 are on the NAS, 2 are on another tape that counts and 1 (5.0 GB) exists nowhere else.", "", "Restore 1 file " + list + " " + what},
+		"nobody knows all of it": {func(p *app.Problem) {
+			f := &p.NoEnd
+			f.OnNASFiles, f.OnlyFiles, f.Unknown = f.Files, 0, true
+		}, "nobody can say whether they exist somewhere else", "Restore what exists nowhere else", what},
+		"not seen":  {func(p *app.Problem) { p.NoEnd.NotSeenFiles = 2 }, "no scan has seen 2 files of these on the NAS", "", "Choose what to restore " + list + " " + what},
+		"snapshots": {func(p *app.Problem) { p.Snapshots = true }, "The next snapshot begins a new one with a full copy", "with the next job", "Choose what to restore " + list + " " + what},
+	} {
+		p := noEnd(t)
+		tt.change(&p)
+		vm := newProblem(p, golden.Now)
+		text := strings.Join(vm.Text, " ")
+		var links []string
+		for _, b := range vm.Buttons {
+			if b.Action.URL != "" || b.Link.Href == "" {
+				t.Errorf("%s: a button of the card changes something: %+v", name, b)
+			}
+			links = append(links, b.Link.Label)
+		}
+		if !strings.Contains(text, tt.says) || tt.not != "" && strings.Contains(text, tt.not) || !strings.Contains(text, "Do not repair this tape with ltfsck") || strings.Join(links, " ") != tt.links {
+			t.Errorf("%s: the card says %q with the links %q", name, text, links)
+		}
+		if name == "one file" && vm.Buttons[0].Link.Href != routes.RestoreWith(routes.RestoreView{Files: []string{"88213:2"}}) {
+			t.Errorf("the restore is %s", vm.Buttons[0].Link.Href)
+		}
+		if name == "many files" && vm.Buttons[0].Link.Href != routes.RestoreWith(routes.RestoreView{Tape: "T005"}) {
+			t.Errorf("the restore of many files is %s", vm.Buttons[0].Link.Href)
+		}
 	}
 }
 

@@ -645,8 +645,9 @@ func MoveLeaves(tape, files string) string {
 	return "The move leaves " + files + " behind on " + tape + ", which is marked as damaged"
 }
 
-// MoveLeavesNote says what somebody can do about it, before the job or when it is done.
-func MoveLeavesNote(tape string, files, unlisted, done bool) string {
+// MoveLeavesNote says what somebody can do about it, before the job or when it is done. noEnd is for a tape without
+// an end of data.
+func MoveLeavesNote(tape string, files, unlisted, done, noEnd bool) string {
 	text := tape + " is an older copy, and a move reads only tapes that count."
 	if files {
 		text += " Nothing else has what is left there."
@@ -654,14 +655,23 @@ func MoveLeavesNote(tape string, files, unlisted, done bool) string {
 	if unlisted {
 		text += " It can have files that the catalog does not know."
 	}
-	if !done {
+	if noEnd {
+		text += " " + noEndNever
+	} else if !done {
 		text += " If a check reads all of it without an error, it counts again, and the move takes these files along."
 	}
 	if files {
 		text += " Restore what only it has, to a folder of a collection, so that it goes on another tape: “Find and restore” asks before it reads a damaged tape."
 	}
 	if unlisted {
-		return text + " A check adds what it can read of these files to the catalog, and only then a restore can bring them back. " + UnlistedYourself
+		yourself := UnlistedYourself
+		if noEnd {
+			yourself = OtherNoRepair
+		}
+		return text + " A check adds what it can read of these files to the catalog, and only then a restore can bring them back. " + yourself
+	}
+	if noEnd {
+		return text + " " + OtherNoRepair
 	}
 	return text + " You can also read the tape without tapeshelf. " + RecoveryWithoutNote
 }

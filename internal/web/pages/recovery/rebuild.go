@@ -79,6 +79,9 @@ func newRebuild(d data, now time.Time) RebuildVM {
 	}
 	if p.Damage != nil {
 		vm.Now = newFailed(d)
+		if t.NoEndAt != nil && t.Condition == library.Damaged {
+			vm.Now.Text += " " + d.noEndNote() // a check has said what it still has, and it does not count all the same
+		}
 	}
 	if vm.Stop = newStop(d, now); vm.Stop != nil {
 		return vm
@@ -111,11 +114,16 @@ func unlistedNote(d data) string {
 	case tried && counts:
 		return copy.UnlistedUnreadAlone
 	case tried && d.alone():
+		if p.Tape.NoEndAt != nil {
+			return copy.UnlistedUnreadNoEnd
+		}
 		return copy.UnlistedUnreadDamaged
 	case tried:
 		return copy.UnlistedUnread
 	case counts:
 		return copy.UnlistedNote(id) + " " + copy.UnlistedCheck
+	case d.alone() && p.Tape.NoEndAt != nil:
+		return copy.UnlistedNote(id) + " " + copy.UnlistedAloneNoEnd
 	case d.alone():
 		return copy.UnlistedNote(id) + " " + copy.UnlistedAlone
 	}
@@ -138,6 +146,8 @@ func newOlder(d data) *NoticeVM {
 		case strings.Contains(unknown, copy.RecoveryWithoutNote): // it says the same
 		case t.Condition == library.OK:
 			n.Text += " " + copy.RebuildOlderRestore
+		case t.Condition == library.Damaged && t.NoEndAt != nil:
+			n.Text += " " + copy.RebuildOlderNoEnd
 		case t.Condition == library.Damaged:
 			n.Text += " " + copy.RebuildOlderDamaged
 		}
@@ -338,6 +348,9 @@ func newTape(d data) NewTapeVM {
 		vm.OldNote = copy.RebuildOldDamaged(p.Next)
 	case library.Lost:
 		vm.OldNote = copy.RebuildOldLost(p.Next)
+		if t.NoEndAt != nil {
+			vm.OldNote = copy.RebuildOldNoEnd
+		}
 	}
 	vm.Blank, vm.Count = blank(p)
 	return vm
@@ -412,7 +425,7 @@ func newAside(d data, now time.Time) (all []NoticeVM) {
 	switch {
 	case p.Damage != nil && p.CleanedAt != nil:
 		all = append(all, NoticeVM{Title: copy.RebuildClean, Text: copy.RebuildCleaned(format.Date(*p.CleanedAt, now), p.OthersRead)})
-	case hasTape(d):
+	case hasTape(d) && t.NoEndAt == nil:
 		all = append(all, NoticeVM{Title: copy.RebuildCleanFirst, Text: copy.RebuildCleanHint})
 	}
 	after := NoticeVM{Title: copy.RebuildAfter, Text: copy.RebuildAfterNote(t.Name)}

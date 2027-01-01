@@ -41,8 +41,13 @@ type StatusVM struct {
 	NoChanges bool
 }
 
-// DecisionsVM has a box for each job that asks about the tape in its drive. There is usually none.
-type DecisionsVM struct{ Jobs []DecisionVM }
+// DecisionsVM has a box for each job that asks about the tape in its drive, and the card of the page Problems for
+// each tape without an end of data. There is usually none.
+type DecisionsVM struct {
+	Label  string
+	Jobs   []DecisionVM
+	NoEnds []jobs.ProblemVM
+}
 
 type DecisionVM struct {
 	ID, Job, Tape string
@@ -50,8 +55,11 @@ type DecisionVM struct {
 }
 
 // newDecisions gets the requests of the jobs that ask.
-func newDecisions(all []app.TapeRequest) DecisionsVM {
-	var vm DecisionsVM
+func newDecisions(all []app.TapeRequest, noEnds []app.Problem, now time.Time) DecisionsVM {
+	vm := DecisionsVM{Label: copy.JobWaitsForAnswer, NoEnds: jobs.NoEnds(noEnds, now)}
+	if len(noEnds) > 0 {
+		vm.Label = copy.Problems
+	}
 	for _, r := range all {
 		q := jobs.NewQuestion(r, decisionID)
 		if q == nil {

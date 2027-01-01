@@ -95,6 +95,25 @@ func TestPage(t *testing.T) {
 	}
 }
 
+// noEnd has a tape without an end of data.
+type noEnd struct{ *fixture.App }
+
+func (a noEnd) TapesWithoutEnd(ctx context.Context) ([]app.Problem, error) {
+	_, p, err := a.NoEnd(ctx)
+	return []app.Problem{p}, err
+}
+
+func TestATapeWithoutAnEnd(t *testing.T) {
+	a := noEnd{fixture.Open(fixture.Everyday)}
+	rd := render.New(slog.New(slog.DiscardHandler))
+	h := New(rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed)), a, func() time.Time { return golden.Now })
+	part, err := h.decisions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden.Check(t, "tape-without-an-end", part)
+}
+
 // A job that asks about the tape in the drive is above everything else, and nothing on the page
 // looks as if it wrote or as if a tape had to be inserted.
 func TestTheFirstJobAsks(t *testing.T) {
@@ -168,7 +187,7 @@ func TestEventsUpdateThePage(t *testing.T) {
 		{events.JobUpdated{Job: 57}, []string{collectionsID, decisionID, drivesID, firstDayID, nextID, tilesID}},
 		{events.QueueChanged{}, []string{collectionsID, firstDayID, nextID, tilesID}},
 		{events.DriveUpdated{Drive: "HU1"}, []string{collectionsID, decisionID, drivesID, firstDayID, newDrivesID, nextID, tilesID}},
-		{events.TapeUpdated{Tape: "T001"}, []string{collectionsID, drivesID, firstDayID, newDrivesID, nextID, statusID, tilesID}},
+		{events.TapeUpdated{Tape: "T001"}, []string{collectionsID, decisionID, drivesID, firstDayID, newDrivesID, nextID, statusID, tilesID}},
 		{events.TripUpdated{}, []string{nextID, tilesID}},
 		{events.BlankTapesChanged{}, []string{collectionsID, firstDayID, nextID, tilesID}},
 		{events.SetupUpdated{}, []string{collectionsID, drivesID, firstDayID, nextID, statusID, tilesID}},
