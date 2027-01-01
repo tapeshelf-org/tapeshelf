@@ -35,16 +35,21 @@ func TestConformance(t *testing.T) {
 				r := newRig(t, quick, fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: fake.Instant}, 0, around)
 				r.connect(tt.way)
 				d := &lastVolume{Drive: r.drive()}
+				cut := func() {
+					r.real.PowerOff()
+					r.real.PowerOn()
+					// The other side hears of it soon after, as of everything that happens by itself.
+					r.eventually("the volume is lost", func() bool {
+						_, err := d.volume.Usage()
+						return errors.Is(err, tape.ErrDriveGone)
+					})
+				}
 				return tapetest.Bench{
-					Drive: d,
-					CutPower: func(*testing.T) {
-						r.real.PowerOff()
-						r.real.PowerOn()
-						// The other side hears of it soon after, as of everything that happens by itself.
-						r.eventually("the volume is lost", func() bool {
-							_, err := d.volume.Usage()
-							return errors.Is(err, tape.ErrDriveGone)
-						})
+					Drive:    d,
+					CutPower: func(*testing.T) { cut() },
+					LoseEnd: func(*testing.T) {
+						r.real.LoseEnd()
+						cut()
 					},
 					FillTape: true,
 				}
@@ -57,6 +62,10 @@ func TestConformance(t *testing.T) {
 type lastVolume struct {
 	tape.Drive
 	volume tape.Volume
+}
+
+func (d *lastVolume) WriteChip(ctx context.Context, cartridge, text string) error {
+	return tape.WriteChip(ctx, d.Drive, cartridge, text)
 }
 
 func (d *lastVolume) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {

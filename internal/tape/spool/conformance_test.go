@@ -37,6 +37,7 @@ func TestConformance(t *testing.T) {
 				return tapetest.Bench{
 					Drive:    New(d, Options{Dir: t.TempDir(), Size: tt.size, Least: 1000}),
 					CutPower: func(*testing.T) { d.PowerOff(); d.PowerOn() },
+					LoseEnd:  func(*testing.T) { d.LoseEnd(); d.PowerOff(); d.PowerOn() },
 					FillTape: true,
 				}
 			})

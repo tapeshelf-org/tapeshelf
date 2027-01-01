@@ -30,6 +30,9 @@ var (
 	// ErrNeedsRepair means that the volume was not unmounted properly and cannot
 	// be read before a ReadWrite mount has repaired it.
 	ErrNeedsRepair = errors.New("the volume was not unmounted properly and needs repair")
+	// ErrNoEnd means that the tape has no end of data, as after a power cut during a write; see EndMissing.
+	// It is no ErrNeedsRepair: nothing may repair such a tape or write to it.
+	ErrNoEnd = errors.New("the tape has no end of data, so nothing is written to it")
 
 	// ErrMedia means that a part of the tape cannot be written or read.
 	ErrMedia = errors.New("the tape is damaged")

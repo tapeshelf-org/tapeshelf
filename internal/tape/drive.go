@@ -41,6 +41,11 @@ import (
 // always work. If it is another program that has the drive, the error is ErrInUse, which is an
 // ErrBusy too. A real drive tries again for some seconds before that.
 //
+// A tape whose End is EndMissing is never written again, because every attempt to write an end mark has
+// made blocks far in front of it unreadable. Mount with ReadWrite, Format and ChipWriter.WriteChip fail
+// with ErrNoEnd for it and change nothing, also if the tape is write-protected. It can still be read, see
+// Mount, and Erase works as for any other tape.
+//
 // Every method except Info fails with ErrDriveGone while the drive is switched
 // off or disconnected. The same Drive works again when the drive is back. The error is
 // ErrProgramEnded, which is an ErrDriveGone too, if only LTFS has ended. After Format or Erase, nobody
@@ -95,6 +100,14 @@ type Drive interface {
 	// a ReadWrite mount first repairs the volume to its state at the last sync.
 	// This can take long. A ReadOnly mount may fail with ErrNeedsRepair then.
 	// An interrupted Mount does no harm.
+	//
+	// A tape whose End is EndMissing is not repaired. A ReadOnly mount returns a volume with the files as
+	// the last proper Unmount has left them, and what was synced after that is not there. It needs no
+	// write-protect tab and never fails with ErrNeedsRepair. Like every read-only volume, it takes no change.
+	//
+	// If End is EndUnknown, nobody knows before the mount whether the end is there, and everything above
+	// applies as if it were. When it turns out to be missing, Mount fails with ErrNoEnd in both modes and
+	// has changed nothing.
 	Mount(ctx context.Context, mode MountMode) (Volume, error)
 }
 
@@ -236,6 +249,34 @@ type Tape struct {
 	Volume VolumeInfo
 	// Label is the text in the chip: the volume name, unless SetLabel changed it.
 	Label string
+	// End says whether the end of the data is marked on the tape. See Drive about a tape without it.
+	End End
+}
+
+// End says whether a tape has its end of data, the mark that a drive writes behind the last block. After a
+// power cut during a write it is missing, and LTFS mounts nothing then.
+type End int
+
+const (
+	// EndUnknown means that the drive does not say it, or was not asked. It does not mean that the tape is
+	// fine, so never show it that way.
+	EndUnknown End = iota
+	// EndMarked means that the drive has found the end on every partition.
+	EndMarked
+	// EndMissing means that the drive says that at least one partition has no end. Only Erase changes that.
+	EndMissing
+)
+
+func (e End) String() string {
+	switch e {
+	case EndUnknown:
+		return "unknown"
+	case EndMarked:
+		return "marked"
+	case EndMissing:
+		return "missing"
+	}
+	return fmt.Sprintf("End(%d)", int(e))
 }
 
 // Content says what is on a tape.

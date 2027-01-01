@@ -17,6 +17,8 @@ type Drive struct {
 	shelf *Shelf
 	info  tape.DriveInfo
 	speed float64
+	// silent is DriveOptions.EndUnknown.
+	silent bool
 
 	on        bool
 	onSince   time.Time
@@ -40,6 +42,7 @@ type Drive struct {
 	cutArmed    bool
 	cutAtSync   int // syncs until the power is cut, 0 for never
 	cutPhase    SyncPhase
+	losesEnd    bool // see LoseEnd
 	onPowerOff  func()
 }
 
@@ -153,6 +156,16 @@ func (d *Drive) PowerOffAtSync(n int, phase SyncPhase) {
 	d.shelf.mu.Lock()
 	defer d.shelf.mu.Unlock()
 	d.cutAtSync, d.cutPhase = n, phase
+}
+
+// LoseEnd lets a power cut take the end of the data from the tape, as on a real drive that is writing.
+// It applies to the next cut, from PowerOff, PowerOffAfter or PowerOffAtSync, that comes while a volume is
+// mounted for writing. The tape then has tape.EndMissing until it is erased, and the files of the last
+// proper unmount. In a drive with DriveOptions.EndUnknown, only Mount finds that out.
+func (d *Drive) LoseEnd() {
+	d.shelf.mu.Lock()
+	defer d.shelf.mu.Unlock()
+	d.losesEnd = true
 }
 
 // OnPowerOff sets a function that runs at every power cut, before the
@@ -287,6 +300,7 @@ func (d *Drive) Status(ctx context.Context) (tape.Status, error) {
 			Content:        m.Content,
 			Volume:         m.Volume,
 			Label:          m.Label,
+			End:            d.end(),
 		}
 		if !d.info.Generation.Reads(m.Generation) {
 			st.Tape.Content, st.Tape.Volume = tape.ContentUnknown, tape.VolumeInfo{}
@@ -367,7 +381,7 @@ func (d *Drive) Format(ctx context.Context, opts tape.FormatOptions) error {
 	}
 	d.shelf.mu.Lock()
 	defer d.shelf.mu.Unlock()
-	if err := d.checkWritable(); err != nil {
+	if err := d.checkChangeable(); err != nil {
 		return err
 	}
 	if d.tape.meta.Content != tape.ContentBlank {
@@ -403,6 +417,9 @@ func (d *Drive) WriteChip(_ context.Context, cartridge, text string) error {
 	if cartridge == "" || d.tape.meta.Serial != cartridge {
 		return fmt.Errorf("%w: %s instead of %s", tape.ErrWrongTape, d.tape.meta.Serial, cartridge)
 	}
+	if d.end() == tape.EndMissing {
+		return tape.ErrNoEnd
+	}
 	d.tape.meta.Label = tape.FitLabel(text)
 	return d.tape.save()
 }
@@ -430,7 +447,7 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 	defer d.shelf.mu.Unlock()
 	check := d.checkReadable
 	if mode == tape.ReadWrite {
-		check = d.checkWritable
+		check = d.checkChangeable
 	}
 	if err := check(); err != nil {
 		return nil, err
@@ -454,6 +471,9 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 	}
 	if t.meta.NoMount {
 		return nil, tape.ErrMedia
+	}
+	if t.meta.NoEnd && d.end() != tape.EndMissing {
+		return nil, tape.ErrNoEnd // the drive has not said it, and LTFS mounts nothing then
 	}
 
 	read := t.readIndex
@@ -512,6 +532,28 @@ func (d *Drive) checkWritable() error {
 		return tape.ErrWriteProtected
 	}
 	return nil
+}
+
+// checkChangeable is checkWritable for everything but Erase.
+func (d *Drive) checkChangeable() error {
+	if err := d.checkReadable(); err != nil {
+		return err
+	}
+	if d.end() == tape.EndMissing {
+		return tape.ErrNoEnd
+	}
+	return d.checkWritable()
+}
+
+// end is what the drive says about the end of the data on the loaded tape.
+func (d *Drive) end() tape.End {
+	switch {
+	case d.silent || !d.info.Generation.Reads(d.tape.meta.Generation):
+		return tape.EndUnknown
+	case d.tape.meta.NoEnd:
+		return tape.EndMissing
+	}
+	return tape.EndMarked
 }
 
 func (d *Drive) generationError() error {
@@ -617,6 +659,12 @@ func (d *Drive) cutPower() {
 	}
 	d.saved.PoweredOn += time.Since(d.onSince)
 	d.on, d.cutArmed, d.cutAtSync = false, false, 0
+	if d.losesEnd && d.vol != nil && d.vol.mode == tape.ReadWrite && d.vol.connection.err == nil {
+		d.losesEnd = false
+		if err := d.vol.t.loseEnd(); err != nil {
+			panic(fmt.Sprintf("fake: take the end of the data from %s: %v", d.vol.t.id, err)) // only tests and people ask for it
+		}
+	}
 	d.lose(tape.ErrDriveGone)
 	if f := d.onPowerOff; f != nil {
 		d.shelf.mu.Unlock()

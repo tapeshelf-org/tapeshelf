@@ -25,6 +25,7 @@
 //	drives/<serial>.json       the drive and the tape in it
 //	tapes/<id>/tape.json       the cartridge: generation, chip, faults
 //	tapes/<id>/index.json      the index of the last sync
+//	tapes/<id>/unmounted.json  the index of the last proper unmount, if a sync came after it
 //	tapes/<id>/data/<number>   the data of each file, in the order on the tape
 //	tapes/<id>/files/...       the files of the last sync under their names
 //
@@ -220,6 +221,8 @@ type DriveOptions struct {
 	// Speed divides all durations. 0 means 1, the speed of a real drive. Instant
 	// removes them.
 	Speed float64
+	// EndUnknown makes it a drive that cannot say whether a tape has its end of data. See Drive.LoseEnd.
+	EndUnknown bool
 }
 
 // AddDrive connects a drive. If the directory has a drive with this serial
@@ -245,9 +248,10 @@ func (s *Shelf) AddDrive(opts DriveOptions) (*Drive, error) {
 		return nil, fmt.Errorf("drive speed %v is not positive", opts.Speed)
 	}
 	d := &Drive{
-		shelf: s,
-		speed: opts.Speed,
-		slow:  1,
+		shelf:  s,
+		speed:  opts.Speed,
+		slow:   1,
+		silent: opts.EndUnknown,
 		info: tape.DriveInfo{
 			Serial:     opts.Serial,
 			Vendor:     "HP",

@@ -143,6 +143,8 @@ var codes = []struct {
 	{"no_volume", tape.ErrNoVolume},
 	{"wrong_tape", tape.ErrWrongTape},
 	{"needs_repair", tape.ErrNeedsRepair},
+	// An older program knows only the text. That does no harm, because the Agent refuses the change.
+	{"no_end", tape.ErrNoEnd},
 	{"media", tape.ErrMedia},
 	{"no_space", tape.ErrNoSpace},
 	{"read_only", tape.ErrReadOnly},

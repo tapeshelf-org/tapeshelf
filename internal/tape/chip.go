@@ -13,6 +13,7 @@ type ChipWriter interface {
 	// itself. cartridge must be its Cartridge, as for Erase. It also tries that with a tape that is
 	// write-protected or that the drive can only read, and then the cartridge or the drive may
 	// refuse it. In contrast to Volume.SetLabel, it returns an error if the text is not there.
+	// It fails with ErrNoEnd for a tape whose End is EndMissing.
 	WriteChip(ctx context.Context, cartridge, text string) error
 }
 

@@ -159,3 +159,13 @@ func TestUnfit(t *testing.T) {
 		}
 	}
 }
+
+// Who repairs a tape after ErrNeedsRepair must not do it after ErrNoEnd.
+func TestNoEndIsNoRepair(t *testing.T) {
+	if errors.Is(ErrNoEnd, ErrNeedsRepair) || errors.Is(ErrNeedsRepair, ErrNoEnd) {
+		t.Error("ErrNoEnd and ErrNeedsRepair are the same for errors.Is")
+	}
+	if (Tape{}).End != EndUnknown {
+		t.Error("a tape of which nothing is said has an end")
+	}
+}

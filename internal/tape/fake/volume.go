@@ -320,8 +320,7 @@ func (v *volume) Unmount() error {
 		err = v.run(context.Background(), unmountTime)
 	}
 	if err == nil && v.mode == tape.ReadWrite {
-		v.t.meta.Mounted = false
-		err = v.t.save()
+		err = v.t.unmounted()
 	}
 	v.unmounted = true
 	// After CrashApp another volume may be mounted.

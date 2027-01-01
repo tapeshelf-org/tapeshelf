@@ -401,6 +401,7 @@ Code that uses a tape works with `tape.Drive` and `tape.Volume` only. Their comm
 - Space is never regained. After `ErrNoSpace` not even `/_tapeshelf/` fits any more, so keep room for it.
 - Replace a file that must never be missing with `Rename`, as `internal/ontape` does, and never with `Remove` and `Create`.
 - `Erase` is the only call that destroys data.
+- A tape whose `Tape.End` is `EndMissing` is never written again: everything that writes, except `Erase`, fails with `tape.ErrNoEnd`, which is not a `tape.ErrNeedsRepair`. Mounted read-only, it has the files of its last proper `Unmount`, without what was synced later. `EndUnknown` means that the drive does not say it, so never treat or show it as fine.
 
 Tests and `TAPESHELF_DEV=1` use `internal/tape/fake`, which takes as long as a real drive: writing a tape of 1 MB takes three hours. Use it on the fake clock, or set `DriveOptions.Speed`.
 
@@ -410,6 +411,7 @@ drive, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5})
 blank, err := shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: 1_000_000})
 err = drive.Insert(blank)
 err = drive.Load(ctx) // waits until the tape is ready
+drive.LoseEnd() // the next power cut during a mount for writing leaves the tape without an end of data
 drive.PowerOffAfter(5000)
 ```
 

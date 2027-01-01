@@ -41,6 +41,10 @@ type Bench struct {
 	// tests of power cuts are skipped.
 	CutPower func(t *testing.T)
 
+	// LoseEnd is CutPower while a volume is mounted for writing, and leaves the tape without an end of data.
+	// If it is nil, only the test of such a tape is skipped.
+	LoseEnd func(t *testing.T)
+
 	// FillTape allows to write the whole tape, which takes hours on a real one.
 	FillTape bool
 }
@@ -72,6 +76,7 @@ func Run(t *testing.T, newBench func(t *testing.T) Bench) {
 		{"status while writing", testStatusWhileWriting},
 		{"power cut", testPowerCut},
 		{"power cut while writing a file", testPowerCutInFile},
+		{"no end of data", testNoEnd},
 		{"full tape", testFullTape},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -94,6 +99,9 @@ func testBlankTape(t *testing.T, b Bench) {
 	loaded := loadedTape(t, b.Drive)
 	if loaded.Content != tape.ContentBlank || loaded.Volume != (tape.VolumeInfo{}) || loaded.WriteProtected {
 		t.Errorf("tape = %+v, want a blank one that can be written", loaded)
+	}
+	if loaded.End == tape.EndMissing {
+		t.Error("the end of the data is missing on a blank tape")
 	}
 	if !info.Generation.Writes(loaded.Generation) {
 		t.Errorf("tape of %s in a drive of %s, want one that it can write", loaded.Generation, info.Generation)
@@ -1026,6 +1034,112 @@ func afterFailure(t *testing.T, d tape.Drive, synced, later map[string][]byte, f
 	unmount(t, v)
 	v = mount(t, d, tape.ReadOnly)
 	check(t, v, want)
+	unmount(t, v)
+}
+
+// testNoEnd is about a tape that is never written again until it is erased, and can be read.
+func testNoEnd(t *testing.T, b Bench) {
+	if b.LoseEnd == nil {
+		t.Skip("this bench cannot make a tape without an end of data")
+	}
+	d := b.Drive
+	format(t, d)
+	v := mount(t, d, tape.ReadWrite)
+	unmounted := map[string][]byte{"item/1": content(1, 30_000), "item/2": content(2, 500), "item/3": content(3, 700), "manifest": content(4, 100)}
+	for _, path := range slices.Sorted(maps.Keys(unmounted)) {
+		write(t, v, path, unmounted[path])
+	}
+	unmount(t, v)
+	before := loadedTape(t, d)
+	if before.End == tape.EndMissing {
+		t.Fatalf("tape = %+v after Unmount, want its end marked or unknown", before)
+	}
+
+	// A session that is synced, but not unmounted. Nothing of it is there afterwards.
+	v = mount(t, d, tape.ReadWrite)
+	write(t, v, "manifest.new", content(5, 200))
+	for _, err := range []error{v.Rename("manifest.new", "manifest"), v.Remove("item/2"), v.Rename("item/3", "moved")} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync(t, v)
+	write(t, v, "later", content(6, 20_000))
+	b.LoseEnd(t)
+	if err := v.Unmount(); !errors.Is(err, tape.ErrDriveGone) {
+		t.Errorf("Unmount after the power came back: %v, want ErrDriveGone", err)
+	}
+	if err := d.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	want := before
+	want.End = tape.EndMissing
+	for _, again := range []bool{false, true} {
+		if again {
+			if err := d.Eject(); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.Load(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		refused := map[string]func() error{
+			"Mount for writing": func() error { _, err := d.Mount(t.Context(), tape.ReadWrite); return err },
+			"Format":            func() error { return d.Format(t.Context(), names) },
+		}
+		if _, ok := d.(tape.ChipWriter); ok {
+			refused["WriteChip"] = func() error { return tape.WriteChip(t.Context(), d, before.Cartridge, "wrong") }
+		}
+		for name, call := range refused {
+			if err := call(); !errors.Is(err, tape.ErrNoEnd) || errors.Is(err, tape.ErrNeedsRepair) {
+				t.Fatalf("%s: %v, want ErrNoEnd and not ErrNeedsRepair", name, err)
+			}
+		}
+		if got := loadedTape(t, d); got != want {
+			t.Errorf("tape = %+v, want %+v", got, want)
+		}
+
+		v = mount(t, d, tape.ReadOnly)
+		if v.Info() != before.Volume {
+			t.Errorf("mounted volume = %+v, want %+v", v.Info(), before.Volume)
+		}
+		_, err := v.Create(t.Context(), "new", time.Time{})
+		for name, err := range map[string]error{
+			"Create": err, "Remove": v.Remove("manifest"), "Rename": v.Rename("manifest", "new"), "SetLabel": v.SetLabel("x"),
+		} {
+			if !errors.Is(err, tape.ErrReadOnly) {
+				t.Errorf("%s: %v, want ErrReadOnly", name, err)
+			}
+		}
+		if err := v.Sync(); err != nil {
+			t.Errorf("Sync without changes: %v", err)
+		}
+		if err := d.Eject(); !errors.Is(err, tape.ErrBusy) {
+			t.Errorf("Eject a mounted tape: %v, want ErrBusy", err)
+		}
+		check(t, v, unmounted)
+		if got, err := read(t, v, "item/1", 12_345, 6789); err != nil || !bytes.Equal(got, unmounted["item/1"][12_345:12_345+6789]) {
+			t.Errorf("a part of a file: %d bytes, %v", len(got), err)
+		}
+		unmount(t, v)
+	}
+
+	if err := d.Erase(t.Context(), "not-"+before.Cartridge); !errors.Is(err, tape.ErrWrongTape) {
+		t.Errorf("Erase another cartridge: %v, want ErrWrongTape", err)
+	}
+	if err := d.Erase(t.Context(), before.Cartridge); err != nil {
+		t.Fatalf("Erase: %v", err)
+	}
+	if got := loadedTape(t, d); got.Content != tape.ContentBlank || got.End == tape.EndMissing {
+		t.Errorf("tape after Erase = %+v, want it blank, and its end not missing", got)
+	}
+	format(t, d)
+	v = mount(t, d, tape.ReadWrite)
+	write(t, v, "new", content(7, 1000))
+	unmount(t, v)
+	v = mount(t, d, tape.ReadOnly)
+	check(t, v, map[string][]byte{"new": content(7, 1000)})
 	unmount(t, v)
 }
 

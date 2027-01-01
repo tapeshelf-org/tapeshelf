@@ -141,6 +141,20 @@ func TestDriveInUseForAnOlderProgram(t *testing.T) {
 	}
 }
 
+// An older agent does not say whether the end of the data is there, and that is not the same as a good end.
+// An older program gets an error that is no ErrNeedsRepair, so it repairs nothing.
+func TestNoEndForAnOlderProgram(t *testing.T) {
+	t.Parallel()
+	var s tape.Status
+	if err := json.Unmarshal([]byte(`{"State":2,"Tape":{"Cartridge":"C1","Content":2}}`), &s); err != nil || s.Tape.End != tape.EndUnknown {
+		t.Errorf("the tape of an older agent is %+v, %v", s.Tape, err)
+	}
+	e := encodeError(fmt.Errorf("mount: %w", tape.ErrNoEnd))
+	if want := []string{"no_end"}; !slices.Equal(e.Codes, want) {
+		t.Errorf("the codes are %q, want %q", e.Codes, want)
+	}
+}
+
 func TestFit(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"", "abc", strings.Repeat("a", 50), strings.Repeat("ż", 50), strings.Repeat("写", 50), strings.Repeat("📼", 50), "\xff\xfe" + strings.Repeat("a", 50)} {

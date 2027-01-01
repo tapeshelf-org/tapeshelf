@@ -29,6 +29,10 @@ import (
 // recorded. Files of the last successful Sync that were not removed later are
 // always there and unchanged, and a file is complete or absent, never truncated.
 //
+// That needs the end of the data on the tape. If a power cut has taken it, see EndMissing, there is no
+// ReadWrite mount any more, and a ReadOnly one shows the volume as the last proper Unmount has left it. So
+// only a file that was there after an Unmount outlives every power cut.
+//
 // # Failures
 //
 // Three errors are final for the mounted volume: ErrDriveGone, ErrNoTape (the

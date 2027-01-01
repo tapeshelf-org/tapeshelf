@@ -30,6 +30,8 @@ type Tape struct {
 
 	// last is what index.json has, or nil if it was not read yet.
 	last *index
+	// before is what unmounted.json has, or nil if it was not read yet or is not there.
+	before *index
 	// linked says that files/ has all of last whose number in data/ is lower. 0 means that it
 	// has to be made afresh, because a file was removed or has another name.
 	linked int
@@ -49,6 +51,9 @@ type cartridge struct {
 	// Mounted is true from a ReadWrite mount until Unmount, so a tape that has it
 	// later was not unmounted properly.
 	Mounted bool
+	// NoEnd means that a power cut has taken the end of the data, see Drive.LoseEnd. The index is that of
+	// the last proper unmount then, and Mounted is false, because there is nothing to repair.
+	NoEnd bool `json:",omitempty"`
 
 	// Calibration is what TapeOptions.Calibration says, until a drive has done it.
 	Calibration time.Duration `json:",omitempty"`
@@ -330,13 +335,16 @@ func (t *Tape) readIndex() (index, error) {
 
 // clear deletes everything on the tape and says what it is now.
 func (t *Tape) clear(content tape.Content) error {
-	err := errors.Join(os.RemoveAll(t.path("data")), os.RemoveAll(t.path("files")), os.RemoveAll(t.path("index.json")))
+	err := errors.Join(os.RemoveAll(t.path("data")), os.RemoveAll(t.path("files")), os.RemoveAll(t.path("index.json")), os.RemoveAll(t.path("unmounted.json")))
 	if err != nil {
 		return err
 	}
 	t.meta.Content, t.meta.Volume, t.meta.Label = content, tape.VolumeInfo{}, ""
 	t.meta.Mounted = false
-	t.last, t.linked = nil, 0
+	if content == tape.ContentBlank { // an Erase that was interrupted may not have come so far
+		t.meta.NoEnd = false
+	}
+	t.last, t.before, t.linked = nil, nil, 0
 	// Damage of a file goes with the file.
 	t.meta.Damage = slices.DeleteFunc(t.meta.Damage, func(d damage) bool { return d.Data != 0 })
 	return t.save()
@@ -368,7 +376,12 @@ func (t *Tape) repair() (index, error) {
 	if err != nil {
 		return idx, err
 	}
+	before, err := t.readBefore()
+	if err != nil {
+		return idx, err
+	}
 	keep := idx.numbers()
+	maps.Copy(keep, before.numbers())
 	next := idx.Next
 	for _, f := range names {
 		n, err := strconv.Atoi(f.Name())
@@ -392,8 +405,94 @@ func (t *Tape) repair() (index, error) {
 	return idx, t.writeIndex(idx, false)
 }
 
-// numbers returns which files in data/ belong to the index.
+// readBefore returns the index of the last proper unmount, or nil if no sync came after it. Then it is the
+// one in index.json.
+func (t *Tape) readBefore() (*index, error) {
+	if t.before != nil {
+		return t.before, nil
+	}
+	var idx index
+	if err := readJSON(t.path("unmounted.json"), &idx); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	t.before = &idx
+	return t.before, nil
+}
+
+// unmounted makes the index of the last sync that of a proper unmount. If the process is killed in here,
+// the tape still has Mounted, and repair deletes what is left.
+func (t *Tape) unmounted() error {
+	before, err := t.readBefore()
+	if err != nil {
+		return err
+	}
+	if before != nil {
+		idx, err := t.readIndex()
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(t.path("unmounted.json")); err != nil {
+			return err
+		}
+		t.before = nil
+		keep := idx.numbers()
+		for n := range before.numbers() {
+			if !keep[n] {
+				if err := os.Remove(t.dataPath(n)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					return err
+				}
+			}
+		}
+	}
+	t.meta.Mounted = false
+	return t.save()
+}
+
+// loseEnd takes the end of the data from the tape, and with it everything since the last proper unmount.
+func (t *Tape) loseEnd() error {
+	before, err := t.readBefore()
+	if err != nil {
+		return err
+	}
+	t.meta.NoEnd, t.meta.Mounted = true, false
+	if err := t.save(); err != nil {
+		return err
+	}
+	if before != nil {
+		if err := os.Rename(t.path("unmounted.json"), t.path("index.json")); err != nil {
+			return err
+		}
+		t.last, t.before, t.linked = before, nil, 0
+	}
+	idx, err := t.readIndex()
+	if err != nil {
+		return err
+	}
+	names, err := os.ReadDir(t.path("data"))
+	if err != nil {
+		return err
+	}
+	keep := idx.numbers()
+	for _, f := range names {
+		if n, err := strconv.Atoi(f.Name()); err == nil && !keep[n] {
+			if err := os.Remove(t.dataPath(n)); err != nil {
+				return err
+			}
+		}
+	}
+	if t.shelf.show {
+		return t.show()
+	}
+	return nil
+}
+
+// numbers returns which files in data/ belong to the index. Without an index there are none.
 func (idx *index) numbers() map[int]bool {
+	if idx == nil {
+		return nil
+	}
 	all := make(map[int]bool, len(idx.Files))
 	for _, e := range idx.Files {
 		all[e.Data] = true
@@ -401,12 +500,23 @@ func (idx *index) numbers() map[int]bool {
 	return all
 }
 
-// writeIndex stores an index and deletes the data that is not in it. removed means that a file
+// writeIndex stores an index and deletes the data that neither it nor the last proper unmount has. removed means that a file
 // of the index before is gone or has another name.
 func (t *Tape) writeIndex(idx index, removed bool) error {
 	before, err := t.readIndex()
 	if err != nil {
 		return err
+	}
+	unmounted, err := t.readBefore()
+	if err != nil {
+		return err
+	}
+	if unmounted == nil { // this is the first sync since then
+		if err := os.Link(t.path("index.json"), t.path("unmounted.json")); err != nil {
+			return err
+		}
+		unmounted = &before
+		t.before = unmounted
 	}
 	if err := writeJSON(t.path("index.json"), idx); err != nil {
 		return err
@@ -417,6 +527,7 @@ func (t *Tape) writeIndex(idx index, removed bool) error {
 	}
 	// Data has numbers that only grow, so nothing else can be there.
 	keep := idx.numbers()
+	maps.Copy(keep, unmounted.numbers())
 	gone := slices.Collect(maps.Keys(before.numbers()))
 	for n := before.Next; n < idx.Next; n++ {
 		gone = append(gone, n)
