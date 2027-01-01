@@ -65,7 +65,8 @@ func OpenWithoutLTFS(ctx context.Context, dev *scsi.Device, log *slog.Logger, lo
 	return v, nil
 }
 
-// openDirect reads the last index of the index partition. The caller sets leave.
+// openDirect reads the last index of the index partition, or the one of the data partition that can take its
+// place; see standIn. The caller sets leave.
 func openDirect(ctx context.Context, dev *scsi.Device, log *slog.Logger, located func(Located)) (*directVolume, error) {
 	h := &head{ctx: ctx, dev: dev, log: log, located: located}
 	label, blocks, index, err := h.volume()
@@ -461,7 +462,8 @@ func (h *head) ReadBlock(limit int) ([]byte, error) {
 	return block, err
 }
 
-// volume finds the last index of the index partition.
+// volume finds the last index of the index partition. If that has lost it, as after a power cut during an
+// unmount, the one of the data partition takes its place, if the chip proves that it may.
 func (h *head) volume() (label ltfsindex.Label, blocks *ltfsindex.Tape, index *ltfsindex.Index, err error) {
 	fail := func(err error) (ltfsindex.Label, *ltfsindex.Tape, *ltfsindex.Index, error) {
 		return ltfsindex.Label{}, nil, nil, err
@@ -480,17 +482,40 @@ func (h *head) volume() (label ltfsindex.Label, blocks *ltfsindex.Tape, index *l
 	if blocks, err = ltfsindex.NewTape(h, label); err != nil {
 		return fail(err)
 	}
+	index, lost := h.ofIndexPartition(label)
+	switch {
+	case lost == nil:
+		return label, blocks, index, nil
+	case errors.Is(lost, errRefused) || !damaged(lost):
+		return fail(lost)
+	}
+	h.log.Warn("the index partition has no index that can be used; looking for the one of the data partition", "err", lost)
+	if index, err = h.ofDataPartition(label); err != nil {
+		if !damaged(err) {
+			return fail(err)
+		}
+		h.log.Error("the index of the data partition cannot take its place", "err", err)
+		return fail(fmt.Errorf("%w; the index of the data partition cannot take its place: %w", lost, err))
+	}
+	return label, blocks, index, nil
+}
+
+// errRefused means that the last index was read and contradicts itself. Then no other index is taken.
+var errRefused = errors.New("cannot be used, and an older one may not have all files")
+
+// ofIndexPartition returns the last index of the index partition.
+func (h *head) ofIndexPartition(label ltfsindex.Label) (*ltfsindex.Index, error) {
 	partition := indexPartition(label)
 	ends, err := h.dev.EndOfData()
 	if deviceError(err) != nil {
-		return fail(err)
+		return nil, err
 	}
 	end := scsi.EndUnknown
 	if int(partition) < len(ends) {
 		end = ends[partition]
 	}
 	if end == scsi.EndMissing {
-		return fail(fmt.Errorf("%w: the index partition has no end of data, so nobody knows which index is its last one", tape.ErrMedia))
+		return nil, fmt.Errorf("%w: the index partition has no end of data, so nobody knows which index is its last one", tape.ErrMedia)
 	}
 
 	found, err := h.named(label, partition, end)
@@ -499,14 +524,99 @@ func (h *head) volume() (label ltfsindex.Label, blocks *ltfsindex.Tape, index *l
 	}
 	switch {
 	case err != nil:
-		return fail(fmt.Errorf("look for the last index of the index partition: %w", err))
+		return nil, fmt.Errorf("look for the last index of the index partition: %w", err)
 	case found == nil:
-		return fail(fmt.Errorf("%w: the index partition has no complete index", tape.ErrMedia))
+		return nil, fmt.Errorf("%w: the index partition has no complete index", tape.ErrMedia)
 	case found.refused != nil:
-		return fail(fmt.Errorf("%w: the last complete index of the index partition, at block %d, cannot be used, and an older one may not have all files: %w",
-			tape.ErrMedia, found.block, found.refused))
+		return nil, fmt.Errorf("%w: the last complete index of the index partition, at block %d, %w: %w",
+			tape.ErrMedia, found.block, errRefused, found.refused)
 	}
-	return label, blocks, found.index, nil
+	return found.index, nil
+}
+
+// ofDataPartition returns the index of the data partition that the chip names, if it may take the place of the
+// one that the index partition has lost. It reads that index and the file mark behind it, and nothing else.
+func (h *head) ofDataPartition(label ltfsindex.Label) (*ltfsindex.Index, error) {
+	var chip [2]scsi.Attributes
+	for p := range chip {
+		var err error
+		if chip[p], err = h.dev.Attributes(uint8(p)); err != nil {
+			return nil, fmt.Errorf("read the chip: %w", err)
+		}
+	}
+	note, err := standIn(label.UUID, chip[0], chip[1], int(indexPartition(label)))
+	if err != nil {
+		return nil, err
+	}
+	index, err := h.indexAt(label, spot{1 - indexPartition(label), note.Block})
+	if err != nil {
+		return nil, fmt.Errorf("the one at block %d: %w", note.Block, err)
+	}
+	if index.Generation != note.Generation {
+		return nil, fmt.Errorf("the one at block %d has the generation %d, and the chip says %d", note.Block, index.Generation, note.Generation)
+	}
+	h.log.Warn("taking the index of the data partition, which LTFS has written before it touched the index partition; it can also have files of the interrupted session",
+		"block", note.Block, "index", index.Generation, "written", index.Time)
+	return index, nil
+}
+
+// standIn returns what the chip says about the last index of the data partition, if that index has every file
+// of the last proper unmount. Otherwise the error says why nobody knows that. first and second are the
+// attributes of partitions 0 and 1.
+//
+// At an unmount, LTFS writes the index of the data partition, notes it in the chip, and only then overwrites
+// the one of the index partition; see "A power cut during the unmount" in the comment of the package. So
+// after a cut in there, the chip names a newer index for the data partition. If both are the same one, the
+// unmount was complete, or the chip has missed what came later; only the volume change reference tells. After
+// a cut it may differ for the newer index too, because the index partition was written since.
+func standIn(uuid string, first, second scsi.Attributes, indexPartition int) (scsi.Coherency, error) {
+	change := first.Uint(scsi.AttrVolumeChange)
+	index, ok := first.Coherency()
+	data, named := second.Coherency()
+	if indexPartition == 1 {
+		index, ok, data, named = data, named, index, ok
+	}
+	var why error
+	switch {
+	case !named || data.UUID != uuid:
+		why = errors.New("the chip does not name one of this volume")
+	case !ok || index.UUID != uuid:
+		why = errors.New("the chip does not say which index the last unmount has written, so files could be missing")
+	case data.Generation < index.Generation:
+		why = fmt.Errorf("the chip names the generation %d, and the last unmount has written %d, so files could be missing", data.Generation, index.Generation)
+	case data.Generation == index.Generation && (!change.Known || change.N != data.VolumeChange || change.N != index.VolumeChange):
+		why = errors.New("the tape was written after the last note in the chip, so files could be missing")
+	}
+	return data, why
+}
+
+// indexAt reads the index that begins at a block. It reads nothing behind its file mark, and stops at the first
+// block if that is no index.
+func (h *head) indexAt(label ltfsindex.Label, at spot) (*ltfsindex.Index, error) {
+	if err := h.locate(at); err != nil {
+		return nil, err
+	}
+	part := &part{h: h, limit: label.BlockSize, block: at.block}
+	part.fill()
+	if !part.isIndex() {
+		if part.end != nil && !errors.Is(part.end, scsi.ErrFilemark) {
+			return nil, part.end
+		}
+		return nil, errors.New("there is no index")
+	}
+	index, err := ltfsindex.Parse(part, label)
+	if err == nil && part.end == nil {
+		part.fill()
+	}
+	switch {
+	case part.end != nil && !errors.Is(part.end, scsi.ErrFilemark):
+		return nil, part.end
+	case err != nil:
+		return nil, err
+	case part.end == nil:
+		return nil, errors.New("no file mark ends it")
+	}
+	return index, nil
 }
 
 // foundIndex is a complete index, which a file mark ends.
@@ -551,7 +661,7 @@ func (h *head) lastIndex(label ltfsindex.Label, from spot, first bool) (*foundIn
 		part := &part{h: h, limit: label.BlockSize, block: h.at.block}
 		part.fill()
 		// LTFS can keep files in this partition too, if it is told to.
-		if beginning := part.rest[:min(len(part.rest), 1<<10)]; bytes.Contains(beginning, []byte("<ltfsindex")) {
+		if part.isIndex() {
 			found := &foundIndex{block: part.block}
 			found.index, found.refused = ltfsindex.Parse(part, label)
 			part.skip()
@@ -582,6 +692,11 @@ type part struct {
 
 func (p *part) fill() {
 	p.rest, p.end = p.h.ReadBlock(p.limit)
+}
+
+// isIndex looks at the first block.
+func (p *part) isIndex() bool {
+	return bytes.Contains(p.rest[:min(len(p.rest), 1<<10)], []byte("<ltfsindex"))
 }
 
 func (p *part) skip() {

@@ -102,7 +102,8 @@ type Drive interface {
 	// An interrupted Mount does no harm.
 	//
 	// A tape whose End is EndMissing is not repaired. A ReadOnly mount returns a volume with the files as
-	// the last proper Unmount has left them, and what was synced after that is not there. It needs no
+	// the last proper Unmount has left them, and what was synced after that is not there. Only if a power cut
+	// during an Unmount has taken that list, they are the files that this Unmount was to leave. It needs no
 	// write-protect tab and never fails with ErrNeedsRepair. Like every read-only volume, it takes no change.
 	// It fails with ErrMedia if the list of these files cannot be read or contradicts itself, and never
 	// returns an older one instead. Nothing was changed then either.

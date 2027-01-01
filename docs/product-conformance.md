@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of January 1, 2027: 1652 decisions; 1606 with a test, 21 with an issue, 25 not testable here.
+As of January 1, 2027: 1653 decisions; 1607 with a test, 21 with an issue, 25 not testable here.
 
 ## Who it is for
 
@@ -672,7 +672,8 @@ As of January 1, 2027: 1652 decisions; 1606 with a test, 21 with an issue, 25 no
 | Why it is never repaired: what was measured with an HP LTO-5 drive. | Not testable here: measured by hand on a real drive, and true only for that one |
 | If the drive cannot say it and the record of the job shows a power cut while the tape was mounted for writing, the tape is treated as one without an end of data; without such a record, nothing changes (owner, 2027-01-01). | `internal/collection/archiving` `TestTheDriveCannotSayIt`, `TestTheTapeIsOutsideAfterThePowerCut` |
 | What the last proper unmount has left comes back without LTFS and with an open tab, each file compared with its checksum; every file that ever counted is among it. | tapeshelf-dti.10 (the comparison), tapeshelf-dti.19 (a file that a check has learned from an interrupted session); what the last proper unmount has left comes back: `internal/tape/ltfs` `TestDriveReadsTheLastUnmount` |
-| Without a complete index, the tape cannot be read. | `internal/tape/ltfs` `TestWhichIndexIsRead`, `TestNoEndOfData` (case "index partition") |
+| If a power cut during an unmount has taken the index of the index partition, the one of the data partition that the chip names is read. | `internal/tape/ltfs` `TestPowerCutDuringTheUnmount`, `TestIndexOfTheDataPartition`; `internal/tape/fake` `TestNoEndAfterACutInUnmount` |
+| Without a complete index, or if the chip does not show that the one of the data partition is at least as new as the last proper unmount, the tape cannot be read, and the error says why. | `internal/tape/ltfs` `TestWhichIndexIsRead`, `TestIndexOfTheDataPartition`, `TestNoIndexAtAll` |
 | What the interrupted session has written does not count, also if it was synced, and waits again. | `internal/collection/archiving` `TestANewTapeLosesItsEnd`, `TestAnOpenTapeLosesItsEnd` |
 | A job that writes leaves the tape and goes on with a blank one without a question, also if only the drive was without power. | `internal/collection/archiving` `TestANewTapeLosesItsEnd`, `TestAnOpenTapeLosesItsEnd`, `TestTheLastStepLosesTheEnd` |
 | It writes again what had counted on the old tape and only the NAS still has, whatever the threshold says, and the log names what only the old tape has. | `internal/collection/archiving` `TestAnOpenTapeLosesItsEnd`, `TestWhatHadCountedNeedsNoThreshold` |
@@ -2004,7 +2005,7 @@ As of January 1, 2027: 1652 decisions; 1606 with a test, 21 with an issue, 25 no
 | No several libraries in one instance. | Not testable here: the absence of a feature; a second library is a second instance |
 | No upload through the API; sources are mounts under `/storage`. | Not testable here: the absence of an endpoint; `internal/api` `TestScopesMatchTheDocument` keeps the routes equal to `docs/api.md`, which has none |
 | No repair of a tape without an end of data. | `internal/tape/ltfs` `TestNoEndOfData`, `TestLTFSFindsNoEnd` |
-| Nothing reads what the interrupted session has synced to such a tape. | `internal/tape/ltfs` `TestDriveReadsTheLastUnmount`, `TestConformance` (case "no end of data") |
+| Nothing looks for what the interrupted session has synced to such a tape. | `internal/tape/ltfs` `TestDriveReadsTheLastUnmount`, `TestConformance` (case "no end of data") |
 | No check makes such a tape count as a copy again. | `internal/library` `TestNoEndIsForGood`; `internal/library/checking` `TestATapeWithoutAnEndOfData` |
 
 ## About the sample data

@@ -2,7 +2,9 @@ package fake
 
 import (
 	"os"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
@@ -90,6 +92,50 @@ func TestNoEndAfterEachPowerCut(t *testing.T) {
 					t.Errorf("tape after Erase = %+v, want it blank with its end", got)
 				}
 				must(t, d.Format(t.Context(), tape.FormatOptions{Name: "Again", Barcode: "T00001L5"}))
+			})
+		})
+	}
+}
+
+// A cut in Unmount takes the older index, which LTFS overwrites then, but the new one is on the tape already.
+func TestNoEndAfterACutInUnmount(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		cut  func(d *Drive)
+		sync bool // nothing changes between the last sync and Unmount
+		want string
+	}{
+		{"before the index", func(d *Drive) { d.PowerOffAtSync(1, BeforeIndex) }, false, "a b"},
+		{"after the index", func(d *Drive) { d.PowerOffAtSync(1, AfterIndex) }, false, "b c"},
+		{"later", func(d *Drive) { time.AfterFunc(unmountTime/2, d.PowerOff) }, true, "b c"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			bubble(t, func(t *testing.T, s *Shelf, d *Drive) {
+				c, v := unmountedOnce(t, s, d)
+				must(t, v.Remove("a"))
+				must(t, writeFile(t.Context(), v, "c", data(30)))
+				if tt.sync {
+					must(t, v.Sync())
+				}
+				d.LoseEnd()
+				tt.cut(d)
+				wantError(t, "Unmount", v.Unmount(), tape.ErrDriveGone)
+				d.PowerOn()
+				must(t, d.Load(t.Context()))
+				wantError(t, "Mount for writing", mountError(d), tape.ErrNoEnd)
+				v = mount(t, d, tape.ReadOnly)
+				if got := paths(t, v); got != tt.want {
+					t.Errorf("files = %q, want %q", got, tt.want)
+				}
+				for _, name := range strings.Fields(tt.want) {
+					if _, err := readFile(t, v, name); err != nil {
+						t.Errorf("%s: %v", name, err)
+					}
+				}
+				must(t, v.Unmount())
+				if names, err := os.ReadDir(c.path("data")); err != nil || len(names) != 2 {
+					t.Errorf("%d files of data, %v, want 2", len(names), err)
+				}
 			})
 		})
 	}

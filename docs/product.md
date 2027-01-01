@@ -694,8 +694,9 @@ A drive marks the end of the data on a tape. If its power fails while it writes,
 - **Why it is never repaired:** with an HP LTO-5 drive and LTFS 2.4.9.0, the repair of LTFS failed on both tapes that were tried, after up to 1 h 40 min, and a new end that was written by hand made data unreadable that lay far in front of it, also on both. As long as nothing was written to the tape, everything could be read up to the place of the cut. Nobody has tried other drives.
 - **A drive that cannot say whether the end is there:** if the record of the job shows that the power was gone while the tape was mounted for writing, tapeshelf treats the tape as one without an end of data (the decision of the owner of 2027-01-01). The log says that the drive cannot tell, and that tapeshelf does not risk the tape. Without such a record, everything is as for a tape with its end.
 - **What can come back** is what the tape had at its last proper unmount. tapeshelf takes the index from then and reads the files itself, without LTFS. The write-protect tab can stay open. Every file that ever counted is among them, because a file counts only after it was read back, and the tape is unmounted before that. Each one is compared with its checksum.
-- **What the interrupted session has written does not count**, also if it was synced, and tapeshelf does not read it. It waits again. If a file of it was deleted from the NAS meanwhile and no other tape has it, tapeshelf cannot bring it back.
-- **If there is no complete index**, tapeshelf cannot read the tape. Nobody has measured yet what is left if the power fails just while the tape is unmounted.
+- **What the interrupted session has written does not count**, also if it was synced, and tapeshelf does not look for it. It waits again. If a file of it was deleted from the NAS meanwhile and no other tape has it, tapeshelf cannot bring it back.
+- **If the power fails just while the tape is unmounted**, the index partition can lose its only index, because LTFS overwrites it. Before that, LTFS writes the same index to the data partition and notes its place in the chip. tapeshelf takes that one if the chip shows that it is at least as new as the last proper unmount. It can also have files of the interrupted session. They do not count either, but they can be read. This order was read in the source of LTFS 2.4.9.0; nobody has measured yet what such a cut leaves.
+- **If there is no complete index**, or the chip does not show that the one of the data partition is new enough, tapeshelf cannot read the tape. The error and the log say why. tapeshelf takes no index that could lack files that count by what the chip says, and never searches the data partition for one.
 - **The tape is damaged** if a file on it ever counted, or if the catalog may not know everything that is on it. **Otherwise it is retired**, also if it was made as a copy or in place of another tape and was not complete. Its number is used up in both cases. Nothing on it counts, and no check, no "Found" and no "Keep it" changes that (the decision of the owner of 2027-01-01).
 
 **What a job does** that finds its tape without an end of data:
@@ -2083,7 +2084,7 @@ The page has a sentence in place of the button in these cases, and the API refus
 - Several libraries in one instance.
 - Uploading data through the API; sources are mounts under `/storage`.
 - Repairing a tape without an end of data.
-- Reading what the interrupted session has synced to such a tape.
+- Looking for what the interrupted session has synced to such a tape.
 - Counting such a tape as a copy again, also after a check that has read all of it.
 
 ## About the sample data

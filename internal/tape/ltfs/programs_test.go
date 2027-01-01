@@ -583,15 +583,30 @@ func (s *fakeSession) finish(ctx context.Context, what string) error {
 	if s.readOnly || !s.dirty && s.c.clean() {
 		return nil
 	}
+	// The data partition comes first and is noted in the chip, as in ltfs_write_index of libltfs/ltfs.c.
+	s.c.write()
+	s.c.place(s.now)
+	if s.c.blocks[1] != nil { // as in sync
+		s.c.putIndex(1, s.now)
+	}
+	s.c.vouch(1, s.now.next)
+	s.c.mu.Unlock()
+	err := s.l.hook(overwriting)
+	s.c.mu.Lock()
+	if err != nil {
+		return errors.Join(ErrIndexNotWritten, err)
+	}
 	s.dirty = true
 	if err := s.sync(0); err != nil {
 		return err
 	}
-	s.c.putIndex(1, s.now)
 	s.c.vouch(1, s.now.next)
 	s.dirty = false
 	return nil
 }
+
+// overwriting is when an unmount begins to overwrite the index of the index partition.
+const overwriting = "overwrite the index partition"
 
 // logs is the way to the emulated drive that LTFS leaves open.
 func (s *fakeSession) logs() scsi.Transport { return throughLTFS{s} }

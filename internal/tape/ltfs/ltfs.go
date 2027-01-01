@@ -30,8 +30,8 @@
 // index of the index partition. LTFS writes an index there when it unmounts a tape or repairs one, and Sync
 // writes one only to the data partition. So this is the tape as the last proper unmount has left it, or a
 // repair after that, and what the interrupted session has synced is missing. Nothing looks for its indexes,
-// because they are close to the place of the cut, where the drive tries for minutes to read a block. For 1.0 that is enough: a file counts only after
-// an unmount, so every file that counts is in that index.
+// because they are close to the place of the cut, where the drive tries for minutes to read a block. For 1.0
+// that is enough: a file counts only after an unmount, so every file that counts is in that index.
 //
 // There is one way around an unmount. A check can learn files from a tape, and after an
 // interrupted session that LTFS could repair, these files are in no index of an unmount yet. So such a tape
@@ -39,6 +39,34 @@
 //
 // The list is taken from the last complete index or not at all. If that index contradicts itself, an older
 // one could miss files that count, and nobody would notice.
+//
+// # A power cut during the unmount
+//
+// This was read in the source of LTFS, and nobody has measured it. ltfs_write_index in libltfs/ltfs.c writes
+// the indexes of an unmount in this order:
+//
+//  1. The index of the data partition, behind everything that is there, and a file mark that the drive has
+//     to confirm. It is left out if nothing has changed since the last sync, which has written and noted
+//     the same one.
+//  2. The notes in the chip (ltfs_update_cart_coherency in libltfs/ltfs_internal.c): the attribute of the data
+//     partition gets the generation and the block of that index. The one of the index partition keeps both
+//     from the unmount before.
+//  3. The index of the index partition. It begins at the place of the last one and so overwrites it, except on
+//     a WORM tape.
+//  4. The notes again, now with the same generation for both partitions.
+//
+// So a cut during step 3 can leave an index partition without any index, and then the chip names a whole index
+// of the data partition that is newer than the last proper unmount. openDirect reads that one; see standIn for
+// when it may. Its files are those of the interrupted session too, as far as they were written.
+//
+// A repair (ltfs_check_medium in libltfs/ltfs_internal.c) has the same order, but it writes to the data
+// partition only if that does not end with an index. Otherwise the index partition gets a generation more
+// than the chip names for the data partition, and standIn refuses that one, although it has the same files.
+// LTFS ignores it if the chip does not take a note, and it writes none if the drive has no usable volume change
+// reference. Both are why the chip has to prove more than that it names an index.
+//
+// Whether a drive still has the last note in the chip after a cut is not known. LTFS asks it not to hold the
+// note back (sg_write_attribute in tape_drivers/linux/sg/sg_tape.c).
 //
 // # Interruptions
 //

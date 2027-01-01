@@ -52,7 +52,8 @@ type cartridge struct {
 	// later was not unmounted properly.
 	Mounted bool
 	// NoEnd means that a power cut has taken the end of the data, see Drive.LoseEnd. The index is that of
-	// the last proper unmount then, and Mounted is false, because there is nothing to repair.
+	// the last proper unmount then, or of the one that was interrupted, and Mounted is false, because there is
+	// nothing to repair.
 	NoEnd bool `json:",omitempty"`
 
 	// Calibration is what TapeOptions.Calibration says, until a drive has done it.
@@ -450,8 +451,9 @@ func (t *Tape) unmounted() error {
 	return t.save()
 }
 
-// loseEnd takes the end of the data from the tape, and with it everything since the last proper unmount.
-func (t *Tape) loseEnd() error {
+// loseEnd takes the end of the data from the tape, and with it everything since the last proper unmount, or
+// only what the index of the last sync does not have if synced is true.
+func (t *Tape) loseEnd(synced bool) error {
 	before, err := t.readBefore()
 	if err != nil {
 		return err
@@ -460,7 +462,14 @@ func (t *Tape) loseEnd() error {
 	if err := t.save(); err != nil {
 		return err
 	}
-	if before != nil {
+	switch {
+	case before == nil:
+	case synced:
+		if err := os.Remove(t.path("unmounted.json")); err != nil {
+			return err
+		}
+		t.before = nil
+	default:
 		if err := os.Rename(t.path("unmounted.json"), t.path("index.json")); err != nil {
 			return err
 		}

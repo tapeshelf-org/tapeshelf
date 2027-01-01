@@ -412,7 +412,7 @@ drive, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5})
 blank, err := shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: 1_000_000})
 err = drive.Insert(blank)
 err = drive.Load(ctx) // waits until the tape is ready
-drive.LoseEnd() // the next power cut during a mount for writing leaves the tape without an end of data
+drive.LoseEnd() // the next power cut during a mount for writing leaves the tape without an end of data; one in Unmount after the index leaves the new files
 drive.PowerOffAfter(5000)
 ```
 

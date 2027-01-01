@@ -1,6 +1,7 @@
 package ltfs
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -90,6 +91,25 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 		// drives call the same answer an unknown capacity, and a new tape must not be refused for it.
 		log.Info("the drive does not say how much is on the tape, but it finds the end of the data at its beginning")
 		id.End = tape.EndUnknown
+	}
+	if (err != nil || id.Content != tape.ContentVolume) && id.End != tape.EndMarked && content.uuid != "" {
+		// The label is there, and the index behind it is not.
+		name, about := content.nameOfData(chip.Attributes)
+		if ctx.Err() != nil {
+			return identity{}, ctx.Err()
+		}
+		if device := deviceError(about); device != nil {
+			return identity{}, device
+		}
+		if about == nil {
+			log.Warn("the index partition has lost its index, as after a power cut during an unmount; the data partition has one", "err", err)
+			id.Content, content.name, err = tape.ContentVolume, name, nil
+		} else {
+			log.Warn("no index says which volume is on the tape", "label", content.uuid, "err", about)
+			if err != nil {
+				err = fmt.Errorf("%w; the index of the data partition cannot take its place: %w", err, about)
+			}
+		}
 	}
 	if err != nil {
 		return doubt("beginning of the tape", err)
@@ -261,6 +281,32 @@ func (b *beginning) afterFilemarks() (block []byte, err error) {
 		}
 	}
 	return nil, err
+}
+
+// nameOfData returns the name of the volume from the index of the data partition, for a tape whose index
+// partition has the label and no index. It takes only the index that openDirect takes; see standIn. first are
+// the attributes of partition 0.
+func (b *beginning) nameOfData(first scsi.Attributes) (string, error) {
+	second, err := b.dev.Attributes(1)
+	if err != nil {
+		return "", err
+	}
+	note, err := standIn(b.uuid, first, second, b.indexPartition)
+	if err = cmp.Or(err, b.ctx.Err()); err != nil {
+		return "", err
+	}
+	if err := b.dev.Locate(uint8(1-b.indexPartition), note.Block); err != nil {
+		return "", err
+	}
+	index, err := b.dev.ReadBlock(firstBytes)
+	if err != nil {
+		return "", err
+	}
+	uuid, name, err := ltfsindex.Beginning(index)
+	if err == nil && uuid != b.uuid {
+		err = fmt.Errorf("the index of the data partition belongs to the volume %q", uuid)
+	}
+	return name, err
 }
 
 // parseVOL1 returns the serial in the first label of an LTFS tape.

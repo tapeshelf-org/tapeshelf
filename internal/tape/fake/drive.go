@@ -163,7 +163,8 @@ func (d *Drive) PowerOffAtSync(n int, phase SyncPhase) {
 // LoseEnd lets a power cut take the end of the data from the tape, as on a real drive that is writing.
 // It applies to the next cut, from PowerOff, PowerOffAfter or PowerOffAtSync, that comes while a volume is
 // mounted for writing. The tape then has tape.EndMissing until it is erased, and the files of the last
-// proper unmount. A drive with DriveOptions.EndUnknown says so only after the first Mount, which fails and
+// proper unmount. A cut in Unmount after the index is written, such as AfterIndex, leaves the files of that
+// index: a real drive has lost the older one then, which was being overwritten. A drive with DriveOptions.EndUnknown says so only after the first Mount, which fails and
 // finds it out.
 func (d *Drive) LoseEnd() {
 	d.shelf.mu.Lock()
@@ -668,7 +669,7 @@ func (d *Drive) cutPower() {
 	d.on, d.cutArmed, d.cutAtSync = false, false, 0
 	if d.losesEnd && d.vol != nil && d.vol.mode == tape.ReadWrite && d.vol.connection.err == nil {
 		d.losesEnd = false
-		if err := d.vol.t.loseEnd(); err != nil {
+		if err := d.vol.t.loseEnd(d.vol.indexed); err != nil {
 			panic(fmt.Sprintf("fake: take the end of the data from %s: %v", d.vol.t.id, err)) // only tests and people ask for it
 		}
 	}

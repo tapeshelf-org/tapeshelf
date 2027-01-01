@@ -698,10 +698,12 @@ func TestNoEndOfData(t *testing.T) {
 						r.scsi.insert(r.tape)
 					}
 					v, err := r.Mount(t.Context(), tape.ReadOnly)
-					if partition == 0 {
+					if partition == 0 && dirty { // otherwise the chip proves that the index of the data partition is as new
 						r.want("Mount for reading", err, tape.ErrMedia)
-						if err == nil || !strings.Contains(err.Error(), "the index partition has no end of data") || !strings.Contains(err.Error(), "changes nothing") {
-							t.Errorf("the error does not say what is wrong: %v", err)
+						for _, part := range []string{"the index partition has no end of data", "the tape was written after the last note in the chip", "changes nothing"} {
+							if err == nil || !strings.Contains(err.Error(), part) {
+								t.Errorf("the error does not say %q: %v", part, err)
+							}
 						}
 					} else {
 						r.must(err)

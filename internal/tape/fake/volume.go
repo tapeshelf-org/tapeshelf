@@ -32,6 +32,8 @@ type volume struct {
 	changed   bool
 	removed   bool // a file was removed or has another name since the last sync
 	unmounted bool
+	closing   bool // Unmount runs
+	indexed   bool // Unmount has written the last index to the data partition
 
 	inUse   bool  // a file is open or a method runs
 	badData bool  // the bad spot was written to, and nobody knows it yet
@@ -286,6 +288,7 @@ func (v *volume) sync() error {
 	}
 	v.position, v.block, v.synced, v.d.head = position, block, v.next, position
 	v.changed, v.removed = false, false
+	v.indexed = v.closing
 	if cut {
 		v.d.cutPower()
 		return v.connection.err
@@ -314,9 +317,11 @@ func (v *volume) Unmount() error {
 	}
 	err := v.connection.err
 	if err == nil {
+		v.closing = true
 		err = v.sync()
 	}
 	if err == nil {
+		v.indexed = true // also without a change since the last sync
 		err = v.run(context.Background(), unmountTime)
 	}
 	if err == nil && v.mode == tape.ReadWrite {

@@ -1170,6 +1170,9 @@ func (d *Drive) mountable(id *identity, mode tape.MountMode) error {
 	switch id.Content {
 	case tape.ContentVolume:
 	case tape.ContentUnknown:
+		if id.doubt != nil {
+			return fmt.Errorf("the beginning of the tape cannot be read: %w: %v", tape.ErrMedia, id.doubt)
+		}
 		return fmt.Errorf("the beginning of the tape cannot be read: %w", tape.ErrMedia)
 	default:
 		return tape.ErrNoVolume

@@ -266,7 +266,8 @@ Send back:  the whole report directory. It has no serial numbers, and no names o
             the files can have one.
 
 It shows the files as the last proper unmount has left them. What was written after
-it is missing, also if it was synced. Then it reads files that are spread over the
+it is missing, also if it was synced. Only if the power failed during an unmount, it
+may show the files of that one. Then it reads files that are spread over the
 tape. It does not compare them with anything.
 
 It answers:

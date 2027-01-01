@@ -373,6 +373,206 @@ func TestWhichIndexIsRead(t *testing.T) {
 	}
 }
 
+// If the index partition has lost its index, the one of the data partition takes its place, but only if the chip
+// proves that it is as new as the last unmount. Nothing behind it is read.
+func TestIndexOfTheDataPartition(t *testing.T) {
+	const uuid, other = "83850c7f-3fc3-4e41-9977-049beee964d4", "00000000-3fc3-4e41-9977-049beee964d4"
+	index := func(uuid, partition string, generation uint64, name string) []byte {
+		return indexOf(uuid, "Vol", partition, 5, generation, &content{files: map[string]*stored{name: {}}})
+	}
+	old, good := index(uuid, "a", 6, "old"), index(uuid, "b", 7, "good")
+	type note struct {
+		block      int
+		generation uint64
+		uuid       string
+		since      bool // the tape was written after it
+	}
+	usual := [2]*note{{5, 6, uuid, true}, {6, 7, uuid, true}}
+	const at = 6 // where the index of the data partition is
+	halves := []any{nil, good[:400], good[400:], nil}
+
+	for _, tt := range []struct {
+		name   string
+		index  []any // the index partition after the label and its file mark
+		noEnd  bool  // of the index partition
+		silent bool  // the drive does not have the log page for the end of the data
+		data   []any // the data partition from block 5 on, in place of the good index
+		chip   [2]*note
+		want   string // the only file, or a part of the error
+		fails  bool
+	}{
+		{name: "cut in the index", index: []any{nil, old[:400]}, chip: usual, want: "good"},
+		{name: "cut in the index, and no end", index: []any{nil, old[:400], unreadable}, noEnd: true, chip: usual, want: "good"},
+		{name: "cut in the index, and no answer about the end", index: []any{nil, old[:400], unreadable}, silent: true, chip: usual, want: "good"},
+		{name: "cut before the index", index: []any{nil}, chip: usual, want: "good"},
+		{name: "a whole index, but no end", index: []any{nil, old, nil}, noEnd: true, chip: usual, want: "good"},
+		{name: "in several blocks", index: []any{nil}, data: halves, chip: usual, want: "good"},
+		{name: "the cut came after the unmount", index: []any{nil, old, nil}, noEnd: true,
+			chip: [2]*note{{5, 7, uuid, false}, {6, 7, uuid, false}}, want: "good"},
+		{name: "the index partition still has its index", index: []any{nil, old, nil}, chip: usual, want: "old"},
+
+		{name: "no note", index: []any{nil}, chip: [2]*note{usual[0], nil}, want: "the chip does not name one", fails: true},
+		{name: "a note about another volume", index: []any{nil}, chip: [2]*note{usual[0], {6, 7, other, true}}, want: "the chip does not name one", fails: true},
+		{name: "no note about the last unmount", index: []any{nil}, chip: [2]*note{nil, usual[1]}, want: "does not say which index the last unmount has written", fails: true},
+		{name: "an older note than the last unmount", index: []any{nil}, chip: [2]*note{{5, 8, uuid, true}, usual[1]}, want: "names the generation 7, and the last unmount has written 8", fails: true},
+		{name: "a chip that has missed a write", index: []any{nil}, chip: [2]*note{{5, 7, uuid, true}, usual[1]}, want: "written after the last note", fails: true},
+		{name: "another generation", index: []any{nil}, chip: [2]*note{usual[0], {6, 9, uuid, true}}, want: "has the generation 7, and the chip says 9", fails: true},
+		{name: "an index of another volume", index: []any{nil}, data: []any{nil, index(other, "b", 7, "good"), nil}, chip: usual, want: "belongs to the volume", fails: true},
+		{name: "no index there", index: []any{nil}, data: []any{nil, []byte("a file"), nil}, chip: usual, want: "there is no index", fails: true},
+		{name: "a file mark there", index: []any{nil}, data: []any{nil, nil}, chip: usual, want: "there is no index", fails: true},
+		{name: "cut off there", index: []any{nil}, data: []any{nil, good[:400], nil}, chip: usual, want: "LTFS index", fails: true},
+		{name: "no file mark there", index: []any{nil}, data: []any{nil, good, []byte("a file")}, chip: usual, want: "no file mark ends it", fails: true},
+		{name: "damage there", index: []any{nil}, data: []any{nil, good[:400], unreadable}, chip: usual, want: "the one at block 6", fails: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := newCartridge("ABC1234567")
+			c.blocks[0] = append([]any{vol1("T00001"), nil, label(uuid, "a"), nil}, tt.index...)
+			if tt.data == nil {
+				tt.data = []any{nil, good, nil}
+			}
+			c.blocks[1] = append([]any{vol1("T00001"), nil, label(uuid, "b"), nil, nil}, tt.data...)
+			behind := len(c.blocks[1])
+			c.blocks[1] = append(c.blocks[1], []byte("behind"))
+			c.noEnd[0] = tt.noEnd
+			c.write()
+			for p, n := range tt.chip {
+				if n != nil {
+					c.uuid, c.index[p] = n.uuid, n.block
+					c.vouch(p, n.generation)
+				}
+			}
+			if usual := tt.chip[1]; usual == nil || usual.since {
+				c.write()
+			}
+			i := newImage(t, c)
+			if tt.silent {
+				i.scsi.unknown = 0x17
+			}
+			i.scsi.onCommand = func(cdb []byte) {
+				i.scsi.refuseWrites(t, cdb)
+				i.scsi.stayBefore(t, cdb, behind)
+				if cdb[0] == 0x92 && cdb[3] == 1 && binary.BigEndian.Uint64(cdb[4:]) != at {
+					t.Errorf("LOCATE to block %d of the data partition", binary.BigEndian.Uint64(cdb[4:]))
+				}
+			}
+			v, err := i.open()
+			if tt.fails {
+				if !errors.Is(err, tape.ErrMedia) || !strings.Contains(err.Error(), tt.want) || !strings.Contains(err.Error(), "index partition has no complete index") {
+					t.Errorf("error = %v, want %q", err, tt.want)
+				}
+				if i.log.count("cannot take its place") != 1 {
+					t.Error("the log does not say why")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			files, err := v.List(t.Context())
+			if err != nil || len(files) != 1 || files[0].Path != tt.want {
+				t.Errorf("files = %+v, %v, want %q", files, err, tt.want)
+			}
+		})
+	}
+}
+
+// The power fails while an unmount overwrites the index of the index partition. The files that had counted come
+// back, and the tape is recognised although its index partition no longer names the volume.
+func TestPowerCutDuringTheUnmount(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		left  func(index []byte) []any // what the index partition has behind its label
+		noEnd [2]bool
+		// silent is a drive that cannot say whether the end is there. LTFS finds it out.
+		silent bool
+	}{
+		{"in the index", func(b []byte) []any { return []any{nil, b[:len(b)/2]} }, [2]bool{true, false}, false},
+		{"before the index", func([]byte) []any { return []any{nil} }, [2]bool{true, false}, false},
+		{"unreadable", func([]byte) []any { return []any{unreadable} }, [2]bool{true, false}, false},
+		{"both partitions without an end", func([]byte) []any { return []any{nil, unreadable} }, [2]bool{true, true}, false},
+		{"unreadable, and the drive cannot tell", func([]byte) []any { return []any{nil, unreadable} }, [2]bool{true, false}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t)
+			if tt.silent {
+				r.scsi.unknown = 0x17
+			}
+			r.must(r.Format(t.Context(), options))
+			v := r.mountTape(tape.ReadWrite)
+			r.must(writeTo(t.Context(), v, "counted", "counted"))
+			r.must(v.Unmount())
+			before := r.loadedTape()
+
+			v = r.mountTape(tape.ReadWrite)
+			r.must(writeTo(t.Context(), v, "new", "new"))
+			r.must(v.Sync())
+			r.must(writeTo(t.Context(), v, "newer", "newer"))
+			cut := false
+			r.ltfs.on(func(what string) error {
+				if what != overwriting || cut {
+					return nil
+				}
+				cut = true
+				r.cutPower()
+				r.tape.set(func() {
+					index := r.tape.blocks[0][5].([]byte)
+					r.tape.blocks[0] = append(r.tape.blocks[0][:4:4], tt.left(index)...)
+					r.tape.noEnd = tt.noEnd
+					r.tape.write()
+				})
+				return tape.ErrDriveGone
+			})
+			r.want("Unmount", v.Unmount(), tape.ErrDriveGone)
+			if !cut {
+				t.Fatal("the unmount did not come to the index partition")
+			}
+			r.ltfs.called()
+			r.scsi.insert(r.tape)
+			r.scsi.onCommand = func(cdb []byte) { r.scsi.refuseWrites(t, cdb) }
+
+			want := before
+			if want.End = tape.EndMissing; tt.silent {
+				want.End = tape.EndUnknown
+			}
+			if got := r.loadedTape(); got != want {
+				t.Errorf("the tape is %+v, want %+v", got, want)
+			}
+			_, err := r.Mount(t.Context(), tape.ReadWrite)
+			r.want("Mount for writing", err, tape.ErrNoEnd)
+			v = r.mountTape(tape.ReadOnly)
+			if v.Info() != before.Volume {
+				t.Errorf("the volume is %+v, want %+v", v.Info(), before.Volume)
+			}
+			r.wantPaths(v, "counted", "new", "newer")
+			for _, name := range []string{"counted", "newer"} {
+				if data, err := readRange(t.Context(), v, name, 0, tape.ToEnd); err != nil || string(data) != name {
+					t.Errorf("%s = %q, %v", name, data, err)
+				}
+			}
+			r.must(v.Unmount())
+		})
+	}
+}
+
+// Without a usable note in the chip, a tape that has lost its index stays unknown, and the error says why.
+func TestNoIndexAtAll(t *testing.T) {
+	r := without(t, 0)
+	r.tape.set(func() {
+		r.tape.blocks[0][5] = unreadable
+		r.tape.write()
+	})
+	r.scsi.insert(r.tape)
+	if got := r.loadedTape(); got.Content != tape.ContentUnknown || got.End != tape.EndMissing || got.Volume != (tape.VolumeInfo{}) {
+		t.Errorf("the tape is %+v", got)
+	}
+	_, err := r.Mount(t.Context(), tape.ReadOnly)
+	r.want("Mount", err, tape.ErrMedia)
+	if err == nil || !strings.Contains(err.Error(), "the tape was written after the last note in the chip") {
+		t.Errorf("the error does not say why: %v", err)
+	}
+	r.wantCalls()
+}
+
 // far returns a tape with files of one block at these places, each with its number as the content.
 func far(t *testing.T, places ...int) *image {
 	t.Helper()
