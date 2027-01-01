@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
@@ -34,12 +35,27 @@ func try(t *testing.T, w *written, out string) (steps map[string]string, complai
 	dir := w.tape.FilesDir()
 	text, err := os.ReadFile(filepath.Join(dir, "_tapeshelf", "README.txt"))
 	w.h.ok(err)
+	// LTFS shows the dates of the files. The simulated tape only knows them.
+	files, err := w.volume.List(w.h.Context())
+	w.h.ok(err)
+	for _, f := range files {
+		w.h.ok(os.Chtimes(filepath.Join(dir, f.Path), f.ModTime, f.ModTime))
+	}
 	return ontapetest.Run(t, ontapetest.Commands(t, string(text), dir, out))
 }
 
 func readTree(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	return ontapetest.ReadTree(t, dir)
+}
+
+func hasDate(t *testing.T, path string, want time.Time) {
+	t.Helper()
+	if info, err := os.Stat(path); err != nil {
+		t.Error(err)
+	} else if !info.ModTime().Equal(want) {
+		t.Errorf("%q has the date %s, want %s", path, info.ModTime().UTC(), want)
+	}
 }
 
 func noise(seed uint64, n int) string {
@@ -130,10 +146,18 @@ func TestReadme(t *testing.T) {
 	if got := readTree(t, files); len(got) != len(want) {
 		t.Errorf("%d files are back, want %d: %q", len(got), len(want), slices.Sorted(maps.Keys(got)))
 	}
-	packed := "PS1/Crash/shot 01 [!].png"
-	if info, err := os.Stat(filepath.Join(files, packed)); err != nil || !info.ModTime().Equal(h.times[packed]) {
-		t.Errorf("%s has not got its time back: %v, %v", packed, info, err)
+	// This one is again as it was when it was written. The list has its new date, and the tape the old one.
+	dates, back := maps.Clone(h.times), "Docs/back.txt"
+	dates[back] = noon.Add(2*time.Hour + 13*time.Second)
+	if !slices.ContainsFunc(w.lines(), func(l Line) bool { return l.Path == back && !l.Outdated && l.Modified.Equal(h.times[back]) }) {
+		t.Errorf("the list does not have the new date of %s", back)
 	}
+	for path := range want {
+		whole, _, _ := strings.Cut(path, ".part-")
+		hasDate(t, filepath.Join(files, path), dates[whole])
+	}
+	hasDate(t, filepath.Join(out, "one", "whole"), h.times["top.bin"])
+	hasDate(t, filepath.Join(out, "one", "packed"), h.times["PS1/Crash/notes.txt"])
 
 	if info, err := os.Stat(filepath.Join(files, "PS1/Crash/notes.txt")); err != nil || info.Mode() != 0o640 {
 		t.Errorf("a file from a pack has not got its mode back: %v, %v", info, err)
@@ -164,6 +188,7 @@ func TestReadme(t *testing.T) {
 	if joined := readTree(t, filepath.Join(out, "one"))["joined"]; joined != text {
 		t.Errorf("the parts give %d bytes", len(joined))
 	}
+	hasDate(t, filepath.Join(out, "one", "joined"), h.times[big])
 	if sum := sha256.Sum256([]byte(text)); !strings.Contains(steps["3"], hex.EncodeToString(sum[:])) || steps["5"] != "" {
 		t.Errorf("step 3 prints %q, and step 5 %q", steps["3"], steps["5"])
 	}

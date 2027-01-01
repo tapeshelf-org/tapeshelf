@@ -170,6 +170,7 @@ The columns that you need:
   length   how many bytes of it are the content
   size     how many bytes the whole file has
   sha256   the checksum of the whole file
+  modified the date of the file, in UTC
   outdated 1 if the tape has a newer version of the file too, 0 for the current one
   escaped  1 if the names on the line are written in another way; see step 7
   path     the name that the file had on the disk
@@ -212,6 +213,9 @@ Take the line of the file from the list. From byte "offset" on, "length" bytes o
 {{- if .Others}} For a line of the kind "earlier", that is
 on the tape in the column "tape".
 {{- end}}
+
+cp -p and tar also bring back the date. With dd or cat, and for a line of the kind "copy",
+set it yourself: touch -d DATE FILE, with the date as it is in the column "modified".
 {{with .Whole}}
 A line of the kind "file" needs no more than a copy. An example from this tape:
 
@@ -224,6 +228,7 @@ from this tape:
 
     mkdir -p ../one
     dd if="$TAPE"/{{quote .Name}} bs=512 skip={{blocks .Offset}} count={{blocks .Length}} 2>/dev/null | head -c {{.Length}} > ../one/packed
+    touch -d {{moment .Modified}} ../one/packed
 {{- if not (pattern .Path)}}
 
 Or tar, which also restores the name and the date. But some versions of it find no
@@ -250,6 +255,10 @@ of the file again; if not, a piece is missing or damaged:
 
     cat ../one/parts/* > ../one/joined
     sha256sum ../one/joined
+
+And this gives it its date:
+
+    touch -d {{moment .Modified}} ../one/joined
 {{end}}
 
 4. EVERYTHING
@@ -284,8 +293,9 @@ gets nothing yet:
         offset=$(echo "$numbers" | cut -d, -f4)
         length=$(echo "$numbers" | cut -d, -f5)
         case $numbers in file,*) cp -p "$TAPE/$file" "$to"; continue ;; esac
-        if [ "$length" = 0 ]; then : > "$to"; continue; fi
-        tail -c +$((offset + 1)) "$TAPE/$file" | head -c "$length" > "$to"
+        if [ "$length" = 0 ]; then : > "$to"
+        else tail -c +$((offset + 1)) "$TAPE/$file" | head -c "$length" > "$to"; fi
+        touch -d "$(echo "$numbers" | cut -d, -f9)" "$to"
       done < ../now.csv
     }
 
@@ -311,8 +321,9 @@ do not know this snapshot.
       offset=$(echo "$numbers" | cut -d, -f4)
       length=$(echo "$numbers" | cut -d, -f5)
       case $numbers in file,*) cp -p "$TAPE/$file" "$to"; continue ;; esac
-      if [ "$length" = 0 ]; then : > "$to"; continue; fi
-      tail -c +$((offset + 1)) "$TAPE/$file" | head -c "$length" > "$to"
+      if [ "$length" = 0 ]; then : > "$to"
+      else tail -c +$((offset + 1)) "$TAPE/$file" | head -c "$length" > "$to"; fi
+      touch -d "$(echo "$numbers" | cut -d, -f9)" "$to"
     done < ../snapshot.csv
 {{- end}}
 
@@ -357,8 +368,9 @@ are the lines of the kind "copy". This makes them too:
       part=$(echo "$numbers" | cut -d, -f7)
       if [ "$length" != "$size" ]; then path=$path.part-$(printf %015d "$part"); fi
       mkdir -p "$(dirname "./$path")"
-      if [ "$length" = 0 ]; then : > "./$path"; continue; fi
-      tail -c +$((offset + 1)) "$TAPE/$file" | head -c "$length" > "./$path"
+      if [ "$length" = 0 ]; then : > "./$path"
+      else tail -c +$((offset + 1)) "$TAPE/$file" | head -c "$length" > "./$path"; fi
+      touch -d "$(echo "$numbers" | cut -d, -f9)" "./$path"
     done
 {{end}}
 {{- if .Part}}
@@ -480,6 +492,8 @@ And this finds it on all tapes, in the catalog of step 6:
 
 - The dates in the list are in UTC. "written_at" and "verified_at" say when a file was
   written to this tape and read back from it.
+- If only the date of a file was changed after it was written here, the list has the new
+  date, and the file on the tape still has the old one.
 - If a name has a line break, a quotation mark or other special bytes, its line has a 1
   in the column "escaped". In all names of that line, \\ means \ and \0ooo means the
   byte with the octal number ooo. printf %b writes such a name as it was. Step 4 does

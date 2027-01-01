@@ -10,8 +10,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Searched is the part of a title that the commands look for.
@@ -112,7 +114,7 @@ func SnapshotCommands(t testing.TB, text, tape, mount, out string, number int, i
 // Snapshot gets one snapshot of a tape back with the steps 1 to 4 of its README. tapes are the folders of
 // all tapes by their numbers. Only one of them is in the drive at a time, and only those are ever inserted
 // for which the README asks. It returns the files, which tapes were in the drive, and everything that the commands of
-// step 4 have said, which should be nothing.
+// step 4 have said, which should be nothing. It also checks the dates of the files.
 func Snapshot(t testing.TB, tapes map[string]string, tape string, number int) (files map[string]string, inserted []string, said string) {
 	t.Helper()
 	text, err := os.ReadFile(filepath.Join(tapes[tape], "_tapeshelf", "README.txt"))
@@ -130,7 +132,53 @@ func Snapshot(t testing.TB, tapes map[string]string, tape string, number int) (f
 	steps, _, _ := strings.Cut(string(text), "\n5. CHECK")
 	script, asks := SnapshotCommands(t, steps, tape, mount, out, number, insert)
 	printed, complaints := Run(t, insert(tape)+script)
+	dates(t, tapes, tape, out, fmt.Sprint("snapshot", number))
 	return ReadTree(t, filepath.Join(out, fmt.Sprint("snapshot", number))), append([]string{tape}, asks...), printed["4"] + complaints
+}
+
+var escaped = regexp.MustCompile(`\\\\|\\0[0-7]{3}`)
+
+func unescape(name string) string {
+	return escaped.ReplaceAllStringFunc(name, func(code string) string {
+		if code == `\\` {
+			return `\`
+		}
+		n, _ := strconv.ParseUint(code[1:], 8, 8)
+		return string([]byte{byte(n)})
+	})
+}
+
+// dates compares the dates of the files of a snapshot with the list. A file that was copied as it is has the
+// date that it has on the tape.
+func dates(t testing.TB, tapes map[string]string, tape, out, folder string) {
+	t.Helper()
+	list, err := os.ReadFile(filepath.Join(out, "snapshot.csv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(string(list)) {
+		names := strings.Split(line, `"`)
+		numbers, file, path := strings.Split(names[0], ","), names[1], names[3]
+		if numbers[13] == "1" {
+			file, path = unescape(file), unescape(path)
+		}
+		want, err := time.Parse(time.RFC3339Nano, numbers[8])
+		if numbers[0] == "file" {
+			var on os.FileInfo
+			if on, err = os.Stat(filepath.Join(tapes[tape], file)); err == nil {
+				want = on.ModTime()
+			}
+		}
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		if got, err := os.Stat(filepath.Join(out, folder, path)); err != nil {
+			t.Error(err)
+		} else if !got.ModTime().Equal(want) {
+			t.Errorf("%q of %s has the date %s, want %s", path, folder, got.ModTime().UTC(), want)
+		}
+	}
 }
 
 // ReadTree returns the content of all files below a folder by their paths.

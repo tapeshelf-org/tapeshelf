@@ -85,9 +85,9 @@ To be sure that a file is right, compare its checksum with the long one in its l
 sha256sum ../one/family/documents/receipt-118.txt
 ```
 
-If the line begins with `copy`, another file has the same content, and only that one was written; step 3 of the README says how to get it from there. If it begins with `part`, see the next step.
+If the line begins with `copy`, another file has the same content, and only that one was written; step 3 of the README says how to get it from there, and how to give it its own date. If it begins with `part`, see the next step.
 
-For everything on the tape, or for all files of one snapshot, use step 4 of the README. It reads the tape from its beginning to its end. That is much faster than copying folder after folder. <!-- hardware: how long it takes to read a full LTO-5 tape this way -->
+For everything on the tape, or for all files of one snapshot, use step 4 of the README. It reads the tape from its beginning to its end. That is much faster than copying folder after folder. The files come back with their dates. <!-- hardware: how long it takes to read a full LTO-5 tape this way -->
 
 A snapshot can need several tapes. The README of its tape says so at the top, with the numbers of the others, and step 4 then has one line such as `get T001` for each of them. Take out the tape, insert that one, mount it in the same place, and run the line. The commands stop if another tape is there, or none. You need only the list of the tape that has the snapshot, and not those of the others.
 
@@ -101,6 +101,8 @@ sha256sum ../one/joined
 ```
 
 The last command has to print the checksum that the lines of the pieces have. If it does not, a piece is missing or damaged.
+
+The joined file has the date of today. `touch -d DATE ../one/joined` gives it its own, with the date as it is in the column `modified` of the manifest.
 
 ## 6. Find the right tape
 

@@ -102,6 +102,9 @@ func (h *household) scan(changes map[string]string) {
 		}
 		text = strings.TrimPrefix(text, empty)
 		h.files[path], h.times[path] = text, noon.Add(time.Duration(h.scans)*time.Hour+time.Duration(len(path))*time.Second)
+		if len(path)%2 == 0 { // some have a fraction of a second
+			h.times[path] = h.times[path].Add(120_456_789)
+		}
 		item := path
 		if dir := filepath.Dir(path); dir != "." {
 			item = dir

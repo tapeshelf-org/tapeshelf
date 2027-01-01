@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"text/template"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
@@ -27,6 +28,7 @@ var readme = template.Must(template.New("README.txt").Funcs(template.FuncMap{
 		return strings.ContainsFunc(name, func(r rune) bool { return r > '~' || strings.ContainsRune(`*?[]\`, r) })
 	},
 	"sqlname": sqlName,
+	"moment":  func(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }, // as in the manifest
 	"blocks":  func(bytes int64) int64 { return (bytes + tarBlock - 1) / tarBlock },
 }).Parse(readmeText))
 
