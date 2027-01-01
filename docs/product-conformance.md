@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of January 1, 2027: 1656 decisions; 1617 with a test, 14 with an issue, 25 not testable here.
+As of January 1, 2027: 1656 decisions; 1622 with a test, 9 with an issue, 25 not testable here.
 
 ## Who it is for
 
@@ -680,8 +680,8 @@ As of January 1, 2027: 1656 decisions; 1617 with a test, 14 with an issue, 25 no
 | It writes again what had counted on the old tape and only the NAS still has, whatever the threshold says, and the log names what only the old tape has. | `internal/collection/archiving` `TestAnOpenTapeLosesItsEnd`, `TestWhatHadCountedNeedsNoThreshold` |
 | If the tape is not in the drive, the job asks as after any power cut. | `internal/collection/archiving` `TestTheTapeIsOutsideAfterThePowerCut` |
 | A snapshot, and the second copy of one, is written again as a full copy on a new tape, and the chain ends. | `internal/collection/archiving` `TestTheTapeOfAChainLosesItsEnd` |
-| A copy, a rebuild and a move ask for the next blank tape and never touch the tapes that they read; a job that adds to a rebuilt tape ends and says so. | tapeshelf-dti.9 |
-| A drive test says that the power was gone, and not that the drive has failed. | tapeshelf-dti.9 |
+| A copy, a rebuild and a move ask for the next blank tape and never touch the tapes that they read; a job that adds to a rebuilt tape ends and says so. | `internal/collection/copying` `TestTheCopyLosesItsEnd`, `TestACompleteCopyLosesItsEnd`; `internal/collection/rebuilding` `TestTheNewTapeLosesItsEnd`, `TestTheTapeOfAMoveLosesItsEnd`, `TestTheTapeLosesItsEndAsItGetsWhatItLacked` |
+| A drive test says that the power was gone, and not that the drive has failed. | `internal/tape/selftest` `TestTheTapeLosesItsEnd` |
 | The page "Insert a tape" says that the tape goes back into its case and that nobody should repair it. | `internal/web/pages/jobs` `TestWrongTapes`; that the job says so: `internal/collection/archiving` `TestAnOpenTapeLosesItsEnd` |
 
 ### Before something is added to the only copy
@@ -708,7 +708,7 @@ As of January 1, 2027: 1656 decisions; 1617 with a test, 14 with an issue, 25 no
 | A tape with an unreadable chip, unknown content or an unusable generation is ejected without a question. | `internal/tape/blanktape` `TestTapesThatAreEjected` (cases "with an unreadable chip", "with unknown content", "too old to write") |
 | A cleaning cartridge cleans, and the job asks for its tape again. | `internal/tape/blanktape` `TestCleaningCartridgeInsteadOfATape`; `test/e2e` `TestCleanTheDrive` |
 | Only destroyed or retired tapes may be erased, with the files that exist nowhere else; also a copy of that volume. | `internal/library` `TestWhichTapesMayBeErased`, `TestFilesThatExistNowhereElse`; `test/e2e` `TestEraseATapeThatWasGivenUp` |
-| A retired or foreign tape without an end of data gets the question with ERASE, which says what is wrong with it; a damaged one is never offered. | tapeshelf-dti.9 |
+| A retired or foreign tape without an end of data gets the question with ERASE, which says what is wrong with it; a damaged one is never offered. | `internal/tape/blanktape` `TestTapesThatAreAskedAbout` (the cases "without an end of data"), `TestTapesThatAreEjected` (case "damaged, without an end of data"); `internal/web/pages/jobs` `TestInsertFragments` (golden `insert-erase-no-end.html`) |
 | The question also says how many files count as on the NAS although no scan has found their folder since a recovery, and whether the catalog may lack files of the tape. | `internal/catalog` `TestElsewhereNotSeen`; `internal/library` `TestWhatIsLostWithATape`; `internal/recovery` `TestTheQuestionBeforeAnEraseAfterARecovery`; `internal/web/pages/jobs` `TestInsertFragments` (golden `insert-in-doubt.html`) |
 | A tape of another tapeshelf is asked about, named, with a warning that a lost catalog can come from it. | `internal/tape/blanktape` `TestTapesThatAreAskedAbout` (case "a tape of another tapeshelf"); `test/e2e` `TestTapeOfAnotherTapeshelf` |
 | A tape that still moves is not judged; a first look that fails gets a second one, and a tape whose beginning was unreadable once is not blank until it is erased or inserted again. | `internal/tape/ltfs` `TestTapeThatIsStillMoving`, `TestLocateThatDidNotHappen`, `TestSecondLookAtATape`, `TestIdentify`; `internal/tape/scsi` `TestErrors`; `internal/lab` `TestBeginningOfATape` |
@@ -1603,7 +1603,7 @@ As of January 1, 2027: 1656 decisions; 1617 with a test, 14 with an issue, 25 no
 | Cancel gives both drives back; nothing on the copy counts, and the next job for that copy goes on with its tape. | `internal/job` `TestTheUserActsOnAJobWithTwoDrives` (case "cancel"); `internal/collection/copying` `TestCancel` (one drive) |
 | Each file is compared on arrival, enters the catalog after the next sync, and counts only after it was read back. | `internal/collection/copying` `TestPowerCutWithTwoDrives`, `TestUnreadableOriginalWithTwoDrives` |
 | After a power cut, the job finds what is on the copy and reads the original from the first missing file; nothing is written twice. | `internal/collection/copying` `TestPowerCutWithTwoDrives`, `TestTwoPowerCuts` |
-| If the copy has no end of data, the job begins another one and reads the original from its beginning. | tapeshelf-dti.9 |
+| If the copy has no end of data, the job begins another one and reads the original from its beginning. | `internal/collection/copying` `TestTheCopyLosesItsEndWithTwoDrives` |
 | An unreadable file on the original ends the writing and fails the job; the begun copy does not count, keeps its number, and the next job continues it. | `internal/collection/copying` `TestUnreadableOriginalWithTwoDrives` |
 | The original is still read to its end, so that the problem lists every unreadable file. | `internal/collection/copying` `TestEverythingUnreadableIsListedWithTwoDrives` |
 | A reader slower than the writer sends the files through the buffer in `/staging`, as for a slow folder. | `internal/collection/copying` `TestSlowSecondDrive` |
@@ -1994,7 +1994,7 @@ As of January 1, 2027: 1656 decisions; 1617 with a test, 14 with an issue, 25 no
 | The note is the only thing written to an old tape; other files stay, and the file is named only when complete. | `internal/tape/marking` `TestMark`, `TestPowerCutWhileMarking` |
 | Write-protected, read-only, erroneous, nearly full or badly ejected tapes get only the chip; the API says what is missing. | `internal/tape/marking` `TestMarkOfAProtectedTape`, `TestMarkOfABadTape`, `TestMarkOfAFullTape`, `TestMarkWithoutTheChip` |
 | A failed write is rolled back at once, after a power cut when the tape is back; files are not affected. | `internal/tape/marking` `TestMarkOfATapeThatCannotBeWritten`, `TestPowerCutWhileMarking` |
-| A tape without an end of data gets no note, neither the file nor the chip. | tapeshelf-dti.9 |
+| A tape without an end of data gets no note, neither the file nor the chip. | `internal/tape/marking` `TestNoNoteOnATapeWithoutAnEnd`, `TestThePowerCutWhileMarkingTakesTheEnd` |
 | A tape with files that exist nowhere else gets only the chip, unless the owner has agreed to add to it. | tapeshelf-dti.11 |
 | When the tape becomes something else, the note is written again. | `internal/tape/marking` `TestMark` (kept) |
 

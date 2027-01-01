@@ -44,6 +44,9 @@ type Plan struct {
 	PlaceIsSet bool
 	// Job makes this copy already, or 0.
 	Job int64
+	// cutOff is the tape that was this copy until it lost its end of data, or "". A job that has made it goes on with
+	// another one.
+	cutOff string
 
 	// Drive is the only drive that can do it, or "" if every one can that writes tapes, or if one
 	// has to read and another one to write. NoDrive means that nobody can.
@@ -170,6 +173,11 @@ func (k *Kind) plan(tx *library.Tx, c catalog.Collection, from library.Tape, r R
 			return nil, err
 		}
 		p.PlaceIsSet = set != "" && p.Place == set
+	}
+	if begun == nil {
+		if p.cutOff, err = tx.WithoutEnd(one); err != nil {
+			return nil, err
+		}
 	}
 	if begun == nil || p.Leaves != "" {
 		if p.To, err = tx.Preview(library.Target{Collection: one.Collection, Volume: one.Volume, Copy: one.Copy}); err != nil {

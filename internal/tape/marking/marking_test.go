@@ -96,13 +96,19 @@ type rig struct {
 // with runs f in a bubble. T001 is full, and T002 is the new tape that has not taken its place yet.
 func with(t *testing.T, f func(*testing.T, *rig)) {
 	t.Helper()
+	withDrive(t, false, f)
+}
+
+// withDrive is with. A silent drive cannot say whether a tape has its end of data.
+func withDrive(t *testing.T, silent bool, f func(*testing.T, *rig)) {
+	t.Helper()
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := &rig{T: t, store: storetest.New(t)}
 		var err error
 		r.shelf, err = fake.Open(t.TempDir())
 		r.must(err)
-		drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: serial, Generation: 5, Speed: 100})
+		drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: serial, Generation: 5, Speed: 100, EndUnknown: silent})
 		r.must(err)
 		r.drive = &device{Drive: drive}
 		r.start()
@@ -467,6 +473,81 @@ func TestPowerCutWhileMarking(t *testing.T) {
 					}
 					return v.Unmount()
 				}))
+			})
+		})
+	}
+}
+
+// Nothing is written to a tape without an end of data, neither the file nor the chip.
+func TestNoNoteOnATapeWithoutAnEnd(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name          string
+		silent, known bool
+		does          string
+	}{
+		{"the drive says it", false, false, "[] chip 0"},
+		{"the library knows it", true, true, "[] chip 0"},
+		{"LTFS finds it out", true, false, fmt.Sprint([]tape.MountMode{tape.ReadOnly}, " chip 0")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			withDrive(t, tt.silent, func(t *testing.T, r *rig) {
+				jobtest.LoseEnd(t, r.shelf, r.old)
+				r.replace()
+				if tt.known {
+					r.change(func(tx *library.Tx) error { return tx.NoEnd("T001") })
+				}
+				sum := jobtest.Checksum(t, r.old)
+				r.insert()
+				if m := r.tape().Mark; m.State != library.MarkPartly || !slices.Equal(m.Missing, []string{library.MarkChip, library.MarkFile}) {
+					t.Errorf("the note is %+v", m)
+				}
+				if got := r.drive.used(); got != tt.does {
+					t.Errorf("the drive did %s, want %s", got, tt.does)
+				}
+				if jobtest.Checksum(t, r.old) != sum {
+					t.Error("the tape has changed")
+				}
+			})
+		})
+	}
+}
+
+// The power fails while the note is written, and takes the end of the data. A drive that cannot say that gets no
+// mount that would repair the tape, also if the end is still there.
+func TestThePowerCutWhileMarkingTakesTheEnd(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name          string
+		silent, keeps bool
+	}{{"the drive says it", false, false}, {"the drive cannot say it", true, false}, {"the drive cannot say that the end is there", true, true}} {
+		t.Run(tt.name, func(t *testing.T) {
+			withDrive(t, tt.silent, func(t *testing.T, r *rig) {
+				if !tt.keeps {
+					r.drive.LoseEnd()
+				}
+				r.drive.PowerOffAtSync(1, fake.BeforeIndex)
+				r.replace()
+				r.insert()
+				if m := r.tape().Mark; m.State != library.MarkWriting || r.old.State().NoEnd == tt.keeps {
+					t.Fatalf("the note is %+v, and the tape %+v", m, r.old.State())
+				}
+				r.stop()
+				r.drive.PowerOn()
+				r.drive.used()
+				r.start()
+				r.wait(enough)
+				for _, when := range []string{"after the power cut", "inserted again"} {
+					if m := r.tape().Mark; m.State != library.MarkPartly || !slices.Contains(m.Missing, library.MarkFile) {
+						t.Errorf("%s: the note is %+v", when, m)
+					}
+					writes := slices.Contains(r.drive.mounts, tape.ReadWrite)
+					if got := r.drive.used(); writes || !tt.keeps && !strings.HasSuffix(got, "chip 0") {
+						t.Errorf("%s: the drive did %s", when, got)
+					}
+					r.takeOut()
+					r.insert()
+				}
 			})
 		})
 	}

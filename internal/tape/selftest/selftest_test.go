@@ -851,7 +851,7 @@ func TestAJobThatIsNotPossible(t *testing.T) {
 		drives.RoleReadOnly:   "The drive HU1 is only for reading, and the test writes to a tape. Change its role first.",
 		drives.RoleNewVolumes: "",
 	} {
-		k := New(oneDrive{tape.DriveInfo{Serial: "HU1"}, role}, nil)
+		k := New(oneDrive{tape.DriveInfo{Serial: "HU1"}, role}, nil, "")
 		_, err := k.Describe(t.Context(), Spec("HU1").Params)
 		if got := fmt.Sprint(err); err != nil && got != want || err == nil && want != "" {
 			t.Errorf("with the role %q: %v, want %q", role, err, want)

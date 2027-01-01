@@ -137,7 +137,7 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	s.library = tapes
 	blank := blanktape.New(st, tapes, registry)
 	s.app.UseBlankTapes(blank)
-	s.jobs.Register(selftest.Name, selftest.New(registry, blank))
+	s.jobs.Register(selftest.Name, selftest.New(registry, blank, ""))
 	s.jobs.Register(cleaning.Name, cleaning.New(registry))
 	files := storage.New(storage.Config{Root: root, Staging: s.staging, Log: log, Bus: bus, Trial: 2 << 20, Free: s.free})
 	s.app.UseCatalog(catalog.New(st), nil)

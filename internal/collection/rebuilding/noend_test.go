@@ -1,11 +1,16 @@
 package rebuilding
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
 // losesEnd takes the end of the data from T001. The library knows it only if it is told.
@@ -70,6 +75,149 @@ func TestRebuildATapeWithoutAnEnd(t *testing.T) {
 				if jobtest.Checksum(t, old) != sum {
 					t.Error("the job has changed the old tape")
 				}
+			})
+		})
+	}
+}
+
+// losesNew waits for the nth operation from now on, and cuts the power after it. That takes the end of the data from
+// the tape tp, on which the job writes, and the guard of the rig fails the test if anything writes to it again.
+func (r *rig) losesNew(tp *fake.Tape, n int, serve func(held <-chan struct{})) {
+	r.t.Helper()
+	held, release := r.drive.HoldAfter(n)
+	defer release()
+	serve(held)
+	r.fake.LoseEnd()
+	restart := r.crash(func() { r.drive.Spare(r.t, tp) })
+	go release()
+	restart()
+	if !tp.State().NoEnd {
+		r.t.Fatalf("the tape was not mounted for writing: %v", r.drive.Operations())
+	}
+}
+
+// losesInLastUnmount is losesNew for the moment when the library has the tape as complete, and the last unmount, which
+// is the nth operation from now on, begins.
+func (r *rig) losesInLastUnmount(tp *fake.Tape, n int, number string, serve func(finalize func(*job.Job) bool)) {
+	r.t.Helper()
+	begins := r.drive.Begins(n)
+	serve(func(j *job.Job) bool {
+		return slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepFinalize && s.State == job.StepRunning })
+	})
+	<-begins
+	complete := r.tapeOf(number)
+	r.fake.LoseEnd()
+	r.crash(func() { r.drive.Spare(r.t, tp) })()
+	if !tp.State().NoEnd || complete.OwnBytes == nil {
+		r.t.Fatalf("%s was not in its last unmount, but %v: %+v", number, r.drive.Operations(), complete)
+	}
+}
+
+// wantLost says that a tape without an end of data does not count.
+func (r *rig) wantLost(number string) {
+	r.t.Helper()
+	if is := r.tapeOf(number); is.NoEndAt == nil || is.InUse() {
+		r.t.Errorf("%s is %+v", number, is)
+	}
+}
+
+// The new tape of a rebuild loses its end, also in the last unmount, when it has taken the place of the old one. The
+// job asks for a blank one without a question, and for no tape that it has read.
+func TestTheNewTapeLosesItsEnd(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{5, 10, 21, 24, 0} { // 0 stands for the last unmount
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			with(t, func(t *testing.T, r *rig) {
+				r.damaged()
+				id, err := r.queue(Request{Tape: "T001"})
+				r.must(err)
+				r.insert(r.tape("T001"))
+				r.waitsFor(id, "")
+				lost := r.blank()
+				if n > 0 {
+					r.losesNew(lost, n, func(held <-chan struct{}) { r.insert(lost); r.serve(id, held) })
+				} else {
+					r.insert(lost)
+					r.losesInLastUnmount(lost, 25, "T002", func(finalize func(*job.Job) bool) { r.until(id, finalize) })
+				}
+				j := r.until(id, func(j *job.Job) bool {
+					return j.State.Finished() || j.State == job.Stopped || j.State == job.Waiting && j.Wait.Reason != job.ReasonDrive
+				})
+				if j.State != job.Waiting || j.Wait.Reason != job.ReasonBlankTape {
+					t.Fatalf("the job does not ask for a blank tape: %s", r.says(id))
+				}
+				r.done(id)
+				r.wantSays(id, "T002 has no end of data after a power cut, so the job goes on with another tape.", "T003 has taken the place of T001")
+				r.wantLost("T002")
+				r.wantOn("T003", "b/two", "c/large")
+				if r.tapeOf("T003").Condition != library.OK {
+					t.Errorf("T003 is %+v", r.tapeOf("T003"))
+				}
+				r.wantEmpty()
+			})
+		})
+	}
+}
+
+// A rebuilt tape loses its end while it gets what it lacked. It counted, so there is no other tape to go on with.
+func TestTheTapeLosesItsEndAsItGetsWhatItLacked(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{1, 4, 14} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			with(t, func(t *testing.T, r *rig) {
+				r.damaged()
+				id, err := r.queue(Request{Tape: "T001"})
+				r.must(err)
+				r.insert(r.tape("T001"))
+				r.done(id)
+				same := r.untouched(r.tape("T101"))
+				r.insert(r.tape("T101"))
+				r.wait(time.Second)
+				later := r.adds("Add what T002 lacks")
+				r.waitsFor(later, "T002")
+				r.allow("T002")
+				lost := r.tape("T002")
+				r.losesNew(lost, n, func(held <-chan struct{}) { r.insert(lost); r.serve(later, held) })
+				r.until(later, func(j *job.Job) bool { return j.State == job.Failed })
+				r.wantSays(later, "T002 has no end of data after a power cut. So nothing is written to T002 any more, it does not count, and the job has ended.",
+					"The files that it was going to get are still where they came from.")
+				if is := r.tapeOf("T002"); is.NoEndAt == nil || is.Condition != library.Damaged {
+					t.Errorf("T002 is %+v", is)
+				}
+				r.wantEmpty()
+				same()
+			})
+		})
+	}
+}
+
+// The new tape of a move loses its end, also in the last unmount, when the old tapes wait for the user. They are the
+// ones that count, and the job makes another new one.
+func TestTheTapeOfAMoveLosesItsEnd(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		two bool
+		// after this operation, or if that is 0, in the last unmount, which is that operation
+		n, last int
+	}{{false, 6, 0}, {false, 64, 0}, {false, 0, 70}, {true, 10, 0}, {true, 36, 0}, {true, 0, 44}} {
+		t.Run(fmt.Sprintf("two drives %v, %d", tt.two, tt.n+tt.last), func(t *testing.T) {
+			withMoves(t, tt.two, func(t *testing.T, m *moving) {
+				m.three()
+				id := m.start()
+				m.serve(id, func(j *job.Job) bool { return j.State == job.Waiting && j.Wait.Reason == job.ReasonBlankTape })
+				lost := m.blank()
+				if tt.n > 0 {
+					m.losesNew(lost, tt.n, func(held <-chan struct{}) { m.insert(lost); m.serve(id, until(held)) })
+				} else {
+					m.insert(lost)
+					m.losesInLastUnmount(lost, tt.last, "T004", func(finalize func(*job.Job) bool) { m.serve(id, finalize) })
+				}
+				m.done(id)
+				m.wantLost("T004")
+				m.wantSays(id, "T004 has no end of data after a power cut, so the job goes on with another tape.")
+				m.wantMoved(m.last(id), threeOld)
+				m.wantOld()
+				m.wantEmpty()
 			})
 		})
 	}

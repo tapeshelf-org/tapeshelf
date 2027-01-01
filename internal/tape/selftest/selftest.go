@@ -37,6 +37,7 @@ package selftest
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -87,12 +88,15 @@ type Drives interface {
 type Kind struct {
 	drives Drives
 	blank  *blanktape.Finder
+	boot   string
 }
 
 var _ job.Kind = (*Kind)(nil)
 
-// New returns the kind. Register it as Name.
-func New(d Drives, blank *blanktape.Finder) *Kind { return &Kind{d, blank} }
+// New returns the kind. Register it as Name. boot is server.Options.Boot.
+func New(d Drives, blank *blanktape.Finder, boot string) *Kind {
+	return &Kind{d, blank, cmp.Or(boot, "process "+rand.Text())} // the next process has another one
+}
 
 type params struct {
 	Drive string `json:"drive"` // serial number
@@ -165,6 +169,9 @@ type checkpoint struct {
 	Seed [32]byte
 	// UUID is the volume. It is empty until the format has ended.
 	UUID string
+	// Boot stands for the time since the computer with the drive was switched on, when the tape was mounted for
+	// writing the last time; see tape.BootOf.
+	Boot string `json:",omitempty"`
 	// Size and SHA256 are those of the test data, once they are on the tape.
 	Size   int64
 	SHA256 []byte
@@ -205,7 +212,7 @@ func (k *Kind) Cleanup(context.Context, job.Record) error { return nil }
 // Step implements job.Kind. It never asks for a pause: a step is over in a few
 // minutes, and the engine pauses between two steps.
 func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
-	t := &test{run: run, drive: run.Drive(), blank: k.blank}
+	t := &test{run: run, drive: run.Drive(), blank: k.blank, boot: k.boot}
 	if err := run.Load(&t.c); err != nil {
 		return job.Outcome{}, err
 	}
@@ -232,9 +239,12 @@ type test struct {
 	run   *job.Run
 	drive tape.Drive
 	blank *blanktape.Finder
+	boot  string
 	c     checkpoint
 	// changed means that this call may have changed the tape.
 	changed bool
+	// unsure means that the tape counts as one without an end of data, although the drive cannot say that.
+	unsure bool
 }
 
 // explain turns an error into what the user needs to know.
@@ -253,6 +263,10 @@ func (t *test) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 			t.run.Detail("Formatting was interrupted, so the tape may not be blank any more. " + toBlank)
 		}
 	case told:
+	case errors.Is(err, tape.ErrNoEnd):
+		// Neither the tape nor the drive is bad. Only erasing makes the tape usable again.
+		err = failure(err, "The power was gone while the test was writing, and "+t.lost()+" So the test has ended without a result. That does not mean that the drive has failed: test it again with another tape. "+
+			"Nothing is written to this tape any more, and no other program should repair it. "+toBlank)
 	case errors.Is(err, tape.ErrDriveGone):
 		// The job waits for the drive, and the user can cancel it then.
 		text := "The drive was gone. The test goes on when it is back."
@@ -270,6 +284,14 @@ func (t *test) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 		err = failure(err, "The drive reported an error on the tape. Test the drive with another tape. If that fails too, clean the drive or have it repaired. "+leftovers)
 	}
 	return out, err
+}
+
+// lost says what the power cut has done to the tape.
+func (t *test) lost() string {
+	if t.unsure {
+		return "the drive cannot tell whether the tape still has its end of data."
+	}
+	return "the tape has no end of data since then."
 }
 
 // failure ends the job with a message.
@@ -371,7 +393,9 @@ func (t *test) own(ctx context.Context) (*tape.Tape, job.Outcome, error) {
 }
 
 // mount opens the volume of the job. If the result is nil without an error, the
-// outcome says what the job waits for.
+// outcome says what the job waits for. The error is a tape.ErrNoEnd if the tape has lost its
+// end of data, and then nothing was written to it. If the drive cannot say that, the tape counts
+// as such a one if the power was gone while it was mounted for writing.
 func (t *test) mount(ctx context.Context, mode tape.MountMode) (tape.Volume, job.Outcome, error) {
 	in, out, err := t.own(ctx)
 	if in == nil {
@@ -380,7 +404,33 @@ func (t *test) mount(ctx context.Context, mode tape.MountMode) (tape.Volume, job
 	if !t.c.has(in) {
 		return nil, job.Outcome{}, t.foreign("the tape is not the one that tapeshelf has formatted for the test any more")
 	}
+	if in.End == tape.EndMissing {
+		return nil, job.Outcome{}, tape.ErrNoEnd
+	}
+	boot := tape.BootOf(t.drive, t.boot)
+	cut := in.End == tape.EndUnknown && t.c.Boot != "" && t.c.Boot != boot
+	if mode == tape.ReadWrite {
+		if cut { // a mount for writing would repair the tape
+			v, err := t.drive.Mount(ctx, tape.ReadOnly)
+			if err == nil {
+				err = v.Unmount()
+			}
+			if t.unsure = errors.Is(err, tape.ErrNeedsRepair); t.unsure {
+				return nil, job.Outcome{}, tape.ErrNoEnd
+			}
+			if err != nil {
+				return nil, job.Outcome{}, err
+			}
+		}
+		t.c.Boot = boot
+		if err := t.run.Save(t.c, nil); err != nil {
+			return nil, job.Outcome{}, err
+		}
+	}
 	v, err := t.drive.Mount(ctx, mode)
+	if t.unsure = cut && errors.Is(err, tape.ErrNeedsRepair); t.unsure {
+		return nil, job.Outcome{}, tape.ErrNoEnd
+	}
 	if errors.Is(err, tape.ErrNeedsRepair) {
 		// After a power cut. Only a mount for writing repairs the volume, and it is
 		// ours.

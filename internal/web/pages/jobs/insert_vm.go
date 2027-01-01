@@ -450,6 +450,9 @@ func NewQuestion(r app.TapeRequest, fragment string) *QuestionVM {
 		}
 		vm.Archive = copy.EraseArchive(a.Tape, a.Collection, volume)
 	}
+	if q.NoEnd {
+		vm.Doubts = append(vm.Doubts, copy.EraseNoEnd)
+	}
 	if q.Again {
 		vm.Doubts = append(vm.Doubts, copy.EraseAgain)
 	}

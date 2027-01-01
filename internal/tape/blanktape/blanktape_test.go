@@ -1,6 +1,7 @@
 package blanktape_test
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -55,6 +56,11 @@ func TestTapesThatAreEjected(t *testing.T) {
 		{"of the catalog", func(r *rig) *fake.Tape { tp, _ := r.ours("ours"); return tp }, "This is T001, and the catalog counts on it.", "T001"},
 		{"lost", func(r *rig) *fake.Tape { return r.marked((*library.Tx).Lose) }, "This is T001, which is marked as lost. Mark it as found", "T001"},
 		{"damaged", func(r *rig) *fake.Tape { return r.marked((*library.Tx).Damage) }, "This is T001, which is marked as damaged.", "T001"},
+		{"damaged, without an end of data", func(r *rig) *fake.Tape {
+			return r.losesEnd(r.marked(func(tx *library.Tx, number string) error {
+				return errors.Join(tx.SetUnlisted(number, true), tx.NoEnd(number)) // something on it has counted
+			}))
+		}, "This is T001, which is marked as damaged.", "T001"},
 		{"of the catalog, erased by somebody else", func(r *rig) *fake.Tape {
 			tp, _ := r.ours("ours")
 			r.eraseElsewhere(tp)
@@ -172,6 +178,7 @@ func TestTapesThatAreAskedAbout(t *testing.T) {
 		found   *blanktape.Found
 		archive *blanktape.Archive
 		known   *blanktape.Known
+		noEnd   bool
 	}{
 		{name: "a volume of another program",
 			make:  func(r *rig) *fake.Tape { return r.foreign("backups", "2016/a", "2017/b/c", "2016/d", "notes") },
@@ -198,6 +205,36 @@ func TestTapesThatAreAskedAbout(t *testing.T) {
 			says:  "It was T001, which is marked as retired.",
 			found: &blanktape.Found{Files: 1, Bytes: 13},
 			known: &blanktape.Known{Tape: "T001", Condition: library.Retired}},
+		{name: "a volume of another program without an end of data",
+			make:  func(r *rig) *fake.Tape { return r.losesEnd(r.foreign("backups", "2016/a")) },
+			says:  "It is not in the catalog. " + blanktape.NoEnd + " Type ERASE to erase it and use it, or insert",
+			found: &blanktape.Found{Files: 1, Bytes: 13, Folders: []string{"2016"}}, noEnd: true},
+		{name: "one of which the drive does not know it before LTFS has looked",
+			make: func(r *rig) *fake.Tape {
+				r.drive.mount = tape.ErrNoEnd
+				r.drive.answer = func(s *tape.Status) {
+					if s.Tape != nil && s.Tape.Content == tape.ContentVolume && s.Tape.End == tape.EndMissing {
+						in := *s.Tape
+						in.End = tape.EndUnknown
+						s.Tape = &in
+					}
+				}
+				return r.losesEnd(r.foreign("backups", "2016/a"))
+			},
+			says:  "It is not in the catalog. " + blanktape.NoEnd,
+			found: &blanktape.Found{Files: 1, Bytes: 13, Folders: []string{"2016"}}, noEnd: true},
+		{name: "a tape of another tapeshelf without an end of data",
+			make:    func(r *rig) *fake.Tape { return r.losesEnd(r.foreign("theirs", "Films/a.mkv", "_tapeshelf/tape.json")) },
+			says:    "tapeshelf has written it. " + blanktape.NoEnd,
+			found:   &blanktape.Found{Files: 1, Bytes: 13, Folders: []string{"Films"}},
+			archive: &blanktape.Archive{}, noEnd: true},
+		{name: "a tape that a job has left without an end of data",
+			make: func(r *rig) *fake.Tape {
+				return r.losesEnd(r.marked(func(tx *library.Tx, number string) error { return tx.NoEnd(number) }))
+			},
+			says:  "It was T001, which is marked as retired. " + blanktape.NoEnd,
+			found: &blanktape.Found{Files: 1, Bytes: 13},
+			known: &blanktape.Known{Tape: "T001", Condition: library.Retired}, noEnd: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -212,6 +249,9 @@ func TestTapesThatAreAskedAbout(t *testing.T) {
 				j := r.get(id)
 				if detail := j.Steps[0].Detail; !strings.Contains(detail, tt.says) {
 					t.Errorf("the job says %q, want %q", detail, tt.says)
+				}
+				if q.NoEnd != tt.noEnd || strings.Contains(j.Steps[0].Detail, blanktape.NoEnd) != tt.noEnd {
+					t.Errorf("the question says that the end is missing: %v, want %v", q.NoEnd, tt.noEnd)
 				}
 				if !reflect.DeepEqual(q.Found, tt.found) || !reflect.DeepEqual(q.Archive, tt.archive) || !reflect.DeepEqual(q.Known, tt.known) {
 					t.Errorf("the question has %+v, %+v, %+v", q.Found, q.Archive, q.Known)

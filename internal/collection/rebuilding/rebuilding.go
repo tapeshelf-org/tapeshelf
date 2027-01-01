@@ -179,7 +179,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 				tapes = []string{t.ID}
 				return tx.HoldCopy(copyOf(t), nil)
 			}
-			made, err := reserve(tx, id, t.ID)
+			made, err := reserve(tx, id, t.ID, "")
 			tapes = []string{t.ID, made.ID}
 			return err
 		})
@@ -198,14 +198,15 @@ func copyOf(t library.Tape) library.CopyOf {
 	return library.CopyOf{Collection: t.Collection, Volume: t.Volume, Copy: t.Copy}
 }
 
-// reserve promises a number to a job, for the tape that takes the place of another one.
-func reserve(tx *library.Tx, job int64, old string) (library.Tape, error) {
+// reserve promises a number to a job, for the tape that takes the place of another one. instead is that of
+// checkpoint.
+func reserve(tx *library.Tx, job int64, old, instead string) (library.Tape, error) {
 	from, err := tx.Tape(old)
 	if err != nil {
 		return library.Tape{}, err
 	}
 	made, err := tx.Reserve(job, library.Target{Collection: from.Collection, Volume: from.Volume, Copy: from.Copy, Instead: from.Condition == library.OK})
-	if err == nil && made.Replaces != old {
+	if err == nil && made.Replaces != cmp.Or(instead, old) {
 		return made, fault.New(fault.Conflict, "Another tape than %s has to be replaced for copy %d of %s.", old, from.Copy, from.Name)
 	}
 	return made, err
@@ -329,6 +330,9 @@ type checkpoint struct {
 	// Again is how many times the job had to begin from the start, because the staging folder had
 	// lost something.
 	Again int `json:",omitempty"`
+	// Instead is the number of a tape that was complete, and had taken the place of the old one, when it lost its
+	// end of data. The job makes another one in its place, with the same files.
+	Instead string `json:",omitempty"`
 	// Move is set for a job that moves a collection; see moving.go. The rest is about the old tape of
 	// the present round then.
 	Move *move `json:",omitempty"`
@@ -403,12 +407,17 @@ func (k *Kind) Present(r job.Record, _ []string, _ bool) ([]string, error) {
 
 // leaveUnusable looks at the new tape before a step. Nobody has to bring one that is of no use.
 func (w *work) leaveUnusable(ctx context.Context) error {
-	if w.c.Closed || !w.c.Staged {
-		return nil
-	}
-	why, err := w.Unusable(ctx, &w.c.State, w.Drive.Info())
+	why, err := w.WithoutEnd(ctx, &w.c.State)
 	if err != nil {
 		return relay.OfStore(err)
+	}
+	if why != "" && w.r.Adds {
+		return w.CannotAdd(why)
+	}
+	if why == "" && !w.c.Closed && w.c.Staged {
+		if why, err = w.Unusable(ctx, &w.c.State, w.Drive.Info()); err != nil {
+			return relay.OfStore(err)
+		}
 	}
 	if why == "" {
 		return nil
@@ -478,7 +487,19 @@ func (w *work) Reserve(tx *library.Tx) (library.Tape, error) {
 	if w.c.Move != nil {
 		return w.reserveMoved(tx)
 	}
-	return reserve(tx, w.Run.ID, w.r.Tape)
+	if w.c.Closed {
+		w.c.Instead = w.c.State.Tape
+	}
+	return reserve(tx, w.Run.ID, w.r.Tape, w.c.Instead)
+}
+
+// Steps implements relay.Owner. The staging folder has everything, except for what a move takes straight from tape
+// to tape.
+func (w *work) Steps() []string {
+	if w.c.Move != nil {
+		return w.c.moveSteps()
+	}
+	return []string{job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize}
 }
 
 func (w *work) format(ctx context.Context) (job.Outcome, error) {
@@ -508,6 +529,9 @@ const maxAgain = 2
 func (w *work) Again() (job.Outcome, error) {
 	if w.c.Move != nil {
 		return w.againMoved()
+	}
+	if w.c.Instead != "" { // what the old tape lacks is on the list of this one now
+		return job.Outcome{}, relay.Failure(nil, "%s was complete and had taken the place of %s, but it has no end of data after a power cut. The staging folder does not have everything any more for another tape. So rebuild %s.", w.c.Instead, w.r.Tape, w.c.Instead)
 	}
 	if w.c.Again++; w.c.Again > maxAgain || w.r.Adds && w.c.Named {
 		return job.Outcome{}, relay.Failure(nil, "The staging folder %s does not keep what is written to it, so nothing can be rebuilt through it.", w.StagingDir)
@@ -569,7 +593,15 @@ func (w *work) Whole(ctx context.Context, q *gen.Queries) error {
 		return err
 	}
 	var want int64
-	if w.r.Adds {
+	if w.c.Instead != "" {
+		before, err := tx.Tape(w.c.Instead)
+		if err != nil {
+			return err
+		}
+		if want, _, err = files.CountOnTape(before.Row); err != nil {
+			return err
+		}
+	} else if w.r.Adds {
 		found, err := files.SumMissing(old.Row, catalog.MissingFound)
 		if err != nil {
 			return err
@@ -620,6 +652,11 @@ func (w *work) Complete(ctx context.Context, q *gen.Queries, tx *library.Tx) err
 	files := catalog.In(ctx, q)
 	if w.r.Adds {
 		return errors.Join(files.FoundMissing(old.Row), files.ResetMissing(old.Row, false))
+	}
+	if w.c.Instead != "" {
+		if old, err = tx.Tape(w.c.Instead); err != nil {
+			return err
+		}
 	}
 	return files.MoveMissing(old.Row, w.c.Row)
 }

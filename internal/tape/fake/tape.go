@@ -202,6 +202,8 @@ type TapeState struct {
 	Drive          string // serial number of the drive that it is in, or ""
 	Ejected        bool   // it only has to be taken out of that drive
 	Faulty         bool   // ClearFaults would change it
+	Mounted        bool   // for writing, or a power cut came before it was unmounted
+	NoEnd          bool   // a power cut has taken the end of the data, see Drive.LoseEnd
 }
 
 // State describes the tape, for a page that shows the shelf.
@@ -211,6 +213,7 @@ func (t *Tape) State() TapeState {
 	m := t.meta
 	s := TapeState{
 		ID: t.id, Generation: m.Generation, Capacity: t.capacity(), Content: m.Content, Volume: m.Volume,
+		Mounted: m.Mounted, NoEnd: m.NoEnd,
 		WriteProtected: m.WriteProtected, Cleaning: m.Cleaning, CleaningsLeft: m.CleaningsLeft,
 		Faulty: m.BadSpot > 0 || m.End > 0 || m.Holds > 0 || m.NoMount || len(m.Damage) > 0,
 	}

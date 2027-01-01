@@ -224,6 +224,8 @@ const (
 	EraseGivenUpNote = "You have given it up, so it can be used again."
 	// EraseAgain is for a second question about the same tape, after an answer.
 	EraseAgain = "More may be lost with the tape now than the last question said. So nothing was erased, and tapeshelf asks again."
+	// EraseNoEnd is about a tape of which a power cut has taken the end.
+	EraseNoEnd = "The tape has no end of data after a power cut, so nothing can be added to it, and no program should repair it. To use it here, it has to be erased."
 	// EraseNotSeen is about the files of EraseFoundNotSeen.
 	EraseNotSeen = "Since the catalog came back from the tapes, no scan has found the folders of these files, so nobody knows whether they still exist on the NAS. If you are not sure, eject the tape, and let a scan look first."
 )

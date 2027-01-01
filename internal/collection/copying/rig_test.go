@@ -179,6 +179,9 @@ func eitherWay(t *testing.T, test string, f func(t *testing.T, spool int64)) {
 	}
 }
 
+// silent is for the env of with: the drive cannot say whether a tape has its end of data.
+const silent = "silent"
+
 // with runs f in a bubble with a drive that is much faster than a real one, and a collection
 // games that keeps two copies of everything.
 func with(t *testing.T, f func(*testing.T, *rig), env ...string) {
@@ -210,7 +213,7 @@ func inBubble(t *testing.T, size int64, f func(*testing.T, *rig), env []string, 
 	var err error
 	r.shelf, err = fake.Open(t.TempDir())
 	r.must(err)
-	r.fake, err = r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: 1000})
+	r.fake, err = r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: 1000, EndUnknown: slices.Contains(env, silent)})
 	r.must(err)
 	r.drive = &guard{Drive: jobtest.Watch(r.fake), r: r, serial: "HU1"}
 	if size > 0 {
@@ -264,7 +267,8 @@ func (r *rig) start(st *store.Store) {
 	r.t.Helper()
 	ctx, cancel := context.WithCancel(r.t.Context())
 	log, bus := slog.New(slog.DiscardHandler), events.New()
-	cfg, err := config.Load(append([]string{"TAPESHELF_DATA_DIR=" + r.t.TempDir()}, r.env...))
+	env := slices.DeleteFunc(slices.Clone(r.env), func(one string) bool { return one == silent })
+	cfg, err := config.Load(append([]string{"TAPESHELF_DATA_DIR=" + r.t.TempDir()}, env...))
 	r.must(err)
 	current, err := settings.Open(ctx, cfg, st)
 	r.must(err)

@@ -88,7 +88,7 @@ func (w *Work) formatted(ctx context.Context) (out job.Outcome, err error) {
 	return job.End(), w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 		return w.In(ctx, q, func(tx *library.Tx) error {
 			made, err := tx.Formatted(w.Run.ID, v.Info(), usage)
-			w.State.UUID, w.State.Row = made.UUID, made.Row
+			w.State.UUID, w.State.Row, w.State.CutOff = made.UUID, made.Row, nil
 			return err
 		})
 	})

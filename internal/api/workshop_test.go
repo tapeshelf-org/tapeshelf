@@ -143,7 +143,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	w.stop = stop
 	engine := job.New(job.Config{Log: log, Store: w.store, Bus: w.bus, Drives: w.registry, Explain: app.Explain})
 	blank := blanktape.New(w.store, w.library, w.registry)
-	engine.Register(selftest.Name, selftest.New(w.registry, blank))
+	engine.Register(selftest.Name, selftest.New(w.registry, blank, ""))
 	engine.Register(cleaning.Name, cleaning.New(w.registry))
 	driveChecks := drivecheck.New(drivecheck.Config{
 		Log: log, Store: w.store, Bus: w.bus, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry,

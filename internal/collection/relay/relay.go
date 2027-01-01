@@ -159,6 +159,11 @@ type State struct {
 	// Closed means that the tape is complete and that the library knows it. Undescribed means
 	// that it had no room for its description.
 	Closed, Undescribed bool `json:",omitempty"`
+	// Unsure is for a tape that the job treats as one without an end of data, although the drive cannot say
+	// that; see worktape.ErrMayHaveNoEnd.
+	Unsure bool `json:",omitempty"`
+	// CutOff is the tape without an end of data that the job has left, until it has another one.
+	CutOff *CutOff `json:",omitempty"`
 }
 
 // Owner is what the jobs do in their own way. Nothing of it is called twice at the same time.
@@ -167,6 +172,8 @@ type Owner interface {
 	Checkpoint() any
 	// Reserve gives the job the number of another tape, after it has lost its own.
 	Reserve(*library.Tx) (library.Tape, error)
+	// Steps are those that are left after that.
+	Steps() []string
 	// Tapes are those of the job in their order, with the new one.
 	Tapes() []string
 	// Again is called when the folder does not have everything any more. The job has to fill it
@@ -203,7 +210,8 @@ type Work struct {
 
 // OnTape looks at the new tape.
 func (w *Work) OnTape() *worktape.Job {
-	return &worktape.Job{Log: w.Log, Library: w.Library, Catalog: w.Catalog, Run: w.Run, Own: &w.State.Own, Adds: w.Adds}
+	return &worktape.Job{Log: w.Log, Library: w.Library, Catalog: w.Catalog, Run: w.Run, Own: &w.State.Own, Adds: w.Adds,
+		Power: &worktape.Power{Last: w.State.Session, Boot: w.Boot}}
 }
 
 // oldTapeError is one of the old tape, or of the drive that reads it next to the one that writes.
@@ -250,7 +258,7 @@ func (w *Work) Tell(format string, args ...any) error {
 
 // next is the number that the next blank tape gets, or "" if nobody knows it.
 func (w *Work) next() string {
-	if w.State.Cartridge != "" { // the number is used up
+	if c := w.State.CutOff; w.State.Cartridge != "" || c != nil && c.Tape == "" { // the number is used up
 		return ""
 	}
 	return w.State.Tape
@@ -302,6 +310,11 @@ func (w *Work) Explain(ctx context.Context, out job.Outcome, err error) (job.Out
 	}
 	number := w.State.Tape
 	switch {
+	case errors.Is(err, tape.ErrNoEnd) && (w.State.UUID != "" || w.State.Cartridge != ""):
+		if out, err = w.goOnWithoutEnd(ctx, err); err != nil {
+			return w.Explain(ctx, job.Outcome{}, err)
+		}
+		return out, nil
 	case errors.Is(err, tape.ErrDriveGone):
 		w.Run.Detail("The drive was gone. The job goes on when it is back.")
 	case errors.Is(err, tape.ErrNoTape), errors.Is(err, tape.ErrWrongTape), errors.Is(err, tape.ErrNoVolume):
@@ -334,13 +347,7 @@ func (w *Work) giveUp(ctx context.Context, kind problem.Kind, mark func(*library
 	if w.Adds {
 		return w.leaveAlone(kind, why, cause)
 	}
-	bad, cartridge := w.State.Tape, w.State.Cartridge
-	rest := w.Fine + " still in the staging folder. They go on the next blank tape."
-	if w.Joins != nil {
-		rest = w.Joins.Rest
-	} else if w.State.Direct || w.Run.Pair() != nil {
-		rest = w.From + " is fine. The job reads it again, and writes everything on the next blank tape."
-	}
+	bad, cartridge, rest := w.State.Tape, w.State.Cartridge, w.rest()
 	facts := problem.WrittenFacts{}
 	err := w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 		return w.In(ctx, q, func(tx *library.Tx) error {
@@ -380,6 +387,17 @@ func (w *Work) giveUp(ctx context.Context, kind problem.Kind, mark func(*library
 	return job.Stop(p.Message, 0).Opening(p), nil
 }
 
+// rest says what becomes of the files after the job has lost its new tape.
+func (w *Work) rest() string {
+	switch {
+	case w.Joins != nil:
+		return w.Joins.Rest
+	case w.State.Direct || w.Run.Pair() != nil:
+		return w.From + " is fine. The job reads it again, and writes everything on the next blank tape."
+	}
+	return w.Fine + " still in the staging folder. They go on the next blank tape."
+}
+
 // leaveAlone is giveUp for a tape that counted before. What was on it was not touched.
 func (w *Work) leaveAlone(kind problem.Kind, why string, cause error) (job.Outcome, error) {
 	if kind == problem.WriteError && errors.Is(cause, tape.ErrNoSpace) {
@@ -402,6 +420,7 @@ func (w *Work) another(tx *library.Tx) error {
 	next, err := w.Reserve(tx)
 	w.State.Own, w.State.Session, w.State.DescribedFrom, w.State.Direct = worktape.Own{Tape: next.ID}, nil, time.Time{}, false
 	w.State.Named, w.State.Names, w.State.Wrong = w.State.Named && w.Joins == nil, nil, ""
+	w.State.Closed, w.State.Undescribed, w.State.Unsure = false, false, false
 	return err
 }
 
@@ -422,28 +441,41 @@ func (w *Work) Uses(numbers ...string) error {
 
 // Leave lets the job go on with the next blank tape. Nobody ever completes the tape that it leaves,
 // so that one is retired, unless somebody has marked it already. The volume would have two tapes
-// for one copy otherwise.
+// for one copy otherwise. One without an end of data is ejected too.
 func (w *Work) Leave(why string) error {
-	if err := w.Tell("%s, so the job goes on with another tape. What is on %s does not count.", why, w.State.Tape); err != nil {
+	left, unsure := w.State.Own, w.State.Unsure
+	known, err := w.Library.Tape(context.Background(), left.Tape)
+	if err != nil {
+		return StoreError{err}
+	}
+	rest := ""
+	if known.NoEndAt != nil && w.Run.Step() != job.StepRead {
+		rest = " " + w.rest()
+	}
+	if err := w.Tell("%s, so the job goes on with another tape. What is on %s does not count.%s", why, left.Tape, rest); err != nil {
 		return err
 	}
-	left := w.State.Tape
-	err := w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
-		return w.In(ctx, q, func(tx *library.Tx) error {
-			known, err := tx.Tape(left)
-			if err != nil {
+	err = w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+		return w.In(ctx, q, func(tx *library.Tx) (err error) {
+			if known, err = tx.Tape(left.Tape); err != nil {
 				return err
 			}
 			if known.InUse() {
-				if err := tx.Retire(left); err != nil {
+				if err := tx.Retire(left.Tape); err != nil {
 					return err
 				}
 			}
-			return w.another(tx)
+			if known.NoEndAt != nil {
+				w.State.CutOff = &CutOff{Tape: known.ID, Name: known.Name, Cartridge: left.Cartridge, Unsure: unsure}
+			}
+			return errors.Join(forgetUnread(ctx, q, known), w.another(tx))
 		})
 	})
 	if err != nil {
 		return err
+	}
+	if known.NoEndAt != nil {
+		w.putAside(context.Background(), left.Cartridge)
 	}
 	return w.setTapes()
 }
@@ -451,10 +483,13 @@ func (w *Work) Leave(why string) error {
 // Unusable says why a job cannot go on with its new tape, or is "". One that is complete only has to
 // be read once more. It is asked before each step, and while the job waits for the tape, so that
 // nobody has to bring one that is of no use: somebody has marked it as lost or damaged, for example
-// because it is stuck in a broken drive, or another drive has the jobs now.
+// because it is stuck in a broken drive, or another drive has the jobs now, or it has no end of data.
 func (b *Base) Unusable(ctx context.Context, s *State, drive tape.DriveInfo) (string, error) {
 	if s.UUID == "" {
 		return "", nil
+	}
+	if why, err := b.WithoutEnd(ctx, s); why != "" || err != nil {
+		return why, err
 	}
 	known, err := b.Library.Tape(ctx, s.Tape)
 	if err != nil {
@@ -643,13 +678,16 @@ func (w *Work) Open() (whole bool, err error) {
 }
 
 // AfterPowerCut is Resume of the job. Every step finds out by itself where it was. Only after a
-// power cut the user has to know of it.
+// power cut the user has to know of it, but not if the tape has lost its end of data: Step leaves it then.
 func (w *Work) AfterPowerCut(ctx context.Context) (job.Outcome, error) {
 	// A tape that the job leaves needs no repair, so there is nothing to ask.
 	if why, err := w.Unusable(ctx, w.State, w.Drive.Info()); why != "" || err != nil {
 		return w.Explain(ctx, job.Continue(), err)
 	}
 	gone, answered, err := w.OnTape().PowerWasGone(ctx, w.State.Session, w.Boot)
+	if errors.Is(err, tape.ErrNoEnd) {
+		return w.Explain(ctx, job.Continue(), w.noteNoEnd(err))
+	}
 	if answered {
 		err = w.Tell("The end of %s is checked after the power cut.", w.State.Tape)
 	}
@@ -665,7 +703,8 @@ func (w *Work) Close(ctx context.Context, out job.Outcome, err error) (job.Outco
 	if w.Files != nil {
 		err = errors.Join(err, w.Files.Close())
 	}
-	return w.Explain(ctx, out, err)
+	out, err = w.Explain(ctx, out, err)
+	return w.asksInPlaceOf(out), err
 }
 
 // Eject ejects the tape with a UUID if it is in the drive, so that nobody has to ask which tape

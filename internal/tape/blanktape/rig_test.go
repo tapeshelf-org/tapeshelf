@@ -81,13 +81,16 @@ func (g *guard) Status(ctx context.Context) (tape.Status, error) {
 }
 
 func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
-	if mode != tape.ReadOnly {
+	if mode == tape.ReadWrite {
 		g.t.Error("a tape of somebody else is mounted for writing")
 	}
 	g.mu.Lock()
 	err := g.mount
+	if mode == tape.ReadNoEnd {
+		g.answer = nil // from now on, the drive says that there is no end
+	}
 	g.mu.Unlock()
-	if err != nil {
+	if err != nil && (mode != tape.ReadNoEnd || !errors.Is(err, tape.ErrNoEnd)) {
 		return nil, err
 	}
 	return g.Drive.Mount(ctx, mode)
@@ -323,6 +326,13 @@ func (r *rig) ours(id string) (*fake.Tape, library.Tape) {
 	}))
 	r.fill(tp, "game.pkg")
 	return tp, made
+}
+
+// losesEnd cuts the power while another computer has the tape mounted for writing.
+func (r *rig) losesEnd(tp *fake.Tape) *fake.Tape {
+	r.t.Helper()
+	jobtest.LoseEnd(r.t, r.shelf, tp)
+	return tp
 }
 
 // insert puts a tape into the empty drive, or in place of an ejected one.

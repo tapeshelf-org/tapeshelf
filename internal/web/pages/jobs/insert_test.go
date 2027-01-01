@@ -146,8 +146,12 @@ func requests(t *testing.T) map[string]app.TapeRequest {
 		"skipped": waitsFor(t, func(r *app.TapeRequest) {
 			r.Job.HoldsDrive, r.Drive, r.Job.Wait.SnoozedUntil = false, nil, at(22, 30)
 		}),
-		"given-up":          waitsFor(t, asks(ours("T004"), givenUp)),
-		"in-doubt":          waitsFor(t, asks(ours("T004"), inDoubt)),
+		"given-up": waitsFor(t, asks(ours("T004"), givenUp)),
+		"in-doubt": waitsFor(t, asks(ours("T004"), inDoubt)),
+		"erase-no-end": waitsFor(t, asks(ours("T004"), func(q *blanktape.Question) {
+			givenUp(q)
+			q.NoEnd = true
+		})),
 		"another-tapeshelf": waitsFor(t, asks(foreign, another)),
 		"answered": waitsFor(t, func(r *app.TapeRequest) {
 			asks(foreign, asIs)(r)
@@ -231,6 +235,7 @@ func TestInsertStates(t *testing.T) {
 		"skipped":           {"Insert a blank LTO-5 tape", "You will be reminded on Dec 18, 22:30. You have skipped this job", "Remind me in 1 h", 6},
 		"given-up":          {"The tape in the drive has data on it", "", "Skip, run the next job, Remind me in 1 h", 6},
 		"in-doubt":          {"The tape in the drive has data on it", "", "Skip, run the next job, Remind me in 1 h", 6},
+		"erase-no-end":      {"The tape in the drive has data on it", "", "Skip, run the next job, Remind me in 1 h", 6},
 		"another-tapeshelf": {"The tape in the drive has data on it", "", "Skip, run the next job, Remind me in 1 h", 6},
 		"answered":          {"There is nothing to insert now", "Your answer has arrived.", "", 0},
 		"cleaning":          {"Insert a cleaning cartridge", "The job goes on by itself after it.", "Skip, run the next job, Remind me in 1 h", 0},
@@ -458,7 +463,7 @@ func TestErasingNeedsAWord(t *testing.T) {
 		}
 	}
 	for name, r := range requests(t) {
-		asked := name == "foreign" || name == "given-up" || name == "in-doubt" || name == "another-tapeshelf"
+		asked := name == "foreign" || name == "given-up" || name == "in-doubt" || name == "erase-no-end" || name == "another-tapeshelf"
 		if has := strings.Contains(html(t, Request(newRequest(r, golden.Now))), "ERASE\""); has != asked {
 			t.Errorf("%s: the word can be typed: %t", name, has)
 		}

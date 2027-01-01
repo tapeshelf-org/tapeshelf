@@ -203,7 +203,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	defer runUntilReturn(ctx, noEnds.Run)()
 	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
 	blank := blanktape.New(st, tapes, registry)
-	jobs.Register(selftest.Name, selftest.New(registry, blank))
+	jobs.Register(selftest.Name, selftest.New(registry, blank, o.Boot))
 	jobs.Register(cleaning.Name, cleaning.New(registry))
 	files := catalog.New(st)
 	small := cmp.Or(o.Small, &Small{})

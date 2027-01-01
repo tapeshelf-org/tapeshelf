@@ -139,7 +139,7 @@ func (w *Work) BothThere(ctx context.Context, read *checking.State) (out job.Out
 			return out, false, err
 		}
 		if ok = w.State.LeftFormatted(in); !ok {
-			if in, out, err = w.Blank.Find(ctx, w.Run, w.State.Tape); err != nil {
+			if in, out, err = w.Blank.Find(ctx, w.Run, w.next()); err != nil {
 				return out, false, err
 			}
 			ok = in != nil

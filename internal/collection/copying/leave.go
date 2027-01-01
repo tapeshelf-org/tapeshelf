@@ -56,10 +56,12 @@ func (w *work) leaveUnusable(ctx context.Context) error {
 			return err
 		}
 	}
-	if w.c.Closed {
-		return nil // finalize looks whether it can still be read
+	if w.c.Closed { // finalize looks whether it can still be read
+		why, err = w.WithoutEnd(ctx, &w.c.State)
+	} else {
+		why, err = w.k.unusable(ctx, &w.c, info)
 	}
-	if why, err = w.k.unusable(ctx, &w.c, info); err != nil {
+	if err != nil {
 		return relay.OfStore(err)
 	}
 	if why != "" {

@@ -359,11 +359,20 @@ func (k *Mover) Present(r job.Record, tapes []string, two bool) ([]string, error
 
 func (w *work) step(ctx context.Context) (job.Outcome, error) {
 	m := w.c.Move
-	if why, err := w.Unusable(ctx, &w.c.State, w.Drive.Info()); err != nil {
+	why, err := w.WithoutEnd(ctx, &w.c.State)
+	if why == "" && err == nil && !w.c.Closed {
+		why, err = w.Unusable(ctx, &w.c.State, w.Drive.Info())
+	}
+	if err != nil {
 		return job.Outcome{}, relay.OfStore(err)
-	} else if why != "" && !w.c.Closed {
+	}
+	if why != "" {
+		read := m.now().read()
 		if err := w.Leave(why); err != nil {
 			return job.Outcome{}, err
+		}
+		if read && m.Both && !m.Over && !m.now().read() { // the other drive was free already, so the job asks for both again
+			return job.Instead(w.c.moveSteps()...), nil
 		}
 	}
 	if err := w.lackSpared(); err != nil {
@@ -577,7 +586,7 @@ func (w *work) movedTapes() (all []string) {
 func (w *work) reserveMoved(tx *library.Tx) (library.Tape, error) {
 	t := w.c.Move.now()
 	if w.c.UUID != "" {
-		t.Round, w.c.Move.Spared = 0, 0
+		t.Round, t.Done, w.c.Move.Spared = 0, false, 0
 		for i, f := range t.From {
 			t.From[i] = MovedFrom{Tape: f.Tape, Volume: f.Volume, Older: f.Older}
 		}

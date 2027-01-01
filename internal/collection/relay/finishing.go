@@ -214,6 +214,12 @@ func (w *Work) Finalize(ctx context.Context, is func(library.Tape) string) (job.
 			return out, err
 		}
 	}
+	// A power cut in the last unmount can have taken the end of the tape.
+	if why, err := w.WithoutEnd(ctx, w.State); err != nil {
+		return job.Outcome{}, StoreError{err}
+	} else if why != "" {
+		return job.Outcome{}, tape.ErrNoEnd
+	}
 	if !w.State.Undescribed {
 		why, err := w.Unusable(ctx, w.State, w.Drive.Info())
 		if err != nil {

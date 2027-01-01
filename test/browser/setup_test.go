@@ -489,7 +489,7 @@ func setupSiteOf(t *testing.T, hub *remote.Hub) (site string, a *app.App, sim *s
 	must(err)
 	engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
 	tapes := library.New(st, bus, current)
-	engine.Register(selftest.Name, selftest.New(registry, blanktape.New(st, tapes, registry)))
+	engine.Register(selftest.Name, selftest.New(registry, blanktape.New(st, tapes, registry), ""))
 	must(engine.Start(t.Context()))
 	t.Cleanup(engine.Stop)
 	root := t.TempDir()

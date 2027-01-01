@@ -88,6 +88,18 @@ func (t *Tx) Begun(c CopyOf) (*Tape, error) {
 	return new(t.view(row)), nil
 }
 
+// WithoutEnd returns the tape that was a copy until it lost its end of data, and that no other one is made in place
+// of, or "".
+func (t *Tx) WithoutEnd(c CopyOf) (string, error) {
+	if err := t.prepare(); err != nil {
+		return "", err
+	}
+	if row := t.missing(c.find(t), int64(c.Copy)); row != nil && row.NoEndAt != nil {
+		return number(row), nil
+	}
+	return "", nil
+}
+
 // JobOf returns the job that needs a tape and has not ended, or 0.
 func (t *Tx) JobOf(tape string) (int64, error) {
 	err := t.prepare()

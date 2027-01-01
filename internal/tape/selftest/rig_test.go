@@ -163,6 +163,7 @@ type rig struct {
 	drive *guard
 	// watch is what the server gets: the same drive, which notes its operations.
 	watch *jobtest.Drive
+	boot  string // of the computer; a test that cuts the power changes it
 	*server
 }
 
@@ -181,18 +182,24 @@ type server struct {
 func with(t *testing.T, generation tape.Generation, speed float64, f func(*testing.T, *rig)) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
-		r := &rig{t: t, dir: t.TempDir()}
-		var err error
-		r.shelf, err = fake.Open(r.dir)
-		r.must(err)
-		drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: serial, Generation: generation, Speed: speed})
-		r.must(err)
-		r.drive = &guard{Drive: drive, t: t, shelf: r.shelf, made: map[string]string{}, names: map[string]bool{}}
-		r.watch = jobtest.Watch(r.drive)
-		r.start(storetest.New(t))
-		defer func() { r.stop() }()
-		f(t, r)
+		inBubble(t, fake.DriveOptions{Serial: serial, Generation: generation, Speed: speed}, f)
 	})
+}
+
+// inBubble is the body of with, for any drive. The rules of tools/testbudget see a bubble only in a function that
+// calls synctest.Test itself.
+func inBubble(t *testing.T, options fake.DriveOptions, f func(*testing.T, *rig)) {
+	r := &rig{t: t, dir: t.TempDir()}
+	var err error
+	r.shelf, err = fake.Open(r.dir)
+	r.must(err)
+	drive, err := r.shelf.AddDrive(options)
+	r.must(err)
+	r.drive = &guard{Drive: drive, t: t, shelf: r.shelf, made: map[string]string{}, names: map[string]bool{}}
+	r.watch = jobtest.Watch(r.drive)
+	r.start(storetest.New(t))
+	defer func() { r.stop() }()
+	f(t, r)
 }
 
 func (r *rig) must(err error) {
@@ -219,7 +226,7 @@ func (r *rig) start(st *store.Store) {
 	r.must(err)
 	current, err := settings.Open(ctx, cfg, st)
 	r.must(err)
-	engine.Register(Name, New(registry, blanktape.New(st, library.New(st, bus, current), registry)))
+	engine.Register(Name, New(registry, blanktape.New(st, library.New(st, bus, current), registry), r.boot))
 	r.must(engine.Start(ctx))
 	r.server = &server{engine: engine, bus: bus, registry: registry, store: st, stop: func() { engine.Stop(); cancel(); <-done }}
 	r.wait(5 * time.Second)

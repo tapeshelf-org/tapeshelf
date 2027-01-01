@@ -13,7 +13,8 @@
 //
 // Blank means that the drive has proved it; see tape.Unfit. A tape that the user has marked
 // as destroyed or retired is like one of another program, and the question says which one it
-// was. So is a tape of another tapeshelf. Nobody here knows whether somebody counts on that
+// was. So is one of them without an end of data after a power cut: nothing but ERASE can be done with it
+// here, and the question says so. So is a tape of another tapeshelf. Nobody here knows whether somebody counts on that
 // one, so the question says that tapeshelf has written it.
 //
 // # What an answer is worth
@@ -99,6 +100,8 @@ type Question struct {
 	// Again means that somebody has answered the last question, but more would have been lost by
 	// then than it had said.
 	Again bool `json:"again,omitempty"`
+	// NoEnd means that the tape has no end of data; see tape.EndMissing.
+	NoEnd bool `json:"no_end,omitempty"`
 }
 
 // Found says what LTFS finds on a tape.
@@ -287,6 +290,7 @@ func (f *Finder) ask(ctx context.Context, run *job.Run, in *tape.Tape, known lib
 	info := drive.Info()
 	q := Question{Cartridge: in.Cartridge, Content: in.Content.String(), UUID: in.Volume.UUID, Name: in.KnownAs(), Generation: in.Generation, Again: again}
 	if t := known.Tape; t != nil {
+		q.NoEnd = t.NoEndAt != nil && t.UUID == in.Volume.UUID
 		q.Known = &Known{
 			Tape: t.ID, Condition: t.Condition, OnlyFiles: known.Nowhere.Files, OnlyBytes: known.Nowhere.Bytes,
 			NotSeenFiles: known.NotSeen.Files, NotSeenBytes: known.NotSeen.Bytes, Unknown: known.Unknown,
@@ -306,7 +310,7 @@ func (f *Finder) ask(ctx context.Context, run *job.Run, in *tape.Tape, known lib
 	if now == nil || stay == "" || !q.about(now) {
 		return job.Outcome{}, tape.ErrWrongTape
 	}
-	q.Stay = stay
+	q.Stay, q.NoEnd = stay, q.NoEnd || now.End == tape.EndMissing
 
 	run.Detail(fmt.Sprintf("%s Type %s to erase it and use it, or insert a blank %s tape instead.", q.Text(), Word, info.Generation.Printed()))
 	question := problem.New{Kind: Erase, Drive: info.Serial, Message: q.Text(), Facts: q}
@@ -326,6 +330,9 @@ func (q *Question) Text() string {
 	case q.Archive != nil:
 		is = "It is not in this catalog, but tapeshelf has written it."
 	}
+	if q.NoEnd {
+		is += " " + NoEnd
+	}
 	if q.Again {
 		is += " " + MoreLost
 	}
@@ -335,13 +342,23 @@ func (q *Question) Text() string {
 // MoreLost says why the job asks again; see Question.Again.
 const MoreLost = "More may be lost with it now than the last question said, so nothing was erased."
 
+// NoEnd is a sentence about a tape that has lost its end of data; see Question.NoEnd.
+const NoEnd = "It has no end of data after a power cut, so all that can be done with it here is to erase it."
+
 // maxFolders is how many folders the question names.
 const maxFolders = 8
 
 // look reads what is on a volume. It never writes: a mount for writing would repair the
 // volume of somebody else.
 func (q *Question) look(ctx context.Context, drive tape.Drive) (err error) {
-	v, err := drive.Mount(ctx, tape.ReadOnly)
+	mode := tape.ReadOnly
+	if q.NoEnd {
+		mode = tape.ReadNoEnd
+	}
+	v, err := drive.Mount(ctx, mode)
+	if errors.Is(err, tape.ErrNoEnd) { // LTFS has found it out just now
+		v, err = drive.Mount(ctx, tape.ReadNoEnd)
+	}
 	if err != nil {
 		return interrupted(ctx, err)
 	}

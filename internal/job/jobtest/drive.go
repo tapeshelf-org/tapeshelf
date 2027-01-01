@@ -6,9 +6,11 @@ import (
 	"io"
 	"slices"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
 // Drive passes everything on to another drive and notes what the job does with it,
@@ -31,10 +33,34 @@ type Drive struct {
 	held, released chan struct{}
 	ending         int
 	wrong          int
+	// spared is the tape of Spare, and sparer the test.
+	spared *fake.Tape
+	sparer testing.TB
 }
 
 // Watch returns a drive for the job. Give it to the registry instead of d.
 func Watch(d tape.Drive) *Drive { return &Drive{Drive: d} }
+
+// Spare fails the test from now on if somebody writes to this tape: mounts it for writing, formats or erases
+// it, or writes to its chip.
+func (d *Drive) Spare(t testing.TB, tp *fake.Tape) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.sparer, d.spared = t, tp
+}
+
+// changes is called before something writes to the tape in the drive.
+func (d *Drive) changes(how string) {
+	d.mu.Lock()
+	t, tp := d.sparer, d.spared
+	d.mu.Unlock()
+	if tp == nil {
+		return
+	}
+	if is := tp.State(); is.Drive == d.Info().Serial && !is.Ejected {
+		t.Errorf("there is a call to %s a tape that has to be spared", how)
+	}
+}
 
 // ReadWrong implements what drives.ReadWrong calls.
 func (d *Drive) ReadWrong() {
@@ -122,19 +148,25 @@ func (d *Drive) Load(ctx context.Context) error {
 }
 
 func (d *Drive) Format(ctx context.Context, opts tape.FormatOptions) error {
+	d.changes("format")
 	return d.operation("format", func() error { return d.Drive.Format(ctx, opts) })
 }
 
 func (d *Drive) Erase(ctx context.Context, cartridge string) error {
+	d.changes("erase")
 	return d.operation("erase", func() error { return d.Drive.Erase(ctx, cartridge) })
 }
 
 // WriteChip implements tape.ChipWriter.
 func (d *Drive) WriteChip(ctx context.Context, cartridge, text string) error {
+	d.changes("write to the chip of")
 	return d.operation("chip", func() error { return tape.WriteChip(ctx, d.Drive, cartridge, text) })
 }
 
 func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
+	if mode == tape.ReadWrite {
+		d.changes("mount for writing")
+	}
 	var v tape.Volume
 	err := d.operation("mount", func() (err error) {
 		v, err = d.Drive.Mount(ctx, mode)

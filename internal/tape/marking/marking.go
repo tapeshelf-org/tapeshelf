@@ -16,11 +16,13 @@
 // the file is new, gets its data under another name first, and needs some thousand bytes after the end
 // of the data. A tape for which that could be too much gets only the text in the chip, which is not on
 // the tape: one that is write-protected, that the drive can only read, that has had errors, that is full,
-// or that was not unmounted properly some time before. What could not be written is recorded, and tried
+// or that was not unmounted properly some time before. A tape without an end of data gets neither of them,
+// because nothing may write to it. What could not be written is recorded, and tried
 // again when the tape is inserted the next time.
 //
 // After a power cut in the middle, the volume needs the same repair as after any other one. The record
-// says that the tape was going to be written, so this package does it as soon as the tape is there. An
+// says that the tape was going to be written, so this package does it as soon as the tape is there, but not
+// if the tape has lost its end of data, or if the drive cannot say whether it has. An
 // attempt that was interrupted before that is no reason for a repair: the next one looks at the tape
 // first, like the first one.
 package marking
@@ -209,11 +211,21 @@ func write(ctx context.Context, log *slog.Logger, drive tape.Drive, of library.T
 	if in.Volume.UUID != of.UUID {
 		return nil, tape.ErrWrongTape
 	}
+	none := []string{library.MarkChip, library.MarkFile}
+	if why, err := untouchable(ctx, drive, in, of, again); why != "" || err != nil {
+		if err == nil {
+			log.InfoContext(ctx, "an old tape gets no note", "because", why)
+		}
+		return none, err
+	}
 	if why := spare(drive.Info(), in, of); why != "" {
 		log.InfoContext(ctx, "an old tape gets no file with a note", "because", why)
 		missing = append(missing, library.MarkFile)
 	} else if err := writeFile(ctx, drive, of, again, begins, []byte(Text(of))); interrupted(ctx, err) {
 		return nil, err
+	} else if errors.Is(err, tape.ErrNoEnd) { // LTFS has found it out, and the watcher of internal/tape/noend records it
+		log.WarnContext(ctx, "an old tape gets no note", "err", err)
+		return none, nil
 	} else if err != nil {
 		log.WarnContext(ctx, "the file with the note is not on the old tape", "err", err)
 		missing = append(missing, library.MarkFile)
@@ -225,6 +237,27 @@ func write(ctx context.Context, log *slog.Logger, drive tape.Drive, of library.T
 		missing = append([]string{library.MarkChip}, missing...)
 	}
 	return missing, nil
+}
+
+// untouchable returns why nothing is written to the tape, not even to its chip, or "". again is as in write:
+// then the tape was mounted for writing before, and if the drive cannot say whether it still has its end of data,
+// a repair could make it worse. The note is not worth that.
+func untouchable(ctx context.Context, drive tape.Drive, in *tape.Tape, of library.Tape, again bool) (string, error) {
+	switch {
+	case in.End == tape.EndMissing || of.NoEndAt != nil:
+		return "it has no end of data", nil
+	case !again || in.End != tape.EndUnknown:
+		return "", nil
+	}
+	switch err := with(ctx, drive, tape.ReadOnly, of, func(tape.Volume) error { return nil }); {
+	case errors.Is(err, tape.ErrNeedsRepair):
+		return "the last try was interrupted, and the drive cannot say whether the tape still has its end of data", nil
+	case errors.Is(err, tape.ErrNoEnd):
+		return "it has no end of data", nil
+	case interrupted(ctx, err):
+		return "", err
+	}
+	return "", nil // whatever else is wrong, the attempt finds it out
 }
 
 // spare returns why nothing is written to the tape itself, or "".
@@ -289,7 +322,7 @@ func writeFile(ctx context.Context, drive tape.Drive, of library.Tape, again boo
 		}
 		return errors.Join(v.Rename(unfinished, File), v.Sync())
 	})
-	if err == nil || interrupted(ctx, err) {
+	if err == nil || interrupted(ctx, err) || errors.Is(err, tape.ErrNoEnd) {
 		return err
 	}
 	// Nothing that was there is lost, but maybe the volume cannot be read as it is now. Another mount

@@ -132,7 +132,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 			for _, j := range unfinished {
 				switch {
 				case j.ID == p.Job:
-				case j.Kind == Name && slices.Contains(j.Tapes[1:], p.To) && p.GoesOn:
+				case j.Kind == Name && (p.GoesOn && slices.Contains(j.Tapes[1:], p.To) || p.cutOff != "" && slices.Contains(j.Tapes[1:], p.cutOff)):
 					return beingMade(p, j.ID)
 				case relay.HasFiles(j):
 					// It has files in the staging folder, and they are gone before this job begins.
@@ -267,8 +267,15 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	if err != nil {
 		return job.Outcome{}, err
 	}
+	over := w.c.Over
 	if err := w.leaveUnusable(ctx); err != nil {
 		return w.Explain(ctx, job.Outcome{}, err)
+	}
+	if over && !w.c.taken() { // the new tape is gone, and the other drive was free already, so the job asks for both again
+		if err := w.sayNext(ctx); err != nil {
+			return w.Explain(ctx, job.Outcome{}, relay.OfStore(err))
+		}
+		return job.Instead(w.c.steps()...), nil
 	}
 	if err := w.name(); err != nil {
 		return w.Explain(ctx, job.Outcome{}, err)
@@ -406,6 +413,9 @@ func (w *work) Reserve(tx *library.Tx) (library.Tape, error) {
 	}
 	return tx.Reserve(w.Run.ID, library.Target{Collection: from.Collection, Volume: from.Volume, Copy: w.r.Copy, Place: w.r.Place})
 }
+
+// Steps implements relay.Owner.
+func (w *work) Steps() []string { return w.c.steps() }
 
 func (w *work) format(ctx context.Context) (job.Outcome, error) {
 	from, err := w.Library.Tape(ctx, w.r.Tape)

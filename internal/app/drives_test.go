@@ -109,7 +109,7 @@ func TestTestDrive(t *testing.T) {
 		must(err)
 		current, err := settings.Open(ctx, cfg, st)
 		must(err)
-		engine.Register(selftest.Name, selftest.New(registry, blanktape.New(st, library.New(st, bus, current), registry)))
+		engine.Register(selftest.Name, selftest.New(registry, blanktape.New(st, library.New(st, bus, current), registry), ""))
 		must(engine.Start(ctx))
 		defer engine.Stop()
 		a := New(log, st, registry, engine, Versions{})
