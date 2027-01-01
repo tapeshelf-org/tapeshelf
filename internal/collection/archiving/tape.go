@@ -16,8 +16,12 @@ import (
 
 // onTape is the job as the package worktape needs it.
 func (w *work) onTape() *worktape.Job {
-	return &worktape.Job{Log: w.Log, Library: w.Library, Catalog: w.Catalog, Run: w.run, Own: &w.c.Own, Fills: w.fills,
+	j := &worktape.Job{Log: w.Log, Library: w.Library, Catalog: w.Catalog, Run: w.run, Own: &w.c.Own, Fills: w.fills,
 		Power: &worktape.Power{Last: w.c.Session, Boot: w.Boot}}
+	if !w.c.New {
+		j.Only = &worktape.Only{StorageDir: w.StorageDir, Chain: w.p.snapshot}
+	}
+	return j
 }
 
 // becomes is the number that the next blank tape gets, or "" if nobody knows it.

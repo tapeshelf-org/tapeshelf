@@ -204,13 +204,16 @@ type Work struct {
 	Used int64
 	// Adds means that the tape is not new: it is full, and gets what it still lacks.
 	Adds bool
+	// Only is set together with Adds: the job asks before it adds to a tape with files that exist nowhere else; see
+	// worktape.Job.
+	Only *worktape.Only
 	// Joins is set if the tape gets the files of several old ones, one after the other.
 	Joins *Joining
 }
 
 // OnTape looks at the new tape.
 func (w *Work) OnTape() *worktape.Job {
-	return &worktape.Job{Log: w.Log, Library: w.Library, Catalog: w.Catalog, Run: w.Run, Own: &w.State.Own, Adds: w.Adds,
+	return &worktape.Job{Log: w.Log, Library: w.Library, Catalog: w.Catalog, Run: w.Run, Own: &w.State.Own, Adds: w.Adds, Only: w.Only,
 		Power: &worktape.Power{Last: w.State.Session, Boot: w.Boot}}
 }
 

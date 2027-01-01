@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of January 1, 2027: 1656 decisions; 1622 with a test, 9 with an issue, 25 not testable here.
+As of January 1, 2027: 1658 decisions; 1632 with a test, 1 with an issue, 25 not testable here.
 
 ## Who it is for
 
@@ -688,12 +688,14 @@ As of January 1, 2027: 1656 decisions; 1622 with a test, 9 with an issue, 25 not
 
 | Decision | Proved by |
 | --- | --- |
-| A write job on an open volume, a snapshot and its second copy on a tape of their chain, and a later addition to a rebuilt tape ask before they mount a tape with files that exist nowhere else; a job never asks about a tape that it has formatted itself. | tapeshelf-dti.11 |
-| The job stops and does not keep its drive, also one that has begun by itself. | tapeshelf-dti.11 |
-| "Nowhere else" is the third group of a lost tape, with older versions and old snapshots, and every doubt counts as "only here". | tapeshelf-dti.11 |
-| The question has the number and the size of these files, what a power cut would do, and what each answer costs, also that a chain ends. | tapeshelf-dti.11 |
-| "Add to this tape" is kept with the tape, and no job asks about it again (owner, 2027-01-01). | tapeshelf-dti.11 |
-| "Use a blank tape" closes the tape and goes on with the next volume, and for snapshots with a full copy; a cancel changes nothing. | tapeshelf-dti.11 |
+| A write job on an open volume, a snapshot and its second copy on a tape of their chain, and a later addition to a rebuilt tape ask before they mount a tape with files that exist nowhere else; a job never asks about a tape that it has formatted itself. | `internal/library/worktape` `TestAsksOnceForEachTape`; `internal/collection/archiving` `TestTheOnlyCopyIsAddedTo`, `TestTheChainIsTheOnlyCopy`, `TestTheSecondChainIsTheOnlyCopy`; `internal/collection/rebuilding` `TestAddsToTheOnlyCopy` |
+| The job stops and does not keep its drive, also one that has begun by itself. | `internal/collection/archiving` `TestTheOnlyCopyIsAddedTo` |
+| "Nowhere else" is the third group of a lost tape, with older versions and old snapshots, and every doubt counts as "only here". | `internal/catalog` `TestOnlyOn`, `TestOnlyOnWithDoubts`, `TestElsewhereOfPacksAndParts`; `internal/scan` `TestDoubts`; `internal/library/worktape` `TestAsksWhenInDoubt`, `TestAsksNobodyIfAnotherTapeHasTheFiles` |
+| The question has the number and the size of these files, what a power cut would do, and what each answer costs, also that a chain ends. | `internal/web/pages/jobs` `TestTheOnlyCopy` |
+| "Add to this tape" is kept with the tape, and no job asks about it again (owner, 2027-01-01). | `internal/library` `TestAgreeToAdd`; `internal/library/worktape` `TestAsksOnceForEachTape`; `internal/collection/archiving` `TestTheOnlyCopyIsAddedTo` |
+| "Use a blank tape" closes the tape and goes on with the next volume, and for snapshots with a full copy; a cancel changes nothing. | `internal/collection/archiving` `TestABlankTapeInPlaceOfTheOnlyCopy`, `TestABlankTapeInPlaceOfTheChain`, `TestTheQuestionAboutTheOnlyCopyIsCancelled` |
+| A job asks without its tape in the drive, and does not ask in the middle once it has begun to add. | `internal/library/worktape` `TestAsksOnlyBeforeItBegins`; `internal/collection/rebuilding` `TestAddsToTheOnlyCopy` |
+| The job that adds what a rebuilt tape has lacked offers no blank tape; who does not want it cancels the job. | `internal/collection/rebuilding` `TestAddsToTheOnlyCopy`; `internal/problem` `TestTheOnlyCopyOnAFullTape`; `internal/web/pages/jobs` `TestTheOnlyCopy` |
 
 ### Which tape a job takes
 
@@ -777,7 +779,7 @@ As of January 1, 2027: 1656 decisions; 1622 with a test, 9 with an issue, 25 not
 | A power cut stops the job without its drive; Continue, or Later until somebody resumes it. | `test/e2e` `TestPowerCutQuestion` |
 | A tape without an end of data has a card that takes no answer, with the files that the NAS, another tape or only this one has; it ends when nothing is only there, or when the tape is retired, replaced or destroyed. | `internal/library` `TestProblemOfATapeWithoutAnEnd`; `internal/web/pages/jobs` `TestTapeWithoutAnEnd`; `internal/problem` `TestEveryKindTakesItsAnswersOnly` |
 | The numbers of that card follow each scan and each job, there is a new card if something is only on the tape again, and Overview has it too. | `internal/tape/noend` `TestTheProblemFollowsTheScans`; `internal/library` `TestProblemOfATapeWithoutAnEnd`; `internal/web/pages/overview` `TestATapeWithoutAnEnd` |
-| A tape with files that exist nowhere else stops the job before the mount; Add to this tape, or Use a blank tape. | tapeshelf-dti.11 |
+| A tape with files that exist nowhere else stops the job before the mount; Add to this tape, or Use a blank tape. | `internal/collection/archiving` `TestTheOnlyCopyIsAddedTo`, `TestABlankTapeInPlaceOfTheOnlyCopy`; `internal/web/pages/jobs` `TestTheOnlyCopy`; `internal/problem` `TestEveryKindTakesItsAnswersOnly` |
 | A failed check closes the tape as suspect; Rebuild or Check again. | `internal/library` `TestResultsOfChecks`; `internal/library/checking` `TestUnreadableFiles` |
 | A drive that asks for cleaning: the job goes on, and the problem ends when the drive stops asking. | `test/e2e` `TestDirtyDriveIsAProblem` |
 | An answer counts once and only while the problem is open; a second answer changes nothing. | `internal/job` `TestAnAnswerCountsOnce`; `internal/api` `TestEveryKindTakesItsActionsOnly` |
@@ -1995,7 +1997,7 @@ As of January 1, 2027: 1656 decisions; 1622 with a test, 9 with an issue, 25 not
 | Write-protected, read-only, erroneous, nearly full or badly ejected tapes get only the chip; the API says what is missing. | `internal/tape/marking` `TestMarkOfAProtectedTape`, `TestMarkOfABadTape`, `TestMarkOfAFullTape`, `TestMarkWithoutTheChip` |
 | A failed write is rolled back at once, after a power cut when the tape is back; files are not affected. | `internal/tape/marking` `TestMarkOfATapeThatCannotBeWritten`, `TestPowerCutWhileMarking` |
 | A tape without an end of data gets no note, neither the file nor the chip. | `internal/tape/marking` `TestNoNoteOnATapeWithoutAnEnd`, `TestThePowerCutWhileMarkingTakesTheEnd` |
-| A tape with files that exist nowhere else gets only the chip, unless the owner has agreed to add to it. | tapeshelf-dti.11 |
+| A tape with files that exist nowhere else gets only the chip, unless the owner has agreed to add to it. | `internal/tape/marking` `TestMarkOfTheOnlyCopy` |
 | When the tape becomes something else, the note is written again. | `internal/tape/marking` `TestMark` (kept) |
 
 ## Deliberately not in v1

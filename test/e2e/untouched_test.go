@@ -295,6 +295,7 @@ func TestSnapshotsLeaveTheNASAsItWas(t *testing.T) {
 		before.Retake(t, s.nas.root, "docs/dokumenty/nowy.txt", "docs/app/src/empty.go", "docs/app/src/a/x/module00.go")
 		s.drive.PowerOffAtSync(1, fake.AfterIndex)
 		id := s.snapshot(docs)
+		s.addsToOnlyCopy(id, "T001") // the files that were changed and deleted
 		s.awaitPowerCut()
 		s.finish(id, []*fake.Tape{tp})
 		// The third one is cancelled while it writes.

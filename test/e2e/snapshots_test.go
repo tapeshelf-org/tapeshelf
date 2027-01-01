@@ -128,6 +128,7 @@ func TestSnapshotsOfAFolder(t *testing.T) {
 		want = append(want, s.nas.content("docs"))
 		s.drive.PowerOffAtSync(1, fake.AfterIndex)
 		id := s.snapshot(docs)
+		s.addsToOnlyCopy(id, "T001") // the files that were changed and deleted
 		s.awaitPowerCut()
 		s.wantSnapshots(tp, want[0])
 		s.finish(id, []*fake.Tape{tp})
@@ -307,9 +308,11 @@ func TestSnapshotsOnAChainOfTwoTapes(t *testing.T) {
 			return s.snapshot(docs)
 		}
 		s.wait(take("docs/log", 1000), "done")
-		s.wait(take("docs/log", 2000), "done")
+		id := take("docs/log", 2000)
+		s.addsToOnlyCopy(id, "T001") // the first version of docs/log
+		s.wait(id, "done")
 
-		id := take("docs/c.img", 2_500_000)
+		id = take("docs/c.img", 2_500_000)
 		s.waitFor(id, "blank_tape", "")
 		if taken := get[[]api.Snapshot](s, "/api/v1/collections/"+docs+"/snapshots"); len(taken) != 2 {
 			t.Errorf("before the second tape, there are %+v", taken)
@@ -364,6 +367,7 @@ func TestSnapshotsOfEverything(t *testing.T) {
 		if j := send[api.Job](s, http.MethodPost, "/api/v1/collections/"+docs+"/snapshot", nil); j.ID != next.ID {
 			t.Errorf("“Snapshot now” is job %d, not the scheduled job %d", j.ID, next.ID)
 		}
+		s.addsToOnlyCopy(next.ID, "T001") // the file that was deleted
 		s.wait(next.ID, "done")
 		if again := s.scheduled(docs); again.ID == next.ID {
 			t.Errorf("after the second snapshot, the next one is %+v", again)

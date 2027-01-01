@@ -47,6 +47,18 @@ func (q *Queries) CountNowhereBut(ctx context.Context, arg CountNowhereButParams
 	return count, err
 }
 
+const getCollectionOfTape = `-- name: GetCollectionOfTape :one
+SELECT v.collection_id FROM tapes t JOIN volumes v ON v.id = t.volume_id WHERE t.id = ?
+`
+
+// The tape can have been made without a collection, and then there is no row.
+func (q *Queries) GetCollectionOfTape(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getCollectionOfTape, id)
+	var collection_id int64
+	err := row.Scan(&collection_id)
+	return collection_id, err
+}
+
 const listNowhereElse = `-- name: ListNowhereElse :many
 SELECT m.file_id, c.size AS length, m.content_id
 FROM tape_files t JOIN pack_members m ON m.pack_id = t.pack_id JOIN files o ON o.id = m.file_id JOIN contents c ON c.id = m.content_id
@@ -310,6 +322,87 @@ func (q *Queries) SumOnTape(ctx context.Context, tape int64) (SumOnTapeRow, erro
 		&i.UnreadFiles,
 		&i.UnreadBytes,
 	)
+	return i, err
+}
+
+const sumOnlyOn = `-- name: SumOnlyOn :one
+WITH RECURSIVE unsure (id) AS (
+    SELECT CAST(one.value AS INTEGER) FROM json_each(CAST(?3 AS TEXT)) one
+    UNION
+    SELECT d.id FROM unsure CROSS JOIN dirs d ON d.parent_id = unsure.id
+    WHERE d.id NOT IN (SELECT one.value FROM json_each(CAST(?4 AS TEXT)) one)
+)
+SELECT count(*) AS files, CAST(coalesce(sum(length), 0) AS INTEGER) AS bytes, CAST(coalesce(sum(elsewhere), 0) AS INTEGER) AS elsewhere
+FROM (
+    SELECT c.size AS length,
+        EXISTS (SELECT 1 FROM files f WHERE f.content_id = m.content_id AND f.nas = 0)
+        OR EXISTS (SELECT 1 FROM pack_members v JOIN tape_files u ON u.pack_id = v.pack_id
+            WHERE v.content_id = m.content_id AND u.tape_id <> t.tape_id AND u.readable = 1)
+        OR EXISTS (SELECT 1 FROM tape_files u
+            WHERE u.content_id = m.content_id AND u.tape_id <> t.tape_id AND u.readable = 1 AND u.part_offset = 0 AND u.size = c.size) AS elsewhere
+    FROM tape_files t JOIN tapes p ON p.id = t.tape_id JOIN pack_members m ON m.pack_id = t.pack_id JOIN files o ON o.id = m.file_id JOIN contents c ON c.id = m.content_id
+    WHERE t.tape_id = ?1 AND iif(p.condition = 'ok', t.readable = 1, t.verified_at IS NOT NULL)
+        AND (o.nas <> 0 OR o.content_id IS NOT m.content_id OR o.dir_id IN (SELECT id FROM unsure) OR o.id IN (SELECT one.value FROM json_each(CAST(?2 AS TEXT)) one))
+        AND NOT EXISTS (SELECT 1 FROM files f WHERE f.content_id = m.content_id AND f.nas = 0
+            AND f.dir_id NOT IN (SELECT id FROM unsure) AND f.id NOT IN (SELECT one.value FROM json_each(CAST(?2 AS TEXT)) one))
+        AND NOT EXISTS (SELECT 1 FROM tape_files u WHERE u.pack_id = m.pack_id AND u.tape_id <> t.tape_id AND u.readable = 1
+            AND u.tape_id NOT IN (SELECT s.id FROM tapes s WHERE s.suspect_at IS NOT NULL))
+        AND NOT EXISTS (SELECT 1 FROM pack_members v JOIN tape_files u ON u.pack_id = v.pack_id
+            WHERE v.content_id = m.content_id AND u.tape_id <> t.tape_id AND u.readable = 1
+            AND u.tape_id NOT IN (SELECT s.id FROM tapes s WHERE s.suspect_at IS NOT NULL))
+        AND NOT EXISTS (SELECT 1 FROM tape_files u
+            WHERE u.content_id = m.content_id AND u.tape_id <> t.tape_id AND u.readable = 1 AND u.part_offset = 0 AND u.size = c.size
+            AND u.tape_id NOT IN (SELECT s.id FROM tapes s WHERE s.suspect_at IS NOT NULL))
+    UNION ALL
+    SELECT t.size,
+        EXISTS (SELECT 1 FROM files f WHERE f.content_id = t.content_id AND f.nas = 0)
+        OR EXISTS (SELECT 1 FROM tape_files u
+            WHERE u.content_id = t.content_id AND u.tape_id <> t.tape_id AND u.readable = 1
+            AND u.part_offset <= t.part_offset AND u.part_offset + u.size >= t.part_offset + t.size)
+        OR EXISTS (SELECT 1 FROM pack_members v JOIN tape_files u ON u.pack_id = v.pack_id
+            WHERE v.content_id = t.content_id AND u.tape_id <> t.tape_id AND u.readable = 1)
+    FROM tape_files t JOIN tapes p ON p.id = t.tape_id JOIN files o ON o.id = t.file_id
+    WHERE t.tape_id = ?1 AND t.content_id IS NOT NULL AND iif(p.condition = 'ok', t.readable = 1, t.verified_at IS NOT NULL)
+        AND (o.nas <> 0 OR o.content_id IS NOT t.content_id OR o.dir_id IN (SELECT id FROM unsure) OR o.id IN (SELECT one.value FROM json_each(CAST(?2 AS TEXT)) one))
+        AND NOT EXISTS (SELECT 1 FROM files f WHERE f.content_id = t.content_id AND f.nas = 0
+            AND f.dir_id NOT IN (SELECT id FROM unsure) AND f.id NOT IN (SELECT one.value FROM json_each(CAST(?2 AS TEXT)) one))
+        AND NOT EXISTS (SELECT 1 FROM tape_files u
+            WHERE u.content_id = t.content_id AND u.tape_id <> t.tape_id AND u.readable = 1
+            AND u.part_offset <= t.part_offset AND u.part_offset + u.size >= t.part_offset + t.size
+            AND u.tape_id NOT IN (SELECT s.id FROM tapes s WHERE s.suspect_at IS NOT NULL))
+        AND NOT EXISTS (SELECT 1 FROM pack_members v JOIN tape_files u ON u.pack_id = v.pack_id
+            WHERE v.content_id = t.content_id AND u.tape_id <> t.tape_id AND u.readable = 1
+            AND u.tape_id NOT IN (SELECT s.id FROM tapes s WHERE s.suspect_at IS NOT NULL))
+)
+`
+
+type SumOnlyOnParams struct {
+	Tape        int64
+	UnsureFiles string
+	Unsure      string
+	Seen        string
+}
+
+type SumOnlyOnRow struct {
+	Files     int64
+	Bytes     int64
+	Elsewhere int64
+}
+
+// The files that count on a tape and exist nowhere else for certain. That is ListNowhereElse, and every doubt counts
+// as "nowhere else": a file that the NAS has only in a folder of unsure or as one of unsure_files, and one that is
+// only on another tape which must be checked itself. elsewhere is how many of them are here only because of such a
+// doubt. unsure and seen are JSON lists of directories as unseen and seen in SumNotSeen. On a tape that does not count
+// any more, every file that was read back is a file that counts.
+func (q *Queries) SumOnlyOn(ctx context.Context, arg SumOnlyOnParams) (SumOnlyOnRow, error) {
+	row := q.db.QueryRowContext(ctx, sumOnlyOn,
+		arg.Tape,
+		arg.UnsureFiles,
+		arg.Unsure,
+		arg.Seen,
+	)
+	var i SumOnlyOnRow
+	err := row.Scan(&i.Files, &i.Bytes, &i.Elsewhere)
 	return i, err
 }
 

@@ -359,6 +359,7 @@ func Scan(t testing.TB, c *catalog.Catalog, b catalog.Batch) {
 	must(t, err)
 	_, err = c.RecordScan(t.Context(), b)
 	must(t, err)
+	must(t, c.FinishScan(t.Context(), b.Scan, time.Now(), nil))
 }
 
 // Found is a file with this content for Scan. Its item is the folder.

@@ -31,6 +31,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
+	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/schedule"
 	"github.com/tapeshelf-org/tapeshelf/internal/settings"
@@ -400,6 +401,15 @@ func (r *rig) until(id int64, state job.State) string {
 		if j.State == state {
 			r.wait(time.Second) // and now the instance can start again
 			return told
+		}
+		if j.State == job.Stopped && j.Problem != nil {
+			p, err := problem.Get(r.Context(), r.store.Read(), *j.Problem)
+			r.must(err)
+			if p.Kind == problem.OnlyCopy { // about older versions and old snapshots, which the NAS does not have
+				_, err = r.engine.Answer(r.Context(), p.ID, problem.Continue, nil)
+				r.must(err)
+				continue
+			}
 		}
 		if j.State.Finished() || j.State == job.Stopped {
 			r.Fatalf("job %d does not become %s: %s", id, state, told)

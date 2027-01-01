@@ -109,6 +109,12 @@ func TestSnapshots(t *testing.T) {
 	}
 	_, err = n.app.TakeSnapshot(access.With(t.Context(), accesstest.Owner), "docs")
 	must(err)
+	// Only T001 has the deleted file now, so the job asks before it adds to the tape.
+	asks, add := openSized(t, url+routes.Problems(), 390, 844), `document.querySelector('[id^="jobs-problems:"][id$=":continue"]')`
+	asks.waitUntil("the job asks", shows("#jobs-problems", copy.ProblemOnlyCopy("T001", true))+" && "+add+" !== null")
+	asks.run(add + `.focus()`)
+	asks.press(kb.Enter)
+	asks.waitUntil("the answer is taken", add+" === null")
 	p.waitUntil("the second snapshot is there", rows("2")+" && "+free+` && document.querySelectorAll("#snapshots-as-of option").length === 2`)
 	older := first.Taken[0].TakenAt.UTC().Format(time.RFC3339)
 	if got := value[string](p, `[document.activeElement.id, document.querySelector("#snapshots-as-of").value, document.querySelector("#snapshots-plan h2").textContent === window.planned].join()`); got != "snapshots-as-of,"+older+",true" {

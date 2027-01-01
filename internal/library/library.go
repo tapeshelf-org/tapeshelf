@@ -110,6 +110,9 @@ type Tape struct {
 	// NoEndAt is since when it is known that the tape has no end of data, as after a power cut while it was
 	// written, or nil. Such a tape never counts again, and nothing is written to it; see noend.go.
 	NoEndAt *time.Time
+	// AddingAgreedAt is since when the owner has agreed that jobs add to the tape although it has files that exist
+	// nowhere else, or nil. Nobody is asked about it again. See Tx.AgreeToAdd.
+	AddingAgreedAt *time.Time
 	// Leaving means that somebody has chosen that the tape gets nothing new any more, although it is
 	// open. It is closed when the next volume begins. See Tx.Leave.
 	Leaving bool
@@ -783,9 +786,9 @@ func (t *Tx) view(row *gen.Tape) Tape {
 		OwnBytes:  row.OwnBytes,
 		WrittenAt: moment(row.WrittenAt), CheckedAt: moment(row.CheckedAt), NextCheckAt: t.nextCheck(row), InPlaceAt: moment(row.InPlaceAt),
 		CheckFailedAt: t.checkFailed(row),
-		NoEndAt:       moment(row.NoEndAt),
-		Missing:       t.lacks[row.ID],
-		Note:          row.Note, Version: row.Version,
+		NoEndAt:       moment(row.NoEndAt), AddingAgreedAt: moment(row.AddingAgreedAt),
+		Missing: t.lacks[row.ID],
+		Note:    row.Note, Version: row.Version,
 	}
 	result.LabelPrinted = t.Printed(result.ID, label.Cartridge)
 	if trip := t.travelling(row); trip != nil {

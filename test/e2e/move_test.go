@@ -289,6 +289,7 @@ func (s *scenario) replaced(games string, moved int64, old []*fake.Tape, made *f
 	if j := s.job(id); !strings.HasSuffix(j.Title, "→ Vol. 1–3") {
 		s.t.Errorf("the job is %q", j.Title)
 	}
+	s.addsToOnlyCopy(id, "T004") // the old tape that has the file too was kept, and its check is due
 	s.wait(id, "done")
 
 	// The file that only the first old tape had comes from the new one.

@@ -176,6 +176,13 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 		vm.Title, vm.Meta = copy.ProblemTapeTooSmall(p.Tape), copy.JobMeta(number, cmp.Or(p.Volume, p.CollectionName))
 		vm.Text = []string{p.Message}
 		answer(ui.BtnPrimary, copy.ProblemBlankTape, problem.UseBlankTape)
+	case app.ProblemOnlyCopy:
+		newOnlyCopy(&vm, p, number)
+		answer(ui.BtnPrimary, copy.ProblemOnlyCopyAdd, problem.Continue)
+		answer(ui.BtnOutline, copy.ProblemOnlyCopyBlank, problem.UseBlankTape)
+		if p.OnlyCopy.Adds { // it is the other choice
+			vm.addActions(cancelOf(*p.Job))
+		}
 	case app.ProblemDriveGone:
 		vm.Title, vm.Meta = copy.ProblemDriveGone(p.Gone.Times, p.Gone.Ended), copy.JobMeta(number, cmp.Or(p.CollectionName, p.Job.Title))
 		vm.Box, vm.Text = ui.BoxBad, []string{p.Message}
@@ -292,6 +299,32 @@ func newNoEnd(vm *ProblemVM, p app.Problem, found string) {
 	vm.addLink(ui.BtnProps{Label: copy.SnapshotsWhatNow, Href: routes.TapeRebuild(p.Tape)})
 }
 
+// newOnlyCopy asks whether a job may add to a tape with files that exist nowhere else.
+func newOnlyCopy(vm *ProblemVM, p app.Problem, number string) {
+	f := p.OnlyCopy
+	vm.Title, vm.Meta = copy.ProblemOnlyCopy(p.Tape, f.Files > 0), copy.JobMeta(number, cmp.Or(p.Volume, p.CollectionName))
+	what := copy.ProblemOnlyCopyUnknown
+	if f.Files > 0 {
+		what = copy.ProblemOnlyCopyFiles(format.CountOf(f.Files, "file", "files"), format.Bytes(f.Bytes), p.Tape, f.Files == 1)
+		switch f.Unsure {
+		case 0:
+		case f.Files:
+			what += " " + copy.ProblemOnlyCopyUnsure("")
+		default:
+			what += " " + copy.ProblemOnlyCopyUnsure(format.Count(f.Unsure))
+		}
+		if f.Unknown {
+			what += " " + copy.ProblemOnlyCopyUnknownToo
+		}
+	}
+	vm.Text = []string{what, copy.ProblemOnlyCopyRisk, copy.ProblemOnlyCopyChoice(p.Tape, f.Chain, f.Adds) + " " + copy.ProblemOnlyCopyOtherwise}
+}
+
+// cancelOf returns the button that cancels a job.
+func cancelOf(j job.Job) ui.Action {
+	return ui.Action{Label: copy.JobCancel, Of: j.Title, URL: routes.JobCancel(j.ID), Target: "#" + problemsID, Confirm: copy.JobCancelAsk(j.Title)}
+}
+
 // tapeCheckText says how much cannot be read, and where else it is. unread is about files that the catalog does not
 // know.
 func tapeCheckText(f problem.CheckFacts, unread string) (text []string) {
@@ -401,8 +434,7 @@ func newJobProblem(vm *ProblemVM, j job.Job) {
 	act := func(label, url string) ui.Action {
 		return ui.Action{Label: label, Of: j.Title, URL: url, Target: "#" + problemsID}
 	}
-	cancel := act(copy.JobCancel, routes.JobCancel(j.ID))
-	cancel.Confirm = copy.JobCancelAsk(j.Title)
+	cancel := cancelOf(j)
 	if j.State == job.Stopped {
 		vm.Box = ui.BoxBad
 		if why := currentDetail(j); why != "" {

@@ -312,6 +312,8 @@ func problemNotice(p Problem) notices.Notice {
 		title = copy.ProblemTapeUnreadable(p.Tape)
 	case ProblemTapeTooSmall:
 		title = copy.ProblemTapeTooSmall(p.Tape)
+	case ProblemOnlyCopy:
+		title = copy.ProblemOnlyCopy(p.Tape, p.OnlyCopy.Files > 0)
 	case ProblemTapeCheck:
 		title = copy.ProblemTapeCheck(p.Tape)
 	case ProblemTapeNoEnd:

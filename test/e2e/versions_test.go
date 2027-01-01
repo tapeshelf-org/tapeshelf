@@ -47,7 +47,11 @@ func TestVersionsAfterARecoveryFromLists(t *testing.T) {
 			if n == 3 {
 				s.change(games, object{"keep_open_above_bytes": tapeSize - 1_000_000}) // each volume is full after one job
 			}
-			s.wait(s.archive(games), "done")
+			id := s.archive(games)
+			if n == 1 {
+				s.addsToOnlyCopy(id, "T001") // the first versions
+			}
+			s.wait(id, "done")
 			s.pass(time.Hour)
 		}
 		for _, tp := range tapes {

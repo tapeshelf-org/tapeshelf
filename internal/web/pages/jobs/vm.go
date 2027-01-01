@@ -770,6 +770,8 @@ func whyLate(late []app.Setback, now time.Time) string {
 		why = copy.JobLateUnreadable(first.Tape)
 	case app.ProblemTapeTooSmall:
 		why = copy.JobLateTooSmall(first.Tape)
+	case app.ProblemOnlyCopy:
+		why = copy.JobLateOnlyCopy(first.Tape)
 	}
 	return copy.JobLate(format.DateTime(first.From, now), why, format.DateTime(last.Until, now))
 }

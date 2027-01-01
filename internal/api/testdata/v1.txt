@@ -4345,6 +4345,20 @@ answer NumberSetting.source: always there
 answer NumberSetting.value: always there
 answer NumberSetting.value: integer
 answer NumberSetting: object
+answer OnlyCopyFacts.blank_tape_ends_chain: always there
+answer OnlyCopyFacts.blank_tape_ends_chain: boolean
+answer OnlyCopyFacts.files: always there
+answer OnlyCopyFacts.files: format int64
+answer OnlyCopyFacts.files: integer
+answer OnlyCopyFacts.may_have_unknown_files: always there
+answer OnlyCopyFacts.may_have_unknown_files: boolean
+answer OnlyCopyFacts.size_bytes: always there
+answer OnlyCopyFacts.size_bytes: format int64
+answer OnlyCopyFacts.size_bytes: integer
+answer OnlyCopyFacts.unsure_files: always there
+answer OnlyCopyFacts.unsure_files: format int64
+answer OnlyCopyFacts.unsure_files: integer
+answer OnlyCopyFacts: object
 answer OtherTape.away: always there
 answer OtherTape.away: boolean
 answer OtherTape.bytes: always there
@@ -4723,6 +4737,7 @@ answer Problem.kind: value command_failed
 answer Problem.kind: value drive_dirty
 answer Problem.kind: value drive_gone
 answer Problem.kind: value erase
+answer Problem.kind: value only_copy
 answer Problem.kind: value power_cut
 answer Problem.kind: value source_unreachable
 answer Problem.kind: value tape_failed_check
@@ -4736,6 +4751,9 @@ answer Problem.message: string
 answer Problem.no_end: NoEndFacts
 answer Problem.no_end: always there
 answer Problem.no_end: can be null !
+answer Problem.only_copy: OnlyCopyFacts
+answer Problem.only_copy: always there
+answer Problem.only_copy: can be null !
 answer Problem.opened_at: always there
 answer Problem.opened_at: format date-time
 answer Problem.opened_at: string

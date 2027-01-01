@@ -11,6 +11,9 @@
 // without its tape sets Job.Power and gets an error that is a tape.ErrNoEnd, from whatever finds that out:
 // the drive, the library, or LTFS during the mount. If the drive cannot say it, what the job has stored
 // before the power cut decides; see ErrMayHaveNoEnd.
+//
+// A tape can also have files that exist nowhere else. A job that sets Job.Only asks before it adds to such a tape;
+// see only.go.
 package worktape
 
 import (
@@ -49,6 +52,10 @@ type Own struct {
 	// Key stands for the job and this tape in the spool of a drive; see Spool. It is empty until
 	// the job writes on such a drive.
 	Key string `json:",omitempty"`
+	// MayAdd means that the job has mounted the tape for writing after it had found that it may add to it; see
+	// Job.Only. It does not ask later, because what it has added itself can be only on this tape for a while, and a
+	// tape that is half done helps nobody.
+	MayAdd bool `json:",omitempty"`
 }
 
 // Foreign says why a tape is not the one of the job, or "".
@@ -95,6 +102,9 @@ type Job struct {
 	Fills *tape.SpoolOptions
 	// Power is set if the job goes on without a tape that has no end of data.
 	Power *Power
+	// Only is set if the job has not formatted the tape itself, so that it asks before it adds to the only copy of
+	// files; see only.go.
+	Only *Only
 }
 
 // Power is what a job knows about a power cut before it opens its tape.
@@ -228,9 +238,20 @@ func (m *Mounted) Unwrap() tape.Volume { return m.Volume }
 // counts in the catalog, and a description that this version may replace. begins is called
 // before it is mounted for writing, to store a Session and Own. Unmount a volume that is mounted for
 // writing with Mounted.End. With Job.Power, the error is a tape.ErrNoEnd if the tape has no end of data, and
-// then nothing was written to it.
+// then nothing was written to it. With Job.Only, the job stops with a question before it mounts a tape for writing that
+// has files which exist nowhere else, also if the tape is not in the drive yet: nobody has to bring it for the
+// question. See Answered.
 func (j *Job) Mount(ctx context.Context, mode tape.MountMode, begins func() error) (*Mounted, job.Outcome, error) {
 	known, out, err := j.Inside(ctx)
+	asks := mode == tape.ReadWrite && j.Only != nil && !j.Own.MayAdd
+	if err == nil && asks && (known == nil || !known.Full || j.Adds) {
+		if question, err := j.mayAdd(ctx); question != nil || err != nil {
+			if err != nil {
+				return nil, job.Outcome{}, err
+			}
+			return nil, *question, nil
+		}
+	}
 	if known == nil {
 		return nil, out, err
 	}
@@ -238,6 +259,7 @@ func (j *Job) Mount(ctx context.Context, mode tape.MountMode, begins func() erro
 		return nil, job.Outcome{}, failure("%s was closed in the meantime, so nothing more is written to it.", known.ID)
 	}
 	if mode == tape.ReadWrite {
+		j.Own.MayAdd = asks || j.Own.MayAdd
 		if j.Fills != nil && j.Own.Key == "" {
 			j.Own.Key = rand.Text()
 		}

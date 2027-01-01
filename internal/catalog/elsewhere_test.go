@@ -152,19 +152,29 @@ func TestElsewhereOfPacksAndParts(t *testing.T) {
 	l.verified(packed, l.put(1, catalog.Written{Size: 3, Content: &whole}), l.put(2, catalog.Written{Size: 2, PartOffset: 3, Content: &whole}))
 	l.gone(l.at("game/a").ID, l.at("game/b").ID, l.at("game/big").ID)
 	l.wantElsewhere(1, "3 = 0 NAS + 0 tapes () + 3 nowhere (game:3)")
+	l.wantOnly("no other tape has any of them", 1, catalog.Doubts{}, "3 files, 0 unsure")
 
 	// In the same pack, in another pack, and as a file of its own.
 	l.verified(l.put(4, catalog.Written{CopyOf: packed}))
 	l.wantElsewhere(1, "3 = 0 NAS + 2 tapes (T4:2) + 1 nowhere (game:1)")
+	l.wantOnly("another tape has the pack", 1, catalog.Doubts{}, "1 files, 0 unsure")
+	l.state(4, "ok", new(catalogtest.Now.Unix()))
+	l.wantOnly("and is suspect", 1, catalog.Doubts{}, "3 files, 2 unsure")
+	l.state(4, "ok", nil)
 	l.setReadable(4, false)
 	l.verified(l.put(3, catalog.Written{Size: 5120, Pack: pack("game/b")}))
 	l.archive(2, "game/a", "one")
 	l.wantElsewhere(1, "3 = 0 NAS + 2 tapes (T2:1 T3:1) + 1 nowhere (game:1)")
+	l.wantOnly("other tapes have the small files", 1, catalog.Doubts{}, "1 files, 0 unsure")
 
 	// The other part of a file is no copy of this one. A larger part is.
 	l.verified(l.put(3, catalog.Written{Size: 4, Content: &whole}))
 	l.wantElsewhere(1, "3 = 0 NAS + 3 tapes (T2:1 T3:2) + 0 nowhere ()")
 	l.wantElsewhere(2, "2 = 0 NAS + 1 tapes (T1:1) + 1 nowhere (game:1)")
+	l.wantOnly("another tape has more of the large file", 1, catalog.Doubts{}, "0 files, 0 unsure")
+	l.wantOnly("another tape has less of it", 2, catalog.Doubts{}, "1 files, 0 unsure")
+	l.state(3, "ok", new(catalogtest.Now.Unix()))
+	l.wantOnly("the one with more of it is suspect", 1, catalog.Doubts{}, "2 files, 2 unsure")
 }
 
 // readUpTo stores how far a check has come that began some hours after the files were written.

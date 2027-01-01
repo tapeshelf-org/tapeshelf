@@ -18,10 +18,12 @@ import (
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/api"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/notify/notifytest"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
+	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 )
@@ -47,6 +49,8 @@ type year struct {
 	kept map[string]map[hash]string
 	// lost is what no tape has any more, and nobody can do anything about it.
 	lost map[hash]bool
+	// agreed are the tapes for which the owner was asked whether a job may add to the only copy of files.
+	agreed []string
 	// seen is what tapes and collections were when somebody has opened their pages.
 	seen   map[string]string
 	phases int
@@ -229,14 +233,37 @@ func (y *year) give(j api.Job) {
 	y.waitUntil(j.ID, "the next step", func(now api.Job) bool { return now.State != job.Waiting })
 }
 
-// asks waits until a job asks for a tape, or until there is none that has anything to do.
+// asks waits until a job asks for a tape, or until there is none that has anything to do. This owner agrees that a job
+// adds to a tape with files that exist nowhere else, once for each tape; told has the message about that.
 func (y *year) asks() (waits api.Job, ok bool) {
+	y.t.Helper()
+	for {
+		agrees := int64(0)
+		if waits, ok = y.looks(&agrees); agrees == 0 {
+			return waits, ok
+		}
+		p := y.problem(agrees, problem.OnlyCopy)
+		if slices.Contains(y.agreed, p.Tape) {
+			y.t.Errorf("the question about %s comes again", p.Tape)
+		}
+		y.agreed = append(y.agreed, p.Tape)
+		y.pass(5 * time.Second) // so that the message about it is sent
+		y.answer(p, problem.Continue)
+	}
+}
+
+// looks is asks, or says which job has the question about the only copy.
+func (y *year) looks(agrees *int64) (waits api.Job, ok bool) {
 	y.t.Helper()
 	const all = "/api/v1/jobs?state=queued,running,pausing,waiting,paused,stopped"
 	y.must(y.watch(all, []string{"job.updated", "queue.changed"}, func([]byte) (bool, error) {
 		jobs := get[struct{ Items []api.Job }](y.scenario, all).Items
 		ok = false
 		for _, j := range jobs {
+			if j.State == job.Stopped && j.Problem != nil && get[api.Problem](y.scenario, fmt.Sprint("/api/v1/problems/", *j.Problem)).Kind == app.ProblemOnlyCopy {
+				*agrees = j.ID
+				return true, nil
+			}
 			tape := j.State == job.Waiting && (j.Wait.Reason == job.ReasonTape || j.Wait.Reason == job.ReasonBlankTape)
 			switch {
 			case j.State == job.Running, j.State == job.Pausing:

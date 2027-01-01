@@ -16,9 +16,10 @@
 // the file is new, gets its data under another name first, and needs some thousand bytes after the end
 // of the data. A tape for which that could be too much gets only the text in the chip, which is not on
 // the tape: one that is write-protected, that the drive can only read, that has had errors, that is full,
-// or that was not unmounted properly some time before. A tape without an end of data gets neither of them,
-// because nothing may write to it. What could not be written is recorded, and tried
-// again when the tape is inserted the next time.
+// that was not unmounted properly some time before, or that has files which exist nowhere else, unless the
+// owner has agreed that something is added to it. A tape without an end of data gets neither of them,
+// because nothing may write to it. What could not be written is recorded, and tried again when the tape is
+// inserted the next time.
 //
 // After a power cut in the middle, the volume needs the same repair as after any other one. The record
 // says that the tape was going to be written, so this package does it as soon as the tape is there, but not
@@ -37,11 +38,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/pack"
+	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -74,6 +77,9 @@ type Config struct {
 	Bus     *events.Bus
 	Library *library.Library
 	Drives  Drives
+	Catalog *catalog.Catalog
+	// StorageDir is the folder of the NAS.
+	StorageDir string
 	// Ready reports whether the setup has ended.
 	Ready func(context.Context) (bool, error)
 }
@@ -166,7 +172,11 @@ func (m *Marker) mark(ctx context.Context, d drives.Drive, drive tape.Drive) err
 	begins := func() error {
 		return m.change(ctx, func(_ *gen.Queries, tx *library.Tx) error { return tx.MarkFileBegins(*of, d.Loaded.Stay) })
 	}
-	missing, err := write(ctx, log, drive, *of, again, begins)
+	only, err := m.onlyCopy(ctx, *of)
+	if err != nil {
+		return err
+	}
+	missing, err := write(ctx, log, drive, *of, only, again, begins)
 	if err != nil {
 		// Nobody knows what is on the tape, and the record says so.
 		m.failed[d.Serial] = attempt{d.Loaded.Stay, of.MarkText()}
@@ -180,6 +190,16 @@ func (m *Marker) mark(ctx context.Context, d drives.Drive, drive tape.Drive) err
 	}
 	// It is done, so it is recorded also while the server stops.
 	return m.change(context.WithoutCancel(ctx), func(_ *gen.Queries, tx *library.Tx) error { return tx.EndMark(*of, missing, d.Loaded.Stay) })
+}
+
+// onlyCopy says whether the tape can have files that exist nowhere else and the owner has not agreed that something is
+// added to it. Nobody is asked for a note.
+func (m *Marker) onlyCopy(ctx context.Context, of library.Tape) (bool, error) {
+	if of.AddingAgreedAt != nil || of.Unlisted {
+		return of.AddingAgreedAt == nil, nil
+	}
+	only, err := scan.OnlyOn(ctx, m.Catalog, m.StorageDir, of.Row)
+	return only.Files > 0, err
 }
 
 func (m *Marker) change(ctx context.Context, f func(*gen.Queries, *library.Tx) error) error {
@@ -198,8 +218,8 @@ func (m *Marker) change(ctx context.Context, f func(*gen.Queries, *library.Tx) e
 
 // write returns the parts of the note that could not be written. An error means that it was
 // interrupted, so that nobody knows what is there. begins is called before the tape is changed for the
-// first time, unless again says that it was already.
-func write(ctx context.Context, log *slog.Logger, drive tape.Drive, of library.Tape, again bool, begins func() error) (missing []string, err error) {
+// first time, unless again says that it was already. only is what onlyCopy says.
+func write(ctx context.Context, log *slog.Logger, drive tape.Drive, of library.Tape, only, again bool, begins func() error) (missing []string, err error) {
 	status, err := drive.Status(ctx)
 	if err != nil {
 		return nil, err
@@ -218,7 +238,11 @@ func write(ctx context.Context, log *slog.Logger, drive tape.Drive, of library.T
 		}
 		return none, err
 	}
-	if why := spare(drive.Info(), in, of); why != "" {
+	why := spare(drive.Info(), in, of)
+	if why == "" && only {
+		why = "it has files that exist nowhere else, and nobody has agreed that something is added to it"
+	}
+	if why != "" {
 		log.InfoContext(ctx, "an old tape gets no file with a note", "because", why)
 		missing = append(missing, library.MarkFile)
 	} else if err := writeFile(ctx, drive, of, again, begins, []byte(Text(of))); interrupted(ctx, err) {

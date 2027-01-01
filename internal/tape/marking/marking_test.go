@@ -133,7 +133,7 @@ func (r *rig) start() {
 	r.drives, err = drives.Open(r.Context(), log, r.store, bus, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{r.drive}, nil })
 	r.must(err)
 	r.drives.Recognize(r.library.Numbers)
-	marker := marking.New(marking.Config{Log: log, Store: r.store, Bus: bus, Library: r.library, Drives: r.drives, Ready: func(context.Context) (bool, error) { return true, nil }})
+	marker := marking.New(marking.Config{Log: log, Store: r.store, Bus: bus, Library: r.library, Drives: r.drives, Catalog: catalog.New(r.store), Ready: func(context.Context) (bool, error) { return true, nil }})
 	ctx, cancel := context.WithCancel(r.Context())
 	var running sync.WaitGroup
 	running.Go(func() { r.drives.Run(ctx) })
@@ -286,6 +286,64 @@ Nothing else on it was changed, and README.txt says how to read it.
 			t.Errorf("the file says %q, %v", text, err)
 		}
 	})
+}
+
+// The file with the note is no reason to put the only copy of something at risk, and nobody is asked for it. A tape for
+// which the owner has agreed gets it.
+func TestMarkOfTheOnlyCopy(t *testing.T) {
+	t.Parallel()
+	for _, agreed := range []bool{false, true} {
+		t.Run(fmt.Sprint("agreed ", agreed), func(t *testing.T) {
+			with(t, func(t *testing.T, r *rig) {
+				r.change(func(tx *library.Tx) error {
+					if agreed {
+						return tx.AgreeToAdd("T001")
+					}
+					return nil
+				})
+				r.records(data)
+				r.replace()
+				r.insert()
+				if agreed {
+					r.is("after the agreement", "done", "Games Vol. 1 · replaced by T002", true)
+					return
+				}
+				r.is("without an agreement", "partly file", "Games Vol. 1 · replaced by T002", false)
+				if got := r.drive.used(); got != "[] chip 1" {
+					t.Errorf("the drive did %s", got)
+				}
+				// It is tried again when the tape is inserted the next time, and then the NAS has the file again.
+				r.takeOut()
+				catalogtest.Scan(t, catalog.New(r.store), catalog.Batch{Collection: 1, Found: []catalog.Found{catalogtest.Found(data, []byte(content))}})
+				r.insert()
+				r.is("when it is on the NAS", "done", "Games Vol. 1 · replaced by T002", true)
+			})
+		})
+	}
+}
+
+// records puts a file on T001 into the catalog that is not on the NAS any more.
+func (r *rig) records(name string) {
+	r.Helper()
+	c, found := catalog.New(r.store), catalogtest.Found(name, []byte(content))
+	catalogtest.Scan(r, c, catalog.Batch{Collection: 1, Found: []catalog.Found{found}})
+	f := catalogtest.FileAt(r, c, 1, name)
+	tape := r.tape().Row
+	r.must(r.store.WriteTx(r.Context(), func(q *gen.Queries) error {
+		tx, err := r.library.In(r.Context(), q)
+		if err != nil {
+			return err
+		}
+		return tx.Reopened("T001", func() error {
+			files := catalog.In(r.Context(), q)
+			ids, err := files.RecordWritten(tape, 1, catalogtest.Now, []catalog.Written{{Size: f.Size, Content: &catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: *found.SHA256}}})
+			if err != nil {
+				return err
+			}
+			return files.Verified(ids, catalogtest.Now)
+		})
+	}))
+	catalogtest.Scan(r, c, catalog.Batch{Collection: 1, Gone: []int64{f.ID}})
 }
 
 // Somebody has moved the tab of the cartridge, as everybody should with an old tape.

@@ -169,6 +169,76 @@ func TestTapeWithoutAnEnd(t *testing.T) {
 	}
 }
 
+// The card says how much exists only on the tape, what a power cut would do, and what each answer costs.
+func TestTheOnlyCopy(t *testing.T) {
+	card, err := fixture.Open(fixture.Everyday).OnlyCopy(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden.Check(t, "problems-only-copy", Problems(newProblems(app.Problems{All: []app.Problem{card}}, golden.Now)))
+
+	const both = "*Add to this tape=continue, Use a blank tape=use_blank_tape"
+	for name, tt := range map[string]struct {
+		facts   problem.OnlyCopyFacts
+		title   string
+		says    []string
+		not     string
+		buttons string
+	}{
+		"an archive": {
+			problem.OnlyCopyFacts{Files: 1_204, Bytes: 82e9}, "T008 has files that exist nowhere else",
+			[]string{"1,204 files, 82 GB, exist only on T008, and the job would add to this tape.", "If the power is cut", "nobody asks about T008 again. “Use a blank tape” costs a blank tape: T008 gets nothing more, and the room", "such as a second copy, nobody is asked."}, "chain", both,
+		},
+		"one file, in doubt": {
+			problem.OnlyCopyFacts{Files: 1, Bytes: 5e9, Unsure: 1}, "T008 has files that exist nowhere else",
+			[]string{"1 file, 5.0 GB, exists only on T008", "For all of them, the NAS or another tape should have a copy, but that is not certain"}, "", both,
+		},
+		"some in doubt": {
+			problem.OnlyCopyFacts{Files: 1_300, Bytes: 5e9, Unsure: 1_200, Unknown: true}, "T008 has files that exist nowhere else",
+			[]string{"For 1,200 of them, the NAS", "The tape can also have files that the catalog does not know."}, "", both,
+		},
+		"nobody knows the files": {
+			problem.OnlyCopyFacts{Unknown: true}, "T008 may have files that exist nowhere else",
+			[]string{"The catalog does not know everything that is on this tape"}, "0 files", both,
+		},
+		"a chain": {
+			problem.OnlyCopyFacts{Files: 3, Bytes: 700, Chain: true}, "T008 has files that exist nowhere else",
+			[]string{"T008 gets nothing more, its chain of snapshots ends, and this snapshot is a full copy on the new tape."}, "the room", both,
+		},
+		"a full tape that lacks files": {
+			problem.OnlyCopyFacts{Files: 3, Bytes: 700, Adds: true}, "T008 has files that exist nowhere else",
+			[]string{"If you do not want that, cancel the job. Then the tape stays as it is, without the files that it lacks."}, "blank tape", "*Add to this tape=continue, Cancel job",
+		},
+	} {
+		p := card
+		p.OnlyCopy = tt.facts
+		vm := newProblem(p, golden.Now)
+		text := strings.Join(vm.Text, " ")
+		for _, says := range tt.says {
+			if !strings.Contains(text, says) {
+				t.Errorf("%s: the card does not say %q, but %q", name, says, text)
+			}
+		}
+		if tt.not != "" && strings.Contains(text, tt.not) {
+			t.Errorf("%s: the card says %q", name, text)
+		}
+		var buttons []string
+		for _, b := range vm.Buttons {
+			label := b.Action.Label
+			if b.Action.Value != "" {
+				label += "=" + b.Action.Value
+			}
+			if b.Action.Kind == ui.BtnPrimary {
+				label = "*" + label
+			}
+			buttons = append(buttons, label)
+		}
+		if got := strings.Join(buttons, ", "); got != tt.buttons || vm.Title != tt.title || vm.Meta != "job #57 · PS5 Vol. 3" {
+			t.Errorf("%s: the card %q, %q has the buttons %q, want %q", name, vm.Title, vm.Meta, got, tt.buttons)
+		}
+	}
+}
+
 func TestProblemCards(t *testing.T) {
 	type card struct {
 		title, meta string

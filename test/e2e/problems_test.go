@@ -57,6 +57,17 @@ func (s *scenario) answer(p api.Problem, action string) {
 	}
 }
 
+// addsToOnlyCopy waits until a job asks whether it may add to a tape with files that exist nowhere else, and lets it. The
+// next jobs do not ask about this tape.
+func (s *scenario) addsToOnlyCopy(id int64, tape string) {
+	s.t.Helper()
+	p := s.problem(id, problem.OnlyCopy)
+	if p.Tape != tape || p.OnlyCopy == nil || p.OnlyCopy.Files == 0 {
+		s.t.Errorf("the question is %+v with %+v, want it for %s", p, p.OnlyCopy, tape)
+	}
+	s.answer(p, problem.Continue)
+}
+
 // unmount leaves an empty folder where a share was, until mount is called.
 func (s *scenario) unmount(folder string) (mount func()) {
 	s.t.Helper()

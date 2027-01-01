@@ -6202,12 +6202,12 @@ components:
         now, or goes on, nothing changes, and the answer is `conflict`.
     Problem:
       type: object
-      required: [id, kind, job, tape, drive, message, actions, action, opened_at, resolved_at, erase, check, no_end]
+      required: [id, kind, job, tape, drive, message, actions, action, opened_at, resolved_at, erase, check, no_end, only_copy]
       properties:
         id: { type: integer }
         kind:
           type: string
-          enum: [erase, power_cut, source_unreachable, write_error, verify_failed, tape_unreadable, tape_too_small, tape_failed_check, tape_no_end, drive_dirty, drive_gone, command_failed]
+          enum: [erase, power_cut, source_unreachable, write_error, verify_failed, tape_unreadable, tape_too_small, only_copy, tape_failed_check, tape_no_end, drive_dirty, drive_gone, command_failed]
           description: |
             `erase`: the tape in the drive is not blank; see `erase`. `power_cut`: a job was
             writing when the computer lost its power. `source_unreachable`: files on
@@ -6218,11 +6218,15 @@ components:
             back counts. `tape_unreadable`: LTFS cannot read the tape of a job. The drive can be
             dirty, so the tape is `suspect` only when the job goes on or ends without it, and it
             stays open. `tape_too_small`: nothing of what waits fits on a tape that is empty, so
-            the job asks before it takes the next blank one. `tape_failed_check`: files on a tape
-            could not be read in a check. `tape_no_end`: a damaged tape has no end of data after a
-            power cut, and has something that is nowhere else; see `no_end`. Nothing repairs the
-            tape, and no answer helps. It is over when nothing is only on this tape any more, or
-            when the tape is marked as destroyed or retired, or another one takes its place.
+            the job asks before it takes the next blank one. `only_copy`: a job would add to a tape
+            with files that exist nowhere else, and a power cut meanwhile could take the whole tape
+            away as a copy, so the job asks before it mounts the tape; see `only_copy`. `continue`
+            is kept with the tape, and no job asks about it again. With `use_blank_tape`, the tape
+            is closed. `tape_failed_check`: files on a tape could not be read in a check.
+            `tape_no_end`: a damaged tape has no end of data after a power cut, and has something
+            that is nowhere else; see `no_end`. Nothing repairs the tape, and no answer helps. It
+            is over when nothing is only on this tape any more, or when the tape is marked as
+            destroyed or retired, or another one takes its place.
             `drive_dirty`: the drive asks for cleaning, and no answer helps. It is over when the
             drive does not ask any more. `drive_gone`: the drive was gone several times at the
             same place of a job, or LTFS ended too early; `message` says which. `command_failed`: the command before a snapshot has failed or
@@ -6241,6 +6245,21 @@ components:
         erase: { anyOf: [{ $ref: "#/components/schemas/EraseQuestion" }, { type: "null" }] }
         check: { anyOf: [{ $ref: "#/components/schemas/CheckFacts" }, { type: "null" }] }
         no_end: { anyOf: [{ $ref: "#/components/schemas/NoEndFacts" }, { type: "null" }] }
+        only_copy: { anyOf: [{ $ref: "#/components/schemas/OnlyCopyFacts" }, { type: "null" }] }
+    OnlyCopyFacts:
+      type: object
+      description: |
+        For the kind `only_copy`, what counts on the tape and exists nowhere else: the NAS does not
+        have the content, and no other tape that counts has it. Older versions of files and the
+        files of old snapshots count too. Every doubt counts as "nowhere else". The numbers are
+        those of the moment when the job has asked.
+      required: [files, size_bytes, unsure_files, may_have_unknown_files, blank_tape_ends_chain]
+      properties:
+        files: { type: integer, format: int64 }
+        size_bytes: { type: integer, format: int64 }
+        unsure_files: { type: integer, format: int64, description: "Those of `files` that the NAS or another tape should have, although that is not certain: the last scan could not look there, or the other tape must be checked itself." }
+        may_have_unknown_files: { type: boolean, description: "The catalog may lack files of the tape, so the numbers are not about all of them." }
+        blank_tape_ends_chain: { type: boolean, description: "The tape has a chain of snapshots. With `use_blank_tape`, the chain ends, and the snapshot is a full copy on the new tape." }
     NoEndFacts:
       type: object
       description: |

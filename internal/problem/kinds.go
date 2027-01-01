@@ -35,6 +35,10 @@ const (
 	// TapeTooSmall means that nothing of what waits fits on a tape that is empty. The job asks
 	// before it begins the next blank one. It has no facts.
 	TapeTooSmall Kind = "tape_too_small"
+	// OnlyCopy is the question whether a job may add to a tape that has files which exist nowhere else. A power cut
+	// meanwhile could take the whole tape away as a copy. The job asks before it mounts the tape, and package
+	// library keeps the answer Continue with the tape. Its facts are OnlyCopyFacts.
+	OnlyCopy Kind = "only_copy"
 	// TapeCheck means that some files on a tape could not be read during a check of the whole
 	// tape. Its facts are CheckFacts.
 	TapeCheck Kind = "tape_failed_check"
@@ -94,6 +98,7 @@ var kinds = []struct {
 	{VerifyFailed, Stops, []string{UseBlankTape}},
 	{TapeUnreadable, Stops, []string{Retry, UseBlankTape}}, // or POST /drives/{id}/clean first
 	{TapeTooSmall, Stops, []string{UseBlankTape}},
+	{OnlyCopy, Stops, []string{Continue, UseBlankTape}},
 	{TapeCheck, Reports, []string{CheckAgain}}, // or POST /tapes/{id}/rebuild
 	{TapeNoEnd, Reports, nil},                  // nothing repairs the tape, and only a restore helps its files
 	{DriveDirty, Reports, nil},                 // only POST /drives/{id}/clean helps
@@ -129,12 +134,24 @@ func (k Kind) Actions() []string {
 	return nil
 }
 
+// Actions returns the answers that this problem takes. Those are the ones of its kind, except that a job which adds to
+// a tape that is full already has no other one.
+func (p *Problem) Actions() []string {
+	if p.Kind == OnlyCopy {
+		var f OnlyCopyFacts
+		if p.Facts(&f) == nil {
+			return f.Actions()
+		}
+	}
+	return p.Kind.Actions()
+}
+
 // Check refuses an answer that the problem does not take, or does not take any more.
 func (p *Problem) Check(action string) error {
 	if p.ResolvedAt != nil {
 		return Over(p.ID)
 	}
-	actions := p.Kind.Actions()
+	actions := p.Actions()
 	switch {
 	case len(actions) == 0:
 		return fault.New(fault.Conflict, "Problem %d takes no answer. It ends by itself when what it is about is over.", p.ID)
@@ -172,6 +189,30 @@ type WrittenFacts struct {
 	// Bytes and Files were read back and are right.
 	Bytes int64 `json:"bytes"`
 	Files int64 `json:"files"`
+}
+
+// OnlyCopyFacts are those of OnlyCopy.
+type OnlyCopyFacts struct {
+	// Files and Bytes count on the tape and exist nowhere else for certain. They are as the job has found them.
+	Files int64 `json:"files"`
+	Bytes int64 `json:"bytes"`
+	// Unsure is how many of these files are only in the number because of a doubt: the NAS or another tape should
+	// have them, but the last scan could not look there, or the other tape must be checked itself.
+	Unsure int64 `json:"unsure"`
+	// Unknown means that the tape can have files that the catalog does not know.
+	Unknown bool `json:"unknown,omitempty"`
+	// Chain means that the tape has snapshots, so the next one is a full copy if the job takes a blank tape.
+	Chain bool `json:"chain,omitempty"`
+	// Adds means that the tape is full and gets what it lacks, so there is no blank tape to take instead.
+	Adds bool `json:"adds,omitempty"`
+}
+
+// Actions returns the answers that a question with these facts takes.
+func (f OnlyCopyFacts) Actions() []string {
+	if f.Adds {
+		return []string{Continue}
+	}
+	return OnlyCopy.Actions()
 }
 
 // CheckFacts are those of TapeCheck. They are as the last check has found them. What is true

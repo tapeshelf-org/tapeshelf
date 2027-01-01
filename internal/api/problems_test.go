@@ -265,12 +265,47 @@ func TestNumbersOfATapeWithoutAnEnd(t *testing.T) {
 	})
 }
 
+// The question about the only copy has its numbers, and every other problem has null there. The tape that is full and
+// lacks files has no second answer.
+func TestNumbersOfTheOnlyCopy(t *testing.T) {
+	t.Parallel()
+	var next problem.OnlyCopyFacts
+	kind := problem.OnlyCopy
+	asks := &jobtest.Kind{OnStep: func(_ context.Context, run *job.Run) (job.Outcome, error) {
+		if run.Wait != nil {
+			return job.End(), nil
+		}
+		return job.Stop("M", 0).Opening(problem.New{Kind: kind, Tape: "T001", Message: "M", Facts: next}), nil
+	}}
+	withWorkshop(t, map[string]*jobtest.Kind{"write": asks}, func(t *testing.T, w *workshop) {
+		next = problem.OnlyCopyFacts{Files: 10, Bytes: 100, Unsure: 4, Unknown: true, Chain: true}
+		p := w.open(kind)
+		if want := (OnlyCopyFacts{10, 100, 4, true, true}); p.OnlyCopy == nil || *p.OnlyCopy != want || strings.Join(p.Actions, " ") != "continue use_blank_tape" {
+			t.Errorf("the problem is %+v with %+v, want %+v", p, p.OnlyCopy, want)
+		}
+		w.job("POST", jobURL(*p.Job, "/cancel"), "")
+		w.pass(time.Minute)
+		next.Adds = true
+		p = w.open(kind)
+		url := fmt.Sprintf("%s/%d/resolve", problemsURL, p.ID)
+		if got := strings.Join(p.Actions, " "); got != "continue" {
+			t.Errorf("for a full tape, the actions are %q", got)
+		}
+		w.wantError(400, "bad_request", "POST", url, `{"action":"use_blank_tape"}`)
+		w.readProblem("POST", url, `{"action":"continue"}`)
+		w.pass(time.Minute)
+		if other := w.open(problem.DriveDirty); other.OnlyCopy != nil {
+			t.Errorf("another problem has %+v", other.OnlyCopy)
+		}
+	})
+}
+
 // Each kind takes exactly the actions that its card has, and every other one changes nothing.
 func TestEveryKindTakesItsActionsOnly(t *testing.T) {
 	t.Parallel()
 	want := map[problem.Kind]string{ // the buttons of the screens, and docs/api.md
 		problem.Erase: "erase", problem.PowerCut: "continue later", problem.Source: "retry finish_without", problem.WriteError: "use_blank_tape",
-		problem.VerifyFailed: "use_blank_tape", problem.TapeUnreadable: "retry use_blank_tape", problem.TapeTooSmall: "use_blank_tape", problem.TapeCheck: "check_again", problem.TapeNoEnd: "", problem.DriveDirty: "", problem.DriveGone: "continue",
+		problem.VerifyFailed: "use_blank_tape", problem.TapeUnreadable: "retry use_blank_tape", problem.TapeTooSmall: "use_blank_tape", problem.OnlyCopy: "continue use_blank_tape", problem.TapeCheck: "check_again", problem.TapeNoEnd: "", problem.DriveDirty: "", problem.DriveGone: "continue",
 		problem.CommandFailed: "retry",
 	}
 	actions := []string{"erase", "continue", "retry", "finish_without", "use_blank_tape", "check_again", "later", "", "cancel", "Retry"}

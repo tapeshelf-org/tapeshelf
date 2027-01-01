@@ -358,6 +358,9 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 			return w.Explain(ctx, job.Outcome{}, err)
 		}
 	}
+	if err := w.mayAdd(); err != nil {
+		return w.Explain(ctx, job.Outcome{}, err)
+	}
 	if err := w.leaveUnusable(ctx); err != nil {
 		return w.Explain(ctx, job.Outcome{}, err)
 	}
@@ -373,6 +376,21 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	}[name]
 	out, err := step(ctx)
 	return w.Close(ctx, out, err)
+}
+
+// mayAdd keeps the answer of the owner to the question whether the job may add to a tape that has the only copy of
+// files. There is no other answer than that it may: who does not want it cancels the job, and the tape goes on lacking
+// what it lacks.
+func (w *work) mayAdd() error {
+	if !w.r.Adds || !worktape.HasAnswer(w.Run) {
+		return nil
+	}
+	return w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+		return w.In(ctx, q, func(tx *library.Tx) error {
+			_, err := worktape.Answered(ctx, q, tx, w.Run, &w.c.Own)
+			return err
+		})
+	})
 }
 
 // name says on the pages which tapes the job works with now, if this call has changed that.
@@ -464,6 +482,9 @@ func (k *Kind) work(run *job.Run) (*work, error) {
 	w.Work = &relay.Work{
 		Base: k.Base, Owner: w, Run: run, Drive: run.Drive(), State: &w.c.State,
 		From: w.r.Tape, Becomes: "the rebuilt tape", Fine: "The files are", Adds: w.r.Adds, Used: w.c.Bytes,
+	}
+	if w.r.Adds {
+		w.Only = &worktape.Only{StorageDir: k.c.StorageDir}
 	}
 	return w, nil
 }

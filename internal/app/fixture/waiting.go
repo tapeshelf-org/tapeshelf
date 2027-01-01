@@ -174,6 +174,21 @@ func (a *App) NoEnd(ctx context.Context) (library.Tape, app.Problem, error) {
 	}, nil
 }
 
+// OnlyCopy is a moment of the everyday household in which job #57 asks whether it may add to T008, because files were
+// deleted on the NAS since. It is not in any scenario, and no mockup shows it: tests use it for the card.
+func (a *App) OnlyCopy(ctx context.Context) (app.Problem, error) {
+	j, err := a.Job(ctx, 57)
+	if err != nil {
+		return app.Problem{}, err
+	}
+	t := a.home.tape("T008")
+	j.State, j.HoldsDrive = job.Stopped, false
+	return app.Problem{
+		ID: 7, Kind: app.ProblemOnlyCopy, OpenedAt: on(20, 15), Job: j, Drive: j.Drive, Tape: t.ID, Volume: t.Name, Collection: t.Collection, CollectionName: a.home.collection(t.Collection).Name,
+		Message: "T008 has files that exist nowhere else.", OnlyCopy: problem.OnlyCopyFacts{Files: 1_204, Bytes: 82e9},
+	}, nil
+}
+
 // The actions.
 
 func (a *App) ConfirmDeleted(context.Context, string, string) (scan.Status, error) {

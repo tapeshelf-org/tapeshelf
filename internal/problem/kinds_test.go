@@ -23,6 +23,7 @@ var answers = map[problem.Kind][]string{
 	problem.VerifyFailed:   {"use_blank_tape"},
 	problem.TapeUnreadable: {"retry", "use_blank_tape"},
 	problem.TapeTooSmall:   {"use_blank_tape"},
+	problem.OnlyCopy:       {"continue", "use_blank_tape"},
 	problem.TapeCheck:      {"check_again"},
 	problem.TapeNoEnd:      nil,
 	problem.DriveDirty:     nil,
@@ -54,6 +55,31 @@ func TestEveryKindTakesItsAnswersOnly(t *testing.T) {
 			}
 			p.ResolvedAt = &now
 			wantFault(t, p.Check(action), fault.Conflict)
+		}
+	}
+}
+
+// A tape that is full and gets what it lacks has no next volume, so the question about the only copy has no second answer
+// there.
+func TestTheOnlyCopyOnAFullTape(t *testing.T) {
+	st := storetest.New(t)
+	for _, tt := range []struct {
+		facts problem.OnlyCopyFacts
+		want  []string
+	}{{problem.OnlyCopyFacts{Files: 3}, []string{"continue", "use_blank_tape"}}, {problem.OnlyCopyFacts{Files: 3, Adds: true}, []string{"continue"}}} {
+		var job int64
+		write(t, st, func(q *gen.Queries) (err error) {
+			job, err = q.AddJob(t.Context(), gen.AddJobParams{Kind: "test", Params: "{}", State: "waiting", Access: "read", CreatedAt: 1})
+			return err
+		})
+		p := get(t, st, open(t, st, job, problem.New{Kind: problem.OnlyCopy, Tape: "T001", Facts: tt.facts}))
+		if got := p.Actions(); !slices.Equal(got, tt.want) {
+			t.Errorf("with %+v, the answers are %v", tt.facts, got)
+		}
+		for _, action := range problem.OnlyCopy.Actions() {
+			if err := p.Check(action); (err == nil) != slices.Contains(tt.want, action) {
+				t.Errorf("with %+v, the answer %s: %v", tt.facts, action, err)
+			}
 		}
 	}
 }

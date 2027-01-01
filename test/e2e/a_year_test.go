@@ -218,7 +218,7 @@ func TestAYear(t *testing.T) {
 			y.serve("T101")
 			s.restoreAsOf(docs, "docs", inMarch, march)
 			y.evening()
-			y.told("Insert T101", "T101 is out of the drive")
+			y.told("T101 has files that exist nowhere else", "Insert T101", "T101 is out of the drive")
 			y.pack("T101", "T105")
 			s.pass(time.Minute)
 			y.unpack("T101", "T105")

@@ -23,6 +23,16 @@ type Problem struct {
 	Erase      *EraseQuestion  `json:"erase"`
 	Check      *CheckFacts     `json:"check"`
 	NoEnd      *NoEndFacts     `json:"no_end"`
+	OnlyCopy   *OnlyCopyFacts  `json:"only_copy"`
+}
+
+// OnlyCopyFacts says what a power cut could take away, in JSON.
+type OnlyCopyFacts struct {
+	Files       int64 `json:"files"`
+	SizeBytes   int64 `json:"size_bytes"`
+	UnsureFiles int64 `json:"unsure_files"`
+	MayHaveMore bool  `json:"may_have_unknown_files"`
+	EndsChain   bool  `json:"blank_tape_ends_chain"`
 }
 
 // NoEndFacts says where the files of a tape without an end of data are now, in JSON.
@@ -83,6 +93,9 @@ func toProblem(p app.Problem) Problem {
 	}
 	if c := p.Check; p.Kind == app.ProblemTapeCheck {
 		result.Check = &CheckFacts{c.Files, c.Unreadable, c.OnNAS, c.OnTapes, c.Lost, c.Description}
+	}
+	if f := p.OnlyCopy; p.Kind == app.ProblemOnlyCopy {
+		result.OnlyCopy = &OnlyCopyFacts{f.Files, f.Bytes, f.Unsure, f.Unknown, f.Chain}
 	}
 	if f := p.NoEnd; p.Kind == app.ProblemTapeNoEnd {
 		result.NoEnd = &NoEndFacts{

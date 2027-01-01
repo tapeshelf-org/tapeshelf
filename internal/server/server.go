@@ -196,7 +196,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	ejector := ejecting.New(ejecting.Config{Log: log, Store: st, Bus: bus, Drives: registry, Settings: current.Get, Ready: steps.Done})
 	registry.AnnounceEjects(ejector.Leaving)
 	defer runUntilReturn(ctx, registry.Run)()
-	marker := marking.New(marking.Config{Log: log, Store: st, Bus: bus, Library: tapes, Drives: registry, Ready: steps.Done})
+	marker := marking.New(marking.Config{Log: log, Store: st, Bus: bus, Library: tapes, Drives: registry, Catalog: catalog.New(st), StorageDir: cfg.StorageDir.Value, Ready: steps.Done})
 	dirty := cleaning.Watcher{Log: log, Store: st, Bus: bus, Drives: registry}
 	defer runUntilReturn(ctx, dirty.Run)()
 	noEnds := noend.Watcher{Log: log, Bus: bus, Library: tapes, Drives: registry}

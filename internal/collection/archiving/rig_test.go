@@ -272,6 +272,8 @@ type rig struct {
 	// env are settings of the next server, such as "TAPESHELF_KEEP_MIME=false".
 	env []string
 	log serverLog
+	// asks means that the test answers the question only_copy itself; see follow.
+	asks bool
 	// staging is the staging folder, if it must be there from the beginning.
 	staging string
 	// cuts is how often the power was gone, so how often the computer was started.
@@ -659,9 +661,24 @@ func (r *rig) get(id int64) *job.Job { r.t.Helper(); return jobtest.Get(r.t, r.e
 
 // follow calls done with the job now and after every change of its state or step, until
 // done returns true or two hours are over. It returns the last job.
+//
+// The owner agrees that a job adds to a tape with files that exist nowhere else, unless the test looks at that question
+// itself. Here, such files are older versions, old snapshots, and what a test has changed or deleted on the NAS.
 func (r *rig) follow(id int64, done func(*job.Job) bool) *job.Job {
 	r.t.Helper()
-	return jobtest.Follow(r.t, r.engine, r.bus, id, 2*time.Hour, done)
+	return jobtest.Follow(r.t, r.engine, r.bus, id, 2*time.Hour, func(j *job.Job) bool {
+		if r.asks || j.State != job.Stopped || j.Problem == nil || r.problem(id).Kind != problem.OnlyCopy {
+			return done(j)
+		}
+		r.answer(id, problem.Continue)
+		return false
+	})
+}
+
+// agrees says before the job begins what follow answers, for a test that waits for the drive and not for the job.
+func (r *rig) agrees(number string) {
+	r.t.Helper()
+	r.must(r.library.Change(r.t.Context(), func(tx *library.Tx) error { return tx.AgreeToAdd(number) }))
 }
 
 // until waits for a state, or for the step that is called by that name to run.

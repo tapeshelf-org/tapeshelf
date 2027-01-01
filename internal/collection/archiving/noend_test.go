@@ -281,6 +281,7 @@ func openTapeLosesItsEnd(t *testing.T, step int) {
 		r.insert(tp)
 		r.finish(r.queue(g))
 		r.must(os.RemoveAll(r.path("g/gone")))
+		r.agrees("T001")
 		r.item("g/new")
 		r.scan()
 		r.setThreshold(g, 1_500_000)

@@ -340,6 +340,8 @@ func TestCatalogQueryPlans(t *testing.T) {
 	want["SumElsewhere"], want["ListNowhereElse"] = elsewhere, elsewhere
 	want["ListVersionsOfContent"] = []string{"files_by_content (content_id=?)", "past_versions_by_content (content_id=?)"}
 	want["SumNotSeen"] = []string{"dirs_by_name (parent_id=?)", "tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)", "files_by_content (content_id=? AND nas=?)"}
+	want["GetCollectionOfTape"] = []string{"SEARCH t " + byID, "SEARCH v " + byID}
+	want["SumOnlyOn"] = append([]string{"dirs_by_name (parent_id=?)"}, elsewhere...)
 	want["CountNowhereBut"] = append([]string{"SCAN one VIRTUAL TABLE"}, elsewhere...)
 	want["SumUnreadableElsewhere"] = append([]string{"unreadable_files_by_tape (tape_id=?)", "PRIMARY KEY (pack_id=? AND offset=?)"}, elsewhere[1:]...)
 	want["SumOnTape"] = []string{"tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)", "PRIMARY KEY (tape_file=? AND offset=?)"}

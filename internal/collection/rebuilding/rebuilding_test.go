@@ -322,6 +322,39 @@ func TestCopyIsBadToo(t *testing.T) {
 	})
 }
 
+// The tape that gets what it lacked can have the only copy of other files. The job asks before it adds to it. It has no
+// blank tape to offer, because the volume goes on elsewhere.
+func TestAddsToTheOnlyCopy(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.damaged()
+		r.must(r.tape("T101").Corrupt("c/large.part-0", 500)) // so nobody relies on T101 until it is checked
+		id, err := r.queue(Request{Tape: "T001"})
+		r.must(err)
+		r.insert(r.tape("T001"))
+		r.done(id)
+		r.deletes("a/1")
+		r.insert(r.tape("T101"))
+		r.wait(time.Second)
+		later := r.adds("Add what T002 lacks")
+		j := r.until(later, func(j *job.Job) bool { return j.State == job.Stopped })
+		p, err := problem.Get(t.Context(), r.store.Read(), *j.Problem)
+		r.must(err)
+		if p.Kind != problem.OnlyCopy || p.Tape != "T002" || !slices.Equal(p.Actions(), []string{problem.Continue}) {
+			t.Fatalf("the problem is %+v", p)
+		}
+		_, err = r.engine.Answer(t.Context(), p.ID, problem.Continue, nil)
+		r.must(err)
+		r.waitsFor(later, "T002") // nobody had to bring it for the question
+		r.allow("T002")
+		r.insert(r.tape("T002"))
+		r.until(later, func(j *job.Job) bool { return j.State == job.Done })
+		r.wantOn("T002", "c/large")
+		if r.tapeOf("T002").AddingAgreedAt == nil {
+			t.Error("the answer is not kept with the tape")
+		}
+	})
+}
+
 // adds lets the kind add jobs, and returns the one that is new. title is "" if there must be none.
 func (r *rig) adds(title string) int64 {
 	r.t.Helper()

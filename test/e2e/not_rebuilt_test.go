@@ -273,7 +273,9 @@ func TestAFolderAsItWasFromADamagedTape(t *testing.T) {
 		}
 		s.must(os.RemoveAll(s.nas.path("docs/app")))
 		s.pass(time.Hour)
-		s.wait(s.snapshot(docs), "done")
+		id := s.snapshot(docs)
+		s.addsToOnlyCopy(id, "T001") // what was deleted
+		s.wait(id, "done")
 		s.drive.eject()
 		s.mark("T001")
 

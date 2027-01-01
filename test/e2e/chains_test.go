@@ -97,7 +97,9 @@ func TestTwoChainsOfSnapshots(t *testing.T) {
 		s.nas.write("docs/new.txt", noise("new", 40_000))
 		two := s.nas.content("docs")
 		s.swap(first[0])
-		s.wait(s.snapshot(docs), "done")
+		id = s.snapshot(docs)
+		s.addsToOnlyCopy(id, "T001") // the first plan.txt, which the second tape lacks
+		s.wait(id, "done")
 		id = s.second(docs).ID
 		s.waitFor(id, "tape", "T101")
 		s.swap(second)

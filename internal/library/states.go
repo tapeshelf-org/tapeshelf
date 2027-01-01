@@ -344,6 +344,18 @@ func (t *Tx) Fill(id string) error {
 	return t.save(row)
 }
 
+// AgreeToAdd records that the owner has agreed that jobs add to a tape although it has files that exist nowhere
+// else, which a power cut could take away as a copy. The first time counts, and it is never taken back.
+func (t *Tx) AgreeToAdd(id string) error {
+	row, err := t.tape(id)
+	if err != nil || row.AddingAgreedAt != nil {
+		return err
+	}
+	row.AddingAgreedAt = new(t.now.Unix())
+	t.changed(row)
+	return t.q.SetTapeAddingAgreed(t.ctx, gen.SetTapeAddingAgreedParams{AddingAgreedAt: row.AddingAgreedAt, ID: row.ID})
+}
+
 // FillUnlisted is Fill for a tape that can have files of which the catalog does not know, whatever has
 // become of it: nothing is written behind them. One that is lost or damaged can count again. One that does
 // not exist or was replaced or retired gets no more files in any case.

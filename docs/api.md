@@ -464,7 +464,7 @@ type ChangedFile struct {
 }
 type Problem struct {
     // erase|power_cut|source_unreachable|write_error|verify_failed|tape_unreadable|tape_too_small|
-    // tape_failed_check|tape_no_end|drive_dirty|drive_gone|command_failed
+    // only_copy|tape_failed_check|tape_no_end|drive_dirty|drive_gone|command_failed
     ID int; Kind string
     Job *int; Tape, Drive string; Message string
     // the verbs accepted by /problems/{id}/resolve; empty when it is resolved, and while the job tries again
@@ -474,6 +474,13 @@ type Problem struct {
     Erase *EraseQuestion // only for the kind erase
     Check *CheckFacts    // only for the kind tape_failed_check
     NoEnd *NoEndFacts    // only for the kind tape_no_end
+    OnlyCopy *OnlyCopyFacts // only for the kind only_copy
+}
+type OnlyCopyFacts struct { // what exists nowhere else, as of the moment when the job has asked
+    Files, SizeBytes int
+    UnsureFiles int // of Files: the NAS or another tape should have them, but that is not certain
+    MayHaveUnknownFiles bool // the catalog may lack files of the tape, so the numbers are not about all of them
+    BlankTapeEndsChain bool  // the tape has snapshots, and with use_blank_tape the snapshot is a full copy
 }
 type CheckFacts struct { // as the check has found it
     Files, Unreadable, OnNAS, OnTapes, Lost int // each unreadable file is in one of the last three
@@ -1292,6 +1299,7 @@ The other kinds, with their `actions`:
 - **`write_error`**, **`verify_failed`**: `use_blank_tape`. The job is `stopped`, and its tape is closed and `suspect`. The answer puts the job into the queue again, and it asks for a blank tape. If nothing is left to write, there is no problem; the tape is `suspect` all the same. To clean the drive first, send `POST /drives/{id}/clean` before the answer: the cleaning stays before the job.
 - **`tape_unreadable`**: `retry`, `use_blank_tape`. The job is `stopped`, because LTFS cannot read its tape. The tape can be damaged and the drive can be dirty, so nothing has changed on the tape so far. `retry` mounts it again; to clean the drive first, send `POST /drives/{id}/clean` before. With `use_blank_tape`, the job goes on without this tape. Then the tape is `suspect`, but not closed, and no job adds anything to it until a check has read all of it. The same happens if the job is cancelled or ends in another way.
 - **`tape_too_small`**: `use_blank_tape`. The job is `stopped` before it takes a blank tape, because the collection has an empty one, `tape`, on which nothing of what waits fits. After the answer, no job asks about the same tape again. It stays open for what fits later.
+- **`only_copy`**: `continue`, `use_blank_tape`. The job is `stopped` before it mounts `tape` for writing, because files on it exist nowhere else, and a power cut meanwhile could take the whole tape away as a copy. `only_copy` in the problem has the numbers. Every doubt counts as "nowhere else", and `unsure_files` says how many files are in the number only because of one. With `continue`, the job adds to the tape, and no job asks about this tape again. With `use_blank_tape`, the tape is closed without being mounted, and the job goes on with the next volume; for a tape with snapshots, the chain ends, and the snapshot is a full copy. A rebuild with `missing_only` takes only `continue`, because its tape is closed already. After a cancel, nothing has changed on the tape, and the next job asks again. [product.md](product.md#before-something-is-added-to-the-only-copy), "Before something is added to the only copy", has the rules.
 - **`drive_gone`**: `continue`. The job is `stopped` after the drive was gone, or LTFS ended too early, three times at the same place. `message` says which of the two it was.
 - **`command_failed`**: `retry`. The job of a snapshot is `stopped` because the `pre_command` of its collection has failed or took longer than an hour. Nothing was written. `retry` runs the command again, also another one that was saved meanwhile.
 - **`power_cut`**: `continue`, `later`. `later` takes the problem away and leaves the job `stopped`, until `POST /jobs/{id}/resume`. Only a job that had its tape mounted for writing asks, and only if the computer was started anew; after a restart of tapeshelf alone, a job goes on by itself.

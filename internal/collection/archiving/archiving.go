@@ -63,6 +63,9 @@
 // A tape can have no end of data after a power cut. The job never mounts it again, notes that in the library
 // and goes on with a blank tape, without a question; see noend.go.
 //
+// A tape that the job adds to can have files that exist nowhere else. Then it asks as only_copy before the first mount
+// for writing, unless the owner has agreed for that tape before; see only.go.
+//
 // # What it may change on a tape
 //
 // This package never erases anything. Format gets only a tape that blanktape.Finder.Find
@@ -727,6 +730,10 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 			return w.explain(ctx, job.Outcome{}, err)
 		}
 	}
+	takesBlank, err := w.mayAdd()
+	if err != nil {
+		return w.explain(ctx, job.Outcome{}, err)
+	}
 	if cut, err := w.hasNoEnd(ctx); cut || err != nil {
 		out := job.Outcome{}
 		if err == nil {
@@ -734,7 +741,7 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		}
 		return w.explain(ctx, out, err)
 	}
-	if w.goesWithout() {
+	if !takesBlank && w.goesWithout() {
 		again, err := w.goOnWithout(ctx)
 		if err != nil || again {
 			return w.explain(ctx, job.End(job.StepPlan), err)
@@ -748,6 +755,10 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		if why != "" {
 			return w.explain(ctx, job.End(job.StepPlan), w.leaveTape(why))
 		}
+	}
+	if takesBlank && !w.c.Described {
+		out, err := w.leaveOnlyCopy(ctx)
+		return w.explain(ctx, out, err)
 	}
 	step := map[string]func(context.Context) (job.Outcome, error){
 		job.StepSummary: w.ask, job.StepPrepare: w.prepare,

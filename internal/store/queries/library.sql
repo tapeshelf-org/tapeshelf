@@ -56,6 +56,10 @@ UPDATE tapes SET own_bytes = ? WHERE id = ?;
 -- name: SetTapeNoEnd :exec
 UPDATE tapes SET no_end_at = ? WHERE id = ?;
 
+-- The first answer counts, and nothing ever takes it back.
+-- name: SetTapeAddingAgreed :exec
+UPDATE tapes SET adding_agreed_at = ? WHERE id = ? AND adding_agreed_at IS NULL;
+
 -- name: ListTapeMarks :many
 SELECT * FROM tape_marks;
 

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
@@ -276,6 +277,102 @@ func (t Tx) NowhereBut(tape int64, others []int64) (int64, error) {
 		return 0, err
 	}
 	return t.q.CountNowhereBut(t.ctx, gen.CountNowhereButParams{Tape: tape, Others: string(list)})
+}
+
+// Doubts are what the last scan could not say about the NAS. Package scan finds them out; see scan.DoubtsOf.
+type Doubts struct {
+	// Everything means that no file counts as on the NAS.
+	Everything bool
+	// Paths are those of files and folders, below the storage folder, of which nobody knows what is there now.
+	Paths []string
+}
+
+// OnlyOn is how much exists on one tape and nowhere else for certain.
+type OnlyOn struct {
+	Amount
+	// Elsewhere is how many of these files are only here because of a doubt: the NAS or another tape should have them.
+	Elsewhere int64
+}
+
+// OnlyOn counts the files that count on a tape and of which neither the NAS nor another tape has the content for
+// certain. It is Elsewhere.Nowhere, but every doubt counts as "nowhere else": besides d, a folder of the collection
+// that no scan has seen, see Source.Unseen, and another tape that must be checked itself.
+func (t Tx) OnlyOn(tape int64, d Doubts) (OnlyOn, error) {
+	collection, err := t.q.GetCollectionOfTape(t.ctx, tape)
+	if errors.Is(err, sql.ErrNoRows) {
+		return OnlyOn{}, nil // no volume, so no files
+	}
+	if err != nil {
+		return OnlyOn{}, err
+	}
+	sources, err := t.Sources()
+	if err != nil {
+		return OnlyOn{}, err
+	}
+	// seen are folders that the last scan could look into, and that can be inside one that no scan has seen.
+	unsure, seen, files := []int64{}, []int64{}, []int64{}
+	paths := d.Paths
+	if d.Everything {
+		paths = []string{""}
+	}
+	for _, s := range sources {
+		if s.Collection != collection || d.Everything {
+			continue
+		}
+		if s.Unseen {
+			paths = append(slices.Clip(paths), s.Path)
+			continue
+		}
+		if slices.ContainsFunc(d.Paths, func(p string) bool { return p == "" || strings.HasPrefix(s.Path+"/", p+"/") }) {
+			continue
+		}
+		dir, err := findDir(t.ctx, t.q, collection, s.Path)
+		if err == nil {
+			seen = append(seen, dir.ID)
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return OnlyOn{}, err
+		}
+	}
+	for _, path := range paths {
+		dir, err := findDir(t.ctx, t.q, collection, path)
+		if err == nil {
+			unsure = append(unsure, dir.ID)
+			continue
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return OnlyOn{}, err
+		}
+		// The catalog has no such folder, so it is a file, or nothing of this collection.
+		folder, name := split(path)
+		if dir, err = findDir(t.ctx, t.q, collection, folder); err == nil {
+			var f gen.File
+			if f, err = t.q.FindFile(t.ctx, gen.FindFileParams{DirID: dir.ID, Name: name}); err == nil {
+				files = append(files, f.ID)
+			}
+		}
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return OnlyOn{}, err
+		}
+	}
+	p := gen.SumOnlyOnParams{Tape: tape}
+	for list, ids := range map[*string][]int64{&p.Unsure: unsure, &p.Seen: seen, &p.UnsureFiles: files} {
+		text, err := json.Marshal(ids)
+		if err != nil {
+			return OnlyOn{}, err
+		}
+		*list = string(text)
+	}
+	sum, err := t.q.SumOnlyOn(t.ctx, p)
+	return OnlyOn{Amount{sum.Files, sum.Bytes}, sum.Elsewhere}, err
+}
+
+// OnlyOn is Tx.OnlyOn in a transaction of its own.
+func (c *Catalog) OnlyOn(ctx context.Context, tape int64, d Doubts) (only OnlyOn, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
+		only, err = In(ctx, q).OnlyOn(tape, d)
+		return err
+	})
+	return only, err
 }
 
 // NowhereElse is a file of Elsewhere.Nowhere.

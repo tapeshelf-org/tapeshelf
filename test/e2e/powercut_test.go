@@ -327,7 +327,9 @@ func TestPowerCutAndChangedFiles(t *testing.T) {
 		s.finish(job, []*fake.Tape{tp})
 		s.scan()
 		if len(s.waiting(games)) > 0 {
-			s.wait(s.archive(games), "done")
+			id := s.archive(games)
+			s.addsToOnlyCopy(id, "T001") // what was deleted and changed in the dark
+			s.wait(id, "done")
 		}
 		s.wantArchived(games)
 		after := strings.Join(s.written(tp), "\n")

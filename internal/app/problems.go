@@ -82,6 +82,8 @@ type Problem struct {
 	// over, or if there are so many files that it would take too long for a list.
 	Check    problem.CheckFacts
 	CheckNow *problem.CheckFacts
+	// OnlyCopy is for ProblemOnlyCopy. Its numbers are those of the moment when the job has asked.
+	OnlyCopy problem.OnlyCopyFacts
 	// NoEnd is for ProblemTapeNoEnd. Its numbers are those of now.
 	NoEnd problem.NoEndFacts
 	// Gone is for ProblemDriveGone.
@@ -107,6 +109,7 @@ const (
 	ProblemVerifyFailed   = ProblemKind(problem.VerifyFailed)
 	ProblemTapeUnreadable = ProblemKind(problem.TapeUnreadable)
 	ProblemTapeTooSmall   = ProblemKind(problem.TapeTooSmall)
+	ProblemOnlyCopy       = ProblemKind(problem.OnlyCopy)
 	ProblemTapeCheck      = ProblemKind(problem.TapeCheck)
 	ProblemTapeNoEnd      = ProblemKind(problem.TapeNoEnd)
 	ProblemDriveDirty     = ProblemKind(problem.DriveDirty)
@@ -330,6 +333,8 @@ func (p *Problem) setFacts(stored *problem.Problem, all *drives.Registry) error 
 		return err
 	case problem.TapeCheck:
 		return stored.Facts(&p.Check)
+	case problem.OnlyCopy:
+		return stored.Facts(&p.OnlyCopy)
 	case problem.TapeNoEnd:
 		return stored.Facts(&p.NoEnd)
 	case problem.DriveGone:
@@ -352,6 +357,9 @@ func (p *Problem) setFacts(stored *problem.Problem, all *drives.Registry) error 
 func (p Problem) Actions() []string {
 	if p.ResolvedAt != nil || p.ID == 0 || p.Trying() {
 		return nil
+	}
+	if p.Kind == ProblemOnlyCopy {
+		return p.OnlyCopy.Actions()
 	}
 	return problem.Kind(p.Kind).Actions()
 }

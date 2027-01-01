@@ -272,6 +272,7 @@ func JobLateDrive(times, ended int) string {
 func JobLateSource(folder string) string   { return folder + " could not be reached" }
 func JobLateWrite(tape string) string      { return "the drive could not write on " + tape + " any more" }
 func JobLateUnreadable(tape string) string { return tape + " could not be read" }
+func JobLateOnlyCopy(tape string) string   { return "the question whether it may add to " + tape }
 func JobLateTooSmall(tape string) string   { return "nothing fitted on " + tape }
 func JobLateVerify(tape string) string     { return tape + " did not keep what was written" }
 
