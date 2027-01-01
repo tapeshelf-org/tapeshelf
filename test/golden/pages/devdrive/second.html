@@ -373,6 +373,19 @@
           </li>
           <li>
             <div class="grow">
+              <b>Cut the power so that the tape loses its end</b>
+              <div class="caption">after this many more bytes of a write; a real drive can leave a tape without an end of data then, which LTFS does not mount any more</div>
+            </div>
+            <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+              <input type="hidden" name="fault" value="power_off_no_end">
+              &#32;
+              <input type="number" name="number" class="control-36" value="100000" min="1" aria-label="Cut the power so that the tape loses its end">
+              <button class="btn" type="submit">Trigger</button>
+            </form>
+          </li>
+          <li>
+            <div class="grow">
               <b>Write more slowly</b>
               <div class="caption">takes this many times as long; 1 is normal</div>
             </div>
@@ -415,6 +428,20 @@
               <input type="number" name="number" class="control-36" value="12" min="1" aria-label="Correct read errors">
               <button class="btn" type="submit">Trigger</button>
             </form>
+          </li>&#32;
+          <li>
+            <div class="grow">
+              <b>This drive cannot say whether the end is there</b>
+              <div class="caption">stays so after a restart; with a real drive like that, tapeshelf goes by what the job has recorded about the power cut, or by what LTFS finds</div>
+            </div>
+            <div class="row row--tight">
+              <span class="pill pill--small pill--warn">on</span>
+              <form method="post" action="/dev/drive/fail-drive">
+                <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+                <input type="hidden" name="fault" value="end_shown">
+                <button class="btn" type="submit">Turn off</button>
+              </form>
+            </div>
           </li>
         </ul>
       </div>

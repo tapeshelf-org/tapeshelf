@@ -44,10 +44,10 @@ func TestEveryFaultCanBeTriggered(t *testing.T) {
 		"Drive.PowerOff": "FailDrive", "Drive.PowerOn": "FailDrive", "Drive.PowerOffAfter": "FailDrive",
 		"Drive.PowerOffAtSync": "FailDrive", "Drive.SlowWrites": "FailDrive", "Drive.RaiseAlert": "FailDrive",
 		"Drive.CorrectReads": "FailDrive", "Drive.EndLTFS": "FailDrive",
-		"Drive.PoweredOn":        "State",
-		"Drive.CrashApp":         "nobody needs a button for it: stop the process",
-		"Drive.AwaitStart":       "a test waits with it, and a person sees the state on the page",
-		"Drive.LoseEnd":          "the page gets it with the scenarios of a tape without an end of data",
+		"Drive.PoweredOn":  "State",
+		"Drive.CrashApp":   "nobody needs a button for it: stop the process",
+		"Drive.AwaitStart": "a test waits with it, and a person sees the state on the page",
+		"Drive.LoseEnd":    "FailDrive", "Drive.HideEnd": "FailDrive", "Drive.HidesEnd": "State",
 		"Drive.OnPowerOff":       "a hook for tests, not a fault",
 		"Drive.Warm":             "a temperature is no fault, and changes nothing but a line",
 		"Tape.SetWriteProtected": "FailTape", "Tape.FailWritesAt": "FailTape", "Tape.EndAt": "FailTape",
@@ -194,7 +194,7 @@ func TestDriveFaults(t *testing.T) {
 	}
 	must(t, s.FailDrive(FaultSlow, 2))
 	must(t, s.FailDrive(FaultPowerOffAfter, 1000))
-	for _, f := range []DriveFault{FaultPowerOffAfter, FaultPowerOffBeforeIndex, FaultPowerOffAfterIndex, FaultSlow, FaultAlert} {
+	for _, f := range []DriveFault{FaultPowerOffAfter, FaultPowerOffNoEnd, FaultPowerOffBeforeIndex, FaultPowerOffAfterIndex, FaultSlow, FaultAlert} {
 		wantFault(t, string(f)+" without a number", s.FailDrive(f, 0), fault.BadRequest)
 	}
 	wantFault(t, "alert 65", s.FailDrive(FaultAlert, 65), fault.BadRequest)
@@ -237,6 +237,41 @@ func TestDriveFaults(t *testing.T) {
 		}
 		v.Unmount()
 	}
+}
+
+// The power goes off during a write, and the tape has no end of data. The drive says so, unless it cannot.
+func TestTheTapeLosesItsEnd(t *testing.T) {
+	dir := t.TempDir()
+	s := start(t, dir)
+	must(t, s.AddTape(TapeVolume, 5, false))
+	must(t, s.Insert("tape-1"))
+	must(t, s.drive.Load(t.Context()))
+	v, err := s.drive.Mount(t.Context(), tape.ReadWrite)
+	must(t, err)
+	must(t, s.FailDrive(FaultPowerOffNoEnd, 10))
+	w, err := v.Create(t.Context(), "file", time.Time{})
+	must(t, err)
+	if _, err := w.Write(make([]byte, 100)); !errors.Is(err, tape.ErrDriveGone) {
+		t.Errorf("Write = %v, want %v", err, tape.ErrDriveGone)
+	}
+	w.Abort()
+	v.Unmount()
+	must(t, s.FailDrive(FaultPowerOn, 0))
+	says := func(s *Simulator, want tape.End) {
+		t.Helper()
+		must(t, s.drive.Load(t.Context()))
+		status, err := s.drive.Status(t.Context())
+		if err != nil || status.Tape.End != want || s.State().EndHidden != (want == tape.EndUnknown) {
+			t.Errorf("the drive says %+v, %v, and the page %t; want the end %s", status.Tape, err, s.State().EndHidden, want)
+		}
+	}
+	says(s, tape.EndMissing)
+	must(t, s.FailDrive(FaultEndHidden, 0))
+	says(s, tape.EndUnknown)
+	s = start(t, dir) // after a restart
+	says(s, tape.EndUnknown)
+	must(t, s.FailDrive(FaultEndShown, 0))
+	says(s, tape.EndMissing)
 }
 
 func TestTapeFaults(t *testing.T) {

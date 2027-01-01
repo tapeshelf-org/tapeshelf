@@ -210,10 +210,20 @@ func (c *computer) kill() {
 // cutPower switches the computer off for a minute, with its drive. The main program goes on.
 func (c *computer) cutPower() {
 	c.s.t.Helper()
+	c.goesDark()
+	c.s.pass(time.Minute)
+	c.comesBack()
+}
+
+// goesDark is the beginning of a power cut, and comesBack its end.
+func (c *computer) goesDark() {
 	c.silence()
 	c.drive.PowerOff()
 	c.end(ended())
-	c.s.pass(time.Minute)
+}
+
+func (c *computer) comesBack() {
+	c.s.t.Helper()
 	c.drive.CrashApp()
 	c.drive.PowerOn()
 	c.starts++

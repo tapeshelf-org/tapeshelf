@@ -17,8 +17,6 @@ type Drive struct {
 	shelf *Shelf
 	info  tape.DriveInfo
 	speed float64
-	// silent is DriveOptions.EndUnknown.
-	silent bool
 	// foundNoEnd is true after Mount has found that the tape has no end of data, or was told so, until the tape is
 	// loaded again or erased.
 	foundNoEnd bool
@@ -58,6 +56,8 @@ type driveFile struct {
 	Loads     int
 	PoweredOn time.Duration
 	CleanedAt time.Time
+	// Silent is DriveOptions.EndUnknown, or what HideEnd has set.
+	Silent bool `json:",omitempty"`
 }
 
 // connection tells waiting operations that the drive or the tape is gone.
@@ -171,6 +171,22 @@ func (d *Drive) LoseEnd() {
 	d.shelf.mu.Lock()
 	defer d.shelf.mu.Unlock()
 	d.losesEnd = true
+}
+
+// HideEnd makes it a drive that cannot say whether a tape has its end of data, as DriveOptions.EndUnknown does, or
+// one that can. It stays so when the same directory is opened again.
+func (d *Drive) HideEnd(hide bool) error {
+	d.shelf.mu.Lock()
+	defer d.shelf.mu.Unlock()
+	d.saved.Silent = hide
+	return d.save()
+}
+
+// HidesEnd reports whether the drive cannot say it.
+func (d *Drive) HidesEnd() bool {
+	d.shelf.mu.Lock()
+	defer d.shelf.mu.Unlock()
+	return d.saved.Silent
 }
 
 // OnPowerOff sets a function that runs at every power cut, before the
@@ -570,9 +586,9 @@ func (d *Drive) end() tape.End {
 	switch {
 	case !d.info.Generation.Reads(d.tape.meta.Generation):
 		return tape.EndUnknown
-	case d.foundNoEnd || d.tape.meta.NoEnd && !d.silent:
+	case d.foundNoEnd || d.tape.meta.NoEnd && !d.saved.Silent:
 		return tape.EndMissing
-	case d.silent:
+	case d.saved.Silent:
 		return tape.EndUnknown
 	}
 	return tape.EndMarked

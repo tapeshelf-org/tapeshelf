@@ -464,7 +464,7 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 - What cannot be used, a drive or a tape, is decided by `tape.Refusal` alone, which has a sentence for each reason. Show that sentence. `Generation.Reads` and `Writes` know only generations, and not WORM or M8.
 - No number is right for every generation. Ask `tape.Generation` (`Native`, `Slowest`, `Calibration`) or `internal/plan`, or take a share of the capacity.
 
-`TAPESHELF_DRIVE_DEVICE=auto` connects all real drives, and `/dev/sg1` only that one, except with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. `TAPESHELF_DEV=1` connects one simulated drive, 60 times as fast as a real one. The test of the drive writes a 500th of the capacity of a simulated tape, and 2 GB on a real one. It is LTO-5, or what `TAPESHELF_DEV_DRIVE_GENERATION` says. `/dev/drive` connects more drives, one of each generation, creates tapes, inserts them and triggers every fault of `internal/tape/fake`. The tapes are in `TAPESHELF_DEV_DRIVE_DIR`; delete that directory while the server is stopped to start afresh.
+`TAPESHELF_DRIVE_DEVICE=auto` connects all real drives, and `/dev/sg1` only that one, except with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. `TAPESHELF_DEV=1` connects one simulated drive, 60 times as fast as a real one. The test of the drive writes a 500th of the capacity of a simulated tape, and 2 GB on a real one. It is LTO-5, or what `TAPESHELF_DEV_DRIVE_GENERATION` says. `/dev/drive` connects more drives, one of each generation, creates tapes, inserts them and triggers every fault of `internal/tape/fake`, such as a power cut that leaves the tape without an end of data; a switch there makes it a drive that cannot say so. The tapes are in `TAPESHELF_DEV_DRIVE_DIR`; delete that directory while the server is stopped to start afresh.
 
 ### Drives in another computer
 
@@ -694,7 +694,7 @@ A scenario that writes a collection ends with `s.wantArchived(id)`, or at least 
 | `s.pass(time.Hour)` | lets time pass |
 | `s.restart()` | stops the application as `docker stop` does, and starts it again |
 | `s.cutPower()` | cuts the power of the server and of all drives now, and starts everything again |
-| `s.drive.PowerOffAtSync(2, fake.AfterIndex)`, then `s.awaitPowerCut()` | the same at a moment inside a write or a sync. All faults of `internal/tape/fake` are there |
+| `s.drive.PowerOffAtSync(2, fake.AfterIndex)`, then `s.awaitPowerCut()` | the same at a moment inside a write or a sync. All faults of `internal/tape/fake` are there. With `s.drive.LoseEnd()` before it, the tape has no end of data afterwards; `no_end_test.go` has what follows, and `setup{silent: true}` makes drives that cannot say it |
 | `s.answer(s.problem(job, problem.PowerCut), problem.Continue)` | what the user does after a power cut while a write job had its tape mounted. `s.finish(job, tapes)` does all of it until the job is done |
 | `s.archive(id)` | queues the job that writes what waits in a collection now, however little that is |
 | `s.wantArchived(id)` | nothing waits any more, `s.checkTapes()` finds nothing, and what each tape says about itself in `/_tapeshelf/` is true |

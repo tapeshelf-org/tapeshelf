@@ -51,7 +51,7 @@ var sampleShelf = simulator.State{Serial: simulator.Serial, Generation: 5, Power
 func TestPages(t *testing.T) {
 	golden.Check(t, "page", Page(newPage(layout.ShellVM{Title: copy.DevDrive, JobBadge: layout.JobBadge("")}, sampleDrive(), sampleShelf, "")))
 	two := sampleShelf
-	two.Serial, two.Generation = "SIMULATOR-LTO7", 7
+	two.Serial, two.Generation, two.EndHidden = "SIMULATOR-LTO7", 7, true
 	two.Drives = append(slices.Clone(two.Drives), tape.DriveInfo{Serial: two.Serial, Generation: 7})
 	golden.Check(t, "second", Page(newPage(layout.ShellVM{Title: copy.DevDrive, JobBadge: layout.JobBadge("")}, nil, two, "")))
 	golden.Check(t, "empty", Page(newPage(layout.ShellVM{Title: copy.DevDrive, JobBadge: layout.JobBadge("")}, nil, simulator.State{Generation: 9}, "tape-1 is in the drive. Eject it first.")))
@@ -312,6 +312,12 @@ func TestFaults(t *testing.T) {
 		p.refused(http.StatusConflict, "The tape drive does not answer.", p.Eject)
 		p.ok(p.FailDrive, "fault", "power_on")
 		p.ok(p.FailDrive, "fault", "end_ltfs")
+		for _, turn := range []struct{ fault, button string }{{"end_hidden", "Turn off"}, {"end_shown", "Turn on"}} {
+			p.ok(p.FailDrive, "fault", turn.fault)
+			if html := p.html(); !strings.Contains(html, turn.button+"</button>") {
+				p.Errorf("after %s, the page has no button %q:\n%s", turn.fault, turn.button, html)
+			}
+		}
 		p.ok(p.FailDrive, "fault", "pull_out")
 		if d := p.drive(); d.State != drives.StateIdle || d.Loaded != nil {
 			p.Errorf("after the tape was pulled out: %+v", d)

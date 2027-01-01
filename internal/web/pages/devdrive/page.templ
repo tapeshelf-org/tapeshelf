@@ -37,7 +37,7 @@ templ Page(vm PageVM) {
 				@damageForm(vm.Serial, vm.Tapes)
 			</div>
 		}
-		@driveFaultList(vm.Serial, vm.DriveFaults)
+		@driveFaultList(vm)
 		@anotherDrive(vm)
 	}
 }
@@ -276,20 +276,20 @@ templ damageForm(serial string, list []TapeVM) {
 	}
 }
 
-templ driveFaultList(serial string, faults []DriveFaultVM) {
+templ driveFaultList(vm PageVM) {
 	@ui.Box(ui.BoxProps{Flush: true}) {
 		@ui.BoxPart() {
 			@ui.H2(copy.DevDriveFaults, copy.DevDriveFaultsNote)
 		}
 		@ui.Rows() {
-			for _, f := range faults {
+			for _, f := range vm.DriveFaults {
 				<li>
 					<div class="grow">
 						<b>{ f.Title }</b>
 						<div class="caption">{ f.Note }</div>
 					</div>
 					<form class="row row--tight" method="post" action={ templ.SafeURL(routes.DevDriveFailDrive()) }>
-						@at(serial)
+						@at(vm.Serial)
 						<input type="hidden" name="fault" value={ f.Fault }/>
 						if len(f.Options) > 0 {
 							<select name="number" class="control-36" aria-label={ f.Title }>
@@ -302,6 +302,20 @@ templ driveFaultList(serial string, faults []DriveFaultVM) {
 					</form>
 				</li>
 			}
+			<li>
+				<div class="grow">
+					<b>{ copy.DevDriveEndHidden }</b>
+					<div class="caption">{ copy.DevDriveEndHiddenNote }</div>
+				</div>
+				<div class="row row--tight">
+					if vm.EndHidden {
+						@ui.PillSmall(copy.DevDriveOn, ui.Warn)
+						@driveButton(vm.Serial, endShown, copy.DevDriveEndShow)
+					} else {
+						@driveButton(vm.Serial, endHidden, copy.DevDriveEndHide)
+					}
+				</div>
+			</li>
 		}
 	}
 }

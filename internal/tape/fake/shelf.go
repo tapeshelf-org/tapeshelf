@@ -221,7 +221,8 @@ type DriveOptions struct {
 	// Speed divides all durations. 0 means 1, the speed of a real drive. Instant
 	// removes them.
 	Speed float64
-	// EndUnknown makes it a drive that cannot say whether a tape has its end of data. See Drive.LoseEnd.
+	// EndUnknown makes it a drive that cannot say whether a tape has its end of data. See Drive.LoseEnd
+	// and Drive.HideEnd.
 	EndUnknown bool
 }
 
@@ -248,10 +249,9 @@ func (s *Shelf) AddDrive(opts DriveOptions) (*Drive, error) {
 		return nil, fmt.Errorf("drive speed %v is not positive", opts.Speed)
 	}
 	d := &Drive{
-		shelf:  s,
-		speed:  opts.Speed,
-		slow:   1,
-		silent: opts.EndUnknown,
+		shelf: s,
+		speed: opts.Speed,
+		slow:  1,
 		info: tape.DriveInfo{
 			Serial:     opts.Serial,
 			Vendor:     "HP",
@@ -266,6 +266,7 @@ func (s *Shelf) AddDrive(opts DriveOptions) (*Drive, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
+	d.saved.Silent = d.saved.Silent || opts.EndUnknown
 	if id := d.saved.Tape; id != "" {
 		t := s.tapes[id]
 		if t == nil {

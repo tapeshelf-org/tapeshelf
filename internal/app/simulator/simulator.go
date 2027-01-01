@@ -135,11 +135,12 @@ type State struct {
 	Generation tape.Generation  // of the drive
 	Drives     []tape.DriveInfo // all that there are
 	PoweredOn  bool
+	EndHidden  bool             // the drive cannot say whether a tape has its end of data
 	Tapes      []fake.TapeState // also those in the drives
 }
 
 func (s *Simulator) State() State {
-	state := State{Serial: s.drive.Info().Serial, Generation: s.drive.Info().Generation, PoweredOn: s.drive.PoweredOn()}
+	state := State{Serial: s.drive.Info().Serial, Generation: s.drive.Info().Generation, PoweredOn: s.drive.PoweredOn(), EndHidden: s.drive.HidesEnd()}
 	for _, d := range s.all() {
 		state.Drives = append(state.Drives, d.Info())
 	}
@@ -224,7 +225,9 @@ const (
 	// the tape.
 	FaultPowerOffBeforeIndex DriveFault = "power_off_before_index"
 	FaultPowerOffAfterIndex  DriveFault = "power_off_after_index"
-	FaultPullOut             DriveFault = "pull_out"
+	// FaultPowerOffNoEnd is FaultPowerOffAfter, and the tape has no end of data afterwards.
+	FaultPowerOffNoEnd DriveFault = "power_off_no_end"
+	FaultPullOut       DriveFault = "pull_out"
 	// FaultEndLTFS ends LTFS, as the kernel does when the memory is full. The drive stays on.
 	FaultEndLTFS DriveFault = "end_ltfs"
 	// FaultSlow makes writing take that many times as long.
@@ -234,12 +237,16 @@ const (
 	// FaultCorrectedReads adds to the read errors that the drive has corrected. They count
 	// for the job that uses the drive.
 	FaultCorrectedReads DriveFault = "corrected_reads"
+	// FaultEndHidden makes it a drive that cannot say whether a tape has its end of data, and
+	// FaultEndShown one that can. It stays so after a restart.
+	FaultEndHidden DriveFault = "end_hidden"
+	FaultEndShown  DriveFault = "end_shown"
 )
 
 // FailDrive makes a fault happen, also while a job uses the drive.
 func (s *Simulator) FailDrive(f DriveFault, n int64) error {
 	switch f {
-	case FaultPowerOffAfter, FaultPowerOffBeforeIndex, FaultPowerOffAfterIndex, FaultSlow, FaultAlert, FaultCorrectedReads:
+	case FaultPowerOffAfter, FaultPowerOffNoEnd, FaultPowerOffBeforeIndex, FaultPowerOffAfterIndex, FaultSlow, FaultAlert, FaultCorrectedReads:
 		if n < 1 || f == FaultAlert && n > 64 {
 			return badNumber(f == FaultAlert)
 		}
@@ -250,6 +257,9 @@ func (s *Simulator) FailDrive(f DriveFault, n int64) error {
 	case FaultPowerOn:
 		s.drive.PowerOn()
 	case FaultPowerOffAfter:
+		s.drive.PowerOffAfter(n)
+	case FaultPowerOffNoEnd:
+		s.drive.LoseEnd()
 		s.drive.PowerOffAfter(n)
 	case FaultPowerOffBeforeIndex:
 		s.drive.PowerOffAtSync(int(n), fake.BeforeIndex)
@@ -268,6 +278,8 @@ func (s *Simulator) FailDrive(f DriveFault, n int64) error {
 		s.drive.RaiseAlert(tape.Alert(n))
 	case FaultCorrectedReads:
 		s.drive.CorrectReads(n)
+	case FaultEndHidden, FaultEndShown:
+		return s.drive.HideEnd(f == FaultEndHidden)
 	default:
 		return unknownFault()
 	}

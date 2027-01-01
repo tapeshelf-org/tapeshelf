@@ -25,6 +25,7 @@ type PageVM struct {
 	Drive       DriveVM
 	Power, Slot string
 	PoweredOn   bool
+	EndHidden   bool // the drive cannot say whether a tape has its end of data
 	Tapes       []TapeVM
 	DriveFaults []DriveFaultVM
 	// Generations are the choices for a new tape.
@@ -65,16 +66,18 @@ const (
 	powerOn   = string(simulator.FaultPowerOn)
 	pullOut   = string(simulator.FaultPullOut)
 	endLTFS   = string(simulator.FaultEndLTFS)
+	endHidden = string(simulator.FaultEndHidden)
+	endShown  = string(simulator.FaultEndShown)
 	protect   = string(simulator.FaultProtect)
 	unprotect = string(simulator.FaultUnprotect)
 )
 
-// driveFaults has all faults of the drive except the ones that the box "At the
-// drive" has buttons for.
+// driveFaults has all faults of the drive except the ones that have a button of their own.
 var driveFaults = []DriveFaultVM{
 	{Fault: string(simulator.FaultPowerOffAfter), Title: copy.DevDriveCut, Note: copy.DevDriveCutNote, Number: "100000"},
 	{Fault: string(simulator.FaultPowerOffBeforeIndex), Title: copy.DevDriveCutBefore, Note: copy.DevDriveCutBeforeNote, Number: "1"},
 	{Fault: string(simulator.FaultPowerOffAfterIndex), Title: copy.DevDriveCutAfter, Note: copy.DevDriveCutAfterNote, Number: "1"},
+	{Fault: string(simulator.FaultPowerOffNoEnd), Title: copy.DevDriveCutNoEnd, Note: copy.DevDriveCutNoEndNote, Number: "100000"},
 	{Fault: string(simulator.FaultSlow), Title: copy.DevDriveSlow, Note: copy.DevDriveSlowNote, Number: "10"},
 	{Fault: string(simulator.FaultAlert), Title: copy.DevDriveAlert, Note: copy.DevDriveAlertNote, Options: alerts},
 	{Fault: string(simulator.FaultCorrectedReads), Title: copy.DevDriveReads, Note: copy.DevDriveReadsNote, Number: "12"},
@@ -131,6 +134,7 @@ func newPage(shell layout.ShellVM, drive *drives.Drive, state simulator.State, p
 		Power:       copy.DevDriveOff,
 		Slot:        copy.DevDriveEmpty,
 		PoweredOn:   state.PoweredOn,
+		EndHidden:   state.EndHidden,
 		DriveFaults: driveFaults,
 
 		Generations: generations(state.Generation), GenerationTip: copy.DevDriveGenerationTip(generation(state.Generation)),

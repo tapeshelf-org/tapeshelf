@@ -68,7 +68,9 @@ type setup struct {
 	speed  float64 // how many times as fast as real ones they are. The default is 100
 	// generation is that of the drives and of new tapes. The default is LTO-5.
 	generation tape.Generation
-	env        []string // more variables, such as "TAPESHELF_SCAN_AT=off"
+	// silent makes drives that cannot say whether a tape has its end of data.
+	silent bool
+	env    []string // more variables, such as "TAPESHELF_SCAN_AT=off"
 	// maker makes the previews. The default is that the programs for them are missing.
 	maker preview.Maker
 	// picture makes those of entries. The default is that there are none.
@@ -195,7 +197,7 @@ func open(t *testing.T, with setup) *scenario {
 			// this drive with its tape on the kept shelf, and not a new one.
 			d.id = simulator.Serial
 		}
-		d.Drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: d.id, Generation: s.generation, Speed: with.speed})
+		d.Drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: d.id, Generation: s.generation, Speed: with.speed, EndUnknown: with.silent})
 		s.must(err)
 		d.OnPowerOff(func() { s.process.losePower() })
 		s.drives = append(s.drives, d)
