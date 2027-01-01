@@ -363,7 +363,7 @@ func TestImage(t *testing.T) {
 				if [ "$(cat $p/comm 2> /dev/null)" = ltfs ]; then kill -9 ${p#/proc/}; fi
 			done
 			printf '\0\0\0\0\0\0\0\143' > /data/lab-tape/tape/attr_0_9`)
-		out = lab("powercut verify --log /data/lab/cut --read all")
+		out = lab("powercut verify --repair --log /data/lab/cut --read all")
 		for _, want := range []string{"At the end of the log: writing", "ltfsck before the repair: needs a repair", "repair (back to the last index): ok", " and 0 LOST", "of them 0 damaged"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("after the kill: no %q in\n%s", want, out)

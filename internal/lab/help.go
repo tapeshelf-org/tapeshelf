@@ -154,10 +154,17 @@ What to do:
      shows that the log survives.
   3. Switch the drive on again, leave the tape in it and wait until it is ready.
      Start the NAS if it was off.
-  4. Run lab powercut verify.
+  4. Run lab end, and then lab powercut verify. Both only read.
 
 Use --during sync for another test. It syncs after every file, so most cuts hit
-an index while it is written.
+an index while it is written. With --during idle, nothing is written any more after
+the first sync, and the tape stays mounted.
+
+To cut the power during the unmount, use --for 3m. The terminal says THE UNMOUNT
+BEGINS NOW at the moment when it does, and the unmount can be over after some
+seconds, so it takes luck. The log goes on during the unmount, and verify says how
+long after its beginning the last line came. That is the moment of the cut only if
+the NAS lost its power too.
 
 Use --until-free 50GB for the test of the longest check: it fills the tape first,
 which takes about 3 hours, and then asks you to cut the power.
@@ -173,41 +180,96 @@ report.json says "running".
 Examples:
   tapeshelf lab powercut write --erase HA1234567
   tapeshelf lab powercut write --append --during sync
+  tapeshelf lab powercut write --append --during idle --sync 1m
+  tapeshelf lab powercut write --append --for 3m      cut during the unmount
   tapeshelf lab powercut write --erase HA1234567 --until-free 50GB
   tapeshelf lab powercut write --dir /data/trial --for 1m    without a drive
 `
 
-const powercutVerifyHelp = `Finds out what a power cut has left on the tape, and compares it with the log of
+const powercutVerifyHelp = `Finds out what a power cut has left on the tape, and compares it with the logs of
 lab powercut write.
 
 Insert:     nothing else: the tape that was in the drive when the power was cut.
-The tape:   is checked and, only if LTFS cannot mount it, repaired: LTFS goes back
-            to the last index. What was written after it is lost then. Nothing
-            else is changed.
-Time:       from a few minutes to some hours on a full tape. How long is one of
-            the questions, so let it finish.
-Send back:  the report directory of this command and the one of write.
+The tape:   is only read, without a program of LTFS. Nothing is repaired. Only with
+            --repair, LTFS checks the tape and repairs it if it does not mount.
+Time:       as long as it takes to read the files: about 2 minutes for each 15 GB on
+            LTO-5. With --repair, from a few minutes to some hours.
+Send back:  the report directory of this command and the ones of write.
+
+First it asks the drive whether the data of each partition has its end. Then it
+reads the list of the files as the last proper unmount has left it, and compares
+the files byte by byte. It uses every log about this tape that is beside the one of
+--log, so it knows all sessions.
 
 It answers:
-  - Is everything there that was synced? Number: "synced_files_lost", which must
-    be 0, and "files_damaged", also 0.
-  - How much is lost? Numbers: "lost_bytes", "seconds_since_last_sync".
-  - Does the tape need a repair, and how long does it take? Numbers:
-    "mount_before_repair", "repair".
-  - How long does ltfsck take? Numbers: "seconds" of "first_check" and
-    "second_check". Repeat it with a nearly full tape.
-  - How long does a sync take? Number: "sync_seconds".
+  - Does a partition have no end of data? "end_of_data": marked, missing or unknown.
+  - Is everything there from the sessions that ended with an unmount? Numbers in
+    "without_ltfs": "files_of_closed_sessions_lost" and "files_damaged" must be 0.
+    If no file was compared, these numbers are left out.
+  - Which files were synced in the interrupted session? The list of the last unmount
+    does not have them, so they are "not readable without the indexes of the data
+    partition". That does not mean that they are lost.
+  - How long does each LOCATE take? locates.csv, and "longest_locate_seconds".
+  - How much was not synced, and how long does a sync take? Numbers:
+    "accepted_bytes_since_last_sync", "seconds_since_last_sync", "sync_seconds".
+  - When did the cut come? "moment_of_the_cut", and for an unmount
+    "seconds_from_unmount_to_last_record".
 
-It reads back the last 10 synced files. --read all reads every one of them.
---keep-lost-blocks lets the repair save the blocks after the last index as files,
-which shows whether they can be rescued and how long that takes.
+--repair IS ONLY FOR A TAPE THAT MAY BE LOST. It starts ltfsck. If a partition has
+no end of data, that is ltfsck --deep-recovery. On an HP LTO-5 drive, it was tried
+on two tapes after a power cut and repaired neither, and one try took 1 hour and
+40 minutes. Every attempt of ours to write an end mark on these tapes, with the
+short erase that also ends a successful deep recovery, made data unreadable that was
+far in front of it. Run lab end first. If every partition has its end, as after a
+program was killed, ltfsck without options goes back to the last index, and what was
+written after it is lost. Then the report also has "first_check",
+"mount_before_repair", "repair", "second_check", "synced_files_lost" and
+"lost_bytes". --keep-lost-blocks lets the repair save the blocks after the last
+index as files, which can take long.
 
-Files: report.json, summary.txt, files.csv (one line for each file of the log),
-ltfs.log.
+--read limits how many files are compared. With --repair, the default is 10.
+
+Files: report.json, summary.txt, files.csv (one line for each file of the logs),
+locates.csv (one line for each LOCATE, only without --repair), ltfs.log.
 
 Examples:
   tapeshelf lab powercut verify
   tapeshelf lab powercut verify --log /data/lab/2026-12-20-201500-powercut-write
+  tapeshelf lab powercut verify --repair --read all
+`
+
+const endHelp = `Says what the drive and the chip know about the end of the data, and what is on the
+tape where LTFS keeps its indexes. Run it after a power cut, before anything else.
+
+Insert:     the tape that was cut, or any other LTFS tape.
+The tape:   is only read. No program of LTFS is started, and nothing is repaired.
+Time:       a minute. On a tape that was cut, some minutes: the drive can look for
+            a block that it does not find for four minutes and longer.
+Send back:  the whole report directory. It has no serial numbers; the terminal
+            shows them.
+
+It answers:
+  - Does the drive have log page 17h, and what does the page say? It prints every
+    parameter as the drive sends it. The report has the numbers about the tape.
+  - What does tapeshelf make of it? "end_of_data" for each partition: marked,
+    missing or unknown.
+  - Which index does the chip name for each partition? "chip" has the generation,
+    the block and the volume change reference (attribute 080Ch), beside the
+    reference of the tape itself (0009h).
+  - What is in partition 0 from block 4 on: a whole index, half of one, or an error?
+    "blocks" has the kind, the number and the time of neighbours that are alike.
+  - Does the drive find the index in partition 1 that the chip names, how long does
+    LOCATE take, and does a file mark follow the index? Also in "blocks".
+
+It reads at most 2000 blocks of each partition (--blocks). With --blocks 0 it reads
+only the log page, the chip and the beginning of the tape.
+
+Files: report.json, summary.txt, ltfs.log, and scsi-sg*/ with the commands and
+answers for the tests of tapeshelf, also the one with log page 17h.
+
+Examples:
+  tapeshelf lab end
+  tapeshelf lab end --drive /dev/sg1 --blocks 0
 `
 
 const sgioHelp = `Reads the state of the drive (log pages, TapeAlert, cartridge memory) by several

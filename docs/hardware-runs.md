@@ -30,7 +30,7 @@ All commands except the previews were tried on a virtual LTO-5 drive, with the r
 - **TapeAlert flags and log page 34h** (run 3): no virtual drive has them.
 - **Which way works while LTFS writes** (run 3). With the virtual drive all do: the attributes of LTFS, and `bsg` and `nst` with more rights; `/dev/sg*` is busy, as expected. None disturbed the writing. The firmware of the real drive may think otherwise.
 - **The end of a tape.** The virtual drives of HP and IBM differ there: without an early warning, LTFS refuses every change of a full tape, also a removal. No run here shows what the real drive does; `make test-hw` does, if it is told to write the whole tape; see the top of `internal/tape/ltfs/hw_drive_test.go`.
-- **The power cut** (run 4). There, the programs were killed and the drive stayed on, so nothing in its memory was lost. Everything that was synced was there afterwards.
+- **The power cut** (run 4). There, the programs were killed and the drive stayed on, so nothing in its memory was lost. Everything that was synced was there afterwards. With the real drive it was different; see run 4.
 
 Run 1 comes first: if it fails, the others cannot work. The power cut comes last, because it can leave the tape in a bad state.
 
@@ -133,15 +133,32 @@ The same steps each time:
 2. Switch the power off. Do not touch the tape.
 3. Switch it on again, the drive first. The HP LTO-5 drive needs about two minutes to start, and then loads the tape. The next command waits for both, for up to 10 minutes.
 4. If the command is still running, wait for it to end with an error. Press Ctrl-C if it takes more than 10 minutes.
-5. Run `lab powercut verify`. Let it finish, also if it takes long: that time is one of the results.
+5. Run `lab end`. It says what the drive and the chip know about the end of the data, and what is where LTFS keeps its indexes. It reads only.
+6. Run `lab powercut verify`. It compares the files without LTFS and reads only. Let it finish, also if it takes long: that time is one of the results.
 
-| Cut | Command for writing | What it shows |
-| --- | --- | --- |
-| A | `lab powercut write --erase HA1234567` | the normal case |
-| B | `lab powercut write --append --during sync` | a cut while an index is written |
-| C | `lab powercut write --erase HA1234567 --until-free 50GB` | a nearly full tape: how long `ltfsck` takes |
+**Nothing repairs the tape unless you type `--repair`.** After a power cut during a write, an HP LTO-5 drive had no end of data on the data partition. `ltfsck` has repaired neither of the two tapes on which it was tried, and one try took 1 hour and 40 minutes. Every attempt to write an end mark made data unreadable far in front of it. So use `lab powercut verify --repair` only if `lab end` says "marked" for every partition, or if the tape may be lost.
 
-Cut C writes for about 3 hours and then asks for the cut. Start it in the evening, cut the power before you go to bed, and let `verify` run during the night.
+| Cut | Command for writing | When to cut | What it shows |
+| --- | --- | --- | --- |
+| A | `lab powercut write --erase HA1234567` | while it writes | the first session of a tape. No session was closed, so there is no file to compare. Does the drive say that the end is missing, and does LOCATE work? |
+| A2 | `lab powercut write --erase HA1234567 --for 10m`, then `lab powercut write --append` | during the second command | files are added to a closed session: are the old files all there? |
+| B | `lab powercut write --append --during sync` | while it writes | a cut while an index is written |
+| U | `lab powercut write --erase HA1234567 --for 10m`, then `lab powercut write --append --for 3m` | when the second command says THE UNMOUNT BEGINS NOW | a cut during the unmount: which partition has no end, and is the index of partition 0 whole, half written or gone? Try it several times |
+| I | `lab powercut write --append --during idle --sync 1m` | a minute or more after "Nothing more is written". If only the drive lost its power, the command does not notice; press Ctrl-C | a tape that is mounted for writing while nothing is written |
+| R | `lab direct --files 0 --most 50GB`, or `lab powercut verify --repair --read all` for a tape that LTFS has mounted read-only | while it reads | a cut during reading, on a tape that was unmounted in order |
+| C | `lab powercut write --erase HA1234567 --until-free 50GB`. Do not cut the power: kill the process `ltfs`, with `sudo pkill -9 -x ltfs` on the NAS | when it asks for the cut | a nearly full tape with its end: how long `ltfsck` takes, with `verify --repair` |
+
+`--append` needs a tape that LTFS can mount. After a cut that took the end of the data, the next row needs `--erase`.
+
+Cut U takes luck, because the unmount can be over after some seconds. During the unmount, the log gets a line five times a second. `verify` says how long after its beginning the last one came, which is the moment of the cut if the NAS lost its power too. If only the drive lost it, note the time yourself.
+
+Cut C writes for about 3 hours. Start it in the evening, and let `verify --repair` run during the night.
+
+The same commands show what happens when the drive keeps its power: kill the process `ltfs` during a write, stop the container, or pull the SAS cable. Run `lab end` before anything else each time. It must say "marked" for every partition. If it says "missing", stop and report it, and do not use `--repair`.
+
+`lab direct` reads any LTFS tape without LTFS: it lists the files, reads some of them and prints the time of each LOCATE. Unlike `verify` it needs no log and compares nothing, so it also works for a tape that tapeshelf itself has written.
+
+To make a fixture of log page 17h, take the file `scsi-sg*/*-log-sense.json` of a report of `lab end` whose `cdb` begins with `4d 00 57`. The report has it without serial numbers already, as `go run ./tools/scsiredact` would leave it. Set its `source`, read it, and copy it to `internal/tape/scsi/testdata`.
 
 Every line of the log is on the disk of the NAS before the step that it describes begins. So after a cut the log can say more than the tape has, but never less. The order of the lines comes from their numbers, not from the clock, which may be wrong after a restart.
 
@@ -272,12 +289,19 @@ The generated data cannot be compressed. LTFS switches compression on (`ltfs_com
 
 | Question | Number |
 | --- | --- |
-| Is everything safe that was synced? | `synced_files_lost` and `files_damaged` must be 0 |
-| How much is lost? | `lost_bytes`, `seconds_since_last_sync` |
+| Does a partition have no end of data? | `end_of_data` of `end` and of `powercut verify`: marked, missing or unknown, for partitions 0 and 1 |
+| Does the drive have log page 17h, and what does it send? | `end`: `log_page_17h_listed`, `log_page_17h`. If the drive does not list the page, tapeshelf says unknown |
+| Is everything there from the sessions that ended with an unmount? | `without_ltfs`: `files_of_closed_sessions_lost` and `files_damaged` must be 0. They are left out if no file was compared |
+| How much would the interrupted session lose? | `synced_files_of_interrupted_sessions`, which are not readable without the indexes of the data partition; `accepted_bytes_since_last_sync`, `seconds_since_last_sync` |
+| How long does a LOCATE take, and where does it fail? (for `readOver` and `readToward` in `internal/tape/ltfs/defaults.go`) | `locates.csv` of `powercut verify` and of `direct` |
 | How long does a sync take? (for the interval) | `sync_seconds` |
-| Does the tape need a repair, and how long does it take? | `mount_before_repair`, `repair` |
-| How long does `ltfsck` take? | `seconds` of `first_check` and `second_check`, with cut C for a nearly full tape |
-| Did the cut hit an index? | `moment_of_the_cut` |
+| What does a cut during the unmount leave? (cut U) | `end`: `blocks` for partition 0 from block 4 on, and for the place in partition 1 that the chip names, with the file mark behind the index |
+| Did the last note in the chip survive? | `end`: `chip`, with the generation, the block and the volume change reference of each partition, and `volume_change_reference` of the tape. After a cut during the unmount, the generation of partition 1 can be the higher one |
+| Which index did tapeshelf take? | `ltfs.log` of `powercut verify`: "the index partition has no index that can be used", "taking the index of the data partition", or why it was refused |
+| Did the cut hit an index or the unmount? | `moment_of_the_cut`, `seconds_from_unmount_to_last_record` |
+| With `--repair`: does the tape need a repair, and how long does it take? | `mount_before_repair`, `repair` |
+| With `--repair`: is everything safe that was synced? | `synced_files_lost` and `files_damaged` must be 0; `lost_bytes` |
+| With `--repair`: how long does `ltfsck` take? | `seconds` of `first_check` and `second_check`, with cut C for a nearly full tape |
 
 ## What the docs for users wait for
 

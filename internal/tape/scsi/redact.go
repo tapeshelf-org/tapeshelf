@@ -91,7 +91,7 @@ func redactInquiry(cdb, b []byte) {
 	}
 }
 
-// redactLogPage keeps numbers of up to 8 bytes that do not look like text.
+// redactLogPage keeps numbers of up to 8 bytes that do not look like text, and the capacities of page 17h.
 func redactLogPage(b []byte) {
 	if len(b) < 4 {
 		blank(b)
@@ -108,11 +108,25 @@ func redactLogPage(b []byte) {
 			return
 		}
 		value := rest[4 : 4+int(rest[3])]
-		if len(value) > 8 || looksLikeText(value) {
+		if !capacities(b[0]&0x3F, binary.BigEndian.Uint16(rest), value) && (len(value) > 8 || looksLikeText(value)) {
 			blank(value)
 		}
 		rest = rest[4+len(value):]
 	}
+}
+
+// capacities reports whether a value of page 17h is a list of capacities, with one descriptor of 8 bytes for
+// each partition; see parseEnds. They say where the data ends, and nothing about the owner.
+func capacities(page byte, code uint16, value []byte) bool {
+	if page != pageVolumeStatistics || code < 0x0202 || code > 0x0204 || len(value)%8 != 0 {
+		return false
+	}
+	for d := range slices.Chunk(value, 8) {
+		if d[0] != 7 || d[1] != 0 || d[2] != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func looksLikeText(b []byte) bool {

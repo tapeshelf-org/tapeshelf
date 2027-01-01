@@ -58,7 +58,7 @@ func (l *lab) direct(ctx context.Context, args []string) (err error) {
 		return err
 	}
 	defer func() { err = r.finish(ctx, err) }()
-	table, err := r.table("locates.csv", "file", "partition", "block", "seconds", "error")
+	table, err := r.table("locates.csv", locateColumns...)
 	if err != nil {
 		return err
 	}
@@ -81,18 +81,7 @@ func (l *lab) direct(ctx context.Context, args []string) (err error) {
 	}
 
 	number := 0 // of the file that is read
-	located := func(at ltfs.Located) {
-		failure := ""
-		if at.Err != nil {
-			failure = at.Err.Error()
-		}
-		seconds := round(at.Took.Seconds(), 3)
-		r.say("LOCATE to block %d of partition %d: %.3f s %s", at.Block, at.Partition, seconds, failure)
-		r.change(func() { results.Locates, results.Longest = results.Locates+1, max(results.Longest, seconds) })
-		if err := table.add(number, at.Partition, at.Block, seconds, failure); err != nil {
-			r.say("locates.csv: %v", err)
-		}
-	}
+	located := r.located(table, &number, &results.Locates, &results.Longest)
 	begun := time.Now()
 	v, err := ltfs.OpenWithoutLTFS(ctx, dev, slog.New(r.messages), located)
 	if err != nil {
@@ -146,6 +135,25 @@ func (l *lab) direct(ctx context.Context, args []string) (err error) {
 		}
 	}
 	return nil
+}
+
+var locateColumns = []string{"file", "partition", "block", "seconds", "error"}
+
+// located returns a function that prints each LOCATE, adds it to a table and counts it. number is the file
+// that is read, and 0 while the list of the files is read.
+func (r *report) located(table *table, number, count *int, longest *float64) func(ltfs.Located) {
+	return func(at ltfs.Located) {
+		failure := ""
+		if at.Err != nil {
+			failure = at.Err.Error()
+		}
+		seconds := round(at.Took.Seconds(), 3)
+		r.say("LOCATE to block %d of partition %d: %.3f s %s", at.Block, at.Partition, seconds, failure)
+		r.change(func() { *count, *longest = *count+1, max(*longest, seconds) })
+		if err := table.add(*number, at.Partition, at.Block, seconds, failure); err != nil {
+			r.say("locates.csv: %v", err)
+		}
+	}
 }
 
 func readDirectly(ctx context.Context, v tape.Volume, f tape.File, length int64) (int64, error) {

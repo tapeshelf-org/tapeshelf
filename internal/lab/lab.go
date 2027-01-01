@@ -15,7 +15,8 @@
 //   - a tape in a device that the kernel calls a tape drive, after its cartridge
 //     memory was read, if the option --erase gives the serial number of that
 //     cartridge, or if --append is given and a lab command has formatted the
-//     tape. See allowErase and allowAppend.
+//     tape. See allowErase and allowAppend. powercut verify starts the programs of
+//     LTFS, which can write also during a check, only with --repair.
 //   - a directory that is empty or that a lab command created. See ownDir.
 //
 // Whatever goes to a disk has a limit, and some space stays free there: see space.
@@ -84,6 +85,7 @@ func commands() []command {
 		{"powercut write", "write until you cut the power, and log every step", powercutWriteHelp, (*lab).powercutWrite},
 		{"powercut verify", "find out what survived the power cut", powercutVerifyHelp, (*lab).powercutVerify},
 		{"sgio", "read the state of the drive while LTFS writes", sgioHelp, (*lab).sgio},
+		{"end", "say what the drive and the chip know about the end of the data; changes nothing", endHelp, (*lab).end},
 		{"direct", "read a tape without LTFS, as after a power cut; changes nothing", directHelp, (*lab).direct},
 		{"previews", "measure how fast previews of photos are made; needs no drive", previewsHelp, (*lab).previews},
 	}

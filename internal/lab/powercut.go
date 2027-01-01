@@ -47,8 +47,8 @@ type record struct {
 	During       string  `json:"during,omitempty"`
 }
 
-// The events. "progress" comes once a second, so the last record tells the moment
-// of the cut to about a second.
+// The events. "progress" comes once a second, and more often during the unmount, so the
+// last record tells the moment of the cut to about a second.
 const (
 	evStart        = "start"
 	evFileBegin    = "file-begin"
@@ -95,6 +95,26 @@ func (j *journal) add(r record) error {
 	}
 	return nil
 }
+
+// beat adds a record about the progress from time to time, until ctx ends.
+func (j *journal) beat(ctx context.Context, every time.Duration, then func(i int)) error {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for i := 1; ; i++ {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+		if err := j.add(record{Event: evProgress}); err != nil {
+			return err
+		}
+		then(i)
+	}
+}
+
+// unmountBeat is how often the log gets a record during the unmount, whose steps are short.
+const unmountBeat = 200 * time.Millisecond
 
 func (j *journal) wrote(n int) {
 	j.mu.Lock()
@@ -153,7 +173,7 @@ func (l *lab) powercutWrite(ctx context.Context, args []string) (err error) {
 	var o targetOptions
 	fs := l.flags("powercut write", powercutWriteHelp)
 	o.register(fs, true)
-	during := fs.String("during", "write", "what the power cut should hit: write, or sync, which writes an index after every file")
+	during := fs.String("during", "write", "what the power cut should hit: write; sync, which writes an index after every file; or idle, which writes nothing any more after the first sync")
 	interval := fs.Duration("sync", 5*time.Minute, "`time` between two index syncs while writing")
 	fileSize := size(gb)
 	fs.Var(&fileSize, "file-size", "the `size` of each file (default with --during sync: 64MB)")
@@ -165,8 +185,8 @@ func (l *lab) powercutWrite(ctx context.Context, args []string) (err error) {
 		return err
 	}
 	switch {
-	case *during != "write" && *during != "sync":
-		return errors.New("--during must be write or sync")
+	case *during != "write" && *during != "sync" && *during != "idle":
+		return errors.New("--during must be write, sync or idle")
 	case *interval < time.Second:
 		return errors.New("--sync must be at least 1s")
 	case *during == "sync" && int64(fileSize) == gb:
@@ -217,7 +237,7 @@ func (l *lab) powercutWrite(ctx context.Context, args []string) (err error) {
 	}
 	boot, _ := os.ReadFile(filepath.Join(l.proc, "sys/kernel/random/boot_id"))
 	start := record{Event: evStart, UUID: t.UUID, Boot: strings.TrimSpace(string(boot)), SyncInterval: interval.Seconds(), During: *during}
-	w := &cutWriter{r: r, j: j, v: v, results: results, interval: *interval, everyFile: *during == "sync", fileSize: int64(fileSize), fill: int64(fill)}
+	w := &cutWriter{r: r, j: j, v: v, results: results, interval: *interval, everyFile: *during == "sync", idle: *during == "idle", fileSize: int64(fileSize), fill: int64(fill)}
 	w.space = t.space
 	if t.Drive == nil {
 		if *rate == 0 {
@@ -236,8 +256,16 @@ func (l *lab) powercutWrite(ctx context.Context, args []string) (err error) {
 		r.say("If you have cut the power of the drive: switch it on again, wait until it has loaded the tape, and run `tapeshelf lab powercut verify`. Trying to unmount; press Ctrl-C twice if this takes more than 10 minutes.")
 	}
 	err = j.add(record{Event: evUnmountBegin})
+	if writeErr == nil || ctx.Err() != nil {
+		r.say("*** THE UNMOUNT BEGINS NOW. To cut the power during the unmount, cut it now. Otherwise wait. ***")
+	}
+	beat, stopBeat := context.WithCancel(context.Background()) // ctx can have ended
+	beating := make(chan error, 1)
+	go func() { beating <- j.beat(beat, unmountBeat, func(int) {}) }()
 	began := time.Now()
 	unmountErr := stop(v)
+	stopBeat()
+	err = errors.Join(err, <-beating)
 	end := record{Event: evUnmountEnd, Seconds: seconds(began)}
 	if unmountErr != nil {
 		end.Error = string(r.redact.clean([]byte(unmountErr.Error())))
@@ -254,6 +282,7 @@ type cutWriter struct {
 	results   *powercutResults
 	interval  time.Duration
 	everyFile bool
+	idle      bool
 	fileSize  int64
 	fill      int64
 
@@ -278,7 +307,13 @@ func (w *cutWriter) write(ctx context.Context) error {
 	// was blocked before the cut.
 	beat, stopBeat := context.WithCancel(ctx)
 	beating := make(chan error, 1)
-	go func() { beating <- w.heartbeat(beat) }()
+	go func() {
+		beating <- w.j.beat(beat, time.Second, func(i int) {
+			if i%10 == 0 {
+				w.tell()
+			}
+		})
+	}()
 	defer func() { stopBeat(); <-beating }()
 
 	for i := 0; ; i++ {
@@ -326,6 +361,16 @@ func (w *cutWriter) write(ctx context.Context) error {
 		if w.everyFile || w.sinceSync() >= w.interval {
 			if err := w.sync(ctx); err != nil {
 				return err
+			}
+			if w.idle {
+				w.r.say("Nothing more is written, and the tape stays mounted. Wait at least a minute before you cut the power.")
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case err := <-beating: // the log cannot be written any more
+					beating <- err
+					return err
+				}
 			}
 		}
 	}
@@ -393,25 +438,7 @@ func (w *cutWriter) sinceSync() time.Duration {
 	return time.Since(w.lastSync)
 }
 
-// heartbeat logs how far the writing is, and tells it on the terminal.
-func (w *cutWriter) heartbeat(ctx context.Context) error {
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
-	for i := 1; ; i++ {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
-		if err := w.j.add(record{Event: evProgress}); err != nil {
-			return err
-		}
-		if i%10 == 0 {
-			w.tell()
-		}
-	}
-}
-
+// tell says on the terminal how far the writing is.
 func (w *cutWriter) tell() {
 	w.j.mu.Lock()
 	total, synced, since := w.j.bytes, w.synced, time.Since(w.lastSync).Round(time.Second)

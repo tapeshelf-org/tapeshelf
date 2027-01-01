@@ -40,6 +40,7 @@ type report struct {
 	stop    context.CancelCauseFunc
 	stopped chan struct{}
 
+	saying  sync.Mutex // the heartbeat speaks too
 	mu      sync.Mutex
 	content reportFile
 	summary func() string
@@ -136,6 +137,8 @@ func (r *report) create(name string) (*os.File, error) {
 
 // say prints a line on the terminal, with the time.
 func (r *report) say(format string, args ...any) {
+	r.saying.Lock()
+	defer r.saying.Unlock()
 	fmt.Fprintf(r.out, "%s  %s\n", time.Now().Format("15:04:05"), fmt.Sprintf(format, args...))
 }
 

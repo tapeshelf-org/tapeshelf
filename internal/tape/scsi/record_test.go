@@ -90,6 +90,29 @@ func TestRecordTrouble(t *testing.T) {
 	}
 }
 
+// What a drive says about the end of the data must still be there in a fixture.
+func TestRedactKeepsTheEndOfData(t *testing.T) {
+	page := []byte{0x17, 0, 0, 34,
+		0x00, 0x40, 3, 10, '2', '0', '1', '2', '3', '4', '5', '6', '7', '8',
+		0x02, 0x03, 3, 16, 7, 0, 0, 0, 0, 0, 0x21, 0x22, 7, 0, 0, 1, 0xFF, 0xFF, 0xFF, 0xFF}
+	red := Redact(Exchange{CDB: logSenseCDB(0x17, 100), Data: page})
+	params, err := parseLogPage(0x17, red.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ends := parseEnds(params, 2); !slices.Equal(ends, []End{EndMarked, EndMissing}) || !bytes.Equal(red.Data[22:], page[22:]) {
+		t.Errorf("%v from % X", ends, red.Data)
+	}
+	if bytes.Contains(red.Data, []byte("2012")) {
+		t.Errorf("a serial number is still there: % X", red.Data)
+	}
+	// The same numbers in another shape can be anything.
+	page[22] = 6
+	if red := Redact(Exchange{CDB: logSenseCDB(0x17, 100), Data: page}); bytes.Contains(red.Data, []byte{0x21, 0x22}) {
+		t.Errorf("an unknown shape stays: % X", red.Data)
+	}
+}
+
 func TestRedact(t *testing.T) {
 	x := fixture(t, "mam-ltfs-lto5")
 	red := Redact(x)

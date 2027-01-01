@@ -173,6 +173,11 @@ func compareContent(ctx context.Context, path, name string, size int64) error {
 	}
 	defer f.Close()
 	dropFromCache(f.Fd())
+	return compareReader(ctx, f, name, size)
+}
+
+// compareReader is compareContent for a file that is open.
+func compareReader(ctx context.Context, f io.Reader, name string, size int64) error {
 	want := contentOf(name, size)
 	a, b := make([]byte, ioSize), make([]byte, ioSize)
 	for at := int64(0); ; at += ioSize {
@@ -185,7 +190,7 @@ func compareContent(ctx context.Context, path, name string, size int64) error {
 			return errA
 		}
 		if n != m || !bytes.Equal(a[:n], b[:m]) {
-			return fmt.Errorf("%s at about byte %d: %w", filepath.Base(path), at, errDiffers)
+			return fmt.Errorf("%s at about byte %d: %w", filepath.Base(name), at, errDiffers)
 		}
 		if errA != nil || errB != nil {
 			return nil

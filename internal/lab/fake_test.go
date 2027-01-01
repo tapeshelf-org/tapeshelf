@@ -48,7 +48,11 @@ type fakeDrive struct {
 	memory  map[scsi.AttributeID]scsi.Attribute
 	flags   uint64 // TapeAlert, flag 1 is the highest bit
 	noCount bool   // a drive without log page 34h
-	celsius byte   // FFh if the drive does not say it
+	// used is parameter 0203h of log page 17h, by partition: FFFFFFFFh has no end of data. Without it, the
+	// drive does not have the page.
+	used    []uint32
+	second  map[scsi.AttributeID]scsi.Attribute // the memory of partition 1, or nil
+	celsius byte                                // FFh if the drive does not say it
 	// held is true while LTFS has the drive, so that /dev/sg* is busy.
 	held    bool
 	door    atomic.Bool // true while a route other than /dev/sg* is open
@@ -138,7 +142,10 @@ func (d *fakeDrive) Do(r scsi.Request) (scsi.Response, error) {
 		}
 	case 0x8C:
 		if r.CDB[7] == 0 {
-			return scsi.Response{Data: d.attributes()}, nil
+			return scsi.Response{Data: attributes(d.memory)}, nil
+		}
+		if d.second != nil {
+			return scsi.Response{Data: attributes(d.second)}, nil
 		}
 	case 0x8D:
 		d.written = r.Out
@@ -162,16 +169,16 @@ func (d *onceOpen) Close() error {
 	return nil
 }
 
-func (d *fakeDrive) attributes() []byte {
+func attributes(memory map[scsi.AttributeID]scsi.Attribute) []byte {
 	b := make([]byte, 4)
 	for _, id := range slices.Sorted(func(yield func(scsi.AttributeID) bool) {
-		for id := range d.memory {
+		for id := range memory {
 			if !yield(id) {
 				return
 			}
 		}
 	}) {
-		a := d.memory[id]
+		a := memory[id]
 		b = binary.BigEndian.AppendUint16(b, uint16(id))
 		b = append(b, byte(a.Format))
 		b = binary.BigEndian.AppendUint16(b, uint16(len(a.Value)))
@@ -193,6 +200,9 @@ func (d *fakeDrive) page(page byte) []byte {
 		if !d.noCount {
 			b = append(b, 0x34)
 		}
+		if d.used != nil {
+			b = append(b, 0x17)
+		}
 	case 0x0C:
 		param(0, 0, 0, 0, 0, 0x77, 0x35, 0x94, 0x00) // 2 GB
 	case 0x0D:
@@ -200,6 +210,17 @@ func (d *fakeDrive) page(page byte) []byte {
 		param(1, 0, 0xFF)
 	case 0x12:
 		param(0, binary.BigEndian.AppendUint64(nil, d.flags)...)
+	case 0x17:
+		if d.used == nil {
+			return nil
+		}
+		var value []byte
+		for p, n := range d.used {
+			value = binary.BigEndian.AppendUint32(append(value, 7, 0, 0, byte(p)), n)
+		}
+		param(0, 1)
+		param(0x40, []byte(cartridgeSerial)...)
+		param(0x0203, value...)
 	case 0x2E:
 		for i := range 64 {
 			param(uint16(i+1), byte(d.flags>>(63-i)&1))
@@ -276,6 +297,8 @@ type fakeLab struct {
 	opened   []string // the device files that were opened
 	busy     int      // how often another program still has the drive when it is opened
 	inFormat func() error
+	later    time.Duration // how long after the beginning of the fake clock the next commands run
+	unmount  time.Duration // how long an unmount takes
 }
 
 // elsewhere says whether another program has the drive now.
@@ -423,6 +446,7 @@ func (f *fakeLab) do(args ...string) (dir string, err error) {
 	f.t.Helper()
 	before, _ := filepath.Glob(filepath.Join(f.reports, "*"))
 	synctest.Test(f.t, func(t *testing.T) {
+		time.Sleep(f.later)
 		err = f.run(t.Context(), args)
 	})
 	after, _ := filepath.Glob(filepath.Join(f.reports, "*"))
@@ -470,6 +494,9 @@ func (d *fakeLTFS) Mount(_ context.Context, opts ltfs.MountOptions) (volume, err
 	if _, err := os.Stat(filepath.Join(d.f.programs, damagedFile)); err == nil {
 		return nil, tape.ErrNeedsRepair
 	}
+	if slices.Contains(d.f.drive.used, noEnd) {
+		return nil, tape.ErrNoEnd
+	}
 	d.f.drive.held = true
 	return &fakeVolume{dirVolume{dir: d.f.content, space: &space{dir: d.f.content, free: d.f.freeSpace, limit: 1000 * gb}}, d.f}, nil
 }
@@ -487,6 +514,7 @@ func (v *fakeVolume) Volume(context.Context) (ltfs.Volume, error) {
 }
 
 func (v *fakeVolume) Stop(ctx context.Context) error {
+	time.Sleep(v.f.unmount)
 	v.f.drive.held = false
 	return v.dirVolume.Stop(ctx)
 }
