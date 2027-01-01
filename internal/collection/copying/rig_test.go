@@ -468,6 +468,7 @@ func (r *rig) pack(names ...string) (tar []byte, members []catalog.PackMember) {
 // insert puts a tape into the drive, in place of one that is there.
 func (r *rig) insert(tp *fake.Tape) {
 	r.t.Helper()
+	r.fake.AwaitStart()
 	r.must(errors.Join(r.fake.Eject(), r.fake.TakeOut()))
 	r.inside = tp
 	r.must(r.fake.Insert(tp))

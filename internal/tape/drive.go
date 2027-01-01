@@ -128,7 +128,8 @@ type Status struct {
 	Calibrating time.Time
 	// Alerts are the active TapeAlert flags in ascending order. Reading them from
 	// a drive may clear them there, so the backend keeps each one until the next
-	// tape is loaded, and a request for cleaning until the drive was cleaned.
+	// tape is loaded, and a request for cleaning until the drive was cleaned. Only
+	// AlertLostStatistics goes as soon as the drive does not set it any more.
 	Alerts []Alert
 	// AlertsKnown is false as long as the drive has not said which flags are active. No
 	// alerts mean nothing then.
@@ -208,6 +209,8 @@ const (
 	AlertCleanPeriodic   Alert = 21
 	AlertCleaningExpired Alert = 22 // the cleaning cartridge is used up
 	AlertTemperature     Alert = 36 // the drive is outside the temperatures that it allows
+	// AlertLostStatistics is set while a drive starts after its power was cut, and goes out by itself.
+	AlertLostStatistics Alert = 50
 )
 
 // AboutCleaning says whether the flag goes away with a cleaning, or only says that a cleaning cartridge is in

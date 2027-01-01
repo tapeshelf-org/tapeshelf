@@ -40,6 +40,7 @@ func TestLeavesItsTape(t *testing.T) {
 				r.insert(r.blank())
 				<-held
 				restart := r.crash(func() {
+					r.fake.AwaitStart()
 					r.must(r.fake.Eject())
 					r.must(r.fake.TakeOut())
 					r.inside = nil

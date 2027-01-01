@@ -339,6 +339,33 @@ func TestTimes(t *testing.T) {
 	})
 }
 
+// After a power cut, the drive starts before it loads the tape, and says so without a tape too.
+func TestStartAfterAPowerCut(t *testing.T) {
+	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {
+		for _, inside := range []bool{false, true} {
+			want := tape.ErrNoTape
+			if inside {
+				insert(t, s, d, TapeOptions{Generation: 5})
+				want = nil
+			}
+			d.PowerOff()
+			d.PowerOn()
+			if st := status(t, d); st.State != tape.StateMoving || !slices.Equal(st.Alerts, []tape.Alert{tape.AlertLostStatistics}) {
+				t.Errorf("tape %v: status = %+v, want a drive that starts", inside, st)
+			}
+			wantError(t, "Eject while it starts", d.Eject(), tape.ErrBusy)
+			begun := time.Now()
+			wantError(t, "Load", d.Load(t.Context()), want)
+			if took := time.Since(begun); took < startTime || took > startTime+loadTime {
+				t.Errorf("tape %v: the start took %v", inside, took)
+			}
+			if st := status(t, d); len(st.Alerts) != 0 {
+				t.Errorf("tape %v: alerts %v after the start", inside, st.Alerts)
+			}
+		}
+	})
+}
+
 func TestEjectWhileLoading(t *testing.T) {
 	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {
 		blank, err := s.AddTape(TapeOptions{Generation: 5})
@@ -377,7 +404,7 @@ func TestCalibration(t *testing.T) {
 		d.PowerOn()
 		begun := time.Now()
 		must(t, d.Load(t.Context()))
-		if took := time.Since(begun); took < time.Hour || took > time.Hour+time.Minute {
+		if took := time.Since(begun) - startTime; took < time.Hour || took > time.Hour+time.Minute {
 			t.Errorf("it took %v after the power cut, want the whole hour again", took)
 		}
 		if st := status(t, d); !st.Calibrating.IsZero() || st.Tape == nil {

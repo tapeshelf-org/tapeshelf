@@ -526,6 +526,8 @@ func TestErrors(t *testing.T) {
 		{"no sense", checkCondition(0, 0, 0), nil, nil, ""},
 		{"no tape", checkCondition(2, 0x3A, 0), ErrNoMedium, ErrNotReady, "sense 2/3A00h"},
 		{"loading", checkCondition(2, 0x04, 1), ErrBecomingReady, ErrNotReady, ""},
+		{"starting", checkCondition(2, 0x3E, 0), ErrBecomingReady, ErrNotReady, "sense 2/3E00h"},
+		{"a unit that has failed", checkCondition(2, 0x3E, 1), ErrNotReady, nil, ""},
 		{"not loaded", checkCondition(2, 0x04, 2), ErrNotLoaded, ErrNotReady, ""},
 		{"unloading", checkCondition(2, 0x04, 0), ErrNotReady, nil, ""},
 		{"another kind of cartridge", checkCondition(2, 0x30, 0), ErrIncompatible, nil, "2/3000h"},

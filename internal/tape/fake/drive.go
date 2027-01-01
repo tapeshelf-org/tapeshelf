@@ -20,6 +20,7 @@ type Drive struct {
 
 	on        bool
 	onSince   time.Time
+	startedAt time.Time // until then the drive starts and does nothing else
 	saved     driveFile
 	tape      *Tape     // in the drive, loaded or ejected
 	readyAt   time.Time // until then the tape moves or the drive is cleaned
@@ -112,6 +113,9 @@ func (d *Drive) PullOut() error {
 	d.shelf.mu.Lock()
 	defer d.shelf.mu.Unlock()
 	d.lose(tape.ErrNoTape)
+	if d.on {
+		d.connection = newConnection() // the drive itself is still there, and may be starting
+	}
 	d.takeTape()
 	return d.save()
 }
@@ -160,13 +164,24 @@ func (d *Drive) OnPowerOff(f func()) {
 	d.onPowerOff = f
 }
 
-// PowerOn brings the drive back. It loads the tape inside again, as a real drive
-// does.
+// PowerOn brings the drive back. As a real drive, it needs some time to start, with
+// tape.AlertLostStatistics and as tape.StateMoving, also without a tape. Then it loads the
+// tape inside again.
 func (d *Drive) PowerOn() {
 	d.shelf.mu.Lock()
 	defer d.shelf.mu.Unlock()
 	if !d.on {
-		d.powerUp()
+		d.powerUp(d.scale(startTime))
+	}
+}
+
+// AwaitStart waits until a drive that was switched on has started, as a person does before pressing
+// the eject button.
+func (d *Drive) AwaitStart() {
+	d.shelf.mu.Lock()
+	defer d.shelf.mu.Unlock()
+	if d.starting() {
+		_ = d.sleep(context.Background(), d.connection, time.Until(d.startedAt)) // or until the power is cut again
 	}
 }
 
@@ -256,6 +271,9 @@ func (d *Drive) Status(ctx context.Context) (tape.Status, error) {
 		Temperature:    d.temperature,
 		CleanedAt:      d.saved.CleanedAt,
 	}
+	if d.starting() {
+		st.Alerts = slices.Compact(slices.Sorted(slices.Values(append(st.Alerts, tape.AlertLostStatistics))))
+	}
 	if d.calibrates() {
 		st.Calibrating = d.loadedAt
 	}
@@ -305,7 +323,7 @@ func (d *Drive) Load(ctx context.Context) error {
 		case d.state() == tape.StateNoTape:
 			return tape.ErrNoTape
 		}
-		if err := d.sleep(ctx, d.connection, time.Until(d.readyAt)); err != nil {
+		if err := d.sleep(ctx, d.connection, time.Until(later(d.readyAt, d.startedAt))); err != nil {
 			return err
 		}
 	}
@@ -321,7 +339,7 @@ func (d *Drive) Eject() error {
 	switch {
 	case !d.on:
 		return tape.ErrDriveGone
-	case d.operating || d.vol != nil || d.state() == tape.StateCleaning || d.calibrates():
+	case d.starting() || d.operating || d.vol != nil || d.state() == tape.StateCleaning || d.calibrates():
 		return tape.ErrBusy
 	case d.state() == tape.StateNoTape:
 		return nil
@@ -502,6 +520,8 @@ func (d *Drive) generationError() error {
 
 func (d *Drive) state() tape.State {
 	switch {
+	case d.starting():
+		return tape.StateMoving
 	case d.tape == nil || d.saved.Ejected:
 		return tape.StateNoTape
 	case time.Now().Before(d.readyAt) && d.tape.meta.Cleaning:
@@ -512,13 +532,23 @@ func (d *Drive) state() tape.State {
 	return tape.StateLoaded
 }
 
-// calibrates reports whether the drive measures a new tape now.
-func (d *Drive) calibrates() bool {
-	return d.state() == tape.StateMoving && !d.operating && d.tape.meta.Calibration > 0
+// starting reports whether the drive was switched on a moment ago.
+func (d *Drive) starting() bool { return d.on && time.Now().Before(d.startedAt) }
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }
 
-// startLoading begins to pull in the tape. Nothing waits for the end; state and
-// settle look at the clock instead.
+// calibrates reports whether the drive measures a new tape now.
+func (d *Drive) calibrates() bool {
+	return !d.starting() && d.state() == tape.StateMoving && !d.operating && d.tape.meta.Calibration > 0
+}
+
+// startLoading begins to pull in the tape, as soon as the drive has started. Nothing
+// waits for the end; state and settle look at the clock instead.
 func (d *Drive) startLoading() {
 	d.connection = newConnection()
 	d.head = 0
@@ -533,7 +563,7 @@ func (d *Drive) startLoading() {
 	} else {
 		d.saved.Loads++
 	}
-	d.loadedAt = time.Now()
+	d.loadedAt = later(time.Now(), d.startedAt)
 	d.readyAt = d.loadedAt.Add(d.scale(duration + d.tape.meta.Calibration))
 }
 
@@ -569,8 +599,10 @@ func (d *Drive) raise(a tape.Alert) {
 	d.alerts[a] = true
 }
 
-func (d *Drive) powerUp() {
+// powerUp switches the drive on, which needs this time to start.
+func (d *Drive) powerUp(start time.Duration) {
 	d.on, d.onSince = true, time.Now()
+	d.startedAt = d.onSince.Add(start)
 	d.connection = newConnection()
 	if d.tape != nil && !d.saved.Ejected {
 		d.startLoading()

@@ -113,7 +113,7 @@ func waitReady(ctx context.Context, d *scsi.Device, say func(string, ...any)) er
 			return fmt.Errorf("the tape is still not ready after %s: %w", readyWithin, err)
 		}
 		if !said && !errors.Is(err, scsi.ErrUnitAttention) {
-			say("Waiting for the drive to load the tape.")
+			say("Waiting for the drive to start and to load the tape.")
 			said = true
 		}
 		select {

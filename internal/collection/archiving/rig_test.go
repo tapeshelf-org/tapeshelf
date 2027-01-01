@@ -615,6 +615,7 @@ func (r *rig) insert(tp *fake.Tape) {
 	if r.spool != nil {
 		r.spool.Free()
 	}
+	r.drive.AwaitStart()
 	r.must(r.drive.Drive.Eject())
 	if tp != nil {
 		r.must(r.drive.Insert(tp))

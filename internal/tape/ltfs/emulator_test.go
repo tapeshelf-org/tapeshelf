@@ -38,6 +38,7 @@ var (
 	lostWrite    = sense{key: 3, code: 0x0C00, deferred: true}
 	noTape       = sense{key: 2, code: 0x3A00}
 	loading      = sense{key: 2, code: 0x0401}
+	starting     = sense{key: 2, code: 0x3E00} // for two minutes after a power cut
 	locating     = sense{code: 0x0019}
 	notLoaded    = sense{key: 2, code: 0x0402}
 	cleaning     = sense{key: 2, code: 0x3003}

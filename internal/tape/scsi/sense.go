@@ -134,6 +134,10 @@ func (s Sense) kind() error {
 			// Also for the two hours in which a drive calibrates a new LTO-9 tape: no sense
 			// code of its own says that. See Device.Calibrating.
 			return ErrBecomingReady
+		case code == 0x3E00:
+			// Logical unit has not self-configured yet. An HP LTO-5 drive answers this for about two
+			// minutes after it was switched on with a tape inside. Then it is ready.
+			return ErrBecomingReady
 		case code == 0x0402: // initializing command required
 			return ErrNotLoaded
 		}

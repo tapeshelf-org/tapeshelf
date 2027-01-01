@@ -50,6 +50,7 @@ func withTwoAndSpool(t *testing.T, size int64, f func(*testing.T, *rig)) {
 // insert2 puts a tape into the second drive.
 func (r *rig) insert2(tp *fake.Tape) {
 	r.t.Helper()
+	r.other.AwaitStart()
 	r.must(errors.Join(r.other.Eject(), r.other.TakeOut()))
 	r.second.inside = tp
 	r.must(r.other.Insert(tp))

@@ -346,6 +346,7 @@ func (r *rig) blank() *fake.Tape {
 
 func (r *rig) insert(t *fake.Tape) {
 	r.Helper()
+	r.drive.AwaitStart()
 	r.must(errors.Join(r.drive.Drive.Eject(), r.drive.Drive.TakeOut()))
 	if t != nil {
 		r.must(r.drive.Insert(t))

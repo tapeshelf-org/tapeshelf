@@ -91,11 +91,11 @@ func (volumes) format(ctx context.Context, run *job.Run, c volumesCheckpoint) (j
 
 // mount returns nil and what to wait for if the last tape is not in the drive.
 func (c volumesCheckpoint) mount(ctx context.Context, run *job.Run, mode tape.MountMode) (tape.Volume, job.Outcome, error) {
-	status, err := run.Drive().Status(ctx)
+	in, err := tape.Inside(ctx, run.Drive()) // which waits for a drive that starts after a power cut
 	if err != nil {
 		return nil, job.Outcome{}, err
 	}
-	if status.Tape == nil || status.Tape.Cartridge != c.Tapes[len(c.Tapes)-1] {
+	if in == nil || in.Cartridge != c.Tapes[len(c.Tapes)-1] {
 		if err := run.Drive().Eject(); err != nil {
 			return nil, job.Outcome{}, err
 		}
@@ -191,15 +191,15 @@ func (volumes) Resume(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	switch run.Step() {
 	case job.StepFormat:
 		// The tape that was blank when the job began to format it.
-		status, err := run.Drive().Status(ctx)
-		if err != nil || status.Tape == nil || !slices.Contains(c.Tapes, status.Tape.Cartridge) || status.Tape.Cartridge != c.Tapes[len(c.Tapes)-1] {
+		in, err := tape.Inside(ctx, run.Drive())
+		if err != nil || in == nil || !slices.Contains(c.Tapes, in.Cartridge) || in.Cartridge != c.Tapes[len(c.Tapes)-1] {
 			return job.Continue(), err
 		}
-		switch status.Tape.Content {
+		switch in.Content {
 		case tape.ContentVolume:
 			return job.End(), nil
 		case tape.ContentOther:
-			if err := run.Drive().Erase(ctx, status.Tape.Cartridge); err != nil {
+			if err := run.Drive().Erase(ctx, in.Cartridge); err != nil {
 				return job.Outcome{}, err
 			}
 		}

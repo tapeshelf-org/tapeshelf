@@ -639,6 +639,8 @@ release()     // the old process gets only tape.ErrDriveGone now
 engine.Stop() // then change the tape, drive.PowerOn(), and start an engine on found
 ```
 
+`PowerOn` takes time, as with a real drive: for two minutes the drive starts and is `StateMoving`, also without a tape. Call `AwaitStart` before a test ejects the tape by hand.
+
 Then put each of these into the drive: the same tape, the same cartridge with a volume of somebody else, and another cartridge. Give the foreign volumes the name and the files that the job expects, so that only the UUID or the cartridge number can tell them apart. `interruptAfter` in `internal/tape/selftest/selftest_test.go` does all this. Afterwards, break every condition in front of a write, `Format` or `Erase` once on purpose, and see that a test fails.
 
 A kind that formats or erases also needs a wrapper around the fake drive that checks every `Format` and `Erase`, and tests with a foreign tape and with interruptions at every moment. `internal/tape/selftest/rig_test.go` has both.

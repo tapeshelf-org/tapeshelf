@@ -131,7 +131,7 @@ The same steps each time:
 
 1. Start the command for writing. Wait until it says "You can cut the power at any time", and then at least five more minutes.
 2. Switch the power off. Do not touch the tape.
-3. Switch it on again, the drive first. Wait until the drive has loaded the tape.
+3. Switch it on again, the drive first. The HP LTO-5 drive needs about two minutes to start, and then loads the tape. The next command waits for both, for up to 10 minutes.
 4. If the command is still running, wait for it to end with an error. Press Ctrl-C if it takes more than 10 minutes.
 5. Run `lab powercut verify`. Let it finish, also if it takes long: that time is one of the results.
 

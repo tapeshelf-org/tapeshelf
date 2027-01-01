@@ -128,6 +128,46 @@ func TestPowerCut(t *testing.T) {
 	}
 }
 
+// The user switches the drive on and runs verify at once, as the command says. The drive needs
+// about two minutes to start.
+func TestVerifyWhileTheDriveStarts(t *testing.T) {
+	f := newFakeLab(t)
+	f.connect()
+	f.must(append([]string{"powercut", "write", "--for", "4s", "--sync", "1s", "--rate", "5", "--file-size", "2500KB"}, erase...)...)
+	starts := func(lasts time.Duration) {
+		f.drive.failures = map[byte][][3]byte{0x00: slices.Repeat([][3]byte{{2, 0x3E, 0}}, int(lasts/(2*time.Second)))}
+	}
+	starts(2 * time.Minute)
+	dir := f.must("powercut", "verify")
+	var results verifyResults
+	readReport(t, dir, &results)
+	if results.FileCounts == nil || results.SyncedFiles == 0 || results.SyncedLost != 0 {
+		t.Errorf("files = %+v", results.FileCounts)
+	}
+	if text := readFile(t, dir, "summary.txt"); !strings.Contains(text, "0 LOST") {
+		t.Errorf("summary.txt:\n%s", text)
+	}
+
+	// It never becomes ready, so nobody has looked for the files.
+	starts(time.Hour)
+	dir, err := f.do("powercut", "verify")
+	if err == nil || !strings.Contains(err.Error(), "still not ready after 10m") || !strings.Contains(err.Error(), "2/3E00h") {
+		t.Errorf("verify = %v", err)
+	}
+	if left := len(f.drive.failures[0x00]); left < 1400 {
+		t.Errorf("the drive was asked until %d answers were left", left)
+	}
+	text := readFile(t, dir, "summary.txt")
+	for _, number := range []string{"LOST", "present", "compared:", "Lost:", "ltfsck", "mount before"} {
+		if strings.Contains(text, number) {
+			t.Errorf("the summary has %q about a tape that nobody looked at:\n%s", number, text)
+		}
+	}
+	if !strings.Contains(text, "were not compared") || strings.Contains(readFile(t, dir, "report.json"), "synced_files") {
+		t.Errorf("summary.txt:\n%s\nreport.json:\n%s", text, readFile(t, dir, "report.json"))
+	}
+}
+
 func TestPowerCutOfAnotherTape(t *testing.T) {
 	f := newFakeLab(t)
 	f.connect()

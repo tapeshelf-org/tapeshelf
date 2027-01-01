@@ -135,7 +135,9 @@ func TestAStartReturnsWithTheDrives(t *testing.T) {
 		s.restart()
 		s.wantDrives("after a restart", "DRIVE1 idle all", "DRIVE2 idle all")
 		s.cutPower()
-		s.wantDrives("after a power cut", "DRIVE1 idle all", "DRIVE2 idle all")
+		s.wantDrives("after a power cut, while they start", "DRIVE1 busy all", "DRIVE2 busy all")
+		s.pass(3 * time.Minute)
+		s.wantDrives("when they have started", "DRIVE1 idle all", "DRIVE2 idle all")
 	})
 }
 

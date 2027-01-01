@@ -561,7 +561,8 @@ func TestPowerCutInSecondWrite(t *testing.T) {
 			if s := r.snapshots(); len(s) != 1 || len(s[0].Tapes) != 1 {
 				t.Errorf("after the power cut at %s, the catalog has %+v", step, s)
 			}
-			if j := r.follow(id, func(j *job.Job) bool { return j.State == job.Stopped || j.State == job.Running || j.State.Finished() }); j.State == job.Stopped {
+			r.wait(3 * time.Minute) // until the drive has started and the job has looked at the tape
+			if j := r.get(id); j.State == job.Stopped {
 				r.answer(id, problem.Continue)
 			}
 		}

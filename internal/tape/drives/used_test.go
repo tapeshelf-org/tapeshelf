@@ -108,6 +108,7 @@ func TestUsedTape(t *testing.T) {
 			d.PowerOff()
 			settle(time.Minute)
 			d.PowerOn()
+			settle(2 * time.Minute) // it starts first
 		}, true},
 		"restart":                         {func(_ *testing.T, r *room, _ *fake.Drive, _ *fake.Tape) { r.write(); r.restart() }, true},
 		"restart, and nobody has used it": {func(_ *testing.T, r *room, _ *fake.Drive, _ *fake.Tape) { settle(time.Minute); r.restart() }, false},
@@ -161,7 +162,7 @@ func TestUsedAfterCrashDuringFormat(t *testing.T) {
 		}), tape.ErrDriveGone)
 		r.stop()
 		f.PowerOn()
-		settle(time.Minute)
+		settle(3 * time.Minute)
 		must(t, f.Format(t.Context(), tape.FormatOptions{Name: "T001", Barcode: "AAAAAAL5"}))
 		r.restart()
 		r.wantUsed("after the crash", true)

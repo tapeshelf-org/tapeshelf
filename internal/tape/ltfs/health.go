@@ -120,9 +120,11 @@ func temperature(t scsi.Temperature) *tape.Temperature {
 	return &tape.Temperature{Celsius: int(t.Now.N), Limit: known(t.Limit), ReadAt: time.Now()}
 }
 
-// withFlags returns the alerts with those that the drive has set now, in ascending order.
+// withFlags returns the alerts with those that the drive has set now, in ascending order. Of
+// those before, tape.AlertLostStatistics does not stay: a drive sets it while it starts, which
+// needs nobody, and an empty drive would show it until somebody inserts a tape.
 func withFlags(alerts []tape.Alert, flags []scsi.TapeAlert) []tape.Alert {
-	alerts = slices.Clone(alerts)
+	alerts = slices.DeleteFunc(slices.Clone(alerts), func(a tape.Alert) bool { return a == tape.AlertLostStatistics })
 	for _, flag := range flags {
 		alerts = append(alerts, tape.Alert(flag))
 	}

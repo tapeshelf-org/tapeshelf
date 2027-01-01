@@ -433,7 +433,7 @@ func TestDriveDisappearsDuringAJob(t *testing.T) {
 					return tape.ErrDriveGone
 				})
 				wantError(t, "Use", err, tape.ErrDriveGone)
-				settle(time.Minute)
+				settle(3 * time.Minute)
 				if got := r.wantState("HU1", StateIdle); got.Loaded == nil || got.Job != 0 {
 					t.Errorf("after the job: %+v", got)
 				}

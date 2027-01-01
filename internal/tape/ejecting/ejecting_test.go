@@ -654,7 +654,7 @@ func TestADriveThatWasAwayOrGetsNoJobs(t *testing.T) {
 		r.drive.PowerOff()
 		r.wait(time.Hour)
 		r.drive.PowerOn()
-		r.wait(30 * time.Second)
+		r.wait(2*time.Minute + 30*time.Second) // it starts first
 		r.wantIn("the drive is back", 30*time.Minute)
 
 		// Another one was chosen in its place, so its tape is somebody else's business.

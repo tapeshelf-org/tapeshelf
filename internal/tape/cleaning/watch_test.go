@@ -75,7 +75,7 @@ func TestADirtyDriveIsStored(t *testing.T) {
 		r.wait(time.Hour)
 		r.drive.PowerOn()
 		r.drive.RaiseAlert(tape.AlertCleanNow) // a drive forgets its alerts without power
-		r.wait(time.Minute)
+		r.wait(3 * time.Minute)
 		if p := r.wantProblems("after a restart", 1, 1); p.ID != first.ID || !p.OpenedAt.Equal(first.OpenedAt) {
 			t.Errorf("the problem is %+v, and was %+v", p, first)
 		}

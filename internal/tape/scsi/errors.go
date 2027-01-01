@@ -22,7 +22,7 @@ var (
 	// The drive answered that it is not ready.
 	ErrNotReady          = errors.New("the drive is not ready")
 	ErrNoMedium          = errors.New("no tape in the drive")
-	ErrBecomingReady     = errors.New("the drive is still loading the tape")
+	ErrBecomingReady     = errors.New("the drive is still starting or loading the tape")
 	ErrNotLoaded         = errors.New("a tape is in the drive but not loaded")
 	ErrCleaningCartridge = errors.New("a cleaning cartridge is in the drive")
 	// ErrMoving is not an ErrNotReady: the tape is loaded, and the drive has not come to the end

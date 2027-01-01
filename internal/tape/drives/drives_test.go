@@ -729,6 +729,10 @@ func TestDriveIsSwitchedOff(t *testing.T) {
 		r.wantEvents("still off")
 		d.PowerOn()
 		settle(time.Minute)
+		if got := r.wantState("HU1", StateBusy); got.Loaded != nil {
+			t.Errorf("Loaded = %+v while the drive starts", got.Loaded)
+		}
+		settle(2 * time.Minute)
 		if got := r.wantState("HU1", StateIdle); got.Loaded == nil {
 			t.Error("the tape that stayed inside is not known")
 		}

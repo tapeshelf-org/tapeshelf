@@ -30,6 +30,15 @@ type verifyResults struct {
 		Again checkStep `json:"second_check"`
 	} `json:"tape"`
 
+	// FileCounts is nil until the files on the tape were compared with the log, so that no report
+	// has numbers about files that nobody has looked for.
+	*FileCounts
+	Files []fileResult `json:"-"`
+}
+
+// FileCounts compares the files of the log with those on the tape. It has a capital letter
+// because encoding/json reads no embedded pointer without one.
+type FileCounts struct {
 	SyncedFiles   int `json:"synced_files"`
 	SyncedPresent int `json:"synced_files_present"`
 	// SyncedLost breaks the promise of LTFS when it is not 0.
@@ -41,8 +50,7 @@ type verifyResults struct {
 	Unexpected      int   `json:"unexpected_files"`
 	LostBytes       int64 `json:"lost_bytes"` // accepted by LTFS, but not on the tape
 	// RecoveredBlocks are the files in _ltfs_lostandfound.
-	RecoveredBlocks int          `json:"recovered_blocks"`
-	Files           []fileResult `json:"-"`
+	RecoveredBlocks int `json:"recovered_blocks"`
 }
 
 type checkStep struct {
@@ -414,7 +422,7 @@ func (v *verification) compareFiles(ctx context.Context, dir string) (err error)
 		return err
 	}
 	v.r.change(func() {
-		res.Unexpected, res.RecoveredBlocks = unexpected, recovered
+		res.FileCounts = &FileCounts{Unexpected: unexpected, RecoveredBlocks: recovered}
 		for _, f := range res.Files {
 			present := f.Found == "complete"
 			switch f.Promise {
@@ -457,11 +465,13 @@ func verifySummary(r *verifyResults) string {
 	fmt.Fprintf(&b, "%d syncs took %.1f s (median), %.1f to %.1f s.\n\n", g.Syncs, g.SyncSeconds.Median, g.SyncSeconds.Least, g.SyncSeconds.Most)
 	if c := r.Tape.Check; c.Outcome != "" {
 		fmt.Fprintf(&b, "ltfsck before the repair: %s, %.1f s, %d indexes\n", c.Outcome, c.Seconds, c.Indexes)
-		mounted := "worked"
-		if r.Tape.Mount.Error != "" {
-			mounted = "failed"
+		if m := r.Tape.Mount; m.Name != "" {
+			mounted := "worked"
+			if m.Error != "" {
+				mounted = "failed"
+			}
+			fmt.Fprintf(&b, "mount before the repair: %s, %.1f s\n", mounted, m.Seconds)
 		}
-		fmt.Fprintf(&b, "mount before the repair: %s, %.1f s\n", mounted, r.Tape.Mount.Seconds)
 		if p := r.Tape.Repair; p != nil {
 			outcome := "ok"
 			if p.Error != "" {
@@ -473,6 +483,10 @@ func verifySummary(r *verifyResults) string {
 			fmt.Fprintf(&b, "ltfsck on the good tape: %s, %.1f s, %d indexes\n", c.Outcome, c.Seconds, c.Indexes)
 		}
 		b.WriteString("\n")
+	}
+	if r.FileCounts == nil {
+		b.WriteString("The files on the tape were not compared with the log, so this says nothing about them.\n")
+		return b.String()
 	}
 	fmt.Fprintf(&b, "Files that were synced: %d, of them %d present and %d LOST.\n", r.SyncedFiles, r.SyncedPresent, r.SyncedLost)
 	fmt.Fprintf(&b, "Files that were not synced: %d, of them %d present.\n", r.UnsyncedFiles, r.UnsyncedPresent)

@@ -843,6 +843,7 @@ func TestStates(t *testing.T) {
 		}
 		state(sense{}, tape.StateLoaded)
 		state(loading, tape.StateMoving)
+		state(starting, tape.StateMoving)
 		state(sense{key: 2, code: 0x0400}, tape.StateMoving)
 		state(notLoaded, tape.StateNoTape)
 		state(noTape, tape.StateNoTape)
@@ -897,6 +898,62 @@ func TestStates(t *testing.T) {
 			t.Errorf("a drive that is never at rest: %+v", st)
 		}
 	})
+}
+
+// After a power cut, a drive needs about two minutes to start, and sets TapeAlert flag 50 until
+// then. Load waits for it, but not forever, and the flag does not stay, not even without a tape.
+func TestDriveThatStarts(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name   string
+		tape   bool
+		lasts  time.Duration
+		linger time.Duration // how long the flag stays after the start
+	}{
+		{"with a tape", true, 2 * time.Minute, 0},
+		{"with a tape, and the flag goes later", true, 2 * time.Minute, 10 * time.Second},
+		{"without a tape", false, 2 * time.Minute, 0},
+		{"it never ends", true, 24 * time.Hour, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig(t)
+				if !tt.tape {
+					r.scsi.insert(nil)
+				}
+				r.scsi.set(func() { r.scsi.state, r.scsi.alerts = starting, []int{50} })
+				ended := time.AfterFunc(tt.lasts, func() { r.scsi.set(func() { r.scsi.state = sense{} }) })
+				defer ended.Stop()
+				quiet := time.AfterFunc(tt.lasts+tt.linger, func() { r.scsi.set(func() { r.scsi.alerts = nil }) })
+				defer quiet.Stop()
+				if st := r.status(); st.State != tape.StateMoving || !slices.Equal(st.Alerts, []tape.Alert{tape.AlertLostStatistics}) {
+					t.Errorf("while it starts: %+v", st)
+				}
+				begun := time.Now()
+				err := r.Load(t.Context())
+				took := time.Since(begun)
+				switch {
+				case tt.lasts > loadLimit:
+					if err == nil || took < loadLimit || took > loadLimit+time.Minute {
+						t.Errorf("Load = %v after %v, want an error after %v", err, took, loadLimit)
+					}
+					return
+				case tt.tape:
+					r.must(err)
+				default:
+					r.want("Load", err, tape.ErrNoTape)
+				}
+				if took < tt.lasts || took > tt.lasts+time.Minute {
+					t.Errorf("Load took %v, want about %v", took, tt.lasts)
+				}
+				time.Sleep(refreshEvery)
+				if st := r.status(); len(st.Alerts) != 0 || !st.AlertsKnown {
+					t.Errorf("after the start: %+v, want no alerts", st)
+				}
+			})
+		})
+	}
 }
 
 // Something else moves the tape, such as a program that was killed while it looked at it. The

@@ -224,7 +224,7 @@ type DriveOptions struct {
 
 // AddDrive connects a drive. If the directory has a drive with this serial
 // number from before, it comes back with the tape that was in it, which is then
-// loaded again as after switching the drive on.
+// loaded again as after switching the drive on, but the drive has started already.
 func (s *Shelf) AddDrive(opts DriveOptions) (*Drive, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -273,7 +273,7 @@ func (s *Shelf) AddDrive(opts DriveOptions) (*Drive, error) {
 		return nil, err
 	}
 	s.drives[opts.Serial] = d
-	d.powerUp()
+	d.powerUp(0)
 	return d, nil
 }
 

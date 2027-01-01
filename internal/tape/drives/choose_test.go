@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
@@ -126,6 +127,7 @@ func TestChoose(t *testing.T) {
 
 		// The old one comes back, also under another name and after a restart.
 		first.PowerOn()
+		settle(2 * time.Minute) // it starts first
 		check := func(when string) {
 			t.Helper()
 			settle(pollEvery)
