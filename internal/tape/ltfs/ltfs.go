@@ -24,6 +24,22 @@
 // for the end when it identifies a tape, and starts no program for a tape without one,
 // except mkltfs for Erase.
 //
+// # A tape without an end of data
+//
+// Drive.Mount reads such a tape with SCSI commands alone; see direct.go. The files are those of the last
+// index of the index partition. LTFS writes an index there when it unmounts a tape or repairs one, and Sync
+// writes one only to the data partition. So this is the tape as the last proper unmount has left it, or a
+// repair after that, and what the interrupted session has synced is missing. Nothing looks for its indexes,
+// because they are close to the place of the cut, where the drive tries for minutes to read a block. For 1.0 that is enough: a file counts only after
+// an unmount, so every file that counts is in that index.
+//
+// There is one way around an unmount. A check can learn files from a tape, and after an
+// interrupted session that LTFS could repair, these files are in no index of an unmount yet. So such a tape
+// has to be closed, and nobody writes to it again. That is not done yet (tapeshelf-dti.19).
+//
+// The list is taken from the last complete index or not at all. If that index contradicts itself, an older
+// one could miss files that count, and nobody would notice.
+//
 // # Interruptions
 //
 // When a context ends, the program gets SIGTERM and the method waits until the

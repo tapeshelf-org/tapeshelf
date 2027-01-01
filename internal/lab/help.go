@@ -253,3 +253,33 @@ Examples:
   tapeshelf lab sgio --append --routes attributes
   tapeshelf lab sgio --dir /tmp/trial          tries the command without a drive
 `
+
+const directHelp = `Reads an LTFS tape with SCSI commands alone, without a program of LTFS. tapeshelf
+reads a tape without an end of data like this, which a power cut during a write can
+leave behind and which LTFS does not mount. This command also reads any other tape.
+
+Insert:     an LTFS tape.
+The tape:   is only read. No command that writes is sent, and nothing is repaired.
+Time:       a few minutes for the default of 10 files with at most 1 GB of each.
+Send back:  the whole report directory. It has no serial numbers, and no names of
+            your files; the terminal shows them. Only an error about the list of
+            the files can have one.
+
+It shows the files as the last proper unmount has left them. What was written after
+it is missing, also if it was synced. Then it reads files that are spread over the
+tape. It does not compare them with anything.
+
+It answers:
+  - Can the list of the files be read, and how long does it take? Number:
+    "mount_seconds".
+  - How long does each LOCATE take? locates.csv, and "longest_locate_seconds".
+  - Which files cannot be read, and how long does the drive try? Numbers: "seconds"
+    and "error" of each file.
+
+Files: report.json, summary.txt, locates.csv (one line for each LOCATE), ltfs.log.
+
+Examples:
+  tapeshelf lab direct
+  tapeshelf lab direct --files 0 --most 1MB    the beginning of every file
+  tapeshelf lab direct --files 2 --most 50GB
+`

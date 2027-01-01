@@ -360,6 +360,7 @@ func TestWrongOptions(t *testing.T) {
 		{"sgio", "--phase", "bogus"}, {"sgio", "--routes", "disk"}, {"sgio", "--interval", "0s"},
 		{"throughput", "--raw", "--append"}, {"throughput", "--source", "/missing"}, {"throughput", "--file-size", "0"},
 		{"powercut", "write", "--during", "lunch"}, {"powercut", "verify", "--read", "some"}, {"powercut", "verify"},
+		{"direct", "--files", "-1"}, {"direct", "--most", "0"}, {"direct", "--drive", "/dev/sg0"},
 		{"previews"}, {"previews", "--source", "/missing"}, {"previews", "--source", "/", "--sizes", "100"}, {"previews", "--source", "/", "--workers", "0"},
 	} {
 		if dir, err := f.do(args...); err == nil || dir != "" {

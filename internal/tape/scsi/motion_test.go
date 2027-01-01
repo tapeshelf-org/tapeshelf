@@ -97,7 +97,7 @@ func TestCoherency(t *testing.T) {
 	value := append([]byte{
 		8, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 5, 0, 43,
 	}, "LTFS\x0083850c7f-3fc3-4e41-9977-049beee964d4\x00\x01"...)
-	want := Coherency{VolumeChange: 7, Generation: 3, UUID: "83850c7f-3fc3-4e41-9977-049beee964d4"}
+	want := Coherency{VolumeChange: 7, Generation: 3, Block: 5, UUID: "83850c7f-3fc3-4e41-9977-049beee964d4"}
 	if got, ok := (Attributes{{ID: AttrCoherency, Value: value}}).Coherency(); got != want || !ok {
 		t.Errorf("Coherency = %+v, %t", got, ok)
 	}

@@ -19,6 +19,8 @@ type Drive struct {
 	speed float64
 	// silent is DriveOptions.EndUnknown.
 	silent bool
+	// foundNoEnd is true after Mount has found that the tape has no end of data, until it is loaded again.
+	foundNoEnd bool
 
 	on        bool
 	onSince   time.Time
@@ -161,7 +163,8 @@ func (d *Drive) PowerOffAtSync(n int, phase SyncPhase) {
 // LoseEnd lets a power cut take the end of the data from the tape, as on a real drive that is writing.
 // It applies to the next cut, from PowerOff, PowerOffAfter or PowerOffAtSync, that comes while a volume is
 // mounted for writing. The tape then has tape.EndMissing until it is erased, and the files of the last
-// proper unmount. In a drive with DriveOptions.EndUnknown, only Mount finds that out.
+// proper unmount. A drive with DriveOptions.EndUnknown says so only after the first Mount, which fails and
+// finds it out.
 func (d *Drive) LoseEnd() {
 	d.shelf.mu.Lock()
 	defer d.shelf.mu.Unlock()
@@ -473,6 +476,7 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 		return nil, tape.ErrMedia
 	}
 	if t.meta.NoEnd && d.end() != tape.EndMissing {
+		d.foundNoEnd = true
 		return nil, tape.ErrNoEnd // the drive has not said it, and LTFS mounts nothing then
 	}
 
@@ -545,13 +549,15 @@ func (d *Drive) checkChangeable() error {
 	return d.checkWritable()
 }
 
-// end is what the drive says about the end of the data on the loaded tape.
+// end is what is known about the end of the data on the loaded tape.
 func (d *Drive) end() tape.End {
 	switch {
-	case d.silent || !d.info.Generation.Reads(d.tape.meta.Generation):
+	case !d.info.Generation.Reads(d.tape.meta.Generation):
 		return tape.EndUnknown
-	case d.tape.meta.NoEnd:
+	case d.tape.meta.NoEnd && (!d.silent || d.foundNoEnd):
 		return tape.EndMissing
+	case d.silent:
+		return tape.EndUnknown
 	}
 	return tape.EndMarked
 }
@@ -594,6 +600,7 @@ func (d *Drive) calibrates() bool {
 func (d *Drive) startLoading() {
 	d.connection = newConnection()
 	d.head = 0
+	d.foundNoEnd = false
 	maps.DeleteFunc(d.alerts, func(a tape.Alert, _ bool) bool {
 		return a != tape.AlertCleanNow && a != tape.AlertCleanPeriodic
 	})

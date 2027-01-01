@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of January 1, 2027: 1652 decisions; 1594 with a test, 33 with an issue, 25 not testable here.
+As of January 1, 2027: 1652 decisions; 1597 with a test, 30 with an issue, 25 not testable here.
 
 ## Who it is for
 
@@ -607,7 +607,7 @@ As of January 1, 2027: 1652 decisions; 1594 with a test, 33 with an issue, 25 no
 | The cartridge memory gets the volume name. | `internal/tape/ltfs` `TestDriveFormat` (label is the name) |
 | tapeshelf does not touch a tape that a newer version has written. | `internal/ontape` `TestANewerFormatIsRefused`; `internal/collection/archiving` `TestWritesNothingIfTheTapeDisagrees` |
 | The description is rewritten by every job, and the tape has a whole one at every moment, also after a power cut. | `internal/ontape` `TestAnInterruptedWriteLeavesAWholeDescription`, `TestAPowerCutDuringWrite` |
-| On a tape without an end of data, the description is the one from the last proper unmount. | tapeshelf-dti.6 |
+| On a tape without an end of data, the description is the one from the last proper unmount. | `internal/tape/fake` and `internal/tape/ltfs` `TestConformance` (case "no end of data": a file that the interrupted session has replaced is the old one again) |
 | User files keep their folders; a later version goes to `/_tapeshelf/versions/2/` and so on, and the manifest says which one is the current one. | `internal/ontape` `TestNames`, `TestReadmeOfAFileThatWasChangedBack`; `internal/collection/rebuilding` `TestMoveKeepsTheOrderOfVersions`, `TestRebuildKeepsTheOrderOfVersions`; `internal/collection/archiving` `TestVersionsKeepTheirOrder` |
 | A user's folder `_tapeshelf` at the top of the storage folder is archived in packs. | `internal/pack` `TestNames` (Storable cases) |
 | A file with duplicate content is not written again but has its manifest line. | `internal/ontape` `TestManifest` ("copy B/twin") |
@@ -671,8 +671,8 @@ As of January 1, 2027: 1652 decisions; 1594 with a test, 33 with an issue, 25 no
 | For a tape without an end of data, tapeshelf starts no program of LTFS and writes nothing, also not to the chip; only erasing after ERASE is possible. | `internal/tape/ltfs` `TestNoEndOfData`; the word: `internal/collection/archiving` `TestErasesOnlyWithTheWord` |
 | Why it is never repaired: what was measured with an HP LTO-5 drive. | Not testable here: measured by hand on a real drive, and true only for that one |
 | If the drive cannot say it and the record of the job shows a power cut while the tape was mounted for writing, the tape is treated as one without an end of data; without such a record, nothing changes (owner, 2027-01-01). | tapeshelf-dti.7 |
-| What the last proper unmount has left comes back without LTFS and with an open tab, each file compared with its checksum; every file that ever counted is among it. | tapeshelf-dti.6 |
-| Without a complete index, the tape cannot be read. | tapeshelf-dti.6 |
+| What the last proper unmount has left comes back without LTFS and with an open tab, each file compared with its checksum; every file that ever counted is among it. | tapeshelf-dti.10 (the comparison), tapeshelf-dti.19 (a file that a check has learned from an interrupted session); what the last proper unmount has left comes back: `internal/tape/ltfs` `TestDriveReadsTheLastUnmount` |
+| Without a complete index, the tape cannot be read. | `internal/tape/ltfs` `TestWhichIndexIsRead`, `TestNoEndOfData` (case "index partition") |
 | What the interrupted session has written does not count, also if it was synced, and waits again. | tapeshelf-dti.7 |
 | A job that writes leaves the tape and goes on with a blank one without a question, also if only the drive was without power. | tapeshelf-dti.7 |
 | It writes again what had counted on the old tape and only the NAS still has, whatever the threshold says, and the log names what only the old tape has. | tapeshelf-dti.7 |
@@ -2004,7 +2004,7 @@ As of January 1, 2027: 1652 decisions; 1594 with a test, 33 with an issue, 25 no
 | No several libraries in one instance. | Not testable here: the absence of a feature; a second library is a second instance |
 | No upload through the API; sources are mounts under `/storage`. | Not testable here: the absence of an endpoint; `internal/api` `TestScopesMatchTheDocument` keeps the routes equal to `docs/api.md`, which has none |
 | No repair of a tape without an end of data. | `internal/tape/ltfs` `TestNoEndOfData`, `TestLTFSFindsNoEnd` |
-| Nothing reads what the interrupted session has synced to such a tape. | tapeshelf-dti.6 |
+| Nothing reads what the interrupted session has synced to such a tape. | `internal/tape/ltfs` `TestDriveReadsTheLastUnmount`, `TestConformance` (case "no end of data") |
 | No check makes such a tape count as a copy again. | `internal/library` `TestNoEndIsForGood`; `internal/library/checking` `TestATapeWithoutAnEndOfData` |
 
 ## About the sample data

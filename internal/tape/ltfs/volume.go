@@ -840,7 +840,12 @@ func (v *mountedVolume) Unmount() error {
 			err = nil
 		}
 	}
-	err = errors.Join(err, v.d.unmounted(v, clean, label))
+	var id *identity
+	if clean {
+		id = new(v.id)
+		id.clean = true
+	}
+	err = errors.Join(err, v.d.unmounted(id, v.mode, label))
 
 	v.mu.Lock()
 	defer v.mu.Unlock()

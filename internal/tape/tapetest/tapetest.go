@@ -1073,8 +1073,6 @@ func testNoEnd(t *testing.T, b Bench) {
 		t.Fatal(err)
 	}
 
-	want := before
-	want.End = tape.EndMissing
 	for _, again := range []bool{false, true} {
 		if again {
 			if err := d.Eject(); err != nil {
@@ -1083,6 +1081,20 @@ func testNoEnd(t *testing.T, b Bench) {
 			if err := d.Load(t.Context()); err != nil {
 				t.Fatal(err)
 			}
+		}
+		// A drive that cannot say it learns it from the first mount.
+		want := before
+		if got := loadedTape(t, d); got.End == tape.EndUnknown {
+			if got != want {
+				t.Errorf("tape = %+v before the first mount, want %+v", got, want)
+			}
+			if _, err := d.Mount(t.Context(), tape.ReadWrite); !errors.Is(err, tape.ErrNoEnd) {
+				t.Fatalf("the first Mount: %v, want ErrNoEnd", err)
+			}
+		}
+		want.End = tape.EndMissing
+		if got := loadedTape(t, d); got != want {
+			t.Errorf("tape = %+v, want %+v", got, want)
 		}
 		refused := map[string]func() error{
 			"Mount for writing": func() error { _, err := d.Mount(t.Context(), tape.ReadWrite); return err },

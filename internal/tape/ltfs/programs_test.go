@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/binary"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -40,6 +41,7 @@ type cartridge struct {
 	used     int
 
 	last                *content // the last index, or nil without a volume
+	index               [2]int   // the block of the last index of each partition
 	serial6, uuid, name string
 }
 
@@ -57,6 +59,7 @@ type stored struct {
 	time   time.Time
 	number uint64
 	block  int64
+	placed bool // the data is in blocks, from block on
 }
 
 func (c *content) clone() *content {
@@ -134,7 +137,7 @@ func (c *cartridge) vouch(partition int, generation uint64) {
 	v := []byte{8}
 	v = binary.BigEndian.AppendUint64(v, uint64(c.changes))
 	v = binary.BigEndian.AppendUint64(v, generation)
-	v = binary.BigEndian.AppendUint64(v, 5)
+	v = binary.BigEndian.AppendUint64(v, uint64(c.index[partition]))
 	v = append(v, 0, 43)
 	v = append(v, "LTFS\x00"+c.uuid+"\x00\x01"...)
 	c.chip[partition][0x080C] = memoryValue(0x080C, 0, v)
@@ -171,32 +174,99 @@ func label(uuid, partition string) []byte {
 }
 
 func firstIndex(uuid, name string) []byte {
-	var escaped bytes.Buffer
-	for _, r := range name {
-		switch r {
-		case '&':
-			escaped.WriteString("&amp;")
-		case '<':
-			escaped.WriteString("&lt;")
-		default:
-			escaped.WriteRune(r)
-		}
-	}
-	return fmt.Appendf(nil, `<?xml version="1.0" encoding="UTF-8"?>
+	return indexOf(uuid, name, "a", 5, 1, &content{})
+}
+
+// indexOf writes the elements of an index that LTFS needs to mount a tape.
+func indexOf(uuid, name, partition string, block int, generation uint64, c *content) []byte {
+	var b bytes.Buffer
+	fmt.Fprintf(&b, `<?xml version="1.0" encoding="UTF-8"?>
 <ltfsindex version="2.4.0">
 <creator>IBM LTFS 2.4.9.0 (Prelim) - Linux - mkltfs - Format</creator>
 <volumeuuid>%s</volumeuuid>
-<generationnumber>1</generationnumber>
+<generationnumber>%d</generationnumber>
+<updatetime>2026-12-19T16:01:40.683642382Z</updatetime>
 <location>
-<partition>a</partition>
-<startblock>5</startblock>
+<partition>%s</partition>
+<startblock>%d</startblock>
 </location>
 <directory>
-<name>%s</name>
-<contents/>
-</directory>
-</ltfsindex>
-`, uuid, escaped.String())
+<name>`, uuid, generation, partition, block)
+	xml.EscapeText(&b, []byte(name))
+	b.WriteString("</name>\n")
+	c.writeFolder(&b, ".")
+	b.WriteString("</directory>\n</ltfsindex>\n")
+	return b.Bytes()
+}
+
+// writeFolder writes what is in a folder.
+func (c *content) writeFolder(b *bytes.Buffer, folder string) {
+	name := func(file string) {
+		b.WriteString(`<name percentencoded="true">`)
+		xml.EscapeText(b, []byte(strings.ReplaceAll(path.Base(file), "%", "%25")))
+		b.WriteString("</name>\n")
+	}
+	b.WriteString("<contents>\n")
+	for _, below := range slices.Sorted(maps.Keys(c.folders)) {
+		if path.Dir(below) == folder {
+			b.WriteString("<directory>\n")
+			name(below)
+			c.writeFolder(b, below)
+			b.WriteString("</directory>\n")
+		}
+	}
+	for _, file := range slices.Sorted(maps.Keys(c.files)) {
+		if path.Dir(file) != folder {
+			continue
+		}
+		f := c.files[file]
+		b.WriteString("<file>\n")
+		name(file)
+		fmt.Fprintf(b, "<length>%d</length>\n<modifytime>%s</modifytime>\n<fileuid>%d</fileuid>\n",
+			len(f.data), f.time.UTC().Format(time.RFC3339Nano), f.number)
+		if f.placed {
+			fmt.Fprintf(b, `<extentinfo>
+<extent>
+<fileoffset>0</fileoffset>
+<partition>b</partition>
+<startblock>%d</startblock>
+<byteoffset>0</byteoffset>
+<bytecount>%d</bytecount>
+</extent>
+</extentinfo>
+`, f.block, len(f.data))
+		}
+		b.WriteString("</file>\n")
+	}
+	b.WriteString("</contents>\n")
+}
+
+// place writes the data that has no blocks yet to the data partition, after the last index. It needs mu.
+func (c *cartridge) place(now *content) {
+	for _, f := range slices.SortedFunc(maps.Values(now.files), func(a, b *stored) int { return cmp.Compare(a.number, b.number) }) {
+		if f.placed || len(f.data) == 0 {
+			continue
+		}
+		f.block, f.placed = int64(len(c.blocks[1])), true
+		for data := range slices.Chunk(f.data, tapeBlock) {
+			c.blocks[1] = append(c.blocks[1], slices.Clone(data))
+		}
+	}
+}
+
+// putIndex writes an index to a partition: after everything in the data partition, and over the last one in the
+// index partition. So do the programs of LTFS. It needs mu.
+func (c *cartridge) putIndex(partition int, now *content) {
+	before := 5
+	if partition == 1 {
+		if c.blocks[1][len(c.blocks[1])-1] != nil {
+			c.blocks[1] = append(c.blocks[1], nil)
+		}
+		before = len(c.blocks[1])
+	}
+	c.index[partition] = before
+	c.blocks[partition] = append(c.blocks[partition][:before:before],
+		indexOf(c.uuid, c.name, string(rune('a'+partition)), before, now.next, now), nil)
 }
 
 func vol1(serial string) []byte {
@@ -212,7 +282,7 @@ func (c *cartridge) format(name, serial string) string {
 	for p, letter := range []string{"a", "b"} {
 		c.blocks[p] = []any{vol1(serial), nil, label(c.uuid, letter), nil, nil, firstIndex(c.uuid, name), nil}
 	}
-	c.used = 0
+	c.used, c.index = 0, [2]int{5, 5}
 	c.write()
 	c.last = &content{files: map[string]*stored{}, folders: map[string]bool{}, next: 2, written: c.changes}
 	c.vouch(0, 1)
@@ -467,6 +537,10 @@ func (s *fakeSession) sync(partition int) error {
 	}
 	s.c.used += 500
 	s.c.write()
+	s.c.place(s.now)
+	if s.c.blocks[partition] != nil { // not if a test has taken them away
+		s.c.putIndex(partition, s.now)
+	}
 	s.c.last = s.now.clone()
 	s.c.vouch(partition, s.now.next)
 	s.dirty = partition == 1
@@ -513,6 +587,7 @@ func (s *fakeSession) finish(ctx context.Context, what string) error {
 	if err := s.sync(0); err != nil {
 		return err
 	}
+	s.c.putIndex(1, s.now)
 	s.c.vouch(1, s.now.next)
 	s.dirty = false
 	return nil

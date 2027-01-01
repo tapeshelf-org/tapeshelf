@@ -104,10 +104,12 @@ type Drive interface {
 	// A tape whose End is EndMissing is not repaired. A ReadOnly mount returns a volume with the files as
 	// the last proper Unmount has left them, and what was synced after that is not there. It needs no
 	// write-protect tab and never fails with ErrNeedsRepair. Like every read-only volume, it takes no change.
+	// It fails with ErrMedia if the list of these files cannot be read or contradicts itself, and never
+	// returns an older one instead. Nothing was changed then either.
 	//
 	// If End is EndUnknown, nobody knows before the mount whether the end is there, and everything above
 	// applies as if it were. When it turns out to be missing, Mount fails with ErrNoEnd in both modes and
-	// has changed nothing.
+	// has changed nothing. End is EndMissing from then on, so the next ReadOnly mount reads the tape.
 	Mount(ctx context.Context, mode MountMode) (Volume, error)
 }
 
@@ -263,7 +265,9 @@ const (
 	EndUnknown End = iota
 	// EndMarked means that the drive has found the end on every partition.
 	EndMarked
-	// EndMissing means that the drive says that at least one partition has no end. Only Erase changes that.
+	// EndMissing means that at least one partition has no end: the drive says so, or a mount has found it
+	// out. Only Erase changes that. What a mount has found out is forgotten when the tape leaves the drive
+	// or the drive starts again.
 	EndMissing
 )
 

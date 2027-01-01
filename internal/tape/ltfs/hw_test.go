@@ -5,9 +5,11 @@ package ltfs
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -63,6 +65,94 @@ func TestEndOfData(t *testing.T) {
 		if p.Code == 0 || p.Code>>8 == 2 { // the others can name the cartridge
 			t.Logf("parameter %04Xh: % X", p.Code, p.Value)
 		}
+	}
+}
+
+// TestDirectVolume lists the LTFS tape in the drive without LTFS, and reads the beginning of its first and its
+// last file. If the tape has its end of data and was unmounted properly, LTFS mounts it read-only after that, and
+// both lists must be the same. Nothing is written. Run it alone, because the other tests erase the tape:
+//
+//	TAPESHELF_HW_DEVICE   the SCSI generic device, such as /dev/sg1
+func TestDirectVolume(t *testing.T) {
+	device := os.Getenv("TAPESHELF_HW_DEVICE")
+	if device == "" {
+		t.Fatal("set TAPESHELF_HW_DEVICE to the tape drive, such as /dev/sg1, with an LTFS tape in it")
+	}
+	info, err := identifyDevice(device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(t.Output(), nil))
+	d, err := NewDrive(DriveConfig{Info: info, StateDir: t.TempDir(), Log: log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	id, err := d.loaded(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("the tape is %s %s, its end of data is %s, unmounted properly: %t", id.Generation, id.Content, id.End, id.clean)
+
+	dev, err := scsi.Open(device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := OpenWithoutLTFS(t.Context(), dev, log, func(l Located) {
+		t.Logf("LOCATE to block %d of partition %d: %v, %v", l.Block, l.Partition, l.Took, l.Err)
+	})
+	var direct []tape.File
+	if err == nil {
+		direct, err = v.List(t.Context())
+	}
+	if err != nil {
+		dev.Close()
+		t.Fatal(err)
+	}
+	t.Logf("%d files", len(direct))
+	for _, i := range []int{0, len(direct) - 1} {
+		if len(direct) == 0 {
+			break
+		}
+		r, err := v.Open(t.Context(), direct[i].Path, 0, min(direct[i].Size, 100<<20))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		begun := time.Now()
+		n, err := io.Copy(io.Discard, r)
+		t.Logf("file %d: %d bytes in %v, %v", i+1, n, time.Since(begun), err)
+		if err := errors.Join(err, r.Close()); err != nil {
+			t.Error(err)
+		}
+	}
+	if err := errors.Join(v.Unmount(), dev.Close()); err != nil {
+		t.Fatal(err)
+	}
+
+	if id.End == tape.EndMissing || !id.clean && !id.WriteProtected {
+		t.Log("LTFS cannot mount this tape without writing to it, so there is nothing to compare with")
+		return
+	}
+	mounted, err := d.Mount(t.Context(), tape.ReadOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := mounted.Unmount(); err != nil {
+			t.Error(err)
+		}
+	}()
+	shown, err := mounted.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.EqualFunc(direct, shown, func(a, b tape.File) bool {
+		return a.Path == b.Path && a.Size == b.Size && a.ModTime.Equal(b.ModTime) && a.Position == b.Position
+	}) {
+		t.Errorf("without LTFS, the files are\n%+v\nand LTFS shows\n%+v", direct, shown)
 	}
 }
 

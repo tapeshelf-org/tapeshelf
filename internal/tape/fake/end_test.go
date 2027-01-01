@@ -182,7 +182,8 @@ func TestDataOfARemovedFileGoes(t *testing.T) {
 	})
 }
 
-// LTFS mounts nothing without the end, so Mount finds out what the drive does not say.
+// LTFS mounts nothing without the end, so Mount finds out what the drive does not say, once for each time
+// that the tape is loaded.
 func TestNoEndInADriveThatCannotSayIt(t *testing.T) {
 	bubble(t, func(t *testing.T, s *Shelf, telling *Drive) {
 		d, err := s.AddDrive(DriveOptions{Serial: "SILENT", Generation: 5, EndUnknown: true})
@@ -192,13 +193,19 @@ func TestNoEndInADriveThatCannotSayIt(t *testing.T) {
 		d.PowerOff()
 		wantError(t, "Unmount", v.Unmount(), tape.ErrDriveGone)
 		d.PowerOn()
-		must(t, d.Load(t.Context()))
 		for _, mode := range []tape.MountMode{tape.ReadOnly, tape.ReadWrite} {
+			must(t, d.Load(t.Context()))
+			must(t, d.Eject())
+			must(t, d.TakeOut())
+			must(t, c.SetWriteProtected(mode == tape.ReadOnly)) // otherwise that mount wants a repair first
+			must(t, d.Insert(c))
+			must(t, d.Load(t.Context()))
+			if got := status(t, d).Tape.End; got != tape.EndUnknown {
+				t.Errorf("the end is %s before the first mount, want it unknown", got)
+			}
 			_, err := d.Mount(t.Context(), mode)
 			wantError(t, "Mount", err, tape.ErrNoEnd)
-			if got := status(t, d).Tape.End; got != tape.EndUnknown {
-				t.Errorf("the end is %s, want it unknown", got)
-			}
+			wantNoEnd(t, d)
 		}
 		must(t, d.Eject())
 		must(t, d.TakeOut())

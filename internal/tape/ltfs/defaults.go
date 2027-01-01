@@ -33,6 +33,17 @@ const (
 	// LTFS still has in memory, then both indexes (tapeshelf-ebk.7).
 	unmountLimit = 4 * time.Hour
 
+	// readOver is how many blocks a volume that is read without LTFS reads over to get to the next
+	// one that it needs, instead of sending a LOCATE. 300 blocks of 512 KiB take an LTO-5 drive about a
+	// second, and a LOCATE stops the tape and starts it again. tapeshelf lab direct shows how long each
+	// LOCATE takes (tapeshelf-dti.12).
+	readOver = 300
+
+	// readToward is how many blocks are read to get to one that LOCATE does not find. That is 50 GB,
+	// which takes an LTO-5 drive about six minutes. A drive tries for four minutes before it gives up,
+	// and each file behind a damaged place can cost that (tapeshelf-dti.12).
+	readToward = 100_000
+
 	// usageWait is how long a question for the free space may take before the last
 	// answer has to do. LTFS does not answer while it writes an index.
 	usageWait = 2 * time.Second

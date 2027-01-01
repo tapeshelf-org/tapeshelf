@@ -310,6 +310,7 @@ func newCartridge(as Attributes) Cartridge {
 type Coherency struct {
 	VolumeChange uint64 // the value of AttrVolumeChange then
 	Generation   uint64 // of the index
+	Block        uint64 // where the index begins, in that partition
 	UUID         string // of the volume
 }
 
@@ -327,6 +328,7 @@ func (as Attributes) Coherency() (Coherency, bool) {
 	return Coherency{
 		VolumeChange: binary.BigEndian.Uint64(v[1:]),
 		Generation:   binary.BigEndian.Uint64(v[9:]),
+		Block:        binary.BigEndian.Uint64(v[17:]),
 		UUID:         printable(string(v[32:68])),
 	}, true
 }

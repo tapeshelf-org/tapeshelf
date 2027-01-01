@@ -33,14 +33,10 @@ func TestConformance(t *testing.T) {
 					d.PowerOff()
 					d.PowerOn()
 				}
-				b := tapetest.Bench{Drive: d, CutPower: cut, FillTape: true}
-				if !tt.silent { // TestNoEndInADriveThatCannotSayIt has the other one
-					b.LoseEnd = func(t *testing.T) {
-						d.LoseEnd()
-						cut(t)
-					}
-				}
-				return b
+				return tapetest.Bench{Drive: d, CutPower: cut, FillTape: true, LoseEnd: func(t *testing.T) {
+					d.LoseEnd()
+					cut(t)
+				}}
 			})
 		})
 	}

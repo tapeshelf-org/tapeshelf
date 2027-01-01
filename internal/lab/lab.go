@@ -84,6 +84,7 @@ func commands() []command {
 		{"powercut write", "write until you cut the power, and log every step", powercutWriteHelp, (*lab).powercutWrite},
 		{"powercut verify", "find out what survived the power cut", powercutVerifyHelp, (*lab).powercutVerify},
 		{"sgio", "read the state of the drive while LTFS writes", sgioHelp, (*lab).sgio},
+		{"direct", "read a tape without LTFS, as after a power cut; changes nothing", directHelp, (*lab).direct},
 		{"previews", "measure how fast previews of photos are made; needs no drive", previewsHelp, (*lab).previews},
 	}
 }

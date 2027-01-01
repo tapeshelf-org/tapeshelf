@@ -53,11 +53,21 @@ func (r *rig) cutPower() {
 }
 
 func TestConformance(t *testing.T) {
-	tapetest.Run(t, func(t *testing.T) tapetest.Bench {
-		r := newRig(t)
-		r.tape.capacity = 5 << 20
-		return tapetest.Bench{Drive: r, CutPower: func(*testing.T) { r.cutPower() }, FillTape: true}
-	})
+	for _, tt := range []struct {
+		name   string
+		silent bool // the drive does not have the log page for the end of the data
+	}{{"a drive that says whether the end is there", false}, {"a drive that cannot say it", true}} {
+		t.Run(tt.name, func(t *testing.T) {
+			tapetest.Run(t, func(t *testing.T) tapetest.Bench {
+				r := newRig(t)
+				r.tape.capacity = 5 << 20
+				if tt.silent {
+					r.scsi.unknown = 0x17
+				}
+				return tapetest.Bench{Drive: r, CutPower: func(*testing.T) { r.cutPower() }, FillTape: true, LoseEnd: func(*testing.T) { r.loseEnd() }}
+			})
+		})
+	}
 }
 
 // must fails the test for an error that is not expected.
@@ -687,11 +697,19 @@ func TestNoEndOfData(t *testing.T) {
 						r.tape.set(r.tape.write)
 						r.scsi.insert(r.tape)
 					}
+					v, err := r.Mount(t.Context(), tape.ReadOnly)
+					if partition == 0 {
+						r.want("Mount for reading", err, tape.ErrMedia)
+						if err == nil || !strings.Contains(err.Error(), "the index partition has no end of data") || !strings.Contains(err.Error(), "changes nothing") {
+							t.Errorf("the error does not say what is wrong: %v", err)
+						}
+					} else {
+						r.must(err)
+						r.must(v.Unmount())
+					}
 					_, writing := r.Mount(t.Context(), tape.ReadWrite)
-					_, reading := r.Mount(t.Context(), tape.ReadOnly)
 					for what, err := range map[string]error{
 						"Mount for writing": writing,
-						"Mount for reading": reading,
 						"Format":            r.Format(t.Context(), options),
 						"WriteChip":         r.WriteChip(t.Context(), r.tape.serial, "wrong"),
 					} {
@@ -748,25 +766,46 @@ func TestLTFSFindsNoEnd(t *testing.T) {
 				}
 				return nil
 			})
-			for _, mode := range []tape.MountMode{tape.ReadWrite, tape.ReadOnly} {
-				_, err := r.Mount(t.Context(), mode)
-				r.want("Mount", err, tape.ErrNoEnd)
-				r.wantCalls("mount")
+			for load := range 2 { // what LTFS has found counts for one load of the tape
 				if got := r.loadedTape().End; got != tt.end {
-					t.Errorf("the end is %s, want %s", got, tt.end)
+					t.Errorf("the end is %s before the mount, want %s", got, tt.end)
+				}
+				_, err := r.Mount(t.Context(), tape.ReadWrite)
+				r.want("the first Mount", err, tape.ErrNoEnd)
+				r.wantCalls("mount")
+				if got := r.loadedTape().End; got != tape.EndMissing {
+					t.Errorf("the end is %s after the mount, want it missing", got)
+				}
+				_, err = r.Mount(t.Context(), tape.ReadWrite)
+				r.want("Mount for writing", err, tape.ErrNoEnd)
+				r.want("Format", r.Format(t.Context(), options), tape.ErrNoEnd)
+				r.want("WriteChip", r.WriteChip(t.Context(), r.tape.serial, "wrong"), tape.ErrNoEnd)
+				v, err := r.Mount(t.Context(), tape.ReadOnly)
+				r.must(err)
+				r.must(v.Unmount())
+				if got := r.loadedTape().End; got != tape.EndMissing {
+					t.Errorf("the end is %s after reading, want it missing", got)
+				}
+				r.wantCalls()
+				if disagree, missing := r.lines.count("LTFS and the drive disagree"), r.lines.count(noEndInLog); disagree != load+1 || missing != load+1 {
+					t.Errorf("the log says %d times that they disagree and %d times that the end is missing, want %d of each", disagree, missing, load+1)
+				}
+				if load == 0 {
+					r.scsi.insert(r.tape)
 				}
 			}
-			if r.lines.count("LTFS and the drive disagree") != 2 || r.lines.count(noEndInLog) != 0 {
-				t.Error("the log does not say that they disagree")
-			}
 
-			// As after a kill. The drive has not said that the end is missing, so this is a repair as ever.
+			r.want("Erase another cartridge", r.Erase(t.Context(), "other"), tape.ErrWrongTape)
+			if got := r.loadedTape().End; got != tape.EndMissing {
+				t.Errorf("the end is %s after an erasure that was refused, want it missing", got)
+			}
+			r.must(r.Erase(t.Context(), r.tape.serial))
+			if got := r.loadedTape(); got.End != tt.end || got.Content != tape.ContentBlank {
+				t.Errorf("the tape is %+v after Erase", got)
+			}
 			r.ltfs.on(nil)
-			r.tape.set(r.tape.write)
-			v, err := r.Mount(t.Context(), tape.ReadWrite)
-			r.must(err)
-			r.wantCalls("mount", "repair", "mount")
-			r.must(v.Unmount())
+			r.must(r.Format(t.Context(), options))
+			r.must(r.mountTape(tape.ReadWrite).Unmount())
 		})
 	}
 }

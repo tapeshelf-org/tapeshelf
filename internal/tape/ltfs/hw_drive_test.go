@@ -108,7 +108,7 @@ func realSuite(t *testing.T, d *Drive, serial string) {
 // killLTFS ends LTFS without a chance to write anything more.
 func killLTFS(d *Drive) {
 	d.mu.Lock()
-	v := d.volume
+	v, _ := d.volume.(*mountedVolume)
 	d.mu.Unlock()
 	if v != nil {
 		v.s.kill()
@@ -153,7 +153,7 @@ func newDirRig(t *testing.T, megabytes int) *dirRig {
 	t.Cleanup(func() {
 		if t.Failed() { // a volume may still be mounted
 			d.mu.Lock()
-			v := d.volume
+			v, _ := d.volume.(*mountedVolume)
 			d.mu.Unlock()
 			if v != nil {
 				v.s.kill()
@@ -168,7 +168,7 @@ func newDirRig(t *testing.T, megabytes int) *dirRig {
 // cut does what a power cut does as far as LTFS is concerned.
 func (r *dirRig) cut(t *testing.T) {
 	r.mu.Lock()
-	v := r.volume
+	v, _ := r.volume.(*mountedVolume)
 	r.mu.Unlock()
 	if v != nil {
 		v.s.kill()
