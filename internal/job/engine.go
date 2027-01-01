@@ -151,10 +151,15 @@ func (e *Engine) awaitEnd(finished <-chan struct{}) {
 	look := time.NewTicker(time.Second)
 	defer look.Stop()
 	began := time.Now()
-	free := began // since when no tape is in use
+	var free time.Time // since when no tape was seen in use; zero while one is
 	told := false
 	for {
 		inUse := e.drives.TapesInUse()
+		if len(inUse) > 0 {
+			free = time.Time{}
+		} else if free.IsZero() {
+			free = time.Now()
+		}
 		switch {
 		case len(inUse) == 0 && time.Since(free) >= shutdownGrace:
 			e.log.Warn("a job did not stop in time; it continues from its last checkpoint after the next start")
@@ -163,12 +168,9 @@ func (e *Engine) awaitEnd(finished <-chan struct{}) {
 			e.log.Warn("a tape is still in use, but tapeshelf does not wait any longer; the job continues from its last checkpoint after the next start, and LTFS may have to check the tape first",
 				"drives", inUse, "after", tapeGrace)
 			return
-		case len(inUse) > 0:
-			free = time.Now()
-			if !told {
-				told = true
-				e.log.Info("stopping: waiting until LTFS has finished with the tape, which can take minutes; do not switch off the computer or the drive", "drives", inUse, "at_most", tapeGrace)
-			}
+		case len(inUse) > 0 && !told:
+			told = true
+			e.log.Info("stopping: waiting until LTFS has finished with the tape, which can take minutes; do not switch off the computer or the drive", "drives", inUse, "at_most", tapeGrace)
 		}
 		select {
 		case <-finished:
