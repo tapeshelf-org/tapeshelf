@@ -487,7 +487,7 @@ func newWrong(r app.TapeRequest) *WrongVM {
 	}
 	if loaded == nil {
 		if name := j.Wait.OutTape; name != "" {
-			return newOther(copy.OtherOut, j.Wait.OutNumber, name)
+			return newOther(copy.OtherOut, j.Wait.OutNumber, name, j.Wait.OutNoEnd)
 		}
 		if j.Wait.WrongTape == "" || j.Wait.Kept != "" {
 			return nil // nothing was wrong, or somebody has taken out the tape that the job left in
@@ -508,7 +508,7 @@ func newWrong(r app.TapeRequest) *WrongVM {
 	if loaded.Used {
 		switch {
 		case loaded.Tape != "" && loaded.Tape != r.Want.Number, loaded.Tape == "" && !wantsBlank && r.Want.Number != "":
-			other := newOther(copy.OtherInside, loaded.Tape, loaded.Cartridge.KnownAs())
+			other := newOther(copy.OtherInside, loaded.Tape, loaded.Cartridge.KnownAs(), j.Wait.OutNoEnd && loaded.Tape == j.Wait.OutNumber)
 			other.Eject = vm.Eject
 			return other
 		case !wantsBlank:
@@ -540,11 +540,18 @@ func newWrong(r app.TapeRequest) *WrongVM {
 	return vm
 }
 
-// newOther is about a tape that a job has used, so that it is in nobody's way.
-func newOther(is func(string) string, number, name string) *WrongVM {
+// newOther is about a tape that a job has used, so that it is in nobody's way. noEnd means that the job has
+// left it because it has no end of data.
+func newOther(is func(string) string, number, name string, noEnd bool) *WrongVM {
 	vm := &WrongVM{Fine: true, Title: is(copy.OtherNamed(number, name)), Text: copy.OtherNote}
+	if noEnd {
+		vm.Text = copy.OtherNoEnd
+	}
 	if number != "" {
 		vm.Text += " " + copy.WrongPutBack(number)
+	}
+	if noEnd {
+		vm.Text += " " + copy.OtherNoRepair
 	}
 	return vm
 }

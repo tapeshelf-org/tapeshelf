@@ -80,6 +80,10 @@ type guard struct {
 	// unmountError is asked after every volume was unmounted, if it is set.
 	unmountError func() error
 	formats      int
+	// writing means that a volume is mounted for writing.
+	writing bool
+	// lost is the tape that has no end of data, or nil. Nothing may be written to it any more.
+	lost *fake.Tape
 	// allowed is the cartridge for which the test has typed ERASE, until it was erased.
 	allowed string
 }
@@ -134,6 +138,7 @@ func (g *guard) Format(ctx context.Context, opts tape.FormatOptions) error {
 	if failed != nil {
 		return failed
 	}
+	g.spares("formats")
 	return g.Drive.Format(ctx, opts)
 }
 
@@ -160,11 +165,23 @@ func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 	if g.r.spool != nil {
 		mount = g.r.spool.Mount
 	}
+	if mode == tape.ReadWrite {
+		g.spares("mounts for writing")
+	}
 	v, err := mount(ctx, mode)
 	if err != nil {
 		return nil, err
 	}
+	g.set(func() { g.writing = mode == tape.ReadWrite })
 	return &guardedVolume{v, g}, nil
+}
+
+// spares fails the test if the tape in the drive has no end of data.
+func (g *guard) spares(what string) {
+	var lost *fake.Tape
+	if g.set(func() { lost = g.lost }); lost != nil && lost.State().Drive != "" && !lost.State().Ejected {
+		g.r.t.Errorf("the job %s a tape without an end of data", what)
+	}
 }
 
 type guardedVolume struct {
@@ -190,6 +207,7 @@ func (v *guardedVolume) Create(ctx context.Context, name string, modTime time.Ti
 
 func (v *guardedVolume) Unmount() error {
 	err := v.Volume.Unmount()
+	v.g.set(func() { v.g.writing = false })
 	var fails func() error
 	if v.g.set(func() { fails = v.g.unmountError }); fails != nil {
 		err = errors.Join(err, fails())
@@ -258,6 +276,8 @@ type rig struct {
 	staging string
 	// cuts is how often the power was gone, so how often the computer was started.
 	cuts int
+	// atCut is called by loseEnd while the power is off, if it is set.
+	atCut func()
 	// spool is around the drive, or nil.
 	spool *jobtest.SpooledDrive
 	// far is the drive as it is at the other end of a connection, or nil.
@@ -330,11 +350,17 @@ func withSpool(t *testing.T, speed float64, size int64, f func(*testing.T, *rig)
 // inBubble is the body of both. The rules of tools/testbudget see a bubble only in a function that
 // calls synctest.Test itself.
 func inBubble(t *testing.T, speed float64, size int64, f func(*testing.T, *rig)) {
+	inBubbleWith(t, fake.DriveOptions{Speed: speed}, size, f)
+}
+
+// inBubbleWith is inBubble for a drive of a certain kind.
+func inBubbleWith(t *testing.T, opts fake.DriveOptions, size int64, f func(*testing.T, *rig)) {
+	opts.Serial, opts.Generation = serial, 5
 	r := &rig{t: t, nas: t.TempDir()}
 	var err error
 	r.shelf, err = fake.Open(t.TempDir())
 	r.must(err)
-	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: serial, Generation: 5, Speed: speed})
+	drive, err := r.shelf.AddDrive(opts)
 	r.must(err)
 	r.drive = &guard{Drive: drive, r: r}
 	r.watch = jobtest.Watch(r.drive)
@@ -862,12 +888,13 @@ func (r *rig) compare(slug string) map[string]onTape {
 
 // described fails the test unless the tapes of a collection describe themselves with
 // exactly the files that they have. Those in old had no room for a new description, so they
-// keep the one from before: it has only files that are there, and the tape is full.
+// keep the one from before: it has only files that are there, and the tape is full. One without an end of data
+// has what was there at its last unmount.
 func (r *rig) described(slug string, old ...string) {
 	r.t.Helper()
 	for _, known := range r.tapes() {
 		i := slices.IndexFunc(r.shelf.Tapes(), func(t *fake.Tape) bool { return t.State().Volume.UUID == known.UUID })
-		if known.Collection != slug || i < 0 {
+		if known.Collection != slug || i < 0 || known.NoEndAt != nil {
 			continue
 		}
 		v := shelved{r.shelf.Tapes()[i]}

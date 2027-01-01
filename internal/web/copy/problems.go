@@ -182,6 +182,12 @@ func OtherNamed(tape, name string) string {
 
 const OtherNote = "That is all right: this job needs another one."
 
+// OtherNoEnd and OtherNoRepair are around the sentence that says where the tape goes, if it has no end of data.
+const (
+	OtherNoEnd    = "The power was gone while it was written, so tapeshelf writes nothing to it any more, and this job needs another one."
+	OtherNoRepair = "Do not repair it with another program: that can make files on it unreadable."
+)
+
 // EraseLabel names what is erased: the name of the tape, and the number that the cartridge has
 // from the factory.
 func EraseLabel(name, cartridge string) string {

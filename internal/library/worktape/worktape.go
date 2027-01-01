@@ -5,6 +5,12 @@
 // A number and a name can be on any tape. So a tape is the one of a job only if its volume has the
 // UUID and its cartridge the serial number of the registry. Every other one is ejected, and nothing
 // is written to it.
+//
+// A tape can be that of the job and have no end of data, as after a power cut while it was written; see
+// tape.EndMissing. Then nothing may be written to it any more, and no repair may begin. A job that can go on
+// without its tape sets Job.Power and gets an error that is a tape.ErrNoEnd, from whatever finds that out:
+// the drive, the library, or LTFS during the mount. If the drive cannot say it, what the job has stored
+// before the power cut decides; see ErrMayHaveNoEnd.
 package worktape
 
 import (
@@ -87,7 +93,21 @@ type Job struct {
 	// Fills is set if the job is going to write its files, and says what the spool of the drive has
 	// to know about them.
 	Fills *tape.SpoolOptions
+	// Power is set if the job goes on without a tape that has no end of data.
+	Power *Power
 }
+
+// Power is what a job knows about a power cut before it opens its tape.
+type Power struct {
+	// Last is the last session of the job, or nil, and Boot is that of this computer now; see PowerWasGone.
+	Last *Session
+	Boot string
+}
+
+// ErrMayHaveNoEnd is the tape.ErrNoEnd for a tape of which the drive cannot say whether it has its end of data.
+// The power was gone while the tape was mounted for writing, and a repair could make it worse, so the job does not
+// risk the tape (the decision of the owner of 2027-01-01).
+var ErrMayHaveNoEnd = fmt.Errorf("the power was gone while the tape was written, and the drive cannot say whether its end is there: %w", tape.ErrNoEnd)
 
 // Number returns the number of a tape in the library, or "". It is only for a text, so an
 // error does not matter.
@@ -123,6 +143,9 @@ func (j *Job) Inside(ctx context.Context) (*library.Tape, job.Outcome, error) {
 	if err != nil {
 		return nil, job.Outcome{}, err
 	}
+	if j.Power != nil && known.NoEndAt != nil && known.UUID == j.Own.UUID {
+		return nil, job.Outcome{}, tape.ErrNoEnd // somebody has found it out since the step began
+	}
 	if !known.InUse() || known.UUID != j.Own.UUID {
 		return nil, job.Outcome{}, failure("%s was marked as %s in the meantime, so the job does not use it any more.", known.ID, known.Condition)
 	}
@@ -138,12 +161,46 @@ func (j *Job) Inside(ctx context.Context) (*library.Tape, job.Outcome, error) {
 		out := j.Wait(why, in)
 		return nil, out, out.Eject(drive)
 	}
+	if j.Power != nil {
+		// Before the tab: nothing is written to such a tape, so it does not matter.
+		if err := j.lookForEnd(ctx, in); err != nil {
+			return nil, job.Outcome{}, err
+		}
+	}
 	if in.WriteProtected {
 		wait := job.Wait{Reason: job.ReasonTape, Tape: j.Own.Tape}
 		why := job.Useless(j.Run.Drive(), &wait, in, j.Own.Tape, "The tape is write-protected. Slide the red tab on the cartridge back.")
 		return nil, j.insert(wait, why), drive.Eject()
 	}
 	return &known, job.Outcome{}, nil
+}
+
+// cut says whether the computer with the drive was started anew since the job has mounted its tape for writing in
+// this step. That alone does not say that the tape was still mounted then.
+func (j *Job) cut(s *Session, boot string) bool {
+	return s != nil && s.Step == j.Run.Step() && j.Own.UUID != "" && s.Boot != tape.BootOf(j.Run.Drive(), boot)
+}
+
+// lookForEnd returns a tape.ErrNoEnd if the tape of the job, which is in the drive, has no end of data. If the drive
+// cannot say that, and the power was gone since the last session, a mount for reading shows whether the tape was
+// still mounted. Such a mount repairs nothing. If the tape was unmounted, all is well: the computer can also have
+// been shut down.
+func (j *Job) lookForEnd(ctx context.Context, in *tape.Tape) error {
+	switch {
+	case in.End == tape.EndMissing:
+		return tape.ErrNoEnd
+	case in.End != tape.EndUnknown || !j.cut(j.Power.Last, j.Power.Boot):
+		return nil
+	}
+	j.Run.Detail("Looking whether " + j.Own.Tape + " was unmounted.")
+	v, err := j.Run.Drive().Mount(ctx, tape.ReadOnly)
+	if errors.Is(err, tape.ErrNeedsRepair) {
+		return ErrMayHaveNoEnd
+	}
+	if err != nil {
+		return err
+	}
+	return v.Unmount()
 }
 
 // failure ends the job with a message.
@@ -170,7 +227,8 @@ func (m *Mounted) Unwrap() tape.Volume { return m.Volume }
 // says what the job waits for. A volume that is mounted for writing has everything that
 // counts in the catalog, and a description that this version may replace. begins is called
 // before it is mounted for writing, to store a Session and Own. Unmount a volume that is mounted for
-// writing with Mounted.End.
+// writing with Mounted.End. With Job.Power, the error is a tape.ErrNoEnd if the tape has no end of data, and
+// then nothing was written to it.
 func (j *Job) Mount(ctx context.Context, mode tape.MountMode, begins func() error) (*Mounted, job.Outcome, error) {
 	known, out, err := j.Inside(ctx)
 	if known == nil {
@@ -347,13 +405,11 @@ func (p *Places) Find(r catalog.Recorded, path string) (tape.File, bool) {
 // writing, and nobody has answered that yet: answered is true if somebody has. A restart of
 // tapeshelf or of its container is none, whatever it leaves on the tape, and neither is a drive
 // that was gone for a while. s is the last session of the job, or nil, and boot that of this
-// computer now. For a drive in another computer, that one counts; see tape.BootOf.
+// computer now. For a drive in another computer, that one counts; see tape.BootOf. With Job.Power, the error is
+// a tape.ErrNoEnd if the tape is in the drive and has no end of data: then there is nothing to ask.
 func (j *Job) PowerWasGone(ctx context.Context, s *Session, boot string) (gone, answered bool, err error) {
-	if s == nil || s.Step != j.Run.Step() || j.Own.UUID == "" {
+	if !j.cut(s, boot) {
 		return false, false, nil // the tape was not mounted, or nothing was on it yet
-	}
-	if s.Boot == tape.BootOf(j.Run.Drive(), boot) {
-		return false, false, nil
 	}
 	if a := j.Run.Wait; a == nil || a.Reason != job.ReasonDrive {
 		// The user has answered, or has resumed the job after "Later".
@@ -363,6 +419,14 @@ func (j *Job) PowerWasGone(ctx context.Context, s *Session, boot string) (gone, 
 	in, err := tape.Inside(ctx, drive)
 	if err != nil {
 		return false, false, err
+	}
+	if in != nil && j.Power != nil && j.Own.Foreign(in) == "" {
+		if err := j.lookForEnd(ctx, in); err != nil {
+			return false, false, err
+		}
+		if in.End == tape.EndUnknown {
+			return false, false, nil // it was unmounted
+		}
 	}
 	if in == nil || in.WriteProtected || j.Own.Foreign(in) != "" {
 		return true, false, nil // nobody can look at the end of the tape

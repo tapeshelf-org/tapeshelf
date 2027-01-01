@@ -459,6 +459,17 @@ WHERE t.tape_id = @tape AND t.verified_at IS NULL
     AND (t.partition, t.start_block, t.id) > (@partition, @start_block, @id)
 ORDER BY t.partition, t.start_block, t.id LIMIT @count;
 
+-- The items with files that a tape has, read back, and that wait again because no tape that counts has them.
+-- An item can be there several times.
+-- name: ListItemsWaitingAgain :many
+SELECT CAST(f.item_id AS INTEGER) AS item_id
+FROM tape_files t CROSS JOIN files f ON f.id = t.file_id CROSS JOIN contents c ON c.id = f.content_id
+WHERE t.tape_id = @tape AND t.verified_at IS NOT NULL AND f.content_id = t.content_id AND f.nas = 0 AND c.archived = 0 AND f.item_id IS NOT NULL
+UNION ALL
+SELECT CAST(f.item_id AS INTEGER)
+FROM tape_files t CROSS JOIN pack_members m ON m.pack_id = t.pack_id CROSS JOIN files f ON f.id = m.file_id CROSS JOIN contents c ON c.id = f.content_id
+WHERE t.tape_id = @tape AND t.verified_at IS NOT NULL AND f.content_id = m.content_id AND f.nas = 0 AND c.archived = 0 AND f.item_id IS NOT NULL;
+
 -- What a tape has of each item that was not read back, as far as the files are still the
 -- same and no tape that counts has them.
 -- name: SumUnverifiedByItem :many

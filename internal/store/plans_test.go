@@ -212,6 +212,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListTapeFiles":           {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))"},
 		"ListWritten":             {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))", "PRIMARY KEY (pack_id=? AND offset>?)"},
 		"ListUnverified":          {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))", "SEARCH c " + byID, "SEARCH f " + byID, "SEARCH p " + byID},
+		"ListItemsWaitingAgain":   {"tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)", "SEARCH f " + byID, "SEARCH c " + byID},
 		"SumUnverifiedByItem":     {"tape_files_unverified (tape_id=?)", "PRIMARY KEY (pack_id=?)", "SEARCH f " + byID, "SEARCH c " + byID},
 		"ListPackMembers":         {"PRIMARY KEY (pack_id=?)", "SEARCH c " + byID},
 		"ListDirectLocations":     {"tape_files_by_content (content_id=?)"},

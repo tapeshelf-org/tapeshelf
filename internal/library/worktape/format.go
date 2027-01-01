@@ -49,7 +49,7 @@ func (j *Job) Format(ctx context.Context, blank *blanktape.Finder, in *tape.Tape
 }
 
 // Formatted mounts the tape that the job has formatted, and makes sure that it is that one and
-// has nothing on it. Unmount it.
+// has nothing on it. Unmount it. The error is a tape.ErrNoEnd if the tape has lost its end of data since.
 func (j *Job) Formatted(ctx context.Context) (v tape.Volume, usage tape.Usage, err error) {
 	drive := j.Run.Drive()
 	in, err := tape.Inside(ctx, drive)
@@ -58,6 +58,9 @@ func (j *Job) Formatted(ctx context.Context) (v tape.Volume, usage tape.Usage, e
 	}
 	if in == nil || in.Cartridge != j.Own.Cartridge {
 		return nil, usage, tape.ErrWrongTape
+	}
+	if in.End == tape.EndMissing {
+		return nil, usage, tape.ErrNoEnd // the power was gone while the last call had it mounted
 	}
 	if v, err = drive.Mount(ctx, tape.ReadWrite); err != nil {
 		return nil, usage, err
@@ -82,7 +85,7 @@ func (j *Job) Formatted(ctx context.Context) (v tape.Volume, usage tape.Usage, e
 func OfTape(err error) bool {
 	for _, known := range []error{
 		tape.ErrDriveGone, tape.ErrNoTape, tape.ErrBusy, tape.ErrWrongTape, tape.ErrMedia, tape.ErrNoSpace, tape.ErrReadOnly,
-		tape.ErrUnmounted, tape.ErrWriteProtected,
+		tape.ErrUnmounted, tape.ErrWriteProtected, tape.ErrNoEnd,
 	} {
 		if errors.Is(err, known) {
 			return true

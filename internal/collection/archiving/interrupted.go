@@ -47,7 +47,7 @@ func (w *work) alive(ctx context.Context) {
 
 // Resume implements job.Kind. Every step finds out by itself what is on the tape and in the
 // catalog, so there is only one thing to decide: whether the user has to know that the power
-// was gone.
+// was gone. A tape that has lost its end of data is none to ask about; see noend.go.
 func (k *Kind) Resume(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	w := &work{Kind: k, run: run, drive: run.Drive()}
 	var err error
@@ -60,6 +60,11 @@ func (k *Kind) Resume(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		return w.explain(ctx, job.Continue(), err)
 	}
 	gone, answered, err := w.onTape().PowerWasGone(ctx, w.c.Session, w.Boot)
+	if errors.Is(err, tape.ErrNoEnd) {
+		// There is nothing to ask. Step leaves the tape.
+		_, err := w.noteNoEnd(err)
+		return w.explain(ctx, job.Continue(), err)
+	}
 	if answered {
 		err = w.log("The end of %s is checked after the power cut.", w.c.Tape)
 	}

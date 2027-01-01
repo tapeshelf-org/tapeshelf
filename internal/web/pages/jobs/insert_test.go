@@ -60,6 +60,11 @@ func inDrive(l drives.Loaded) func(r *app.TapeRequest) {
 	return func(r *app.TapeRequest) { r.Drive.Loaded = &l }
 }
 
+// leftNoEnd is for a job that has left a tape without an end of data.
+func leftNoEnd(r *app.TapeRequest) {
+	r.Job.Wait.OutTape, r.Job.Wait.OutNumber, r.Job.Wait.OutNoEnd = "PS4 Vol. 2", "T004", true
+}
+
 var (
 	nothing = func(*library.Case) {}
 	foreign = drives.Loaded{Foreign: true, LTFS: true, Stay: "one", Cartridge: tape.Tape{Cartridge: "C1", Generation: 5, Volume: tape.VolumeInfo{Name: "Old backups"}}}
@@ -124,6 +129,7 @@ func requests(t *testing.T) map[string]app.TapeRequest {
 			r.Job.Wait.WrongTape, r.Job.Wait.WrongNumber = "PS4", "T004"
 			r.Job.Steps = []job.Step{{Name: job.StepFormat, State: job.StepRunning, Detail: insert}}
 		}),
+		"no-end":    waitsFor(t, leftNoEnd),
 		"own":       waitsFor(t, wants(t, "T006", nothing)),
 		"elsewhere": waitsFor(t, wants(t, "T101", nothing)),
 		"on-the-way": waitsFor(t, wants(t, "T101", func(c *library.Case) {
@@ -214,6 +220,7 @@ func TestInsertStates(t *testing.T) {
 		"blank-copy-3":      {"Insert a blank LTO-5 tape", "Waiting since Dec 18, 21:23.", "Skip, run the next job, Remind me in 1 h", 6},
 		"no-blank":          {"Insert a blank LTO-5 tape", "No blank tape is left", "Skip, run the next job, Remind me in 1 h", 6},
 		"ejected":           {"Insert a blank LTO-5 tape", "", "Skip, run the next job, Remind me in 1 h", 6},
+		"no-end":            {"Insert a blank LTO-5 tape", "Waiting since Dec 18, 21:23.", "Skip, run the next job, Remind me in 1 h", 6},
 		"own":               {"Insert T006", "It is here (Home), in the case marked T006.", "Skip, run the next job, Remind me in 1 h", 7},
 		"elsewhere":         {"Insert T101", "It is at Family house, 102 km away, so somebody has to bring it first. Until it is here, you can skip", "Skip, run the next job, Remind me in 1 h", 7},
 		"on-the-way":        {"Insert T101", "It is on the way to Home, and nobody has said yet that it has arrived. Until it is here, you can skip", "Skip, run the next job, Remind me in 1 h", 7},
@@ -388,6 +395,14 @@ func TestWrongTapes(t *testing.T) {
 		}, "", "", false, ""},
 		"used and ejected": {func(r *app.TapeRequest) { r.Job.Wait.OutTape, r.Job.Wait.OutNumber = "PS4 Vol. 2", "T004" },
 			"T004, PS4 Vol. 2, is out of the drive.", "That is all right: this job needs another one. It goes back into the case marked T004.", false, ""},
+		"without an end of data": {leftNoEnd, "T004, PS4 Vol. 2, is out of the drive.",
+			"this job needs another one. It goes back into the case marked T004. Do not repair it with another program: that can make files on it unreadable.", false, ""},
+		"without an end of data, in the drive": {func(r *app.TapeRequest) {
+			leftNoEnd(r)
+			l := ours("T004")
+			l.Used = true
+			inDrive(l)(r)
+		}, "T004, PS4 Vol. 2, is still in the drive.", "Do not repair it with another program", true, ""},
 		"a used one that is not of the library": {func(r *app.TapeRequest) { r.Job.Wait.OutTape = "TEST" }, "“TEST” is out of the drive.", "this job needs another one.", false, ""},
 	} {
 		vm := newRequest(waitsFor(t, tt.change), golden.Now)

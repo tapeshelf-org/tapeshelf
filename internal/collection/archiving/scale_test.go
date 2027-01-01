@@ -19,6 +19,13 @@ func init() { thorough = true }
 // See TestInterruptedAtEveryMoment.
 func TestInterruptedAtEveryMomentInEveryWay(t *testing.T) { interruptAll(t, 1) }
 
+// See TestANewTapeLosesItsEnd, and the tests below it.
+func TestANewTapeLosesItsEndAtEveryMoment(t *testing.T) { newTapeLosesItsEnd(t, 1) }
+
+func TestAnOpenTapeLosesItsEndAtEveryMoment(t *testing.T) { openTapeLosesItsEnd(t, 1) }
+
+func TestTheTapeOfAChainLosesItsEndAtEveryMoment(t *testing.T) { chainLosesItsEnd(t, 1) }
+
 // See TestRandomCourses.
 func TestManyRandomCourses(t *testing.T) { randomCourses(t, 1000, 1400, 0) }
 

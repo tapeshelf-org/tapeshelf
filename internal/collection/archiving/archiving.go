@@ -60,6 +60,9 @@
 // And if nothing that waits fits on an empty tape, the job asks before it takes the next blank one,
 // as tape_too_small; see small.go.
 //
+// A tape can have no end of data after a power cut. The job never mounts it again, notes that in the library
+// and goes on with a blank tape, without a question; see noend.go.
+//
 // # What it may change on a tape
 //
 // This package never erases anything. Format gets only a tape that blanktape.Finder.Find
@@ -96,6 +99,11 @@
 // A drive with a spool (see tape.Spooled) has several syncs on their way at once. The first files
 // of them can be on the tape, and the others wait on the disk of the drive, where the next mount
 // of the same job finds them. All of them are in announced_files.
+//
+// A power cut can also take the end of the data from the tape, in every line in which the tape is mounted for
+// writing. Then nothing on the tape counts any more, and the next call makes this true in the catalog: what was
+// recorded and not read back is forgotten, with announced_files, and waits again. So does what was archived
+// there, as far as the NAS has it. A snapshot is not on that tape any more, also if the job was done with it.
 //
 // Every step looks at the tape and the catalog first and goes on from there. Files that the
 // catalog has on the tape are not written again, also if another job wrote them and was
@@ -588,6 +596,8 @@ type checkpoint struct {
 	// LeftBefore is how many files the job could not write to the volume Volume, if it has
 	// planned a second time for it.
 	LeftBefore leftBefore
+	// CutOff is the last tape that the job has left because it has no end of data, or nil; see noend.go.
+	CutOff *cutOff `json:",omitempty"`
 	// Snapshot is for a job that takes one.
 	Snapshot snapshotWork `json:",omitzero"`
 
@@ -633,6 +643,9 @@ type checkpoint struct {
 	// Doubt means that the job has asked what to do, because LTFS could not read the tape, and
 	// that it could not since. See unreadable.go.
 	Doubt bool `json:",omitempty"`
+	// Unsure is for a tape that the job treats as one without an end of data, although the drive cannot say
+	// it; see worktape.ErrMayHaveNoEnd.
+	Unsure bool `json:",omitempty"`
 	// Left is how many files the job could not write.
 	Left int
 	// Read is what was read back and is right, and Wrong is how many files on the tape were
@@ -714,6 +727,13 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 			return w.explain(ctx, job.Outcome{}, err)
 		}
 	}
+	if cut, err := w.hasNoEnd(ctx); cut || err != nil {
+		out := job.Outcome{}
+		if err == nil {
+			out, err = w.leaveNoEnd(ctx, nil)
+		}
+		return w.explain(ctx, out, err)
+	}
 	if w.goesWithout() {
 		again, err := w.goOnWithout(ctx)
 		if err != nil || again {
@@ -740,6 +760,7 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	if w.p.Copy > 1 {
 		out = out.Aside()
 	}
+	out = w.asksInPlaceOf(out)
 	if err == nil && run.Step() != job.StepFinalize {
 		// After a cancel at the last moment, the user learns what stays on the tape.
 		err = ctx.Err()
@@ -827,6 +848,17 @@ func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 	case storing:
 		w.Log.ErrorContext(ctx, "a write job cannot store what it has done", "job", w.run.ID, "err", err)
 		return job.Stop("tapeshelf could not store what is on the tape, so it has stopped. Look whether the data folder is full. Then resume the job. Nothing counts as archived that is not certain.", 0), nil
+	case errors.Is(err, tape.ErrNoEnd) && (w.c.UUID != "" || w.c.Cartridge != ""):
+		leave := w.formatHasNoEnd
+		if w.c.UUID != "" {
+			cause := err
+			leave = func(ctx context.Context) (job.Outcome, error) { return w.leaveNoEnd(ctx, cause) }
+		}
+		out, err := leave(ctx)
+		if err != nil {
+			return w.explain(ctx, job.Outcome{}, err)
+		}
+		return out, nil
 	case errors.Is(err, tape.ErrDriveGone):
 		w.run.Detail("The drive was gone. The job goes on when it is back, from the last file that is on the tape for certain.")
 	case errors.Is(err, tape.ErrNoTape), errors.Is(err, tape.ErrWrongTape), errors.Is(err, tape.ErrNoVolume):

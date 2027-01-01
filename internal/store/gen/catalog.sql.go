@@ -2593,6 +2593,41 @@ func (q *Queries) ListItemsToPlan(ctx context.Context, arg ListItemsToPlanParams
 	return items, nil
 }
 
+const listItemsWaitingAgain = `-- name: ListItemsWaitingAgain :many
+SELECT CAST(f.item_id AS INTEGER) AS item_id
+FROM tape_files t CROSS JOIN files f ON f.id = t.file_id CROSS JOIN contents c ON c.id = f.content_id
+WHERE t.tape_id = ?1 AND t.verified_at IS NOT NULL AND f.content_id = t.content_id AND f.nas = 0 AND c.archived = 0 AND f.item_id IS NOT NULL
+UNION ALL
+SELECT CAST(f.item_id AS INTEGER)
+FROM tape_files t CROSS JOIN pack_members m ON m.pack_id = t.pack_id CROSS JOIN files f ON f.id = m.file_id CROSS JOIN contents c ON c.id = f.content_id
+WHERE t.tape_id = ?1 AND t.verified_at IS NOT NULL AND f.content_id = m.content_id AND f.nas = 0 AND c.archived = 0 AND f.item_id IS NOT NULL
+`
+
+// The items with files that a tape has, read back, and that wait again because no tape that counts has them.
+// An item can be there several times.
+func (q *Queries) ListItemsWaitingAgain(ctx context.Context, tape int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listItemsWaitingAgain, tape)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var item_id int64
+		if err := rows.Scan(&item_id); err != nil {
+			return nil, err
+		}
+		items = append(items, item_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKnownFiles = `-- name: ListKnownFiles :many
 SELECT f.id, f.name, f.nas, f.size, f.mtime, f.content_id, o.uid, o.gid, o.mode, a.hash AS attributes
 FROM files f LEFT JOIN owners o ON o.id = f.owner_id LEFT JOIN attribute_sets a ON a.id = f.attributes_id

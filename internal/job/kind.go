@@ -257,6 +257,18 @@ func (o Outcome) Aside() Outcome {
 	return o
 }
 
+// AsksForBlank reports whether the outcome asks for a blank tape, and not about one.
+func (o Outcome) AsksForBlank() bool { return o.how == waits && o.wait.Reason == ReasonBlankTape }
+
+// InPlaceOfNoEnd says that the job has asked for a tape in place of one that has no end of data after a power
+// cut. name and number are those of Wait.OutTape. If a wrong tape was inserted since, the user has to read about that one.
+func (o Outcome) InPlaceOfNoEnd(name, number string) Outcome {
+	if w := &o.wait; w.WrongTape == "" {
+		w.OutTape, w.OutNumber, w.OutNoEnd = name, number, true
+	}
+	return o
+}
+
 // Eject takes the tape out of the drive for a step that waits for another one, unless Another has
 // left it there. Call it after Another, in place of d.Eject.
 func (o Outcome) Eject(d tape.Drive) error {
@@ -355,6 +367,8 @@ type Wait struct {
 	// has made a mistake, because a job had used it before. See Another.
 	OutTape   string `json:"out_tape,omitempty"`
 	OutNumber string `json:"out_number,omitempty"`
+	// OutNoEnd means that it has no end of data after a power cut; see tape.EndMissing.
+	OutNoEnd bool `json:"out_no_end,omitempty"`
 	// Kept is the wrong tape if it is one of the catalog, which the job has left in the drive: its
 	// cartridge and the UUID of its volume, see Another. As long as that tape is in the drive, the
 	// engine does not ask Look, so nothing looks at it again and again.

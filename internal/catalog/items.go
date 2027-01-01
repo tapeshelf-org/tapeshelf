@@ -184,6 +184,12 @@ func (t Tx) Unverified(tape int64) (map[int64]Amount, error) {
 	return items, err
 }
 
+// WaitAgain returns the items with files that were read back on a tape and wait now, because no tape that
+// counts has them.
+func (c *Catalog) WaitAgain(ctx context.Context, tape int64) ([]int64, error) {
+	return c.store.Read().ListItemsWaitingAgain(ctx, tape)
+}
+
 // Part is the beginning of a file that tapes have.
 type Part struct {
 	Bytes int64

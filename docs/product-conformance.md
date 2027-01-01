@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of January 1, 2027: 1652 decisions; 1597 with a test, 30 with an issue, 25 not testable here.
+As of January 1, 2027: 1652 decisions; 1606 with a test, 21 with an issue, 25 not testable here.
 
 ## Who it is for
 
@@ -645,10 +645,10 @@ As of January 1, 2027: 1652 decisions; 1597 with a test, 30 with an issue, 25 no
 | A snapshot never goes back to an older tape, so the short empty tape stays empty. | `internal/collection/archiving` `TestSnapshotOnATapeThatIsTooSmall`, `TestSecondChainOnATapeThatIsTooSmall` |
 | A tape that ends without warning keeps what it has but that does not count; the old manifest stays; the log says both. | `internal/collection/archiving` `TestWrongFileOnAFullTape` |
 | A restart, a kill, a cable or a power cut that leaves the end of data on the tape loses at most what came after the last index sync; nothing synced is written again. | `test/e2e` `TestPowerCutAnywhere`, `TestPowerCutKeepsWhatWasCommitted`; `internal/job` `TestAPowerCutAtEverySync` |
-| A power cut that leaves the tape without an end of data costs the whole interrupted session, which is written again on another tape. | tapeshelf-dti.7 |
+| A power cut that leaves the tape without an end of data costs the whole interrupted session, which is written again on another tape. | `internal/collection/archiving` `TestANewTapeLosesItsEnd`, `TestAnOpenTapeLosesItsEnd` |
 | Through staging, a power cut loses at most the last batch. | `internal/collection/archiving` `TestTheBufferIsFilledWhileItIsEmptied` |
 | A restart or kill is no power cut and the job goes on; after a reboot it asks only if the tape was mounted for writing. | `internal/collection/archiving` `TestAsksOnlyIfTheTapeWasMounted`; `test/e2e` `TestJobGoesOnAfterARestart` |
-| After a power cut, the job does not ask if its tape is in the drive and has no end of data. | tapeshelf-dti.7 |
+| After a power cut, the job does not ask if its tape is in the drive and has no end of data. | `internal/collection/archiving` `TestANewTapeLosesItsEnd`, `TestTheLastStepLosesTheEnd` |
 | After a kill, or a power cut that leaves the end of data on the tape, the job says LTFS looks for the end of the tape, and can be cancelled meanwhile. | `test/e2e` `TestPowerCutDuringTheRepair` |
 | Unrecorded files are removed if the NAS has the same ones; anything else unknown stays and does not count. | `internal/collection/archiving` `TestTapeIsAheadOfTheCatalog`, `TestUnknownFilesStay`; `test/e2e` `TestPowerCutAndChangedFiles` |
 | A job writes volume after volume; each is read back and described before the next blank tape is asked for. | `internal/collection/archiving` `TestSeveralVolumes`; `test/e2e` `TestThreeVolumes` |
@@ -670,17 +670,17 @@ As of January 1, 2027: 1652 decisions; 1597 with a test, 30 with an issue, 25 no
 | The drive is asked when a tape is loaded, before any program of LTFS starts. | `internal/tape/scsi` `TestEndOfData`; `internal/tape/ltfs` `TestWhenTheEndIsAsked` |
 | For a tape without an end of data, tapeshelf starts no program of LTFS and writes nothing, also not to the chip; only erasing after ERASE is possible. | `internal/tape/ltfs` `TestNoEndOfData`; the word: `internal/collection/archiving` `TestErasesOnlyWithTheWord` |
 | Why it is never repaired: what was measured with an HP LTO-5 drive. | Not testable here: measured by hand on a real drive, and true only for that one |
-| If the drive cannot say it and the record of the job shows a power cut while the tape was mounted for writing, the tape is treated as one without an end of data; without such a record, nothing changes (owner, 2027-01-01). | tapeshelf-dti.7 |
+| If the drive cannot say it and the record of the job shows a power cut while the tape was mounted for writing, the tape is treated as one without an end of data; without such a record, nothing changes (owner, 2027-01-01). | `internal/collection/archiving` `TestTheDriveCannotSayIt`, `TestTheTapeIsOutsideAfterThePowerCut` |
 | What the last proper unmount has left comes back without LTFS and with an open tab, each file compared with its checksum; every file that ever counted is among it. | tapeshelf-dti.10 (the comparison), tapeshelf-dti.19 (a file that a check has learned from an interrupted session); what the last proper unmount has left comes back: `internal/tape/ltfs` `TestDriveReadsTheLastUnmount` |
 | Without a complete index, the tape cannot be read. | `internal/tape/ltfs` `TestWhichIndexIsRead`, `TestNoEndOfData` (case "index partition") |
-| What the interrupted session has written does not count, also if it was synced, and waits again. | tapeshelf-dti.7 |
-| A job that writes leaves the tape and goes on with a blank one without a question, also if only the drive was without power. | tapeshelf-dti.7 |
-| It writes again what had counted on the old tape and only the NAS still has, whatever the threshold says, and the log names what only the old tape has. | tapeshelf-dti.7 |
-| If the tape is not in the drive, the job asks as after any power cut. | tapeshelf-dti.7 |
-| A snapshot, and the second copy of one, is written again as a full copy on a new tape, and the chain ends. | tapeshelf-dti.7 |
+| What the interrupted session has written does not count, also if it was synced, and waits again. | `internal/collection/archiving` `TestANewTapeLosesItsEnd`, `TestAnOpenTapeLosesItsEnd` |
+| A job that writes leaves the tape and goes on with a blank one without a question, also if only the drive was without power. | `internal/collection/archiving` `TestANewTapeLosesItsEnd`, `TestAnOpenTapeLosesItsEnd`, `TestTheLastStepLosesTheEnd` |
+| It writes again what had counted on the old tape and only the NAS still has, whatever the threshold says, and the log names what only the old tape has. | `internal/collection/archiving` `TestAnOpenTapeLosesItsEnd`, `TestWhatHadCountedNeedsNoThreshold` |
+| If the tape is not in the drive, the job asks as after any power cut. | `internal/collection/archiving` `TestTheTapeIsOutsideAfterThePowerCut` |
+| A snapshot, and the second copy of one, is written again as a full copy on a new tape, and the chain ends. | `internal/collection/archiving` `TestTheTapeOfAChainLosesItsEnd` |
 | A copy, a rebuild and a move ask for the next blank tape and never touch the tapes that they read; a job that adds to a rebuilt tape ends and says so. | tapeshelf-dti.9 |
 | A drive test says that the power was gone, and not that the drive has failed. | tapeshelf-dti.9 |
-| The page "Insert a tape" says that the tape goes back into its case and that nobody should repair it. | tapeshelf-dti.7 |
+| The page "Insert a tape" says that the tape goes back into its case and that nobody should repair it. | `internal/web/pages/jobs` `TestWrongTapes`; that the job says so: `internal/collection/archiving` `TestAnOpenTapeLosesItsEnd` |
 
 ### Before something is added to the only copy
 

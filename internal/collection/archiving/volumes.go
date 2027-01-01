@@ -23,7 +23,8 @@ import (
 // begun, or the one after those that it is done with. v is nil if there is none.
 //
 // What was enough when the volume was chosen is enough, also if somebody has kept a part for
-// later or deleted it since. But what is left after a volume has to be enough by itself.
+// later or deleted it since. But what is left after a volume has to be enough by itself, unless it
+// had counted on a tape that has lost its end of data.
 func (k *Kind) next(ctx context.Context, p params, c *checkpoint, tapes collection.Tapes) (planned *collection.Planned, v *plan.Volume, err error) {
 	tapes.Leave = c.Leave
 	if p.Copy > 1 && c.Snapshot.ID == 0 {
@@ -34,11 +35,22 @@ func (k *Kind) next(ctx context.Context, p params, c *checkpoint, tapes collecti
 		tapes.Snapshot = &collection.SnapshotWork{Copy: p.Copy, ID: c.Snapshot.ID, Full: c.Snapshot.Full, Job: c.Snapshot.Job, Not: c.Dropped}
 	}
 	for _, force := range []bool{p.Force, true} {
+		enough := planned
 		planned, err = k.Collections.Plan(ctx, p.Collection, tapes, force)
 		if err != nil {
 			return nil, nil, err
 		}
-		if v = c.starts(&planned.Plan); v != nil || c.Described || !tooLittle(&planned.Plan) {
+		v = c.starts(&planned.Plan)
+		if v != nil && c.Described && enough != nil {
+			// The tape before is done, so only what had counted once may be too little.
+			if owed, err := k.owed(ctx, c, itemsOf(planned, v)); !owed || err != nil {
+				return enough, nil, err
+			}
+		}
+		if v != nil || !tooLittle(&planned.Plan) {
+			break
+		}
+		if c.Described && c.CutOff == nil {
 			break
 		}
 	}
@@ -256,7 +268,7 @@ func (w *work) choose(ctx context.Context, planned *collection.Planned, v *plan.
 
 // again returns what the next volume begins with.
 func (c *checkpoint) again() checkpoint {
-	return checkpoint{Before: c.Before, Leave: c.Leave, Dropped: c.Dropped, Without: c.Without, LeftBefore: c.LeftBefore, Snapshot: c.Snapshot}
+	return checkpoint{Before: c.Before, Leave: c.Leave, Dropped: c.Dropped, Without: c.Without, LeftBefore: c.LeftBefore, CutOff: c.CutOff, Snapshot: c.Snapshot}
 }
 
 // planAgain is again before the job has finished the volume. The summary still says what was
@@ -316,14 +328,21 @@ func (w *work) chosen(ctx context.Context) (job.Outcome, error) {
 	if err := w.run.SetNext(access); err != nil {
 		return job.Outcome{}, err
 	}
+	var over []string // the cartridges that the job is done with
 	if n := len(w.c.Before); n > 0 {
+		over = append(over, w.c.Before[n-1].Cartridge)
+	}
+	if w.c.CutOff != nil {
+		over = append(over, w.c.CutOff.Cartridge)
+	}
+	if len(over) > 0 {
 		// The tape before has done its work. Otherwise the next step would say that somebody
 		// has inserted a wrong one.
 		in, err := tape.Inside(ctx, w.drive)
 		if err != nil {
 			return job.Outcome{}, err
 		}
-		if last := w.c.Before[n-1].Cartridge; in != nil && last != "" && in.Cartridge == last && w.c.Cartridge != last {
+		if in != nil && in.Cartridge != "" && slices.Contains(over, in.Cartridge) && w.c.Cartridge != in.Cartridge {
 			if err := w.drive.Eject(); err != nil {
 				return job.Outcome{}, err
 			}
