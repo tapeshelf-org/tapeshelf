@@ -97,11 +97,17 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 		return refused
 	}
 	if a.to == OK {
+		if row.NoEndAt != nil && before == Damaged {
+			return fault.New(fault.Conflict, "%s has no end of data after a power cut, so it %s, whatever a check has read.", number(row), a.refused)
+		}
 		if row.MovedBy != nil {
 			return fault.New(fault.Conflict, "%s never took the place of the old tapes of its collection, so it %s.", number(row), a.refused)
 		}
 		if other := t.inPlaceOf(row); other != nil {
 			return fault.New(fault.Conflict, "%s is already copy %d of %s.", number(other), row.Copy, t.name(t.volume(row.VolumeID)))
+		}
+		if row.NoEndAt != nil {
+			a.to = Damaged // somebody has found it or keeps it, but it never counts again
 		}
 	}
 	if a.to == Destroyed || a.to == Retired || a.to == Replaced {
@@ -169,7 +175,7 @@ func (t *Tx) moveTape(a action, id string) error {
 // was.
 func (t *Tx) Lose(id string) error { return t.moveTape(lose, id) }
 
-// Find marks a lost tape as found.
+// Find marks a lost tape as found. One without an end of data is damaged then.
 func (t *Tx) Find(id string) error { return t.moveTape(find, id) }
 
 // Damage marks a tape that cannot be read completely. None of its files count as
@@ -231,7 +237,7 @@ func (t *Tx) Complete(number string) error {
 	return t.save(row)
 }
 
-// Keep makes a replaced tape count again, as a copy of its volume.
+// Keep makes a replaced tape count again, as a copy of its volume. One without an end of data is damaged then.
 func (t *Tx) Keep(id string, copy int) error {
 	row, err := t.tape(id)
 	if err != nil {
@@ -407,14 +413,14 @@ func (t *Tx) Checked(id string) error {
 // not be made because of the tape are tried again.
 //
 // One to which a collection was moving when it was marked never counts, because it has not taken the
-// place of the old tapes. The collection is moved again.
+// place of the old tapes. The collection is moved again. One without an end of data never counts again either.
 func (t *Tx) CheckPassed(id string) (counts bool, err error) {
 	row, err := t.tape(id)
 	if err != nil {
 		return false, err
 	}
 	if Condition(row.Condition) == Damaged {
-		if t.inPlaceOf(row) != nil || row.MovedBy != nil {
+		if row.NoEndAt != nil || t.inPlaceOf(row) != nil || row.MovedBy != nil {
 			return false, errors.Join(t.countUnreadable(row), t.endProblem(id))
 		}
 		if err := t.move(repair, row); err != nil {

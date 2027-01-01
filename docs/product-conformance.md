@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of January 1, 2027: 1652 decisions; 1591 with a test, 36 with an issue, 25 not testable here.
+As of January 1, 2027: 1652 decisions; 1594 with a test, 33 with an issue, 25 not testable here.
 
 ## Who it is for
 
@@ -475,13 +475,13 @@ As of January 1, 2027: 1652 decisions; 1591 with a test, 36 with an issue, 25 no
 | "Found" undoes "lost", and the tape is what it was. | `internal/library` `TestAFoundTapeIsWhatItWas`, `TestFoundIsAsBefore` |
 | A tape whose check is due still gets files unless it is suspect. | `internal/library` `TestCheckDue`, `TestSuspect` |
 | A check without errors undoes "damaged"; "destroyed" is final. | `internal/library` `TestResultsOfChecks`, `TestMark` |
-| A tape without an end of data is damaged if a file on it ever counted or the catalog may not know all of it, and retired otherwise; nothing makes it count again. | tapeshelf-dti.5 |
+| A tape without an end of data is damaged if a file on it ever counted or the catalog may not know all of it, and retired otherwise; nothing makes it count again. | `internal/library` `TestNoEnd`, `TestNoEndIsForGood`; `internal/tape/noend` `TestATapeOfTheLibrary`, `TestAfterAStart` |
 | "Keep it" brings a replaced tape back as one more copy. | `internal/library` `TestKeepReplaced` |
 | Only an open or full tape counts as a copy, also when its check is due. | `internal/library` `TestGoodCopies`, `TestCheckDue` |
 | A replacement counts only when complete; until then the old tape keeps its place and can be found. | `internal/library` `TestRebuild`, `TestRecovery` |
 | A volume is open while its first counting copy is open. | `internal/library` `TestRebuild` (volume state after repair and completion) |
 | A tape is known by its LTFS volume UUID; a reformatted cartridge is another tape. | `internal/library` `TestFromReservationToTape` (Numbers by UUID), `TestBeginAndFormattedCheckTheTape`, `TestErasedTapesAreBlankAgain` |
-| That a tape has no end of data stays with it for good, in every state; a lost or replaced one is damaged when somebody finds or keeps it. | tapeshelf-dti.5 |
+| That a tape has no end of data stays with it for good, in every state; a lost or replaced one is damaged when somebody finds or keeps it. | `internal/library` `TestNoEnd`, `TestNoEndIsForGood`, `TestFoundNoEnd`; `internal/api` `TestATapeWithoutAnEndOfData` |
 
 ### Lost and damaged tapes
 
@@ -2005,7 +2005,7 @@ As of January 1, 2027: 1652 decisions; 1591 with a test, 36 with an issue, 25 no
 | No upload through the API; sources are mounts under `/storage`. | Not testable here: the absence of an endpoint; `internal/api` `TestScopesMatchTheDocument` keeps the routes equal to `docs/api.md`, which has none |
 | No repair of a tape without an end of data. | `internal/tape/ltfs` `TestNoEndOfData`, `TestLTFSFindsNoEnd` |
 | Nothing reads what the interrupted session has synced to such a tape. | tapeshelf-dti.6 |
-| No check makes such a tape count as a copy again. | tapeshelf-dti.5 |
+| No check makes such a tape count as a copy again. | `internal/library` `TestNoEndIsForGood`; `internal/library/checking` `TestATapeWithoutAnEndOfData` |
 
 ## About the sample data
 

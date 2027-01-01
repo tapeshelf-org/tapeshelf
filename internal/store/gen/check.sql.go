@@ -319,3 +319,14 @@ func (q *Queries) SumToCheck(ctx context.Context, tape int64) (SumToCheckRow, er
 	err := row.Scan(&i.Bytes, &i.Files)
 	return i, err
 }
+
+const wasReadBack = `-- name: WasReadBack :one
+SELECT EXISTS (SELECT 1 FROM tape_files WHERE tape_id = ? AND verified_at IS NOT NULL)
+`
+
+func (q *Queries) WasReadBack(ctx context.Context, tapeID int64) (bool, error) {
+	row := q.db.QueryRowContext(ctx, wasReadBack, tapeID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}

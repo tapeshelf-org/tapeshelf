@@ -5692,6 +5692,8 @@ answer Tape.next_check_at: always there
 answer Tape.next_check_at: can be null !
 answer Tape.next_check_at: format date-time
 answer Tape.next_check_at: string
+answer Tape.no_end: always there
+answer Tape.no_end: boolean
 answer Tape.note: always there
 answer Tape.note: string
 answer Tape.older_copy_of: always there

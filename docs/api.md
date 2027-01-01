@@ -201,6 +201,7 @@ type Tape struct {
     Collection string; Volume, CopyNumber int
     State string // open|full|check_due|lost|damaged|destroyed|replaced|retired|standby
     Suspect bool // it must be checked before restores rely on it; next_check_at is the time when that was found out
+    NoEnd bool // it has no end of data after a power cut, so it never counts again and is never written again
     Version int
     Place string; Trip *int // Trip: the one on which it is on the way
     UsedBytes, CapacityBytes int64
@@ -911,6 +912,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 
 - **The list** has every tape that was ever formatted, by number. The number that a queued job has is not a tape yet; it is in the volumes of its collection.
 - **`state`** is explained in [product.md](product.md#states-of-a-tape), "States of a tape". `check_due` hides whether the tape is open or full.
+- **`no_end`** is `true` if the tape has no end of data, as after a power cut while it was written. [product.md](product.md#a-tape-without-an-end-of-data), "A tape without an end of data", says what that means. It stays so for good. The `state` becomes `damaged`, or `retired` if nothing on the tape ever counted. A tape that is `lost` or `replaced` keeps its state, and is `damaged` after `found` or `keep`.
 - **`place`** is the id of a place. Only a tape that does not exist any more can have none, so `""` is refused. A change of the place means that the tape is there now, as with `/tapes/{id}/arrive`; "Places and trips" has the rules. To send the place that the tape has already changes nothing.
 - **`trip`** is the trip on which the tape is on the way, or `null`. `place` is where it was last seen until somebody confirms its arrival.
 - **`recovery-plan`** works for every tape, also for one that counts: then it says what would be lost with it. Each file on the tape is in exactly one of `on_nas`, `on_tapes` and `nowhere`. It looks at every file, so ask for it once and not in a loop. `on_nas` is as of the last scan, which compares most files only by size and date; whoever copies a file compares it with its sha256 again.
@@ -1201,6 +1203,7 @@ How a check works (`POST /jobs` with `kind: "check"` and `tape`, which is the sa
 - It waits with `tape` for that tape, as a restore does, and goes on at the same place after a pause or a restart.
 - The first file that cannot be read makes the tape `suspect` and closes it at once. From then on, the file on this tape does not count as a copy any more. In a pack, only the files that cannot be read are on the list, but the pack does not count as a whole, as after the writing.
 - A check that has read everything sets `last_check_at`. The tape is not `suspect` or `damaged` any more, every file counts again, and an open `tape_failed_check` is over. A tape that was closed stays closed.
+- A check of a tape with `no_end` never counts as one that has read everything: it changes neither `last_check_at` nor the `state`.
 - A check that has not read everything opens `tape_failed_check`, and the job is `done` all the same.
 - If the catalog may lack files of the tape, the check adds them. [product.md](product.md#checking-a-tape), "Checking a tape", says when that is so and what counts then.
 - Files on the tape that the catalog does not have are only in the log of the job. If LTFS cannot open the tape although it is the right one, nothing on it can be read.

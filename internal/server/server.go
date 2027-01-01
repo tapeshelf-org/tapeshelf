@@ -58,6 +58,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/ejecting"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/marking"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/noend"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/selftest"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
@@ -198,6 +199,8 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	marker := marking.New(marking.Config{Log: log, Store: st, Bus: bus, Library: tapes, Drives: registry, Ready: steps.Done})
 	dirty := cleaning.Watcher{Log: log, Store: st, Bus: bus, Drives: registry}
 	defer runUntilReturn(ctx, dirty.Run)()
+	noEnds := noend.Watcher{Log: log, Bus: bus, Library: tapes, Drives: registry}
+	defer runUntilReturn(ctx, noEnds.Run)()
 	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
 	blank := blanktape.New(st, tapes, registry)
 	jobs.Register(selftest.Name, selftest.New(registry, blank))

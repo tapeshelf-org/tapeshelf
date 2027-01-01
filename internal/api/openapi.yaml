@@ -1718,7 +1718,7 @@ paths:
       operationId: markTapeFound
       security: [{ token: [manage] }]
       summary: Marks a lost tape as found.
-      description: It counts again and is what it was before. Refused if another tape has taken its place.
+      description: It counts again and is what it was before. One with `no_end` is `damaged` instead. Refused if another tape has taken its place.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
@@ -6369,7 +6369,7 @@ components:
     Tape:
       type: object
       required:
-        [id, barcode, generation, collection, volume, copy_number, state, suspect, version, place, trip, used_bytes, capacity_bytes,
+        [id, barcode, generation, collection, volume, copy_number, state, suspect, no_end, version, place, trip, used_bytes, capacity_bytes,
          own_bytes, written_at, last_check_at, failed_check_at, next_check_at, label_printed, replaced_by, first_volume, older_copy_of, mark, missing_files, note]
       properties:
         id: { type: string, description: The number on the label. It never changes., examples: [T007] }
@@ -6383,6 +6383,7 @@ components:
           enum: [open, full, check_due, lost, damaged, destroyed, replaced, retired, standby]
           description: "`check_due` comes before `open` and `full`, so such a tape can still get files. `standby` is a new tape to which a collection moves, before it takes the place of the old ones."
         suspect: { type: boolean, description: "The drive had an error on it, or it did not have what was written to it. It has to be checked before restores rely on it, so its check is due at once. A check of the whole tape that finds nothing wrong ends that." }
+        no_end: { type: boolean, description: "The tape has no end of data, as after a power cut while it was written. It is never taken back. Such a tape is never written again, except to erase it, and never counts again, also after a check that has read everything. If it counted before, its `state` is `damaged`, or `retired` if nothing on it ever counted." }
         version: { type: integer, format: int64, description: Send it back with a PATCH. Only the place and the note change it. }
         place: { type: string, description: "The id of the place where the tape was seen the last time. Empty only for a destroyed tape whose place was deleted." }
         trip: { type: [integer, "null"], format: int64, description: "The trip on which the tape is now. Until somebody confirms that it has arrived, `place` is where the trip began." }

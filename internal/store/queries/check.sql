@@ -17,6 +17,9 @@ SELECT CAST(coalesce(sum(t.size), 0) AS INTEGER) AS bytes,
     CAST(coalesce(sum(CASE WHEN t.pack_id IS NULL THEN 1 ELSE (SELECT count(*) FROM pack_members m WHERE m.pack_id = t.pack_id) END), 0) AS INTEGER) AS files
 FROM tape_files t WHERE t.tape_id = @tape AND t.verified_at IS NOT NULL;
 
+-- name: WasReadBack :one
+SELECT EXISTS (SELECT 1 FROM tape_files WHERE tape_id = ? AND verified_at IS NOT NULL);
+
 -- name: AddUnreadableFile :exec
 INSERT INTO unreadable_files (tape_file, offset, tape_id) SELECT t.id, CAST(@offset AS INTEGER), t.tape_id FROM tape_files t WHERE t.id = @tape_file;
 

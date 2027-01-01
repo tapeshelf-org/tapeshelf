@@ -505,6 +505,29 @@ func TestADamagedTape(t *testing.T) {
 	})
 }
 
+// A tape without an end of data can be read completely, and stays damaged all the same.
+func TestATapeWithoutAnEndOfData(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		tp, number := r.tape(1, all)
+		jobtest.LoseEnd(t, r.shelf, tp)
+		r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { return tx.NoEnd(number) }))
+		before := r.waiting()
+		if before == "" {
+			t.Error("a tape without an end of data counts")
+		}
+		id := r.check(tp, number)
+		r.says(id, "9 files", "no end of data", "no check makes it count again")
+		one := r.tapeOf(number)
+		if one.Condition != library.Damaged || one.NoEndAt == nil || one.CheckedAt != nil || one.CheckFailedAt != nil || r.waiting() != before {
+			t.Errorf("after the check, the tape is %+v, and %q waits", one, r.waiting())
+		}
+		if p, _ := r.problem(number); p != nil {
+			t.Errorf("there is the problem %+v", p)
+		}
+		r.wantLeft(number, "9 read, 0 wrong, 0 not read: 0 NAS, 0 tapes, 0 only here, 0 nowhere")
+	})
+}
+
 func TestWhatIsRefused(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {
 		_, number := r.tape(1, all)

@@ -210,10 +210,13 @@ func (t *Tx) refusal(g GivingUp, row *gen.Tape) error {
 // findOut says how the catalog can learn what is on a tape of which it may not know everything.
 func findOut(t Tape) string {
 	const check = "a check reads what the catalog does not know and adds it."
-	switch t.Condition {
-	case Replaced:
+	switch {
+	case t.Condition == Replaced && t.NoEndAt != nil:
+		return "Keep the tape and check it: " + check
+	case t.NoEndAt != nil: // it never counts again
+	case t.Condition == Replaced:
 		return "Keep the tape, so that it counts again, and check it: " + check
-	case Damaged:
+	case t.Condition == Damaged:
 		return "Check the tape first: if nothing is wrong with it, it counts again, and then " + check
 	}
 	return "Check the tape first: " + check

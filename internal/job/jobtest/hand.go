@@ -121,6 +121,20 @@ func (h *Hand) End() tape.Usage {
 	return usage
 }
 
+// LoseEnd cuts the power while the tape is mounted for writing, so that it has no end of data afterwards, and
+// takes it out of the drive. It keeps the files of its last unmount.
+func LoseEnd(t testing.TB, shelf *fake.Shelf, tp *fake.Tape) {
+	t.Helper()
+	h := Mount(t, shelf, tp, tape.ReadWrite)
+	h.Drive.LoseEnd()
+	h.Drive.PowerOff()
+	if err := h.Volume.Unmount(); !errors.Is(err, tape.ErrDriveGone) {
+		t.Fatalf("the unmount after the power cut: %v", err)
+	}
+	h.Drive.PowerOn()
+	h.must(errors.Join(h.Drive.Load(t.Context()), h.Drive.Eject(), h.Drive.TakeOut()))
+}
+
 // Pack returns the tar file of a pack, and what is where in it.
 func Pack(t testing.TB, members []pack.Member) (tar []byte, on []pack.Result) {
 	t.Helper()

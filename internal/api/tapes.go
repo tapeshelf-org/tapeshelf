@@ -18,6 +18,7 @@ type Tape struct {
 	CopyNumber    int           `json:"copy_number"`
 	State         library.State `json:"state"`
 	Suspect       bool          `json:"suspect"`
+	NoEnd         bool          `json:"no_end"` // of data, after a power cut; it never counts again
 	Version       int64         `json:"version"`
 	Place         string        `json:"place"`
 	Trip          *int64        `json:"trip"`
@@ -72,7 +73,7 @@ type Copy struct {
 func toTape(t library.Tape) Tape {
 	result := Tape{
 		ID: t.ID, Barcode: t.Barcode, Generation: generation(t.Generation), Collection: t.Collection, Volume: t.Volume, CopyNumber: t.Copy,
-		State: t.State, Suspect: t.Suspect, Version: t.Version, Place: t.Place, UsedBytes: t.Usage.Used(), CapacityBytes: t.Usage.Capacity,
+		State: t.State, Suspect: t.Suspect, NoEnd: t.NoEndAt != nil, Version: t.Version, Place: t.Place, UsedBytes: t.Usage.Used(), CapacityBytes: t.Usage.Capacity,
 		OwnBytes: t.OwnBytes, WrittenAt: utc(t.WrittenAt), LastCheckAt: utc(t.CheckedAt), FailedCheckAt: utc(t.CheckFailedAt), NextCheckAt: utc(t.NextCheckAt),
 		LabelPrinted: t.LabelPrinted, ReplacedBy: t.ReplacedBy, MissingFiles: t.Missing, Note: t.Note,
 	}

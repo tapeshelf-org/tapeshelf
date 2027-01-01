@@ -46,6 +46,9 @@ func (c *Catalog) ToCheck(ctx context.Context, tape int64, after Recorded, limit
 	return files, err
 }
 
+// WasReadBack says whether anything on a tape was ever read back after it was written, and so has counted.
+func (t Tx) WasReadBack(tape int64) (bool, error) { return t.q.WasReadBack(t.ctx, tape) }
+
 // SumToCheck returns how much a check of a tape compares: what was read back once. A pack
 // counts with the number of its files, and with all of its bytes.
 func (c *Catalog) SumToCheck(ctx context.Context, tape int64) (Amount, error) {

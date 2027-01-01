@@ -901,6 +901,7 @@ type Tape struct {
 	OwnBytes      *int64
 	WasDamaged    int64
 	Chain         *int64
+	NoEndAt       *int64
 }
 
 type TapeFile struct {

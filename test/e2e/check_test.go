@@ -13,6 +13,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/api"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
@@ -292,5 +293,32 @@ func TestDueCheckWaitsForTheUser(t *testing.T) {
 			}
 		}
 		s.wantArchived(games)
+	})
+}
+
+// The power was gone while a tape was written, and the tape has no end of data. It is damaged as soon as it is
+// in the drive, and a check that reads everything on it changes nothing about that.
+func TestCheckOfATapeWithoutAnEndOfData(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.games("games", 3)
+		games := s.collectSmall("PS5", collection.Archive, "games")
+		s.scan()
+		tp := s.first(games)
+		s.drive.eject()
+		s.must(s.drive.TakeOut())
+		jobtest.LoseEnd(t, s.shelf, tp)
+		s.insert(tp)
+		s.pass(time.Minute)
+		want := func(when string) {
+			t.Helper()
+			if one := get[api.Tape](s, "/api/v1/tapes/T001"); one.State != "damaged" || !one.NoEnd || one.LastCheckAt != nil {
+				t.Errorf("%s, the tape is %+v", when, one)
+			}
+		}
+		want("in the drive")
+		check := s.untouched(tp)
+		s.wait(s.check(), "done")
+		want("after a check")
+		check()
 	})
 }

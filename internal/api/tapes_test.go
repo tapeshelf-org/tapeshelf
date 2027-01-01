@@ -58,7 +58,7 @@ func TestTapes(t *testing.T) {
 		formatted := time.Now().UTC()
 		w.addTape(1, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u1"})
 		one := `{"id":"T001","barcode":"T00001L5","generation":"lto5","collection":"ps5","volume":1,"copy_number":1,"state":"open","suspect":false,` +
-			`"version":1,"place":"home","trip":null,"used_bytes":1000000000,"capacity_bytes":1400000000000,"own_bytes":null,"written_at":null,"last_check_at":null,` +
+			`"no_end":false,"version":1,"place":"home","trip":null,"used_bytes":1000000000,"capacity_bytes":1400000000000,"own_bytes":null,"written_at":null,"last_check_at":null,` +
 			`"failed_check_at":null,"next_check_at":"` + formatted.AddDate(1, 0, 0).Format("2006-01-02T15:04:05Z") + `","label_printed":false,"replaced_by":"","first_volume":null,"older_copy_of":"","mark":null,"missing_files":0,"note":""}`
 		w.want(200, one, "GET", tapesURL+"/T001", "")
 		w.want(200, `[`+one+`]`, "GET", tapesURL, "")
@@ -101,6 +101,42 @@ func TestTapes(t *testing.T) {
 		w.want(200, `[`+edited+`]`, "GET", tapesURL, "")
 		w.caller = withScope(access.Queue)
 		w.wantError(403, "forbidden_scope", "PATCH", tapesURL+"/T001", `{"version":2,"note":"x"}`)
+	})
+}
+
+// Whoever shows a tape can see that it has no end of data, whatever its state is.
+func TestATapeWithoutAnEndOfData(t *testing.T) {
+	t.Parallel()
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		w.waiting(1, "ps5", "archive", 1, 1)
+		id := w.addTape(1, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u1"})
+		w.put(1, "ps5", id, true, 0, 1)
+		empty := w.addTape(2, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u2"})
+		get := func(id string) string { return w.call("GET", tapesURL+"/"+id, "").Body.String() }
+		if before := get(id); !strings.Contains(before, `"state":"open","suspect":false,"no_end":false,`) {
+			t.Errorf("before, the tape is %s", before)
+		}
+		stream := w.listen(fmt.Sprint(w.bus.LastID()))
+		defer stream.close()
+		w.change(func(t *library.Tx) error { return t.NoEnd(id) })
+		if e := stream.until("tape.updated"); e.data != get(id) || !strings.Contains(e.data, `"state":"damaged","suspect":false,"no_end":true,`) {
+			t.Errorf("the event of the tape is %s", e.data)
+		}
+		w.change(func(t *library.Tx) error { return t.NoEnd(empty) })
+		if after := get(empty); !strings.Contains(after, `"state":"retired","suspect":false,"no_end":true,`) {
+			t.Errorf("the tape on which nothing ever counted is %s", after)
+		}
+
+		// A lost tape keeps its state, and to find it does not make it count.
+		lost := w.addTape(3, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u3"})
+		w.call("POST", tapesURL+"/"+lost+"/lost", "")
+		w.change(func(t *library.Tx) error { return t.NoEnd(lost) })
+		if after := get(lost); !strings.Contains(after, `"state":"lost","suspect":false,"no_end":true,`) {
+			t.Errorf("the lost tape is %s", after)
+		}
+		if found := w.call("POST", tapesURL+"/"+lost+"/found", "").Body.String(); !strings.Contains(found, `"state":"damaged","suspect":false,"no_end":true,`) {
+			t.Errorf("the found tape is %s", found)
+		}
 	})
 }
 

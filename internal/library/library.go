@@ -28,6 +28,8 @@
 // Only a tape with the condition OK counts. With every change of the condition,
 // the catalog learns in the same transaction whether the files on the tape count.
 //
+// That a tape has no end of data is a fact beside its condition, which stays for good; see noend.go.
+//
 // # Labels
 //
 // A label that was printed belongs to its number. So a label that was printed in
@@ -105,6 +107,9 @@ type Tape struct {
 	// WasDamaged means that a tape that is Replaced was marked as damaged before. If somebody keeps it, it is
 	// Damaged again; see KeepReplaced.
 	WasDamaged bool
+	// NoEndAt is since when it is known that the tape has no end of data, as after a power cut while it was
+	// written, or nil. Such a tape never counts again, and nothing is written to it; see noend.go.
+	NoEndAt *time.Time
 	// Leaving means that somebody has chosen that the tape gets nothing new any more, although it is
 	// open. It is closed when the next volume begins. See Tx.Leave.
 	Leaving bool
@@ -774,6 +779,7 @@ func (t *Tx) view(row *gen.Tape) Tape {
 		OwnBytes:  row.OwnBytes,
 		WrittenAt: moment(row.WrittenAt), CheckedAt: moment(row.CheckedAt), NextCheckAt: t.nextCheck(row), InPlaceAt: moment(row.InPlaceAt),
 		CheckFailedAt: t.checkFailed(row),
+		NoEndAt:       moment(row.NoEndAt),
 		Missing:       t.lacks[row.ID],
 		Note:          row.Note, Version: row.Version,
 	}

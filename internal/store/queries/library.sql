@@ -52,6 +52,10 @@ WHERE id = ?;
 -- name: SetTapeOwnBytes :exec
 UPDATE tapes SET own_bytes = ? WHERE id = ?;
 
+-- Nothing ever takes it back.
+-- name: SetTapeNoEnd :exec
+UPDATE tapes SET no_end_at = ? WHERE id = ?;
+
 -- name: ListTapeMarks :many
 SELECT * FROM tape_marks;
 
