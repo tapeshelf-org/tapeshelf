@@ -288,6 +288,10 @@ func newRebuildSources(d data, now time.Time) []SourceVM {
 	onNAS, gone, others := p.OnNAS, p.Nowhere, d.others()
 	var all []SourceVM
 	switch {
+	case t.NoEndAt != nil:
+		if gone = (catalog.Amount{}); p.Damage != nil {
+			gone = p.Damage.Nowhere
+		}
 	case p.Damage != nil:
 		onNAS, gone = p.Damage.OnNAS, p.Damage.Nowhere
 		if still := p.Damage.Readable.Files; still > 0 {
@@ -320,10 +324,24 @@ func newRebuildSources(d data, now time.Time) []SourceVM {
 		}
 		all = append(all, one)
 	}
+	if only := p.OnlyOld().Files; only > 0 && t.NoEndAt != nil {
+		if hasTape(d) {
+			one := SourceVM{
+				Title: copy.RebuildReadLast(t.ID), Note: copy.RebuildNoEndReads, Amount: files(only), Tone: ui.Warn,
+				Link: ui.Link{Label: copy.RecoverySeeFiles(files(p.Nowhere.Files)), Href: routes.TapeLostFiles(t.ID)},
+			}
+			if d.cannotRead {
+				one.Note = copy.RebuildTooOld(t.ID, files(only))
+			}
+			all = append(all, one)
+		} else {
+			gone = p.Nowhere
+		}
+	}
 	for i := range all {
 		all[i].Number = strconv.Itoa(i + 1)
 	}
-	if p.Damage != nil && p.Damage.OnlyHere.Files > 0 {
+	if p.Damage != nil && p.Damage.OnlyHere.Files > 0 && t.NoEndAt == nil {
 		all = append(all, SourceVM{Title: copy.RebuildUnknown, Note: copy.RebuildOnlyHere(t.ID), Amount: files(p.Damage.OnlyHere.Files), Tone: ui.Warn})
 	}
 	switch {

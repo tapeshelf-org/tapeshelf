@@ -548,6 +548,11 @@ func RebuildWhere(files string) string { return "Where the " + files + " come fr
 
 func RebuildStillReads(tape string) string { return tape + ", the parts that still read" }
 
+// RebuildReadLast is the old tape as a source if it has no end of data, and RebuildNoEndReads is below it.
+func RebuildReadLast(tape string) string { return tape + ", read last" }
+
+const RebuildNoEndReads = "It has no end of data, so it never counts again. Nothing else has these files. The job reads them without LTFS and compares each one with its sha256."
+
 // RebuildReadOn says when a check has read them, such as on "Dec 15".
 func RebuildReadOn(day string) string {
 	return "Read by a check on " + day + " with the right sha256. The job reads them once more."

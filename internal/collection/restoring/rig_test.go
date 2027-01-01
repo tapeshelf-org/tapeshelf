@@ -38,6 +38,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote/remotetest"
 )
 
 const capacity = 20_000_000
@@ -60,6 +61,7 @@ type rig struct {
 	reached func(context.Context, string) error
 	hands   int
 	kind    *Kind
+	away    bool            // the drive is in another computer, from the next start on
 	makes   tape.Generation // of the tapes that are made by hand, or 0 for LTO-5
 	*server
 }
@@ -179,6 +181,10 @@ func (r *rig) start(st *store.Store) {
 	})
 	list := &jobtest.Drives{}
 	list.Set(r.drive)
+	if r.away {
+		far, _ := remotetest.Away(r.t, r.drive)
+		list.Set(far)
+	}
 	kind := New(Config{
 		Log: log, Store: st, Collections: s.collections, Catalog: s.catalog, Library: s.library, Drives: jobtest.Seeing{Drives: list},
 		Folders: nasFolders{folders, r}, Settings: current.Get, StorageDir: r.nas,
@@ -226,6 +232,17 @@ func (r *rig) crash() (restart func()) {
 func (r *rig) restart() {
 	r.t.Helper()
 	r.stop()
+	r.start(r.store)
+}
+
+// drives puts another drive in place of the one there, here or in another computer. A silent one cannot say that
+// the end of the data is missing.
+func (r *rig) drives(away, silent bool) {
+	r.t.Helper()
+	r.stop()
+	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "HU2", Generation: 5, Speed: 1000, EndUnknown: silent})
+	r.must(err)
+	r.drive, r.away = &jobtest.ReadOnly{Drive: drive, T: r.t}, away
 	r.start(r.store)
 }
 

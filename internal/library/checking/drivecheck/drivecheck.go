@@ -113,6 +113,9 @@ func refuse(t library.Tape, d tape.DriveInfo) error {
 	if err := checking.Check(t, nil); err != nil {
 		return err
 	}
+	if t.NoEndAt != nil {
+		return fault.New(fault.Conflict, "%s has no end of data, so reading it says little about a drive.", t.ID)
+	}
 	if !d.Generation.Reads(t.Generation) {
 		return fault.New(fault.Conflict, "%s is an %s tape, which this drive cannot read.", t.ID, t.Generation.Printed())
 	}

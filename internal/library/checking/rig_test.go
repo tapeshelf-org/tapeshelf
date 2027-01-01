@@ -146,6 +146,16 @@ func (r *rig) crash() (restart func()) {
 	}
 }
 
+// silent puts a drive that cannot say that the end of the data is missing in place of the one there.
+func (r *rig) silent() {
+	r.t.Helper()
+	r.stop()
+	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "HU2", Generation: 5, Speed: 1000, EndUnknown: true})
+	r.must(err)
+	r.drive = &jobtest.ReadOnly{Drive: drive, T: r.t}
+	r.start(r.store)
+}
+
 // wait lets time pass on the fake clock, and the server do what is due.
 func (r *rig) wait(d time.Duration) {
 	time.Sleep(d)

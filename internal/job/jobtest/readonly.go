@@ -60,7 +60,7 @@ func (d *ReadOnly) Erase(context.Context, string) error {
 }
 
 func (d *ReadOnly) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
-	if mode != tape.ReadOnly {
+	if mode == tape.ReadWrite {
 		d.T.Error("the job mounts a tape so that it can change")
 		return nil, errNever
 	}

@@ -111,6 +111,7 @@ type Drive interface {
 	// If End is EndUnknown, nobody knows before the mount whether the end is there, and everything above
 	// applies as if it were. When it turns out to be missing, Mount fails with ErrNoEnd in both modes and
 	// has changed nothing. End is EndMissing from then on, so the next ReadOnly mount reads the tape.
+	// Whoever knows already that the end is missing mounts with ReadNoEnd, and then the drive need not say it.
 	Mount(ctx context.Context, mode MountMode) (Volume, error)
 }
 
@@ -388,4 +389,9 @@ const (
 	// ReadOnly guarantees that nothing is written to the tape.
 	ReadOnly MountMode = iota
 	ReadWrite
+	// ReadNoEnd is ReadOnly for a tape of which the caller knows that its end is missing, from the library for
+	// example. The drive takes that as the truth, whatever it can say itself: it mounts the tape as one whose End
+	// is EndMissing, and End is that from then on, until the tape is ejected or erased. So nobody is asked for
+	// the write-protect tab of a tape that was not unmounted properly.
+	ReadNoEnd
 )

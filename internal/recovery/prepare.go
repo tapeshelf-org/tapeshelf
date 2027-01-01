@@ -57,12 +57,17 @@ type plan struct {
 	answers []*collected
 	// ours are the tapes of which something says that they are of the library of the base, with the base.
 	ours []*collected
+	// noEnd are the volumes of the tapes that were read and have no end of data.
+	noEnd []string
 }
 
 func planOf(all []*collected) plan {
 	p := plan{base: newest(all)}
 	p.ours = linked(all, p.base)
 	for _, c := range slices.Backward(all) {
+		if c.NoEnd {
+			p.noEnd = append(p.noEnd, c.Info.VolumeUUID)
+		}
 		switch {
 		case c == p.base:
 		case p.base == nil || !c.Info.WrittenAt.Before(p.base.Info.WrittenAt) || slices.Contains(p.base.Incomplete, c.Info.VolumeUUID):
@@ -93,6 +98,9 @@ func (p plan) madeOf() string {
 	}
 	for _, c := range p.answers {
 		one("answer", c)
+	}
+	for _, uuid := range p.noEnd {
+		fmt.Fprintf(sum, "%q has no end of data\n", uuid)
 	}
 	return hex.EncodeToString(sum.Sum(nil))
 }
@@ -233,6 +241,18 @@ func (r *Recovery) make(ctx context.Context, p plan) (_ *prepared, err error) {
 			return nil, fmt.Errorf("add the files on %s: %w", c.Info.Tape, err)
 		}
 	}
+	// Also of those of which the catalog has everything, and which add nothing.
+	err = tapes.Change(ctx, func(tx *library.Tx) error {
+		for _, uuid := range p.noEnd {
+			if err := tx.RecoveredNoEnd(uuid); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
 	made.MadeOf = p.madeOf() // only now it is certain what of the lists could be used
 	err = st.WriteTx(ctx, func(q *gen.Queries) error {
 		for _, uuid := range unread {
@@ -350,6 +370,7 @@ func described(c *collected) library.Described {
 		Before: before,
 		ID:     i.Tape, Barcode: i.Barcode, Generation: i.Generation, Cartridge: c.Cartridge, UUID: i.VolumeUUID,
 		Collection: i.Collection.ID, Volume: i.Volume, FirstVolume: i.FirstVolume, Incomplete: i.Incomplete, Copy: i.Copy, Full: i.Full, FormattedAt: i.FormattedAt, WrittenAt: i.WrittenAt, Usage: c.Usage, OwnBytes: c.Bytes,
+		NoEnd: c.NoEnd,
 	}
 }
 

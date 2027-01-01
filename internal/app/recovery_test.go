@@ -90,6 +90,12 @@ func TestTimeReads(t *testing.T) {
 		{"what a check has read", plan(func(p *RecoveryPlan) {
 			p.Damage = &library.Damage{Reading: catalog.Reading{OnNAS: catalog.Amount{Files: 1, Bytes: 11e9}}}
 		}), true, "[T001 1400000000000 2h46m40s] [ 11000000000 1m40s]", 2*time.Hour + 48*time.Minute + 20*time.Second},
+		// Nothing else has 3 GB, and a check could not read 200 MB of them on the old tape.
+		{"without an end of data", plan(func(p *RecoveryPlan) {
+			p.Tape.NoEndAt, p.Nowhere = new(time.Now()), catalog.Amount{Files: 3, Bytes: 3e9}
+			p.Damage = &library.Damage{Reading: catalog.Reading{OnNAS: catalog.Amount{Files: 1, Bytes: 11e9}, Nowhere: catalog.Amount{Files: 1, Bytes: 200e6}}}
+		}), true, "[ 220000000000 33m20s] [T101 14000000000 1m40s] [T001 2800000000 20s]", 35*time.Minute + 20*time.Second},
+		{"without an end of data, and other sources have everything", plan(func(p *RecoveryPlan) { p.Tape.NoEndAt = new(time.Now()) }), true, "[ 220000000000 33m20s] [T101 14000000000 1m40s]", 35 * time.Minute},
 		{"the NAS has nothing", plan(func(p *RecoveryPlan) { p.Tape.Condition, p.OnNAS, p.Others = library.Lost, catalog.Amount{}, nil }), true, "", 0},
 	} {
 		p := tt.plan

@@ -82,7 +82,8 @@ type Drive struct {
 	// endless is true after the log has said that the tape has no end of data, until the tape
 	// leaves the drive or has an end again.
 	endless bool
-	// foundEndless is the cartridge on which LTFS has found no end of data, whatever the drive says, or
+	// foundEndless is the cartridge on which LTFS has found no end of data, or that somebody has mounted with
+	// tape.ReadNoEnd, whatever the drive says, or
 	// nil. It counts until the tape leaves the drive or is erased.
 	foundEndless *string
 
@@ -1084,8 +1085,17 @@ func (d *Drive) mount(ctx context.Context, mode tape.MountMode) (driveVolume, er
 	if err != nil {
 		return nil, err
 	}
+	known := mode == tape.ReadNoEnd && id.End != tape.EndMissing
+	if mode == tape.ReadNoEnd {
+		missing := *id
+		missing.End = tape.EndMissing
+		id, mode = &missing, tape.ReadOnly
+	}
 	if err := d.mountable(id, mode); err != nil {
 		return nil, err
+	}
+	if known { // by the caller, and now by the drive too
+		d.known, d.foundEndless = id, new(id.Cartridge)
 	}
 	if id.End == tape.EndMissing {
 		return d.mountDirect(ctx, id)

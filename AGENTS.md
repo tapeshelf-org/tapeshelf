@@ -402,7 +402,7 @@ Code that uses a tape works with `tape.Drive` and `tape.Volume` only. Their comm
 - Space is never regained. After `ErrNoSpace` not even `/_tapeshelf/` fits any more, so keep room for it.
 - Replace a file that must never be missing with `Rename`, as `internal/ontape` does, and never with `Remove` and `Create`.
 - `Erase` is the only call that destroys data.
-- A tape whose `Tape.End` is `EndMissing` is never written again: everything that writes, except `Erase`, fails with `tape.ErrNoEnd`, which is not a `tape.ErrNeedsRepair`. Mounted read-only, it has the files of its last proper `Unmount`, without what was synced later. `EndUnknown` means that the drive does not say it, so never treat or show it as fine.
+- A tape whose `Tape.End` is `EndMissing` is never written again: everything that writes, except `Erase`, fails with `tape.ErrNoEnd`, which is not a `tape.ErrNeedsRepair`. Mounted read-only, it has the files of its last proper `Unmount`, without what was synced later. A job that only reads mounts with `library.Library.MountToRead`, which passes on what the library knows as `tape.ReadNoEnd`, so nobody has to close the tab, also in a drive that cannot say it. `EndUnknown` means that the drive does not say it, so never treat or show it as fine.
 
 Tests and `TAPESHELF_DEV=1` use `internal/tape/fake`, which takes as long as a real drive: writing a tape of 1 MB takes three hours. Use it on the fake clock, or set `DriveOptions.Speed`.
 

@@ -43,6 +43,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/blanktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote/remotetest"
 )
 
 const capacity = 10_000_000
@@ -55,7 +56,7 @@ type guard struct {
 }
 
 func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
-	if mode != tape.ReadOnly && slices.Contains(g.r.old, g.r.inside) {
+	if mode == tape.ReadWrite && slices.Contains(g.r.old, g.r.inside) {
 		g.r.t.Error("the job mounts an old tape so that it can change")
 	}
 	v, err := g.Drive.Mount(ctx, mode)
@@ -114,6 +115,7 @@ type rig struct {
 	extra   []string     // additional single files on every source tape
 	hands   int
 	boot    int
+	away    bool // the drive is in another computer, from the next start on
 	free    atomic.Int64
 	mounted string                // what is mounted on the NAS folder
 	spool   *jobtest.SpooledDrive // around the drive that writes, or nil
@@ -267,6 +269,10 @@ func (r *rig) start(st *store.Store) {
 	for _, base := range []*relay.Base{s.kind.Base, s.mover.Base, s.copies.Base} {
 		base.Tune = func(o *pipeline.Options) { o.Buffer, o.Block = 1_000_000, 10_000 }
 		base.Capacity = capacity
+	}
+	if r.away {
+		far, _ := remotetest.Away(r.t, r.drive)
+		s.drives.Set(far)
 	}
 	if r.second != nil {
 		s.drives.Set(r.drive, r.second)

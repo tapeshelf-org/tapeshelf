@@ -57,6 +57,7 @@ type rig struct {
 	// compares is true if the recovered catalog is compared with the NAS. Otherwise it is the
 	// one of the tapes, to the last row.
 	compares bool
+	far      tape.Drive // the same drive through a connection, if it is in another computer
 	*instance
 }
 
@@ -134,7 +135,7 @@ func (g *guarded) Erase(ctx context.Context, cartridge string) error {
 }
 
 func (g *guarded) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
-	g.check("mounts so that it can change", mode == tape.ReadOnly)
+	g.check("mounts so that it can change", mode != tape.ReadWrite)
 	if f := g.onMount; f != nil {
 		g.onMount = nil
 		f()
@@ -201,6 +202,14 @@ func (r *rig) config(log *slog.Logger, cfg *config.Config) Config {
 	}
 }
 
+// seen is the drive as the instance has it.
+func (r *rig) seen() tape.Drive {
+	if r.far != nil {
+		return r.far
+	}
+	return r.drive
+}
+
 // start is what server.Run does in a round, without the parts that have nothing to do here.
 func (r *rig) start() {
 	r.Helper()
@@ -230,7 +239,7 @@ func (r *rig) start() {
 		Keep:    keep,
 	})
 	list := &jobtest.Drives{}
-	list.Set(r.drive)
+	list.Set(r.seen())
 	c.Drives = func() []drives.Drive {
 		d, err := list.Get(r.drive.Info().Serial)
 		if err != nil {

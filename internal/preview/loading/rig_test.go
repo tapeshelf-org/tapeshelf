@@ -102,7 +102,7 @@ func (g *guard) Format(ctx context.Context, o tape.FormatOptions) error {
 
 func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
 	g.set(func() {
-		if g.loading && mode != tape.ReadOnly {
+		if g.loading && mode == tape.ReadWrite {
 			g.t.Error("the job mounts a tape so that it can change")
 		}
 	})

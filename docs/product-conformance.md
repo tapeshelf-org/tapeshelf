@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of January 1, 2027: 1655 decisions; 1611 with a test, 19 with an issue, 25 not testable here.
+As of January 1, 2027: 1656 decisions; 1617 with a test, 14 with an issue, 25 not testable here.
 
 ## Who it is for
 
@@ -517,7 +517,7 @@ As of January 1, 2027: 1655 decisions; 1611 with a test, 19 with an issue, 25 no
 | "Rebuild now" makes a tape with the old name and copy number and the next free number, for lost, damaged, destroyed or failed tapes. | `internal/collection/rebuilding` `TestRebuild`, `TestNothingLeft`; `internal/library` `TestRebuild` |
 | Only files with the right sha256 go on the new tape; a wrong one comes from the next source and its tape must be checked. | `internal/collection/rebuilding` `TestChangedOnTheNAS`, `TestCopyIsBadToo` |
 | With one drive every source is read once, in order, and the job says which tape it needs next. | `internal/collection/rebuilding` `TestRebuild` (four operations on T101) |
-| An old tape without an end of data comes after the NAS and the other tapes, is asked for only for what nothing else has, and never counts again in place of the new one. | tapeshelf-dti.10 |
+| An old tape without an end of data comes after the NAS and the other tapes, is asked for only for what nothing else has, and never counts again in place of the new one. | `internal/collection/rebuilding` `TestRebuildATapeWithoutAnEnd`; `internal/app` `TestTimeReads`; `internal/web/pages/recovery` `TestRebuildReadsATapeWithoutAnEndLast` |
 | The time of the plan has every step: reading the old tape, the NAS and the other tapes into `/staging`, writing, and reading back; a tape at the speed of the drive or of its older generation, the NAS at that of its slowest measured mount or 110 MB/s; a copy that is away only in what waiting for it adds (owner, 2026-12-21). | `internal/app` `TestTimeReads`, `TestReadingSpeed`, `TestSlowestOf`; `internal/web/pages/recovery` `TestTimes` (golden `rebuild-mockup`); `internal/api` `TestRecoveryPlan` (`rebuild_reads`) |
 | Two drives change nothing in the time of a rebuild: it reads everything into `/staging` first. | `internal/app` `TestTimeReads` (the estimate has no case for two drives); the job: `internal/collection/rebuilding` `TestRebuild` |
 | The other tape with the most missing files is asked for first. | `internal/collection/rebuilding` `TestMostMissingFilesFirst` |
@@ -560,7 +560,7 @@ As of January 1, 2027: 1655 decisions; 1611 with a test, 19 with an issue, 25 no
 | --- | --- |
 | A check reads everything once and compares each file, pack member, part and the tape's description with the catalog. | `internal/library/checking` `TestACleanCheck`, `TestAnUnreadablePart`; `test/e2e` `TestCheckFindsADamagedDescription` |
 | A check never writes; if LTFS would repair the tape, the job asks to close the write-protect tab. | `internal/library/checking` `TestATapeThatNeedsARepair`; `test/e2e` `TestCheckOfATape` |
-| A check reads a tape without an end of data without LTFS and with an open tab, records what it could read, never makes the tape count again, and opens no problem. | tapeshelf-dti.10 |
+| A check reads a tape without an end of data without LTFS and with an open tab, records what it could read, never makes the tape count again, and opens no problem. | `internal/library/checking` `TestACheckWithoutAnEnd`, `TestACheckFindsNoEnd`, `TestATapeWithoutAnEndOfData` |
 | Due checks are listed with suspect tapes first; lost, destroyed, replaced and retired tapes are never due. | `internal/app` `TestChecksDue`, `TestDueChecks` |
 | No check begins by itself. | `test/e2e` `TestDueCheckWaitsForTheUser` |
 | A tape in another place is due like any other, and its row says where it is. | `internal/app` `TestDueChecks` ("T101 Office") |
@@ -671,7 +671,8 @@ As of January 1, 2027: 1655 decisions; 1611 with a test, 19 with an issue, 25 no
 | For a tape without an end of data, tapeshelf starts no program of LTFS and writes nothing, also not to the chip; only erasing after ERASE is possible. | `internal/tape/ltfs` `TestNoEndOfData`; the word: `internal/collection/archiving` `TestErasesOnlyWithTheWord` |
 | Why it is never repaired: what was measured with an HP LTO-5 drive. | Not testable here: measured by hand on a real drive, and true only for that one |
 | If the drive cannot say it and the record of the job shows a power cut while the tape was mounted for writing, the tape is treated as one without an end of data; without such a record, nothing changes (owner, 2027-01-01). | `internal/collection/archiving` `TestTheDriveCannotSayIt`, `TestTheTapeIsOutsideAfterThePowerCut` |
-| What the last proper unmount has left comes back without LTFS and with an open tab, each file compared with its checksum; every file that ever counted is among it. | tapeshelf-dti.10 (the comparison), tapeshelf-dti.19 (a file that a check has learned from an interrupted session); what the last proper unmount has left comes back: `internal/tape/ltfs` `TestDriveReadsTheLastUnmount` |
+| In a drive that cannot say that the end is missing, what the catalog knows is enough for a job that reads; otherwise a tape that was not unmounted properly is asked for once with its tab closed. | `internal/collection/restoring` `TestRestoreFromATapeWithoutAnEnd`, `TestARestoreFindsNoEnd`; `internal/recovery` `TestRecoverInADriveThatCannotSayIt`; `internal/tape/fake` `TestReadNoEnd` |
+| What the last proper unmount has left comes back without LTFS and with an open tab, each file compared with its checksum; every file that ever counted is among it. | tapeshelf-dti.19 (a file that a check has learned from an interrupted session); what the last proper unmount has left comes back: `internal/tape/ltfs` `TestDriveReadsTheLastUnmount`; the comparison: `internal/collection/restoring` `TestRestoreFromATapeWithoutAnEnd` |
 | If a power cut during an unmount has taken the index of the index partition, the one of the data partition that the chip names is read. | `internal/tape/ltfs` `TestPowerCutDuringTheUnmount`, `TestIndexOfTheDataPartition`; `internal/tape/fake` `TestNoEndAfterACutInUnmount` |
 | Without a complete index, or if the chip does not show that the one of the data partition is at least as new as the last proper unmount, the tape cannot be read, and the error says why. | `internal/tape/ltfs` `TestWhichIndexIsRead`, `TestIndexOfTheDataPartition`, `TestNoIndexAtAll` |
 | What the interrupted session has written does not count, also if it was synced, and waits again. | `internal/collection/archiving` `TestANewTapeLosesItsEnd`, `TestAnOpenTapeLosesItsEnd` |
@@ -934,7 +935,7 @@ As of January 1, 2027: 1655 decisions; 1611 with a test, 19 with an issue, 25 no
 | A file that a counting tape has is read from the damaged one only if all others fail and the restore has the confirmation; otherwise the log says that the damaged tape may have it. | `internal/collection/restoring` `TestDamagedTape`, `TestGoodTapeFails` |
 | The job goes on over what a damaged tape cannot give and lists it; if the newest version cannot be read there, the last older one on a counting tape comes back, but never for a chosen version or a date. | `internal/collection/restoring` `TestDamagedTape`, `TestOlderVersionInPlaceOfADamagedOne`, `TestPartsOnADamagedTape`; `test/e2e` `TestRestoreFromATapeWithABadSpot` |
 | A damaged tape that cannot be opened is given up and the job ends; one that needs a repair is asked for once with its tab closed. | `internal/collection/restoring` `TestDamagedTapeCannotBeOpened`, `TestDamagedTapeThatNeedsARepair` |
-| A tape without an end of data is read without LTFS; a file that its index does not have cannot be read from it, and the job goes on. | tapeshelf-dti.10 |
+| A tape without an end of data is read without LTFS; a file that its index does not have cannot be read from it, and the job goes on. | `internal/collection/restoring` `TestRestoreFromATapeWithoutAnEnd` |
 | The tape stays damaged and nothing is written to it; what comes back counts only when it is on another tape, and no list or number of what is safe counts a damaged tape. | `internal/collection` `TestRest`; `internal/collection/restoring` `TestDamagedTape`; `test/e2e` `TestRestoreFromATapeWithABadSpot` |
 | A lost, destroyed, replaced or retired tape is never read, with or without the confirmation. | `internal/collection` `TestRest`; `internal/collection/restoring` `TestOtherTapesStayOut` |
 | A folder as it was on a date comes back from a damaged tape too, after the same question. | `internal/collection/restoring` `TestAsOfFromADamagedTape`; `test/e2e` `TestAFolderAsItWasFromADamagedTape` |
@@ -955,7 +956,7 @@ As of January 1, 2027: 1655 decisions; 1611 with a test, 19 with an issue, 25 no
 | What one tape cannot give comes from another; the rest comes back; the job fails only if nothing came back. | `internal/collection/restoring` `TestUnreadable`, `TestUnreadablePart`, `TestNothingIsReadable` |
 | The log names at most the first 100 unreadable files. | `internal/collection/restoring` `TestManyUnreadable` |
 | Tapes are only read: a tape that needs a repair is ejected and asked for with its tab closed. | `internal/collection/restoring` `TestTapeThatNeedsARepair` |
-| Nobody has to close the tab of a tape without an end of data for a restore. | tapeshelf-dti.10 |
+| Nobody has to close the tab of a tape without an end of data for a restore. | `internal/collection/restoring` `TestRestoreFromATapeWithoutAnEnd` |
 | A restore that certainly does not fit is refused; a full disk stops the job, which resumes later. | `internal/collection/restoring` `TestRefused`, `TestNoRoom` |
 | Several versions come back side by side as `x.version-2`. | `internal/collection/restoring` `TestVersions` |
 | A folder size with deleted files or old versions is an estimate, and says "about". | `internal/collection` `TestSelected` (case "a folder with an old version") |
@@ -1034,7 +1035,7 @@ As of January 1, 2027: 1655 decisions; 1611 with a test, 19 with an issue, 25 no
 | Other pages lead to Recovery; an open setup step says so with a link. | `test/browser` `TestTheWholeRecovery`; `internal/web/pages/setup` `TestTheSetupLeadsToTheRecovery` |
 | FRESH or ejecting the tape gives the normal setup back. | `internal/recovery` `TestStartFresh`; `test/e2e` `TestStartFreshWithAUsedTape` |
 | Tapes are only read; a tape that needs a repair is ejected and asked for write-protected. | `internal/recovery` `TestNeedsRepair`, `TestRecoverInAnyOrder` |
-| A tape without an end of data is read as it is and comes into the catalog as damaged and without an end of data. | tapeshelf-dti.10 |
+| A tape without an end of data is read as it is and comes into the catalog as damaged and without an end of data. | `internal/recovery` `TestRecoverFromATapeWithoutAnEnd`, `TestReadATapeWithoutAnEnd`; `internal/library` `TestTheOrderOfRecoveredTapes` |
 | Any order: the newest copy counts by the times on the tapes. | `internal/recovery` `TestRecoverInAnyOrder`, `TestAddsTheOldestFirst`; `internal/library` `TestTheOrderOfRecoveredTapes` |
 | A chain on several tapes comes back as one in every order, with its snapshots, and the next snapshot goes on on its last tape. | `internal/recovery` `TestRecoverAChain`, `TestRecoverTheBeginningOfAChain`; `test/e2e` `TestAYear` |
 | What the tapes are after a recovery depends only on which ones were read; every file on them counts, and no replaced tape has the only copy of one. | `internal/library` `TestTheOrderOfRecoveredTapes` (copies of several volumes, second moves, tapes that are missing, damaged lists), `TestRecoveredBesideWhatTheCatalogKnows`; `internal/recovery` `TestRecoverAfterAMove` (also after the setup) |

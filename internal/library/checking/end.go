@@ -54,7 +54,7 @@ func (w *work) passed() error {
 		switch {
 		case counts:
 		case one == nil && t.NoEndAt != nil:
-			w.c.Result += " But the tape has no end of data after a power cut, so it stays marked as damaged, and no check makes it count again."
+			w.c.Result = message(w.c.Tape, problem.CheckFacts{Files: w.c.Done.Files}, true)
 		default:
 			w.c.Result += " It stays marked as damaged, because other tapes have its place."
 		}
@@ -72,6 +72,9 @@ func (w *work) passed() error {
 	}
 	w.Library.Publish(tx)
 	w.changed()
+	if w.c.NoEnd && w.taker == nil {
+		return nil // the warning of the step says it in the log
+	}
 	return w.log("%s", w.c.Result)
 }
 
@@ -80,7 +83,7 @@ func (w *work) failed(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	w.c.Ended, w.c.Result = true, message(w.c.Tape, facts)
+	w.c.Ended, w.c.Result = true, message(w.c.Tape, facts, w.c.NoEnd)
 	what := problem.New{Kind: problem.TapeCheck, Tape: w.c.Tape, Message: w.c.Result, Facts: facts}
 	var tx *library.Tx
 	opened := int64(0)
@@ -90,6 +93,9 @@ func (w *work) failed(ctx context.Context) error {
 		}
 		if err := tx.CheckFailed(w.c.Tape); err != nil {
 			return err
+		}
+		if w.c.NoEnd {
+			return nil // the tape stays as it is, whatever somebody decides
 		}
 		open, err := problem.OfTape(ctx, q, what.Kind, what.Tape)
 		if err != nil {
@@ -162,7 +168,20 @@ func FactsOf(unreadable catalog.Elsewhere, tapes []library.Tape, places []librar
 }
 
 // message is for scripts and notifications; the pages have their own words.
-func message(id string, f problem.CheckFacts) string {
+func message(id string, f problem.CheckFacts, noEnd bool) string {
+	if noEnd {
+		text := fmt.Sprintf("%s has no end of data. %d of %s could be read.", id, f.Files-f.Unreadable, count(f.Files, "file", "files"))
+		if f.Unreadable == 0 {
+			text = fmt.Sprintf("%s has no end of data. %s could be read, and nothing is wrong with what was read.", id, count(f.Files, "file", "files"))
+		}
+		if f.Description {
+			text += " The description of the tape could not."
+		}
+		if f.Unlisted {
+			text += " It has files that the catalog does not know, and not all of them could be read."
+		}
+		return text + elsewhere(f) + " It stays marked as damaged, and no check makes it count again."
+	}
 	unlisted := " It has files that the catalog does not know, and not all of them can be read. So nobody can say whether these exist somewhere else, and " + id + " must stay as it is."
 	if f.Unreadable == 0 && f.Unlisted {
 		return id + " has failed its check." + unlisted
@@ -170,7 +189,15 @@ func message(id string, f problem.CheckFacts) string {
 	if f.Unreadable == 0 {
 		return id + " has failed its check. Every file can be read, but the description of the tape cannot, which a rescue without tapeshelf needs."
 	}
-	text := fmt.Sprintf("%s has failed its check. %d of %s cannot be read.", id, f.Unreadable, count(f.Files, "file", "files"))
+	text := fmt.Sprintf("%s has failed its check. %d of %s cannot be read.", id, f.Unreadable, count(f.Files, "file", "files")) + elsewhere(f)
+	if f.Unlisted {
+		text += unlisted
+	}
+	return text
+}
+
+// elsewhere says where the files are that cannot be read, in sentences that begin with a space.
+func elsewhere(f problem.CheckFacts) (text string) {
 	for _, where := range []struct {
 		n    int64
 		says string
@@ -178,9 +205,6 @@ func message(id string, f problem.CheckFacts) string {
 		if where.n > 0 {
 			text += fmt.Sprintf(" %s %s.", count(where.n, "of them exists", "of them exist"), where.says)
 		}
-	}
-	if f.Unlisted {
-		text += unlisted
 	}
 	return text
 }

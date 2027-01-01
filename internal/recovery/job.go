@@ -102,7 +102,7 @@ func (k *Kind) Look(_ context.Context, r job.Record, _ tape.DriveInfo, status ta
 
 // open says whether a tape still has to be locked.
 func (c *checkpoint) open(t *tape.Tape) bool {
-	return c.Locked != "" && t.Volume.UUID == c.Locked && !t.WriteProtected
+	return c.Locked != "" && t.Volume.UUID == c.Locked && !t.WriteProtected && t.End != tape.EndMissing
 }
 
 // Resume implements job.Kind.
@@ -172,12 +172,16 @@ const locked = "This tape was not ejected properly the last time. Nothing must c
 // with it now, as out says.
 func (w *work) read(ctx context.Context) (out job.Outcome, done bool, err error) {
 	in, err := tape.Inside(ctx, w.drive)
+	noEnd := false
+	if err == nil && in != nil {
+		noEnd, err = w.hasNoEnd(ctx, in)
+	}
 	switch {
 	case err != nil:
 		return out, true, err
 	case in == nil:
 		return w.wait(""), true, nil
-	case w.c.open(in):
+	case !noEnd && w.c.open(in):
 		return w.wait(locked), true, w.drive.Eject()
 	case in.Content == tape.ContentBlank:
 		return job.EndWithWarning("The tape in the drive is blank."), true, nil
@@ -185,7 +189,13 @@ func (w *work) read(ctx context.Context) (out job.Outcome, done bool, err error)
 		return w.notUsable(in, FoundForeign, notOurs), true, nil
 	}
 	w.run.Detail("Mounting the tape read-only.")
-	v, err := w.drive.Mount(ctx, tape.ReadOnly)
+	v, learned, err := w.Library.MountToRead(ctx, w.drive, *in, noEnd)
+	if learned { // the catalog in use has the tape
+		v, _, err = w.Library.MountToRead(ctx, w.drive, *in, true)
+	}
+	if failed, ok := errors.AsType[library.NotRecorded](err); ok {
+		return out, true, failed
+	}
 	switch {
 	case err == nil:
 		out, done, err = w.keepDescription(ctx, v, in)
@@ -216,6 +226,16 @@ const (
 	notOurs      = "tapeshelf has not archived anything on the tape in the drive, so it has no catalog."
 	newerVersion = "A newer version of tapeshelf has written this tape. Update tapeshelf, and then read it again."
 )
+
+// hasNoEnd says whether it is known that a tape has no end of data, from the drive or from the catalog in use.
+// Then nobody has to close its write-protect tab.
+func (w *work) hasNoEnd(ctx context.Context, in *tape.Tape) (bool, error) {
+	if in.End == tape.EndMissing {
+		return true, nil
+	}
+	all, err := w.Library.Tapes(ctx)
+	return in.Volume.UUID != "" && slices.ContainsFunc(all, func(t library.Tape) bool { return t.UUID == in.Volume.UUID && t.NoEndAt != nil }), err
+}
 
 // notUsable ends the job, and remembers why for the page.
 func (w *work) notUsable(in *tape.Tape, kind FoundKind, message string) job.Outcome {
@@ -293,6 +313,15 @@ func (w *work) keepDescription(ctx context.Context, v tape.Volume, in *tape.Tape
 	c.Info.Files, c.Info.Photos = nil, nil
 	if c.Usage, err = v.Usage(); err != nil {
 		return out, true, err
+	}
+	now, err := w.drive.Status(ctx) // the mount can have found out more than the drive could say before it
+	if err != nil {
+		return out, true, err
+	}
+	if c.NoEnd = now.Tape != nil && now.Tape.End == tape.EndMissing; c.NoEnd {
+		if err := w.run.Log("%s has no end of data, so it is read without LTFS, as it was at its last proper unmount. It comes into the catalog as damaged. Nothing on it counts, and a restore can bring its files back after a confirmation.", i.Tape); err != nil {
+			return out, true, err
+		}
 	}
 	if err := errors.Join(os.RemoveAll(c.dir), os.MkdirAll(c.dir, 0o700)); err != nil {
 		return out, true, err

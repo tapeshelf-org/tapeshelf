@@ -2,7 +2,7 @@ replyFrame {"ready":true,"end":true,"error":{"codes":["text 3"],"message":"text 
 formatArguments {"Name":"text 1","Barcode":"text 2"}
 eraseArguments {"Cartridge":"text 1"}
 chipArguments {"Cartridge":"text 1","Text":"text 2"}
-mountArguments {"Write":true}
+mountArguments {"Write":true,"NoEnd":true}
 createArguments {"Path":"text 1","Time":{"s":2,"n":3}}
 openArguments {"Path":"text 1","Offset":2,"Length":3}
 pathArguments {"Path":"text 1"}

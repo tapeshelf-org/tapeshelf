@@ -229,6 +229,9 @@ type State struct {
 	Began           time.Time
 	// Locked means that the tape must come with its write-protect tab closed.
 	Locked bool `json:",omitempty"`
+	// NoEnd means that the tape has no end of data. What was asked for before that was known is not needed
+	// any more.
+	NoEnd bool `json:",omitempty"`
 
 	// After is the last file that was compared, and Read means that all were, also the
 	// description.
@@ -287,7 +290,7 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	if done {
 		run.Detail(w.c.Result)
 		out = job.End()
-		if w.c.failed() {
+		if w.c.failed() || w.c.NoEnd {
 			out = job.EndWithWarning(w.c.Result) // the job has done its work, and the tape is bad
 		}
 	}

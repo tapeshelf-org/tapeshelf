@@ -122,11 +122,29 @@ func (h *Hand) End() tape.Usage {
 }
 
 // LoseEnd cuts the power while the tape is mounted for writing, so that it has no end of data afterwards, and
-// takes it out of the drive. It keeps the files of its last unmount.
-func LoseEnd(t testing.TB, shelf *fake.Shelf, tp *fake.Tape) {
+// takes it out of the drive. It keeps the files of its last unmount, without those of before, which writes more.
+func LoseEnd(t testing.TB, shelf *fake.Shelf, tp *fake.Tape, before ...func(*Hand)) {
+	t.Helper()
+	cut(t, shelf, tp, true, before...)
+}
+
+// NotUnmounted cuts the power while the tape is mounted for writing, and leaves its end of data. A drive with
+// fake.DriveOptions.EndUnknown cannot tell it from a tape of LoseEnd before LTFS has looked, and nothing that
+// only reads lets LTFS look: a mount wants a repair first.
+func NotUnmounted(t testing.TB, shelf *fake.Shelf, tp *fake.Tape, before ...func(*Hand)) {
+	t.Helper()
+	cut(t, shelf, tp, false, before...)
+}
+
+func cut(t testing.TB, shelf *fake.Shelf, tp *fake.Tape, losesEnd bool, before ...func(*Hand)) {
 	t.Helper()
 	h := Mount(t, shelf, tp, tape.ReadWrite)
-	h.Drive.LoseEnd()
+	for _, f := range before {
+		f(h)
+	}
+	if losesEnd {
+		h.Drive.LoseEnd()
+	}
 	h.Drive.PowerOff()
 	if err := h.Volume.Unmount(); !errors.Is(err, tape.ErrDriveGone) {
 		t.Fatalf("the unmount after the power cut: %v", err)

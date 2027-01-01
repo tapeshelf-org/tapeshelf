@@ -602,6 +602,11 @@ func Failure(cause error, message string, args ...any) error {
 	return f
 }
 
+// NoEnd is the failure of a job that copies a tape without an end of data.
+func NoEnd(from library.Tape) error {
+	return Failure(nil, "%s has no end of data, so it does not count any more and cannot be copied. Rebuild it instead.", from.ID)
+}
+
 // Lacking says that a new tape has not everything, for a failure: "T002 does not have everything that is on
 // T001: 2 files are missing, such as …". what is "that is on T001". files is how many are missing, and
 // some are the paths of a few of them. If the numbers of the catalog do not say that anything is

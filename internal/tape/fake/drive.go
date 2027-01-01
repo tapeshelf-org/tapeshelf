@@ -19,7 +19,8 @@ type Drive struct {
 	speed float64
 	// silent is DriveOptions.EndUnknown.
 	silent bool
-	// foundNoEnd is true after Mount has found that the tape has no end of data, until it is loaded again.
+	// foundNoEnd is true after Mount has found that the tape has no end of data, or was told so, until the tape is
+	// loaded again or erased.
 	foundNoEnd bool
 
 	on        bool
@@ -408,7 +409,10 @@ func (d *Drive) Erase(ctx context.Context, cartridge string) error {
 		return fmt.Errorf("%w: %s instead of %s", tape.ErrWrongTape, d.tape.meta.Serial, cartridge)
 	}
 	t := d.tape
-	return d.overwrite(ctx, eraseTime, func() error { return t.clear(tape.ContentBlank) })
+	return d.overwrite(ctx, eraseTime, func() error {
+		d.foundNoEnd = false
+		return t.clear(tape.ContentBlank)
+	})
 }
 
 // WriteChip implements tape.ChipWriter. The fake cartridge takes it also if it is write-protected.
@@ -461,9 +465,13 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 		return nil, tape.ErrNoVolume
 	}
 	duration := mountTime
+	known := mode == tape.ReadNoEnd || d.end() == tape.EndMissing
+	if mode == tape.ReadNoEnd {
+		d.foundNoEnd, mode = true, tape.ReadOnly
+	}
 	// LTFS repairs nothing on a tape that is write-protected, and reads it as of its last
 	// index.
-	repair := t.meta.Mounted && !t.meta.WriteProtected
+	repair := t.meta.Mounted && !t.meta.WriteProtected && !known
 	if repair {
 		if mode == tape.ReadOnly {
 			return nil, tape.ErrNeedsRepair
@@ -476,7 +484,7 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 	if t.meta.NoMount {
 		return nil, tape.ErrMedia
 	}
-	if t.meta.NoEnd && d.end() != tape.EndMissing {
+	if t.meta.NoEnd && !known {
 		d.foundNoEnd = true
 		return nil, tape.ErrNoEnd // the drive has not said it, and LTFS mounts nothing then
 	}
@@ -486,6 +494,12 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 		read = t.repair
 	}
 	idx, err := read()
+	if err == nil && known && t.meta.Mounted { // what was synced after the last unmount is not there
+		var before *index
+		if before, err = t.readBefore(); before != nil {
+			idx = *before
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -555,7 +569,7 @@ func (d *Drive) end() tape.End {
 	switch {
 	case !d.info.Generation.Reads(d.tape.meta.Generation):
 		return tape.EndUnknown
-	case d.tape.meta.NoEnd && (!d.silent || d.foundNoEnd):
+	case d.foundNoEnd || d.tape.meta.NoEnd && !d.silent:
 		return tape.EndMissing
 	case d.silent:
 		return tape.EndUnknown

@@ -43,6 +43,8 @@ type collected struct {
 	// Partly means that the end of the list of files cannot be read, or that something in it contradicts
 	// the catalog.
 	Partly bool
+	// NoEnd means that the tape has no end of data, so everything here is as of its last proper unmount.
+	NoEnd bool `json:",omitempty"`
 	// Unlisted counts the files on the tape that are not in its list, and Last is where the last of them are:
 	// what tells whether a catalog knows of them. See unlisted.go.
 	Unlisted int             `json:",omitempty"`

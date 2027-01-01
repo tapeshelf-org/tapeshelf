@@ -577,7 +577,7 @@ func (d *drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	k, err := d.c.start(d.path("mount"), mountArguments{Write: mode == tape.ReadWrite}, nil)
+	k, err := d.c.start(d.path("mount"), mountArguments{Write: mode == tape.ReadWrite, NoEnd: mode == tape.ReadNoEnd}, nil)
 	if err != nil {
 		return nil, err
 	}

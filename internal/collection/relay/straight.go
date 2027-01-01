@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
@@ -515,6 +516,14 @@ func (s *straight) Opened(ctx context.Context, files []tape.File) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// NoEnd implements checking.Ender. Only a move goes on with a tape that does not count.
+func (s *straight) NoEnd(from library.Tape) error {
+	if s.Joins != nil {
+		return nil
+	}
+	return NoEnd(from)
 }
 
 // Tells implements checking.Beside.

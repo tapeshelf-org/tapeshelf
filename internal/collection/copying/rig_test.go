@@ -60,7 +60,7 @@ func (g *guard) original() bool {
 }
 
 func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
-	if mode != tape.ReadOnly && g.original() {
+	if mode == tape.ReadWrite && g.original() {
 		g.r.t.Error("the job mounts the original so that it can change")
 	}
 	v, err := g.Drive.Mount(ctx, mode)

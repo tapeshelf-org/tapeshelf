@@ -237,7 +237,7 @@ func (d *Drive) speeds(g tape.Generation) speeds {
 // Mount implements tape.Drive. A volume that can only be read has no spool, and what an earlier
 // mount has left there stays. Neither has a volume if the folder cannot be used.
 func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
-	if mode == tape.ReadOnly {
+	if mode != tape.ReadWrite {
 		return d.Drive.Mount(ctx, mode)
 	}
 	g := d.Info().Generation

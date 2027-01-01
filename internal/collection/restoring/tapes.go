@@ -67,8 +67,14 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 		if in.Volume.UUID != "" { // otherwise LTFS says which tape it is
 			drives.Uses(w.drive)
 		}
-		v, err := w.drive.Mount(ctx, tape.ReadOnly)
+		v, learned, err := w.Library.MountToRead(ctx, w.drive, *in, n.NoEnd)
+		if learned {
+			continue // it does not count any more
+		}
+		notRecorded, failed := errors.AsType[library.NotRecorded](err)
 		switch {
+		case failed:
+			return job.Outcome{}, storeError{notRecorded}
 		case err == nil && v.Info().UUID != n.UUID:
 			// The drive could not say which volume it was.
 			if err := v.Unmount(); err != nil {
@@ -78,6 +84,9 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 			return out, out.Eject(w.drive)
 		case err == nil:
 			drives.Uses(w.drive)
+			if err := w.tellNoEnd(*n); err != nil {
+				return job.Outcome{}, errors.Join(err, v.Unmount())
+			}
 		case errors.Is(err, tape.ErrNeedsRepair) && !n.Locked:
 			n.Locked = true
 			if err := w.save(nil); err != nil {
@@ -127,6 +136,18 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 			}
 		}
 	}
+}
+
+// tellNoEnd says once that a tape is read in another way, if it has no end of data.
+func (w *work) tellNoEnd(n need) error {
+	if !n.NoEnd || slices.Contains(w.c.NoEnd, n.ID) {
+		return nil
+	}
+	w.c.NoEnd = append(w.c.NoEnd, n.ID)
+	if err := w.save(nil); err != nil {
+		return err
+	}
+	return w.log("%s has no end of data, so it is read without LTFS, as it was at its last proper unmount. Nothing is written to it.", n.ID)
 }
 
 // cannotRead gives up a tape that the drive cannot read at all, and ejects it.
@@ -260,8 +281,9 @@ func (w *work) needs(ctx context.Context) ([]need, error) {
 		slices.SortFunc(tapes, func(a, b library.Tape) int { return cmp.Or(compareBool(!here(a), !here(b)), better(a, b)) })
 		needs := make([]need, len(tapes))
 		for i, t := range tapes {
-			needs[i] = need{ID: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Generation: t.Generation, Damaged: t.Condition == library.Damaged}
-			needs[i].Locked = slices.ContainsFunc(w.c.Tapes, func(n need) bool { return n.ID == t.ID && n.Locked })
+			needs[i] = need{ID: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Generation: t.Generation, Damaged: t.Condition == library.Damaged, NoEnd: t.NoEndAt != nil}
+			// What was asked for before the tape was known to have no end is not needed any more.
+			needs[i].Locked = slices.ContainsFunc(w.c.Tapes, func(n need) bool { return n.ID == t.ID && n.Locked && n.NoEnd == needs[i].NoEnd })
 		}
 		if slices.Equal(needs, w.c.Tapes) {
 			return w.c.Tapes, nil

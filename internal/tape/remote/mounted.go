@@ -68,8 +68,11 @@ func (s *session) mount(c *call, d *offered) error {
 	}
 	defer s.a.end(u)
 	mode := tape.ReadOnly
-	if args.Write {
+	switch {
+	case args.Write:
 		mode = tape.ReadWrite
+	case args.NoEnd:
+		mode = tape.ReadNoEnd
 	}
 	select {
 	case d.mounting <- struct{}{}:

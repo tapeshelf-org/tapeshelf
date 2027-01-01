@@ -298,6 +298,9 @@ func (p *Plan) Refused() error {
 	id := p.From.ID
 	switch p.Block {
 	case BlockNotCounted:
+		if p.From.NoEndAt != nil && p.From.Condition == library.Damaged {
+			return refuse("%s has no end of data, so it does not count and cannot be copied. Rebuild it instead.", id)
+		}
 		return refuse("%s is %s, so it cannot be copied.", id, p.From.Condition)
 	case BlockSnapshot:
 		return refuse("%s is a tape of snapshots. Each copy of them is written from the NAS, so a tape cannot be copied.", id)

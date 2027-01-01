@@ -15,6 +15,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
 )
@@ -333,4 +334,36 @@ func TestATapeWithoutPreviews(t *testing.T) {
 			t.Error("nobody remembers that the tape has no previews")
 		}
 	})
+}
+
+// The previews on a tape without an end of data can be loaded as from any other, and nothing is written to it. The
+// drive can be one that cannot say that the end is missing, because the library knows it.
+func TestATapeWithoutAnEnd(t *testing.T) {
+	t.Parallel()
+	for _, known := range []bool{false, true} {
+		t.Run(fmt.Sprintf("known before: %t", known), func(t *testing.T) {
+			with(t, func(t *testing.T, r *rig) {
+				r.three()
+				r.keep("none")
+				r.insert(nil)
+				jobtest.LoseEnd(t, r.shelf, r.first)
+				before := jobtest.Checksum(t, r.first)
+				if known {
+					r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { return tx.NoEnd("T001") }))
+				}
+				r.insert(r.first)
+				id := r.queue()
+				r.until(id, job.Done)
+				r.want("loaded", everything...)
+				r.says(id, "T001 has no end of data, so it is read without LTFS", "Loaded 7 previews from T001.")
+				r.insert(nil)
+				if jobtest.Checksum(t, r.first) != before {
+					t.Error("the job has changed the tape")
+				}
+				if tp, err := r.library.Tape(t.Context(), "T001"); err != nil || tp.NoEndAt == nil || tp.Condition != library.Damaged {
+					t.Errorf("the library has %+v, %v", tp, err)
+				}
+			})
+		})
+	}
 }

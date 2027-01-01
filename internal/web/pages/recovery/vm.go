@@ -86,9 +86,9 @@ func (d data) place(id string) library.Place {
 }
 
 // others are the other tapes from which the new one gets files. What still reads on the old one
-// does not have to come from there.
+// does not have to come from there, unless that one is read last.
 func (d data) others() []library.OtherTape {
-	if d.plan.Damage != nil {
+	if d.plan.Damage != nil && d.plan.Tape.NoEndAt == nil {
 		return d.plan.Damage.Others
 	}
 	return d.plan.Others

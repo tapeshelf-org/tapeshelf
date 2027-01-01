@@ -27,6 +27,8 @@ import (
 //   - What cannot give way is an older copy of the tape that has its place, see older.go. A first copy keeps
 //     its number then, so that a tape that is read later still finds out what it was.
 //   - Copies 2 and 3 go on counting.
+//   - A tape without an end of data never counts, so nothing gives way to it. It gives way to one that has
+//     everything that is on it, and otherwise it stays damaged, as an older copy if another tape has its place.
 //
 // A chain of snapshots is not here, also one on several tapes: each of them has its own volume, no tape has
 // several volumes of it, and none is ever made again.
@@ -92,7 +94,10 @@ func (t *Tx) settleDescribed(row *gen.Tape) error {
 			return err
 		}
 	}
-	row.Condition, row.Replaces = string(OK), nil
+	if !damagedNoEnd(row) {
+		row.Condition = string(OK)
+	}
+	row.Replaces = nil
 	if err := t.loadUnlisted(); err != nil { // the recovery has just changed it
 		return err
 	}
@@ -145,7 +150,7 @@ func (t *Tx) settleOne(row, described *gen.Tape) error {
 	switch is := Condition(row.Condition); {
 	case t.isUnlisted(row) && slices.Contains([]Condition{OK, Lost, Damaged}, is):
 		return t.settleOlder(row)
-	case is == OK:
+	case is == OK, damagedNoEnd(row): // what only a damaged tape has can still come back
 		var by *gen.Tape
 		held := false
 		for _, one := range takers {

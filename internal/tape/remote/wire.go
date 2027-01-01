@@ -206,7 +206,11 @@ type (
 	formatArguments struct{ Name, Barcode string }
 	eraseArguments  struct{ Cartridge string }
 	chipArguments   struct{ Cartridge, Text string }
-	mountArguments  struct{ Write bool }
+	// NoEnd is for tape.ReadNoEnd. An older Agent does not know it and mounts the tape as with tape.ReadOnly.
+	mountArguments struct {
+		Write bool
+		NoEnd bool `json:",omitempty"`
+	}
 	createArguments struct {
 		Path string
 		Time stamp

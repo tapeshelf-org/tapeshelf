@@ -271,3 +271,27 @@ func TestNoEndInADriveThatCannotSayIt(t *testing.T) {
 		must(t, mount(t, d, tape.ReadWrite).Unmount())
 	})
 }
+
+// ReadNoEnd takes the word of its caller, also for a tape that would need a repair, and reads what the last
+// unmount has left.
+func TestReadNoEnd(t *testing.T) {
+	bubble(t, func(t *testing.T, s *Shelf, _ *Drive) {
+		d, err := s.AddDrive(DriveOptions{Serial: "SILENT", Generation: 5, EndUnknown: true})
+		must(t, err)
+		_, v := unmountedOnce(t, s, d)
+		must(t, writeFile(t.Context(), v, "later", data(30)))
+		must(t, v.Sync())
+		d.PowerOff()
+		wantError(t, "Unmount", v.Unmount(), tape.ErrDriveGone)
+		d.PowerOn()
+		must(t, d.Load(t.Context()))
+		_, err = d.Mount(t.Context(), tape.ReadOnly)
+		wantError(t, "Mount without knowing it", err, tape.ErrNeedsRepair)
+		v = mount(t, d, tape.ReadNoEnd)
+		wantError(t, "Remove", v.Remove("a"), tape.ErrReadOnly)
+		must(t, v.Unmount())
+		wantNoEnd(t, d)
+		_, err = d.Mount(t.Context(), tape.ReadWrite)
+		wantError(t, "Mount for writing", err, tape.ErrNoEnd)
+	})
+}

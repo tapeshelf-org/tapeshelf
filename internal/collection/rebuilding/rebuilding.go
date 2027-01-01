@@ -259,8 +259,8 @@ func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, sta
 	if !c.Staged {
 		ask := c.asks()
 		t, err := k.Library.Tape(ctx, ask.Tape)
-		if err != nil || !k.reads(t, drive) {
-			return job.Right, err // Step goes on without it
+		if err != nil || !k.reads(t, drive) || c.Phase == readOld && c.Move == nil && t.NoEndAt != nil {
+			return job.Right, err // Step goes on without it, or needs it only at the end
 		}
 		if status.Tape == nil {
 			return job.NotYet, nil
@@ -296,6 +296,7 @@ const (
 	readRest               // it tries what a check leaves out there: the good files in bad packs
 	readNAS                //
 	readTapes              // it asks for the other tapes
+	readLast               // it asks for the old tape if that one has no end of data and nothing else has some files
 	fillPacks              // no source is left
 )
 

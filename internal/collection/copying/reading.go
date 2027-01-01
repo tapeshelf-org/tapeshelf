@@ -30,6 +30,9 @@ func (t taker) Save(also func(context.Context, *gen.Queries) error) error {
 	return t.w.Run.Save(&t.w.c, also)
 }
 
+// NoEnd implements checking.Ender. A tape that does not count is never the source of a copy.
+func (t taker) NoEnd(from library.Tape) error { return relay.NoEnd(from) }
+
 // Taken implements checking.Taker. As soon as one file is missing, there will be no copy, so the
 // others need no room any more.
 func (t taker) Taken(id int64, f tape.File, wrong error) error {

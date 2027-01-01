@@ -729,6 +729,8 @@ type checkpoint struct {
 	// Damaged are the tapes, by their numbers in the catalog, that are read although they are marked as damaged. All
 	// that a tape has that counts was given to that one after the mark.
 	Damaged []int64 `json:",omitempty"`
+	// NoEnd are the numbers of the tapes of which the log says already that they are read without LTFS.
+	NoEnd []string `json:",omitempty"`
 
 	// Hand and Ready are described at the top of the package.
 	Hand  []int64
@@ -782,6 +784,8 @@ type need struct {
 	Locked bool `json:",omitempty"`
 	// Damaged means that it is marked so. Then nothing about it makes the job stop.
 	Damaged bool `json:",omitempty"`
+	// NoEnd means that the tape has no end of data. Then the job needs no write-protect tab.
+	NoEnd bool `json:",omitempty"`
 }
 
 // is says whether a tape in a drive is this one. Reading does no harm, and every file is

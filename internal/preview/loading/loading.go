@@ -114,7 +114,7 @@ func (k *Kind) find(ctx context.Context, p Params) (*collection.Collection, libr
 		return nil, t, err
 	case t.Collection != c.ID:
 		return nil, t, fault.Invalid("tape", "must be a tape of this collection.")
-	case t.Condition != library.OK:
+	case t.Condition != library.OK && (t.Condition != library.Damaged || t.NoEndAt == nil):
 		return nil, t, fault.New(fault.Conflict, "%s is marked as %s, so nothing is read from it.", t.ID, t.Condition)
 	}
 	return c, t, nil
@@ -162,6 +162,9 @@ type checkpoint struct {
 	UUID, Cartridge string
 	// Locked means that the tape must come with its write-protect tab closed.
 	Locked bool `json:",omitempty"`
+	// NoEnd means that the tape has no end of data. What was asked for before that was known is not needed
+	// any more.
+	NoEnd  bool `json:",omitempty"`
 	Loaded job.Amount
 }
 
@@ -262,6 +265,12 @@ func (w *work) explain(ctx context.Context, err error) (job.Outcome, error) {
 
 // read loads everything as soon as the tape is in the drive.
 func (w *work) read(ctx context.Context) (job.Outcome, error) {
+	if w.tape.NoEndAt != nil && !w.c.NoEnd {
+		w.c.NoEnd, w.c.Locked = true, false
+		if err := errors.Join(w.run.Save(&w.c, nil), w.run.Log("%s has no end of data, so it is read without LTFS, as it was at its last proper unmount. Nothing is written to it.", w.tape.ID)); err != nil {
+			return job.Outcome{}, storeError{err}
+		}
+	}
 	in, err := tape.Inside(ctx, w.drive)
 	if err != nil {
 		return job.Outcome{}, err
@@ -278,7 +287,18 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 	if in.Volume.UUID != "" { // otherwise LTFS says which tape it is
 		drives.Uses(w.drive)
 	}
-	v, err := w.drive.Mount(ctx, tape.ReadOnly)
+	v, learned, err := w.Library.MountToRead(ctx, w.drive, *in, w.c.NoEnd)
+	if learned {
+		t, err := w.Library.Tape(ctx, w.tape.ID)
+		if err != nil {
+			return job.Outcome{}, storeError{err}
+		}
+		w.tape = t
+		return w.read(ctx)
+	}
+	if failed, ok := errors.AsType[library.NotRecorded](err); ok {
+		return job.Outcome{}, storeError{failed}
+	}
 	switch {
 	case err == nil && v.Info().UUID != w.tape.UUID:
 		// The drive could not say which volume it was.

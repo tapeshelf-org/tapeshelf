@@ -56,6 +56,9 @@ func (s said) without(file string) said {
 // unlisted is a tape of whose list nothing can be read.
 func (s said) unlisted() said { s.files, s.partly = nil, true; return s }
 
+// endless is a tape without an end of data.
+func (s said) endless() said { s.NoEnd = true; return s }
+
 func (s said) open() said { s.Full = false; return s }
 
 func (s said) moving() said { s.Incomplete = true; return s }
@@ -64,6 +67,11 @@ func (s said) moving() said { s.Incomplete = true; return s }
 func (s *shelf) readsTape(d said) {
 	s.Helper()
 	s.do(func(t *library.Tx) error { _, err := t.Describe(d.Described); return err })
+	if d.NoEnd {
+		s.must(s.store.WriteTx(s.Context(), func(q *gen.Queries) error {
+			return q.SetRecoveryTape(s.Context(), gen.SetRecoveryTapeParams{VolumeUuid: d.UUID, State: "skipped"})
+		}))
+	}
 	s.describesFiles(d)
 	s.must(s.store.WriteTx(s.Context(), func(q *gen.Queries) error {
 		err := q.DeleteRecoveryTape(s.Context(), d.UUID)
@@ -129,7 +137,7 @@ func (s *shelf) lacksNothing(all []said) {
 			if files[f] == 0 {
 				files[f] = int64(len(files) + 1)
 			}
-			if !d.Incomplete { // the old tapes are still the ones that count
+			if !d.Incomplete && !d.NoEnd { // the old tapes are still the ones that count
 				counting[f] = true
 			}
 		}
@@ -141,7 +149,7 @@ func (s *shelf) lacksNothing(all []said) {
 	for _, d := range all {
 		r, err := s.Recovery(s.Context(), d.ID)
 		s.must(err)
-		if is := r.Tape.Condition; is != library.OK && r.Nowhere.Files > 0 && !d.Incomplete {
+		if is := r.Tape.Condition; is != library.OK && r.Nowhere.Files > 0 && !d.Incomplete && !(d.NoEnd && is == library.Damaged) {
 			s.Errorf("%s is %s and has the only copy of %d files", d.ID, is, r.Nowhere.Files)
 		}
 	}
@@ -247,6 +255,21 @@ func TestTheOrderOfRecoveredTapes(t *testing.T) {
 			"T001 copy 1, T004 standby; 1 closed T001 written, planned; 2 closed T004 queued, planned"},
 		{"no list of a tape that was made again", []said{first1.unlisted(), copy1.unlisted(), says("T006", "1-1/1", 9), says("T106", "1-1/2", 10)},
 			"T001 copy 1 of T006, T101 copy 2 of T006, T006 copy 1, T106 copy 2; 1 closed T006 written, T106 written, 2 older"},
+		// What has no end of data never counts. Nothing gives way to it, and it gives way to what has all of it.
+		{"an old tape without an end of data", []said{first1.endless(), first2, moved, itsCopy},
+			"T001 replaced, T002 replaced, T003 copy 1, T103 copy 2; T001 PS5 Vol. 1 · replaced by T003; T002 PS5 Vol. 2 · replaced by T003; 1 replaced planned, planned; 2 closed T003 written, T103 written"},
+		{"an old tape without an end of data, with the only copy of a file", []said{says("T001", "1-1/1", 1, later).endless(), copy1, says("T006", "1-1/1", 9)},
+			"T001 damaged of T006, T101 copy 2, T006 copy 1; 1 closed T006 written, T101 written"},
+		{"the new tape without an end of data", []said{first1, first2, moved.endless()},
+			"T001 copy 1, T002 copy 1, T003 damaged; 1 closed T001 written, planned; 2 closed T002 written, planned"},
+		{"the new tape without an end of data, and its copy", []said{first1, first2, moved.endless(), itsCopy},
+			"T001 replaced, T002 replaced, T003 damaged, T103 copy 2; T001 PS5 Vol. 1 · replaced by T103; T002 PS5 Vol. 2 · replaced by T103; 1 replaced planned, planned; 2 closed T003 lost, T103 written"},
+		{"a tape on standby without an end of data", []said{first1, again.moving().endless()},
+			"T001 copy 1, T004 damaged; 1 closed T001 written, planned; 2 closed T004 lost, planned"},
+		{"all tapes of a volume without an end of data", []said{first1.endless(), copy1.endless()},
+			"T001 damaged, T101 damaged; 1 closed T001 lost, T101 lost"},
+		{"an open tape without an end of data", []said{first1.open().endless()},
+			"T001 damaged; 1 closed T001 lost, planned"},
 		{"all of them", []said{first1, first2, copy1, copy2, moved, itsCopy, again},
 			"T001 replaced, T002 replaced, T101 copy 2 of T004, T102 copy 2 of T004, T003 replaced, T103 copy 2, T004 copy 1; T001 PS5 Vol. 1 · replaced by T003; T002 PS5 Vol. 2 · replaced by T003; T003 PS5 Vol. 1–2 · replaced by T004; 1 replaced planned, planned; 2 closed T004 written, T103 written, 2 older"},
 	} {

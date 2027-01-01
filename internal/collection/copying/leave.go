@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
@@ -21,6 +22,9 @@ func (k *Kind) uncopyable(ctx context.Context, original string, c *checkpoint, d
 	known, err := k.Library.Tape(ctx, original)
 	if err != nil {
 		return "", err
+	}
+	if known.NoEndAt != nil && known.Condition == library.Damaged {
+		return known.ID + " has no end of data", nil
 	}
 	return relay.Unreadable(known, drive), nil
 }

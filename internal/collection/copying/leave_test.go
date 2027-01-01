@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
@@ -84,7 +86,15 @@ func TestLosesTheOriginal(t *testing.T) {
 		then func(*rig)
 		says string
 	}{
-		"marked as damaged":           {func(r *rig) { r.damage("T001") }, "T001 is marked as damaged, so it cannot be copied."},
+		"marked as damaged": {func(r *rig) { r.damage("T001") }, "T001 is marked as damaged, so it cannot be copied."},
+		"without an end of data": {func(r *rig) {
+			r.must(r.library.Change(r.t.Context(), func(tx *library.Tx) error { return tx.NoEnd("T001") }))
+			r.wantRefused(Request{Tape: "T001", Copy: 3}, fault.Conflict, "T001 has no end of data, so it does not count and cannot be copied. Rebuild it instead.")
+		}, "T001 has no end of data, so it cannot be copied."},
+		"without an end of data, which the job finds": {func(r *rig) {
+			jobtest.LoseEnd(r.t, r.shelf, r.originals[0])
+			r.insert(r.originals[0])
+		}, "T001 has no end of data, so it does not count"},
 		"a drive that cannot read it": {func(r *rig) { r.another(8) }, "T001 is an LTO-5 tape, which the LTO-8 drive cannot read, so it cannot be copied."},
 	} {
 		t.Run(name, func(t *testing.T) {

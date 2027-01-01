@@ -446,6 +446,9 @@ func (t *Tx) CheckFailed(id string) error {
 		return err
 	}
 	if err := t.countUnreadable(row); err != nil || Condition(row.Condition) != OK {
+		if row.NoEndAt != nil { // it never counts again, so nobody has to decide anything about it
+			err = errors.Join(err, t.endProblem(id))
+		}
 		return err
 	}
 	return errors.Join(t.Fill(id), t.suspect(row))

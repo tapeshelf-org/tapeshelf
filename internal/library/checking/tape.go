@@ -86,6 +86,9 @@ func (w *work) open(ctx context.Context, t library.Tape) (v tape.Volume, dead bo
 	if !w.drive.Info().Generation.Reads(t.Generation) { // nobody has to insert it
 		return nil, false, out, stopError{fmt.Sprintf("%s is an %s tape, which this drive cannot read. Nothing on the tape has changed.", t.ID, t.Generation.Printed())}
 	}
+	if err := w.withoutEnd(t); err != nil {
+		return nil, false, out, err
+	}
 	in, err := tape.Inside(ctx, w.drive)
 	switch {
 	case err != nil:
@@ -101,7 +104,19 @@ func (w *work) open(ctx context.Context, t library.Tape) (v tape.Volume, dead bo
 	if in.Volume.UUID != "" { // otherwise LTFS says which tape it is
 		drives.Uses(w.drive)
 	}
-	v, err = w.drive.Mount(ctx, tape.ReadOnly)
+	v, learned, err := w.Library.MountToRead(ctx, w.drive, *in, w.c.NoEnd)
+	if learned {
+		if t, err = w.Library.Tape(ctx, t.ID); err == nil {
+			err = Check(t, nil)
+		}
+		if err != nil {
+			return nil, false, out, err
+		}
+		return w.open(ctx, t)
+	}
+	if failed, ok := errors.AsType[library.NotRecorded](err); ok {
+		return nil, false, out, storeError{failed}
+	}
 	switch {
 	case err == nil && v.Info().UUID != w.c.UUID:
 		// The drive could not say which volume it was.
@@ -133,6 +148,26 @@ func (w *work) open(ctx context.Context, t library.Tape) (v tape.Volume, dead bo
 	// The tape may be fine, so this says nothing about it.
 	w.Log.WarnContext(ctx, "cannot mount a tape to read it", "job", w.run.ID, "tape", t.ID, "err", err)
 	return nil, false, out, stopError{"LTFS could not mount " + t.ID + ", and the log of tapeshelf says why. Nothing on the tape has changed. Resume the job to try again."}
+}
+
+// withoutEnd prepares the job for a tape without an end of data, and says so once.
+func (w *work) withoutEnd(t library.Tape) error {
+	if t.NoEndAt == nil {
+		return nil
+	}
+	if e, ok := w.taker.(Ender); ok {
+		if err := e.NoEnd(t); err != nil {
+			return err
+		}
+	}
+	if w.c.NoEnd {
+		return nil
+	}
+	w.c.NoEnd, w.c.Locked = true, false
+	if err := w.save(); err != nil {
+		return err
+	}
+	return w.log("%s has no end of data, so it is read without LTFS, as it was at its last proper unmount. Nothing is written to it.", t.ID)
 }
 
 func (w *work) locked() string {

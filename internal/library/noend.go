@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -250,3 +251,36 @@ func (t *Tx) storeNoEnd(id string, f problem.NoEndFacts, write bool) (changed bo
 	}
 	return true, problem.Update(t.ctx, t.q, p.ID, next)
 }
+
+// MountToRead mounts the tape in a drive for a job that only reads it. in is what the drive says about the tape,
+// and noEnd whether the library knows that it has no end of data. Then nobody is asked for its write-protect tab,
+// also if the drive cannot say that the end is missing.
+//
+// If the library learns it only here, it records that and mounts nothing: learned is true, and the tape does not
+// count any more, so the job decides again what it reads. An error of the library is a NotRecorded.
+func (l *Library) MountToRead(ctx context.Context, drive tape.Drive, in tape.Tape, noEnd bool) (v tape.Volume, learned bool, err error) {
+	if in.End != tape.EndMissing {
+		mode := tape.ReadOnly
+		if noEnd {
+			mode = tape.ReadNoEnd
+		}
+		if v, err = drive.Mount(ctx, mode); !errors.Is(err, tape.ErrNoEnd) {
+			return v, false, err
+		}
+		in.End = tape.EndMissing // LTFS has found that out
+	}
+	id, err := l.FoundNoEnd(ctx, in)
+	switch {
+	case err != nil:
+		return nil, false, NotRecorded{err}
+	case id != "":
+		return nil, true, nil
+	}
+	v, err = drive.Mount(ctx, tape.ReadNoEnd)
+	return v, false, err
+}
+
+// NotRecorded is an error of MountToRead that says nothing about the tape or the drive.
+type NotRecorded struct{ error }
+
+func (e NotRecorded) Unwrap() error { return e.error }

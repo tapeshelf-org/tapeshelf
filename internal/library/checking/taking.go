@@ -32,6 +32,12 @@ type Taker interface {
 	Volume() pack.Volume
 }
 
+// Ender is a Taker that may do without a tape that has no end of data. NoEnd is called before anything is read
+// from such a tape, also if that turns out only when it is in the drive. Its error ends Take.
+type Ender interface {
+	NoEnd(t library.Tape) error
+}
+
 // Beside is a Taker for TakeBeside.
 type Beside interface {
 	Taker

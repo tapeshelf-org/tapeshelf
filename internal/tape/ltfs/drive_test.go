@@ -1590,3 +1590,43 @@ func TestEject(t *testing.T) {
 		t.Error("a drive that does not eject the tape")
 	}
 }
+
+// Whoever knows that the end is missing gets the files of a tape that was not unmounted properly, whatever the
+// drive says about it. LTFS, which would want a repair, is not asked.
+func TestReadNoEnd(t *testing.T) {
+	for _, silent := range []bool{false, true} {
+		r := newRig(t)
+		if silent {
+			r.scsi.unknown = 0x17
+		}
+		r.must(r.Format(t.Context(), options))
+		r.tape.set(r.tape.write) // after the last index
+		r.scsi.insert(r.tape)
+		r.ltfs.called()
+		_, err := r.Mount(t.Context(), tape.ReadOnly)
+		r.want("Mount without knowing it", err, tape.ErrNeedsRepair)
+		if got := r.loadedTape().End; got == tape.EndMissing {
+			t.Error("the end is missing before anybody has said so")
+		}
+		for range 2 {
+			v, err := r.Mount(t.Context(), tape.ReadNoEnd)
+			r.must(err)
+			r.wantPaths(v)
+			r.want("SetLabel", v.SetLabel("new"), tape.ErrReadOnly)
+			r.must(v.Unmount())
+		}
+		if got := r.loadedTape().End; got != tape.EndMissing {
+			t.Errorf("the end is %s afterwards, want it missing", got)
+		}
+		_, err = r.Mount(t.Context(), tape.ReadWrite)
+		r.want("Mount for writing", err, tape.ErrNoEnd)
+		r.want("Format", r.Format(t.Context(), options), tape.ErrNoEnd)
+		r.wantCalls()
+	}
+	r := newRig(t)
+	_, err := r.Mount(t.Context(), tape.ReadNoEnd)
+	r.want("Mount of a blank tape", err, tape.ErrNoVolume)
+	if got := r.loadedTape().End; got == tape.EndMissing {
+		t.Error("the end of a blank tape is missing")
+	}
+}

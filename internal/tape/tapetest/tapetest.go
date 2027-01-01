@@ -1137,6 +1137,23 @@ func testNoEnd(t *testing.T, b Bench) {
 		unmount(t, v)
 	}
 
+	// Somebody who knows it needs no other mount first, also if the drive cannot say it.
+	if err := errors.Join(d.Eject(), d.Load(t.Context())); err != nil {
+		t.Fatal(err)
+	}
+	v = mount(t, d, tape.ReadNoEnd)
+	check(t, v, unmounted)
+	if _, err := v.Create(t.Context(), "new", time.Time{}); !errors.Is(err, tape.ErrReadOnly) {
+		t.Errorf("Create: %v, want ErrReadOnly", err)
+	}
+	unmount(t, v)
+	if got := loadedTape(t, d); got.End != tape.EndMissing {
+		t.Errorf("tape = %+v after ReadNoEnd, want its end missing", got)
+	}
+	if _, err := d.Mount(t.Context(), tape.ReadWrite); !errors.Is(err, tape.ErrNoEnd) {
+		t.Errorf("Mount for writing after ReadNoEnd: %v, want ErrNoEnd", err)
+	}
+
 	if err := d.Erase(t.Context(), "not-"+before.Cartridge); !errors.Is(err, tape.ErrWrongTape) {
 		t.Errorf("Erase another cartridge: %v, want ErrWrongTape", err)
 	}

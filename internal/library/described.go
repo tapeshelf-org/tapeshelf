@@ -36,6 +36,9 @@ type Described struct {
 	FormattedAt, WrittenAt time.Time
 	Usage                  tape.Usage // zero if nobody knows
 	OwnBytes               int64      // of the description itself; see Tape.OwnBytes
+	// NoEnd means that the tape has no end of data. It is Damaged from the beginning then, and nothing on it
+	// ever counts, so no other tape gives way to it.
+	NoEnd bool
 }
 
 // Describe returns the tape with this description, and adds it if the registry does not have
@@ -47,7 +50,12 @@ func (t *Tx) Describe(d Described) (Tape, error) {
 		if number(row) != d.ID || t.slug(v.CollectionID) != d.Collection || v.Number != int64(d.Volume) {
 			return Tape{}, ErrNotOurs
 		}
-		if row.FullAt != nil && inUse(row) {
+		if d.NoEnd {
+			if err := t.describedNoEnd(row); err != nil {
+				return Tape{}, err
+			}
+		}
+		if row.FullAt != nil && (inUse(row) || damagedNoEnd(row)) {
 			row.FullAt = nil
 			if err := t.save(row); err != nil {
 				return Tape{}, err
@@ -116,7 +124,50 @@ func (t *Tx) Describe(d Described) (Tape, error) {
 		return Tape{}, err
 	}
 	t.changed(row)
+	if d.NoEnd {
+		if err := t.describedNoEnd(row); err != nil {
+			return Tape{}, err
+		}
+	}
 	return t.view(row), nil
+}
+
+// RecoveredNoEnd records that a tape has no end of data, of which a recovery has read the description but does
+// not add it, because the catalog knows the tape already. It does nothing for a volume that no tape has.
+func (t *Tx) RecoveredNoEnd(uuid string) error {
+	if row := t.byUUID(uuid); row != nil {
+		return t.describedNoEnd(row)
+	}
+	return nil
+}
+
+// describedNoEnd is noEnd for a tape of which a recovery has read what it says about itself. One that is in use
+// is always Damaged then, and never Retired: what the catalog knows comes from before the tape was written the
+// last time, or is not complete yet, so it cannot say that nothing on the tape has ever counted.
+func (t *Tx) describedNoEnd(row *gen.Tape) error {
+	if inUse(row) {
+		row.Replaces = nil
+		if err := t.move(damage, row); err != nil {
+			return err
+		}
+		if row.MovedBy != nil { // only now, because another tape can have its place
+			row.MovedBy = nil
+			if err := t.q.SetTapeInPlace(t.ctx, gen.SetTapeInPlaceParams{ID: row.ID}); err != nil {
+				return err
+			}
+		}
+	}
+	if row.NoEndAt != nil {
+		return nil
+	}
+	row.NoEndAt = new(t.now.Unix())
+	row.Version++
+	return errors.Join(t.q.SetTapeNoEnd(t.ctx, gen.SetTapeNoEndParams{NoEndAt: row.NoEndAt, ID: row.ID}), t.save(row))
+}
+
+// damagedNoEnd says whether a recovery adds files to a tape although it does not count.
+func damagedNoEnd(row *gen.Tape) bool {
+	return Condition(row.Condition) == Damaged && row.NoEndAt != nil
 }
 
 // chainAfter returns the chain of snapshots with which a tape goes on, by what the tape says about those before
@@ -166,7 +217,12 @@ func (t *Tx) CloseDescribed(d Described) error {
 	if row == nil {
 		return fault.New(fault.NotFound, "There is no tape with the volume %s.", d.UUID)
 	}
-	if !inUse(row) { // it was lost or replaced later
+	if d.NoEnd {
+		if err := t.describedNoEnd(row); err != nil {
+			return err
+		}
+	}
+	if !inUse(row) && !damagedNoEnd(row) { // it was lost or replaced later
 		if d.Full {
 			return t.FillUnlisted(d.ID)
 		}
@@ -189,6 +245,9 @@ func (t *Tx) CloseDescribed(d Described) error {
 	if t.isChain(t.volume(row.VolumeID)) { // it has snapshots of its own, and no tape has several volumes
 		if err := t.closeEarlier(row); err != nil {
 			return err
+		}
+		if damagedNoEnd(row) {
+			return nil // it takes nobody's place
 		}
 		return t.Complete(number(row))
 	}

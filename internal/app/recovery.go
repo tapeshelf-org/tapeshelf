@@ -96,16 +96,19 @@ func (p RecoveryPlan) ReadTime() (sum time.Duration) {
 // old tape, tapeSpeed how fast a tape of a generation is read, and nas how fast the NAS gives files,
 // in bytes per second.
 //
-// The old tape is read as a whole, because reading it is a check, unless it is lost or destroyed. The
+// The old tape is read as a whole, because reading it is a check, unless it is lost or destroyed. One without an
+// end of data is read at the end, and only for files that nothing else has. The
 // NAS and the other tapes are read for what the old tape does not have. Where nobody knows that yet,
 // because no check has read the tape, they count for every file that they have, as the page does.
 func (p *RecoveryPlan) TimeReads(oldReads bool, tapeSpeed func(tape.Generation) int64, nas int64) {
 	p.Read = nil
 	onNAS, others := p.OnNAS, p.Others
-	if p.Damage != nil {
+	noEnd := p.Tape.NoEndAt != nil
+	if p.Damage != nil && !noEnd {
 		onNAS, others = p.Damage.OnNAS, p.Damage.Others
 	}
-	if c := p.Tape.Condition; oldReads && (c == library.OK || c == library.Damaged) {
+	old := oldReads && (p.Tape.Condition == library.OK || p.Tape.Condition == library.Damaged)
+	if old && !noEnd {
 		used := p.Tape.Usage.Used()
 		p.Read = append(p.Read, RebuildRead{Tape: p.Tape.ID, Bytes: used, Takes: atSpeed(used, tapeSpeed(p.Tape.Generation))})
 	}
@@ -117,6 +120,19 @@ func (p *RecoveryPlan) TimeReads(oldReads bool, tapeSpeed func(tape.Generation) 
 			p.Read = append(p.Read, RebuildRead{Tape: o.Tape.ID, Bytes: o.Bytes, Takes: atSpeed(o.Bytes, tapeSpeed(o.Tape.Generation)), Away: o.Away})
 		}
 	}
+	if only := p.OnlyOld(); old && noEnd && only.Files > 0 {
+		p.Read = append(p.Read, RebuildRead{Tape: p.Tape.ID, Bytes: only.Bytes, Takes: atSpeed(only.Bytes, tapeSpeed(p.Tape.Generation))})
+	}
+}
+
+// OnlyOld is what only the old tape can still give: files that nothing else has, without those that a check
+// could not read there.
+func (p *RecoveryPlan) OnlyOld() catalog.Amount {
+	only := p.Nowhere
+	if p.Damage != nil {
+		only.Files, only.Bytes = max(0, only.Files-p.Damage.Nowhere.Files), max(0, only.Bytes-p.Damage.Nowhere.Bytes)
+	}
+	return only
 }
 
 // SnapshotAgain says when a collection gets its next snapshot.

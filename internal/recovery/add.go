@@ -26,7 +26,8 @@ const linesAtOnce = 1000
 // has changed, if the tape does not fit to the catalog.
 //
 // It returns whether the catalog has everything on the tape afterwards: Read, Damaged or Skipped. The
-// last one is for a tape that does not count, such as a lost one, because the catalog takes no files for it.
+// last one is for a tape that does not count, such as a lost one, because the catalog takes no files for it, except
+// for one without an end of data.
 // What contradicts the catalog in the list is left out, and the list counts as damaged then.
 func (r *Recovery) add(ctx context.Context, st *store.Store, tapes *library.Library, c *collected) (Has, error) {
 	folder, err := ontape.Kept(ctx, c.dir)
@@ -43,13 +44,17 @@ func (r *Recovery) add(ctx context.Context, st *store.Store, tapes *library.Libr
 		if err != nil {
 			return err
 		}
-		t, err = tx.Describe(described(c))
-		return err
+		if t, err = tx.Describe(described(c)); err != nil || t.InUse() || !takesFiles(t) {
+			return err
+		}
+		// The catalog takes files of a tape that does not count only if it says that it lacks some. If this is
+		// interrupted, that is true.
+		return q.SetRecoveryTape(ctx, gen.SetRecoveryTapeParams{VolumeUuid: t.UUID, State: string(Skipped), Since: c.Info.WrittenAt.Unix()})
 	})
 	if err != nil {
 		return "", err
 	}
-	if t.InUse() {
+	if takesFiles(t) {
 		files := catalog.New(st)
 		refused := false
 		err = folder.Described(ctx, linesAtOnce, func(lines []catalog.Described, ends []int) error {
@@ -100,6 +105,12 @@ func (r *Recovery) add(ctx context.Context, st *store.Store, tapes *library.Libr
 	return has, nil
 }
 
+// takesFiles says whether the catalog takes the files of a tape. One without an end of data does not count, but
+// its files can come back from it.
+func takesFiles(t library.Tape) bool {
+	return t.InUse() || t.Condition == library.Damaged && t.NoEndAt != nil
+}
+
 // lacks decides whether the catalog has everything on a tape whose files were just added, and records it.
 func lacks(ctx context.Context, q *gen.Queries, t library.Tape, c *collected) (Has, error) {
 	is := gen.SetRecoveryTapeParams{VolumeUuid: t.UUID, State: string(Damaged), Since: c.Info.WrittenAt.Unix()}
@@ -112,7 +123,7 @@ func lacks(ctx context.Context, q *gen.Queries, t library.Tape, c *collected) (H
 		if t.WrittenAt != nil {
 			since = *t.WrittenAt
 		}
-		if t.InUse() {
+		if takesFiles(t) {
 			if unknown, err := c.unknownTo(ctx, q, t); err != nil {
 				return "", err
 			} else if unknown {
@@ -120,7 +131,7 @@ func lacks(ctx context.Context, q *gen.Queries, t library.Tape, c *collected) (H
 			}
 		}
 		known := !slices.ContainsFunc(rows, func(row gen.RecoveryTape) bool { return row.VolumeUuid == t.UUID }) && c.Info.WrittenAt.Unix() <= since.Unix()
-		if t.InUse() || known {
+		if takesFiles(t) || known {
 			return Read, q.DeleteRecoveryTape(ctx, t.UUID)
 		}
 		is.State, is.Since = string(Skipped), since.Unix()

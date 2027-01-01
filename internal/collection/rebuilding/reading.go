@@ -45,6 +45,17 @@ type taker struct {
 // Save implements checking.Taker.
 func (t taker) Save(also func(context.Context, *gen.Queries) error) error { return t.w.saveRead(also) }
 
+// errNoEnd ends the check of the old tape when it turns out to have no end of data.
+var errNoEnd = errors.New("the old tape has no end of data")
+
+// NoEnd implements checking.Ender. A move needs everything of its old tapes.
+func (t taker) NoEnd(library.Tape) error {
+	if t.w.c.Move != nil {
+		return nil
+	}
+	return errNoEnd
+}
+
 // saveRead stores the checkpoint after something was read.
 func (w *work) saveRead(also func(context.Context, *gen.Queries) error) error {
 	if w.Files != nil {
@@ -123,7 +134,7 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 			}
 		}
 		step := map[phase]func(context.Context, library.Tape) (job.Outcome, bool, error){
-			readOld: w.old, readRest: w.rest, readNAS: w.nas, readTapes: w.tapes, fillPacks: w.fill,
+			readOld: w.old, readRest: w.rest, readNAS: w.nas, readTapes: w.tapes, readLast: w.last, fillPacks: w.fill,
 		}[w.c.Phase]
 		if step == nil {
 			return w.staged(ctx, old)
@@ -137,6 +148,9 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 		}
 		w.c.Phase++
 		if err := w.storeRead(nil); err != nil {
+			return job.Outcome{}, err
+		}
+		if old, err = w.Library.Tape(ctx, w.r.Tape); err != nil { // it may have turned out to have no end
 			return job.Outcome{}, err
 		}
 	}
@@ -160,14 +174,19 @@ func (w *work) room(ctx context.Context, old library.Tape) (job.Outcome, bool, e
 	return w.Room("what belongs on " + w.r.Tape)
 }
 
+// late says whether the old tape is the last source. One without an end of data never counts again, so a check
+// of it would not spare the new tape.
+func (w *work) late(old library.Tape) bool { return old.NoEndAt != nil && w.c.Move == nil }
+
 // old reads the old tape as a check does, and lists what it has not given.
 func (w *work) old(ctx context.Context, old library.Tape) (job.Outcome, bool, error) {
 	if w.r.Adds {
 		return job.Outcome{}, true, nil
 	}
-	if w.k.reads(old, w.source().Info()) {
+	late := w.late(old)
+	if !late && w.k.reads(old, w.source().Info()) {
 		out, done, err := w.Checking.Take(ctx, w.Run, old.ID, &w.c.Read, taker{w.Files, w})
-		if !done || err != nil {
+		if late = errors.Is(err, errNoEnd); !late && (!done || err != nil) {
 			return out, false, err
 		}
 		now, err := w.Library.Tape(ctx, old.ID)
@@ -178,8 +197,15 @@ func (w *work) old(ctx context.Context, old library.Tape) (job.Outcome, bool, er
 			w.c.Fine = true
 			return job.Outcome{}, true, w.Save(nil)
 		}
+	} else if late {
+		// Said below.
 	} else if err := w.Tell("%s, so nothing is read from it.", relay.Unreadable(old, w.source().Info())); err != nil {
 		return job.Outcome{}, false, err
+	}
+	if late {
+		if err := w.Tell("%s has no end of data, so it never counts again. The files come from the NAS and from other tapes. Only what none of them has is read from it at the end.", old.ID); err != nil {
+			return job.Outcome{}, false, err
+		}
 	}
 	if w.c.Move != nil {
 		err := w.missed(ctx, old)
@@ -225,7 +251,7 @@ func (w *work) needless() (job.Outcome, error) {
 // rest tries once more what is missing and has a chance on the old tape: the good files in a pack
 // that a bad one spoils, and what nobody has ever read back.
 func (w *work) rest(ctx context.Context, old library.Tape) (job.Outcome, bool, error) {
-	if w.r.Adds || w.c.Read.Tape == "" {
+	if w.r.Adds || w.c.Read.Tape == "" || w.late(old) {
 		return job.Outcome{}, true, nil
 	}
 	on, err := w.missingOn(ctx, old)
@@ -239,6 +265,28 @@ func (w *work) rest(ctx context.Context, old library.Tape) (job.Outcome, bool, e
 	}
 	if w.c.Move != nil && w.k.reads(old, w.source().Info()) {
 		if out, done, err := w.history(ctx, old); !done || err != nil {
+			return out, false, err
+		}
+	}
+	return job.Outcome{}, true, relay.EjectFrom(w.source(), old.UUID)
+}
+
+// last reads from an old tape without an end of data what nothing else has.
+func (w *work) last(ctx context.Context, old library.Tape) (job.Outcome, bool, error) {
+	if w.r.Adds || !w.late(old) {
+		return job.Outcome{}, true, nil
+	}
+	on, err := w.missingOn(ctx, old)
+	if err != nil {
+		return job.Outcome{}, false, err
+	}
+	if on[old.Row] > 0 && w.k.reads(old, w.source().Info()) {
+		if w.c.Ask.Tape != old.ID {
+			if err := w.Tell("Only %s has files that are still missing, so it is read now.", old.ID); err != nil {
+				return job.Outcome{}, false, err
+			}
+		}
+		if out, done, err := w.from(ctx, old, old); !done || err != nil {
 			return out, false, err
 		}
 	}

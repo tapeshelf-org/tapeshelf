@@ -18,6 +18,7 @@ import (
 )
 
 // A drive checks the tapes that count, that it has not written, and whose generation it can read.
+// One without an end of data would say nothing about the drive.
 // docs/product.md, "Two drives at work", "Can it read the old tapes?", has the rule.
 func TestWhichTapesADriveChecks(t *testing.T) {
 	t.Parallel()
@@ -70,9 +71,9 @@ func TestWhichTapesADriveChecks(t *testing.T) {
 	left = append(left, damaged)
 	own := write(6, "NEW")
 	newer := write(8, "LTO8")
-	lost, retired, checked := write(5, "OLD"), write(5, "OLD"), write(5, "OLD")
+	lost, retired, checked, noEnd := write(5, "OLD"), write(5, "OLD"), write(5, "OLD"), write(5, "OLD")
 	must(t, lib.Change(t.Context(), func(tx *library.Tx) error {
-		return errors.Join(tx.Damage(damaged), tx.Lose(lost), tx.Retire(retired))
+		return errors.Join(tx.Damage(damaged), tx.Lose(lost), tx.Retire(retired), tx.NoEnd(noEnd))
 	}))
 	must(t, st.WriteTx(t.Context(), func(q *gen.Queries) error {
 		return q.SetDriveCheck(t.Context(), gen.SetDriveCheckParams{Drive: "NEW", VolumeUuid: "uuid " + checked, CheckedAt: time.Now().Unix(), Files: 20, Readable: 1})
@@ -91,7 +92,7 @@ func TestWhichTapesADriveChecks(t *testing.T) {
 		numbers = append(numbers, one.ID)
 	}
 	if strings.Join(numbers, " ") != strings.Join(left, " ") {
-		t.Errorf("the tapes left to check are %v, want %v; written by the drive %s, of LTO-8 %s, lost %s, retired %s", numbers, left, own, newer, lost, retired)
+		t.Errorf("the tapes left to check are %v, want %v; written by the drive %s, of LTO-8 %s, lost %s, retired %s, without an end of data %s", numbers, left, own, newer, lost, retired, noEnd)
 	}
 	if len(results) != 1 || results[0].Tape.ID != checked {
 		t.Errorf("the results are %+v, want one for %s", results, checked)

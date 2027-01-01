@@ -159,9 +159,13 @@ func (a *App) previewSources(ctx context.Context) (s previewSources, err error) 
 			}
 		}
 	}
-	s.tapes = slices.DeleteFunc(s.tapes, func(t library.Tape) bool { return t.Condition != library.OK || t.UUID == "" || t.WrittenAt == nil })
+	s.tapes = slices.DeleteFunc(s.tapes, func(t library.Tape) bool {
+		return t.Condition != library.OK && (t.Condition != library.Damaged || t.NoEndAt == nil) || t.UUID == "" || t.WrittenAt == nil
+	})
 	nearer, rank := collection.Nearer(home), func(t library.Tape) int {
 		switch {
+		case t.NoEndAt != nil:
+			return 3 // it does not count, but its previews can be loaded
 		case t.Suspect:
 			return 2
 		case inside[t.UUID]:
