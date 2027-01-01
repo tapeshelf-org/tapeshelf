@@ -93,6 +93,10 @@ type model struct {
 	files map[string]int // the size of each, which makes its content
 	// marks have the files in front of each mark. Those that a later call has touched are taken out.
 	marks []map[string]int
+	// late has the files in front of a mark that the spool has set just before the process ended, so that the
+	// process has not learned it, and lateAt is its number. Nobody counts on that mark, but it can be safe.
+	late   map[string]int
+	lateAt tape.Mark
 	// loose are marks from which on Begin brings nothing back, unless they are safe: those after a
 	// change, and after a file that passed through.
 	loose []tape.Mark
@@ -108,7 +112,7 @@ func newModel() *model {
 
 func (m *model) touch(names ...string) {
 	m.loose = append(m.loose, tape.Mark(len(m.marks)))
-	for _, marked := range m.marks {
+	for _, marked := range append(slices.Clip(m.marks), m.late) {
 		for _, name := range names {
 			delete(marked, name)
 		}
@@ -132,7 +136,11 @@ func scenario(ctx context.Context, v tape.Spooled, m *model, round int) error {
 	}
 	mark := func() error {
 		n, err := v.Mark()
-		if err == nil && !m.dead() {
+		switch {
+		case err != nil:
+		case m.dead():
+			m.late, m.lateAt = maps.Clone(m.files), n
+		default:
 			for len(m.marks) <= int(n) {
 				m.marks = append(m.marks, maps.Clone(m.files))
 			}
@@ -194,10 +202,16 @@ func (m *model) compare(r *rig, what string, v tape.Volume, safe tape.Mark) {
 			r.Errorf("%s: %s is on the tape with %d bytes that nobody has written", what, f.Path, f.Size)
 		}
 	}
-	if int(safe) >= len(m.marks) {
+	var marked map[string]int
+	switch {
+	case int(safe) < len(m.marks):
+		marked = m.marks[safe]
+	case m.late != nil && safe == m.lateAt:
+		marked = m.late
+	default:
 		r.Fatalf("%s: mark %d is safe, which nobody has set", what, safe)
 	}
-	for name, size := range m.marks[safe] {
+	for name, size := range marked {
 		if got, ok := there[name]; !ok || got != size {
 			r.Errorf("%s: %s is in front of mark %d, but on the tape are %v", what, name, safe, there)
 		}
