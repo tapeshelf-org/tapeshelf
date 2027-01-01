@@ -46,6 +46,9 @@ const mountDir = "mnt"
 // mkltfs itself looks only for LTFS volumes. Erase goes on only with the cartridge that
 // it was given. A tape that leaves a doubt is tape.ContentUnknown, and only Erase
 // changes one.
+//
+// Nothing but Erase changes a tape without an end of data, and no other operation starts a
+// program of LTFS for one. identify asks the drive for the end before the first of them can run.
 type Drive struct {
 	info       tape.DriveInfo
 	mountpoint string
@@ -74,6 +77,9 @@ type Drive struct {
 	// damaged is true after the drive has found the beginning of the tape unreadable. The tape
 	// does not count as blank then until it leaves the drive or is erased.
 	damaged bool
+	// endless is true after the log has said that the tape has no end of data, until the tape
+	// leaves the drive or has an end again.
+	endless bool
 
 	mu     sync.Mutex
 	user   string         // the operation that runs, or ""
@@ -385,7 +391,9 @@ func (d *Drive) ask(ctx context.Context, dev *scsi.Device) (st tape.Status, err 
 		// The tape may be another one, or the same after a reset, which begins everything
 		// again.
 		d.known, d.moving = nil, time.Time{}
-		d.damaged = d.damaged && !errors.Is(err, scsi.ErrMediumChanged)
+		if errors.Is(err, scsi.ErrMediumChanged) {
+			d.damaged, d.endless = false, false
+		}
 	}
 	// It goes on resetting, or somebody changes tapes all the time.
 	d.log.Warn("the drive does not come to rest", "news", err)
@@ -424,7 +432,9 @@ func (d *Drive) askOnce(ctx context.Context, dev *scsi.Device) (tape.Status, err
 	if state != tape.StateLoaded {
 		d.known = nil
 	}
-	d.damaged = d.damaged && state != tape.StateNoTape
+	if state == tape.StateNoTape {
+		d.damaged, d.endless = false, false
+	}
 	if calibrating, err := d.calibrates(dev, state); err != nil {
 		return tape.Status{}, err
 	} else if calibrating {
@@ -449,7 +459,12 @@ func (d *Drive) askOnce(ctx context.Context, dev *scsi.Device) (tape.Status, err
 			return d.status(tape.StateCleaning), nil
 		}
 		d.log.Info("a tape is in the drive", "cartridge", id.Cartridge, "generation", id.Generation, "variant", id.Variant, "content", id.Content,
-			"volume", id.Volume.Name, "barcode", id.Volume.Barcode, "write_protected", id.WriteProtected)
+			"volume", id.Volume.Name, "barcode", id.Volume.Barcode, "write_protected", id.WriteProtected, "end_of_data", id.End)
+		if id.End == tape.EndMissing && !d.endless {
+			d.log.Warn("the tape has no end of data, as after a power cut during a write; it is not repaired and nothing is written to it, because that can make its files unreadable; do not repair it with another program either",
+				"cartridge", id.Cartridge, "volume", id.Volume.Name, "barcode", id.Volume.Barcode)
+		}
+		d.endless = id.End == tape.EndMissing
 		d.known = &id
 	}
 	// While the drive ejects the cartridge, it is neither cleaning nor done.
@@ -817,6 +832,14 @@ func (d *Drive) loaded(ctx context.Context, fresh bool) (*identity, error) {
 	return nil, fmt.Errorf("the drive is %s: %w", st.State, tape.ErrBusy)
 }
 
+// changeable is writable for everything but Erase.
+func (d *Drive) changeable(id *identity) error {
+	if id.End == tape.EndMissing {
+		return tape.ErrNoEnd
+	}
+	return d.writable(id)
+}
+
 // writable returns why nothing can be written to the tape, or nil.
 func (d *Drive) writable(id *identity) error {
 	refusal := tape.Refusal(d.info, &id.Tape)
@@ -849,7 +872,7 @@ func (d *Drive) Format(ctx context.Context, opts tape.FormatOptions) error {
 		if err != nil {
 			return err
 		}
-		if err := d.writable(id); err != nil {
+		if err := d.changeable(id); err != nil {
 			return err
 		}
 		if id.Content != tape.ContentBlank {
@@ -874,6 +897,9 @@ func (d *Drive) Format(ctx context.Context, opts tape.FormatOptions) error {
 	}
 	if id.Volume.UUID != uuid {
 		return fmt.Errorf("the tape does not have the volume that was just made: %w", tape.ErrMedia)
+	}
+	if id.End == tape.EndMissing {
+		return fmt.Errorf("after the format: %w", tape.ErrNoEnd)
 	}
 	if err := d.label(ctx, cartridge, opts.Name, opts.Barcode); err != nil {
 		return err
@@ -956,6 +982,9 @@ func (d *Drive) WriteChip(ctx context.Context, cartridge, text string) error {
 	if cartridge == "" || id.Cartridge != cartridge {
 		return fmt.Errorf("the cartridge in the drive is %q, not %q: %w", id.Cartridge, cartridge, tape.ErrWrongTape)
 	}
+	if id.End == tape.EndMissing {
+		return tape.ErrNoEnd
+	}
 	d.refreshed = time.Time{} // so that the next look shows the new text
 	err = d.with(ctx, true, func(dev *scsi.Device) error {
 		return repeatUnlessLost(func() error {
@@ -1031,19 +1060,15 @@ func (d *Drive) mount(ctx context.Context, mode tape.MountMode) (*mountedVolume,
 	opts := MountOptions{Dir: d.mountpoint, Sync: syncMode, ReadOnly: mode == tape.ReadOnly}
 	s, err := d.programs.mount(ctx, opts)
 	if errors.Is(err, tape.ErrNeedsRepair) && mode == tape.ReadWrite {
-		repair := RestoreIndex
-		if errors.Is(err, ErrNoEnd) {
-			repair = FindEnd
-		}
 		d.log.Warn("the volume was not unmounted properly; going back to its last index", "volume", id.Volume.Name, "reason", err)
-		if _, err := d.programs.Repair(ctx, repair); err != nil {
-			d.forgetAfter(err)
+		if _, err := d.programs.Repair(ctx, RestoreIndex); err != nil {
+			d.forgetAfter(id, err)
 			return nil, fmt.Errorf("repair the volume: %w", err)
 		}
 		s, err = d.programs.mount(ctx, opts)
 	}
 	if err != nil {
-		d.forgetAfter(err)
+		d.forgetAfter(id, err)
 		return nil, err
 	}
 	if s.Repaired() {
@@ -1061,9 +1086,15 @@ func (d *Drive) mount(ctx context.Context, mode tape.MountMode) (*mountedVolume,
 	return v, nil
 }
 
-// forgetAfter makes the next look read the tape again if LTFS was cut off: it may have written.
-func (d *Drive) forgetAfter(err error) {
-	if errors.Is(err, tape.ErrDriveGone) {
+// forgetAfter makes the next look read the tape again if LTFS was cut off, because it may have written,
+// and if it says something else about the tape than the drive.
+func (d *Drive) forgetAfter(id *identity, err error) {
+	switch {
+	case errors.Is(err, tape.ErrDriveGone):
+		d.known = nil
+	case errors.Is(err, tape.ErrNoEnd):
+		d.log.Error("LTFS and the drive disagree: LTFS finds no end of data on the tape, which is not repaired and not written",
+			"volume", id.Volume.Name, "end_of_data_says_the_drive", id.End, "err", err)
 		d.known = nil
 	}
 }
@@ -1072,6 +1103,9 @@ func (d *Drive) forgetAfter(err error) {
 func (d *Drive) mountable(id *identity, mode tape.MountMode) error {
 	if !d.info.Generation.Reads(id.Generation) {
 		return fmt.Errorf("a tape of %s in a drive of %s: %w", id.Generation, d.info.Generation, tape.ErrGeneration)
+	}
+	if mode == tape.ReadWrite && id.End == tape.EndMissing {
+		return tape.ErrNoEnd
 	}
 	switch id.Content {
 	case tape.ContentVolume:
@@ -1082,6 +1116,9 @@ func (d *Drive) mountable(id *identity, mode tape.MountMode) error {
 	}
 	if mode == tape.ReadWrite {
 		return d.writable(id)
+	}
+	if id.End == tape.EndMissing {
+		return fmt.Errorf("%w, and it cannot be read without LTFS yet", tape.ErrNoEnd)
 	}
 	if !id.clean && !id.WriteProtected {
 		// LTFS would write the missing index while it mounts, even read-only.

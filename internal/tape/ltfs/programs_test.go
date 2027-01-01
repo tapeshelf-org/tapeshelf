@@ -32,8 +32,9 @@ type cartridge struct {
 	serial  string
 	blocks  [2][]any // a []byte, a sense, or nil for a file mark
 	chip    [2]map[uint16][]byte
-	tab     bool   // the write-protect tab
-	changes uint32 // the volume change reference
+	tab     bool    // the write-protect tab
+	noEnd   [2]bool // the partitions without an end of data
+	changes uint32  // the volume change reference
 
 	capacity int // bytes; 0 means that the tape never ends
 	used     int
@@ -114,6 +115,12 @@ func (c *cartridge) protected() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.tab
+}
+
+func (c *cartridge) endless(partition int) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.noEnd[partition]
 }
 
 // write notes that the tape was written, as a drive does. It needs mu.
@@ -323,7 +330,7 @@ func (l *fakeLTFS) Wipe(ctx context.Context) error {
 	return l.mkltfs(ctx, "wipe", func(c *cartridge) error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		c.blocks, c.last, c.uuid = [2][]any{}, nil, ""
+		c.blocks, c.last, c.uuid, c.noEnd = [2][]any{}, nil, "", [2]bool{}
 		c.write()
 		return nil
 	})
@@ -364,6 +371,8 @@ func (l *fakeLTFS) mount(ctx context.Context, opts MountOptions) (session, error
 	switch {
 	case c.last == nil:
 		return fail(tape.ErrNoVolume)
+	case c.noEnd != [2]bool{}:
+		return fail(tape.ErrNoEnd)
 	case !c.clean():
 		return fail(tape.ErrNeedsRepair)
 	case c.tab && !opts.ReadOnly:

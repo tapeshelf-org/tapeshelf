@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"slices"
 	"strings"
@@ -20,6 +21,7 @@ import (
 
 // rig is a Drive with a tape, all of it in memory.
 type rig struct {
+	lines *logBuffer // the log
 	*Drive
 	t    *testing.T
 	scsi *emulator
@@ -31,12 +33,13 @@ func newRig(t *testing.T) *rig {
 	c := newCartridge("ABC1234567")
 	e := newEmulator(c)
 	l := &fakeLTFS{drive: e}
+	log := &logBuffer{}
 	d := assemble(DriveConfig{
 		Info:     tape.DriveInfo{Serial: "HU1", Vendor: "HP", Model: "Ultrium 5-SCSI", Device: "/dev/sg1", Generation: 5},
 		StateDir: "/nowhere",
-		Log:      slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelDebug})),
+		Log:      slog.New(slog.NewTextHandler(io.MultiWriter(t.Output(), log), &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}, l, e.device)
-	return &rig{Drive: d, t: t, scsi: e, ltfs: l, tape: c}
+	return &rig{lines: log, Drive: d, t: t, scsi: e, ltfs: l, tape: c}
 }
 
 // cutPower switches the drive off and on again.
@@ -640,20 +643,6 @@ func TestDriveRepair(t *testing.T) {
 	r.want("ReadOnly with the tab", err, tape.ErrNeedsRepair) // from LTFS
 	r.wantCalls("mount")
 
-	r = dirty(t)
-	failed := false
-	r.ltfs.on(func(what string) error {
-		if what == "mount" && !failed {
-			failed = true
-			return ErrNoEnd
-		}
-		return nil
-	})
-	v, err = r.Mount(t.Context(), tape.ReadWrite)
-	r.must(err)
-	r.wantCalls("mount", "find-end", "mount")
-	r.must(v.Unmount())
-
 	// No second attempt.
 	r = dirty(t)
 	r.ltfs.on(func(what string) error {
@@ -665,6 +654,195 @@ func TestDriveRepair(t *testing.T) {
 	_, err = r.Mount(t.Context(), tape.ReadWrite)
 	r.want("Mount", err, tape.ErrNeedsRepair)
 	r.wantCalls("mount", "repair", "mount")
+}
+
+// without returns a rig with a volume that was unmounted properly and has lost its end of data on a partition.
+func without(t *testing.T, partition int) *rig {
+	r := newRig(t)
+	r.must(r.Format(t.Context(), options))
+	r.tape.set(func() { r.tape.noEnd[partition] = true })
+	r.scsi.insert(r.tape)
+	r.ltfs.called()
+	return r
+}
+
+const noEndInLog = "as after a power cut during a write"
+
+// Only an erasure may start a program of LTFS for a tape without an end of data.
+func TestNoEndOfData(t *testing.T) {
+	for partition, name := range []string{"index partition", "data partition"} {
+		for _, tab := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, write-protected %t", name, tab), func(t *testing.T) {
+				r := without(t, partition)
+				r.tape.tab = tab
+				r.ltfs.on(func(what string) error {
+					t.Errorf("LTFS was started for %q", what)
+					return nil
+				})
+				if got := r.loadedTape(); got.End != tape.EndMissing || got.Content != tape.ContentVolume || got.Volume.Name != options.Name {
+					t.Errorf("the tape is %+v", got)
+				}
+				for _, dirty := range []bool{false, true} {
+					if dirty { // as after a write
+						r.tape.set(r.tape.write)
+						r.scsi.insert(r.tape)
+					}
+					_, writing := r.Mount(t.Context(), tape.ReadWrite)
+					_, reading := r.Mount(t.Context(), tape.ReadOnly)
+					for what, err := range map[string]error{
+						"Mount for writing": writing,
+						"Mount for reading": reading,
+						"Format":            r.Format(t.Context(), options),
+						"WriteChip":         r.WriteChip(t.Context(), r.tape.serial, "wrong"),
+					} {
+						r.want(what, err, tape.ErrNoEnd)
+						if errors.Is(err, tape.ErrNeedsRepair) {
+							t.Errorf("%s asks for a repair: %v", what, err)
+						}
+					}
+					r.want("WriteChip of another cartridge", r.WriteChip(t.Context(), "other", "wrong"), tape.ErrWrongTape)
+				}
+				if got := r.loadedTape(); got.End != tape.EndMissing || got.Label != options.Name {
+					t.Errorf("the tape is %+v afterwards", got)
+				}
+				if n := r.lines.count(noEndInLog); n != 2 { // it was inserted twice
+					t.Errorf("the log says %d times that the end is missing, want once for each load", n)
+				}
+
+				r.tape.tab = false
+				r.ltfs.on(nil)
+				r.ltfs.called()
+				r.want("Erase another cartridge", r.Erase(t.Context(), "other"), tape.ErrWrongTape)
+				r.wantCalls()
+				r.must(r.Erase(t.Context(), r.tape.serial))
+				r.wantCalls("wipe")
+				if got := r.loadedTape(); got.End != tape.EndMarked || got.Content != tape.ContentBlank {
+					t.Errorf("the tape is %+v after Erase", got)
+				}
+				r.must(r.Format(t.Context(), options))
+			})
+		}
+	}
+}
+
+// LTFS can know better than the drive has told. It is not asked for a repair then either.
+func TestLTFSFindsNoEnd(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		silent bool // the drive does not have the log page
+		end    tape.End
+	}{
+		{"the drive has called it marked", false, tape.EndMarked},
+		{"the drive cannot tell", true, tape.EndUnknown},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t)
+			if tt.silent {
+				r.scsi.unknown = 0x17
+			}
+			r.must(r.Format(t.Context(), options))
+			r.ltfs.called()
+			r.ltfs.on(func(what string) error {
+				if what == "mount" {
+					return &Error{Program: "ltfs", Err: tape.ErrNoEnd}
+				}
+				return nil
+			})
+			for _, mode := range []tape.MountMode{tape.ReadWrite, tape.ReadOnly} {
+				_, err := r.Mount(t.Context(), mode)
+				r.want("Mount", err, tape.ErrNoEnd)
+				r.wantCalls("mount")
+				if got := r.loadedTape().End; got != tt.end {
+					t.Errorf("the end is %s, want %s", got, tt.end)
+				}
+			}
+			if r.lines.count("LTFS and the drive disagree") != 2 || r.lines.count(noEndInLog) != 0 {
+				t.Error("the log does not say that they disagree")
+			}
+
+			// As after a kill. The drive has not said that the end is missing, so this is a repair as ever.
+			r.ltfs.on(nil)
+			r.tape.set(r.tape.write)
+			v, err := r.Mount(t.Context(), tape.ReadWrite)
+			r.must(err)
+			r.wantCalls("mount", "repair", "mount")
+			r.must(v.Unmount())
+		})
+	}
+}
+
+// The drive is asked for the end once for each tape, after the labels were read, and never while LTFS
+// has the tape.
+func TestWhenTheEndIsAsked(t *testing.T) {
+	r := newRig(t)
+	r.must(r.Format(t.Context(), options))
+	asked, moved := 0, false
+	r.scsi.onCommand = func(cdb []byte) {
+		switch {
+		case cdb[0] == 0x92:
+			moved = true
+		case cdb[0] == 0x4D && cdb[2]&0x3F == 0x17:
+			if asked++; !moved {
+				t.Error("the drive was asked before the tape has moved")
+			}
+		}
+	}
+	r.scsi.insert(r.tape)
+	r.ltfs.on(func(what string) error {
+		if what == "mount" && asked != 1 {
+			t.Errorf("LTFS was started after %d questions for the end", asked)
+		}
+		return nil
+	})
+	v, err := r.Mount(t.Context(), tape.ReadWrite)
+	r.must(err)
+	r.status()
+	r.must(v.Unmount())
+	r.status()
+	if asked != 1 {
+		t.Errorf("the drive was asked %d times", asked)
+	}
+}
+
+// What the drive answers when it does not know how much is on a tape must not make a new tape unusable.
+func TestBlankTapeOfUnknownCapacity(t *testing.T) {
+	r := newRig(t)
+	r.tape.noEnd[0] = true
+	if got := r.loadedTape(); got.End != tape.EndUnknown || got.Content != tape.ContentBlank {
+		t.Errorf("the tape is %+v", got)
+	}
+	// If it still says so about the new volume, LTFS would not mount that.
+	r.want("Format", r.Format(t.Context(), options), tape.ErrNoEnd)
+	r.wantCalls("format")
+	r.must(r.Erase(t.Context(), r.tape.serial))
+	r.must(r.Format(t.Context(), options))
+
+	// A tape that leaves a doubt keeps the answer.
+	r = without(t, 1)
+	r.tape.blocks[0][2] = unreadable
+	if got := r.loadedTape(); got.End != tape.EndMissing || got.Content != tape.ContentUnknown {
+		t.Errorf("the tape is %+v", got)
+	}
+}
+
+// TestEndThatCannotBeAsked has errors of the command.
+func TestEndThatCannotBeAsked(t *testing.T) {
+	r := newRig(t)
+	r.must(r.Format(t.Context(), options))
+	r.scsi.refuse[0x4D] = unsupported
+	r.scsi.insert(r.tape)
+	if got := r.loadedTape().End; got != tape.EndUnknown {
+		t.Errorf("the end is %s", got)
+	}
+	delete(r.scsi.refuse, 0x4D)
+	r.scsi.insert(r.tape)
+	r.scsi.onCommand = func(cdb []byte) {
+		if cdb[0] == 0x4D && cdb[2]&0x3F == 0x17 {
+			r.scsi.set(func() { r.scsi.gone = true })
+		}
+	}
+	_, err := r.Status(t.Context())
+	r.want("Status of a drive that vanishes", err, tape.ErrDriveGone)
 }
 
 // TestUnmountedProperly compares the decision with the one of ltfs_mount.

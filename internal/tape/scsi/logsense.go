@@ -48,6 +48,7 @@ const (
 	pageDeviceStatus      = 0x11
 	pageTapeAlertResponse = 0x12
 	pageDeviceStatistics  = 0x14
+	pageVolumeStatistics  = 0x17
 	pageTapeAlert         = 0x2E
 
 	logLength = 16 << 10
@@ -209,6 +210,98 @@ func (d *Device) CorrectedReads() (Count, error) {
 		}
 	}
 	return Count{}, nil
+}
+
+// End is what a drive says about the end of the data on a partition, the mark that it writes
+// behind the last block.
+type End int
+
+const (
+	EndUnknown End = iota // the drive does not say it
+	EndMarked
+	EndMissing
+)
+
+func (e End) String() string {
+	switch e {
+	case EndUnknown:
+		return "unknown"
+	case EndMarked:
+		return "marked"
+	case EndMissing:
+		return "missing"
+	}
+	return fmt.Sprintf("End(%d)", int(e))
+}
+
+// EndOfData says for each partition of the tape whether its end of data is there, from log page 17h. It
+// writes nothing. That it does not move the tape either, and that the answer is right after a power cut
+// during a write, was measured only with an HP LTO-5 drive.
+//
+// Call it after a command that has moved the tape, as LTFS does, which has read the labels before. A tape
+// must be ready. Every end is EndUnknown if the drive does not have the page or the parameter.
+func (d *Device) EndOfData() ([]End, error) {
+	partitions, err := d.Partitions()
+	if err != nil {
+		return nil, err
+	}
+	pages, err := d.LogPages()
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Contains(pages, []byte{pageVolumeStatistics}) {
+		return make([]End, partitions), nil
+	}
+	params, err := d.logPage(pageVolumeStatistics)
+	if err != nil {
+		return nil, err
+	}
+	return parseEnds(params, partitions), nil
+}
+
+// parseEnds reads the parameter 0203h, the approximate used native capacity of each partition, from its
+// beginning to the end of the data ([IBM] table 274, [HP6] p. 83; [HP5] does not have the page). [IBM] says
+// only that FFFFFFFFh stands for an unknown capacity. That the end is missing then is what
+// sg_get_eod_status of [LTFS] makes of it.
+//
+// It differs from [LTFS] where that takes an end for good without a number for it: a partition that the
+// parameter does not name, and a page that the drive calls invalid.
+func parseEnds(params []LogParameter, partitions int) []End {
+	const (
+		pageValid    = 0x0000 // zero if the other values mean nothing ([IBM] 6.4.14)
+		usedCapacity = 0x0203
+		missing      = 0xFFFFFFFF
+	)
+	ends := make([]End, partitions)
+	valid := true
+	for _, p := range params {
+		if p.Code == pageValid {
+			n := p.Uint()
+			valid = !n.Known || n.N != 0
+		}
+	}
+	for _, p := range params {
+		if p.Code != usedCapacity {
+			continue
+		}
+		// Each descriptor has the number of bytes that follow, a reserved byte, the number of the
+		// partition (2), and the capacity (4) ([IBM] table 278).
+		for rest := p.Value; len(rest) > 0 && len(rest) > int(rest[0]); rest = rest[1+int(rest[0]):] {
+			if rest[0] != 7 {
+				continue
+			}
+			partition := int(binary.BigEndian.Uint16(rest[2:]))
+			switch used := binary.BigEndian.Uint32(rest[4:]); {
+			case partition >= partitions:
+				// Some drives may name a partition that the tape does not have.
+			case used == missing:
+				ends[partition] = EndMissing
+			case valid:
+				ends[partition] = EndMarked
+			}
+		}
+	}
+	return ends
 }
 
 // CleaningRequired reads from log page 0Ch whether the drive wants to be

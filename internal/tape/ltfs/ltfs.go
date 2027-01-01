@@ -19,6 +19,11 @@
 //
 // No method repeats a command with more force after a failure.
 //
+// A tape without an end of data, as after a power cut during a write, is never repaired:
+// writing to it has made data unreadable that could be read before. Drive asks the drive
+// for the end when it identifies a tape, and starts no program for a tape without one,
+// except mkltfs for Erase.
+//
 // # Interruptions
 //
 // When a context ends, the program gets SIGTERM and the method waits until the

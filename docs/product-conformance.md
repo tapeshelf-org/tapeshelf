@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of January 1, 2027: 1652 decisions; 1588 with a test, 39 with an issue, 25 not testable here.
+As of January 1, 2027: 1652 decisions; 1591 with a test, 36 with an issue, 25 not testable here.
 
 ## Who it is for
 
@@ -667,8 +667,8 @@ As of January 1, 2027: 1652 decisions; 1588 with a test, 39 with an issue, 25 no
 
 | Decision | Proved by |
 | --- | --- |
-| The drive is asked when a tape is loaded, before any program of LTFS starts. | tapeshelf-dti.4 |
-| For a tape without an end of data, tapeshelf starts no program of LTFS and writes nothing, also not to the chip; only erasing after ERASE is possible. | tapeshelf-dti.4 |
+| The drive is asked when a tape is loaded, before any program of LTFS starts. | `internal/tape/scsi` `TestEndOfData`; `internal/tape/ltfs` `TestWhenTheEndIsAsked` |
+| For a tape without an end of data, tapeshelf starts no program of LTFS and writes nothing, also not to the chip; only erasing after ERASE is possible. | `internal/tape/ltfs` `TestNoEndOfData`; the word: `internal/collection/archiving` `TestErasesOnlyWithTheWord` |
 | Why it is never repaired: what was measured with an HP LTO-5 drive. | Not testable here: measured by hand on a real drive, and true only for that one |
 | If the drive cannot say it and the record of the job shows a power cut while the tape was mounted for writing, the tape is treated as one without an end of data; without such a record, nothing changes (owner, 2027-01-01). | tapeshelf-dti.7 |
 | What the last proper unmount has left comes back without LTFS and with an open tab, each file compared with its checksum; every file that ever counted is among it. | tapeshelf-dti.6 |
@@ -2003,7 +2003,7 @@ As of January 1, 2027: 1652 decisions; 1588 with a test, 39 with an issue, 25 no
 | No tape libraries or changers: only tape drives are opened. | `internal/tape/ltfs` `TestOnlyTapeDrivesAreOpened` |
 | No several libraries in one instance. | Not testable here: the absence of a feature; a second library is a second instance |
 | No upload through the API; sources are mounts under `/storage`. | Not testable here: the absence of an endpoint; `internal/api` `TestScopesMatchTheDocument` keeps the routes equal to `docs/api.md`, which has none |
-| No repair of a tape without an end of data. | tapeshelf-dti.4 |
+| No repair of a tape without an end of data. | `internal/tape/ltfs` `TestNoEndOfData`, `TestLTFSFindsNoEnd` |
 | Nothing reads what the interrupted session has synced to such a tape. | tapeshelf-dti.6 |
 | No check makes such a tape count as a copy again. | tapeshelf-dti.5 |
 

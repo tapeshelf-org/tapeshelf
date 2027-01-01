@@ -17,10 +17,6 @@ var (
 	// ErrIndexNotWritten means that LTFS could not write the index at the end. The
 	// tape has the index of the last successful Sync, and it may need a repair.
 	ErrIndexNotWritten = errors.New("LTFS did not write the index to the tape")
-	// ErrNoEnd means that a write was cut off so that a partition has no
-	// end-of-data mark. It is a tape.ErrNeedsRepair that only the mode FindEnd
-	// repairs.
-	ErrNoEnd = fmt.Errorf("the end of the data is not marked: %w", tape.ErrNeedsRepair)
 )
 
 // unknownStatus is the exit status of a program that a signal ended or that was
@@ -151,8 +147,8 @@ func classify(messages []Message) error {
 		return tape.ErrWriteProtected
 	case has(messages, "11298E"), code(is(1016, 1194, 20303)):
 		return tape.ErrGeneration
-	case has(messages, "17146E"), code(is(1034)):
-		return ErrNoEnd
+	case has(messages, "17142E", "17146E"), code(is(1034, 1035)): // on both partitions, on one
+		return tape.ErrNoEnd
 	// Before the damaged tape, because a missing end of an index is read as one.
 	case has(messages, "11220E", "16021E", "16087E"):
 		return tape.ErrNeedsRepair

@@ -169,8 +169,10 @@ func TestClassify(t *testing.T) {
 		{"LTFS15009E Cannot open device '/dev/sg1' (-21710).", tape.ErrBusy},
 		{"LTFS12029E Failed to test unit ready (-21720).", tape.ErrDriveGone},
 		{"LTFS11298E Cannot load the tape: unsupported medium.", tape.ErrGeneration},
-		{"LTFS17146E EOD of DP(1) is missing. A deep recovery operation is required.", ErrNoEnd},
-		{"LTFS17146E EOD of DP(1) is missing. A deep recovery operation is required.", tape.ErrNeedsRepair},
+		{"LTFS17146E EOD of DP(1) is missing. A deep recovery operation is required.", tape.ErrNoEnd},
+		{"LTFS17142E EOD of both partitions is missing.", tape.ErrNoEnd},
+		{"LTFS11005E Cannot mount the volume (-1034).", tape.ErrNoEnd},
+		{"LTFS11005E Cannot mount the volume (-1035).", tape.ErrNoEnd},
 		{"LTFS12045E Cannot write block: backend call failed (-20400). Dropping to read-only mode.", tape.ErrMedia},
 		{"LTFS11077E Cannot write: failed to write blocks to the medium (-1124).", tape.ErrNoSpace},
 		// Not an error message, and a file name that looks like a code.

@@ -235,6 +235,8 @@ func (r dirReel) setAttribute(partition int, id uint16, value []byte) {
 
 func (r dirReel) protected() bool { return false }
 
+func (r dirReel) endless(int) bool { return false }
+
 // testLayout compares what the fake in the gating suite puts on a tape with what mkltfs
 // writes.
 func testLayout(t *testing.T) {

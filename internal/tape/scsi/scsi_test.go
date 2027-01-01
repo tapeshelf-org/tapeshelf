@@ -209,6 +209,104 @@ func TestLogPages(t *testing.T) {
 	}
 }
 
+// statistics answers the questions of EndOfData. Its bytes are built by hand from the tables of [IBM] and
+// [HP6]; no drive has sent them.
+type statistics struct {
+	partitions byte
+	pages      []byte
+	page       []byte // 17h
+	refuse     byte   // the log page that gets an error
+	sent       []byte
+}
+
+func (s *statistics) Close() error { return nil }
+
+func (s *statistics) Do(r Request) (Response, error) {
+	if r.CDB[0] == opModeSense10 {
+		return Response{Data: []byte{0, 18, 0, 0, 0, 0, 0, 0, 0x11, 10, 1, s.partitions - 1, 0, 0, 0, 0, 0, 0, 0, 0}}, nil
+	}
+	page := r.CDB[2] & 0x3F
+	s.sent = append(s.sent, page)
+	switch {
+	case page == s.refuse && s.refuse != 0:
+		return checkCondition(5, 0x24, 0), nil
+	case page == 0:
+		return Response{Data: append([]byte{0, 0, 0, byte(len(s.pages))}, s.pages...)}, nil
+	}
+	return Response{Data: s.page}, nil
+}
+
+func TestEndOfData(t *testing.T) {
+	parameter := func(code uint16, value ...byte) []byte {
+		return append([]byte{byte(code >> 8), byte(code), 0x03, byte(len(value))}, value...)
+	}
+	page := func(parameters ...[]byte) []byte {
+		b := slices.Concat(parameters...)
+		return append([]byte{0x17, 0, byte(len(b) >> 8), byte(len(b))}, b...)
+	}
+	used := func(partition byte, n uint32) []byte {
+		return binary.BigEndian.AppendUint32([]byte{7, 0, 0, partition}, n)
+	}
+	both := func(first, second uint32) []byte {
+		return parameter(0x0203, slices.Concat(used(0, first), used(1, second))...)
+	}
+	const missing = 0xFFFFFFFF
+	valid, invalid := parameter(0, 1), parameter(0, 0)
+	marked := []End{EndMarked, EndMarked}
+	unknown := []End{EndUnknown, EndUnknown}
+	for _, tt := range []struct {
+		name string
+		page []byte
+		want []End
+	}{
+		{"marked", page(valid, both(37, 86_000)), marked},
+		{"nothing written", page(valid, both(0, 0)), marked},
+		{"missing on the data partition", page(valid, both(37, missing)), []End{EndMarked, EndMissing}},
+		{"missing on the index partition", page(valid, both(missing, 37)), []End{EndMissing, EndMarked}},
+		{"missing on both", page(valid, both(missing, missing)), []End{EndMissing, EndMissing}},
+		{"the largest number", page(valid, both(37, missing-1)), marked},
+		{"no word about whether the page is valid", page(both(37, 86_000)), marked},
+		{"an invalid page", page(invalid, both(0, 0)), unknown},
+		{"an invalid page, which LTFS believes", page(invalid, both(0, missing)), []End{EndUnknown, EndMissing}},
+		{"capacities alone", page(valid, parameter(0x0202, slices.Concat(used(0, missing), used(1, missing))...)), unknown},
+		{"no parameters", page(), unknown},
+		{"the other order", page(valid, parameter(0x0203, slices.Concat(used(1, missing), used(0, 37))...)), []End{EndMarked, EndMissing}},
+		{"one partition is not named", page(valid, parameter(0x0203, used(0, 37)...)), []End{EndMarked, EndUnknown}},
+		{"a partition that the tape does not have", page(valid, parameter(0x0203, slices.Concat(used(0, 37), used(2, missing))...)), []End{EndMarked, EndUnknown}},
+		{"a descriptor that is cut off", page(valid, parameter(0x0203, slices.Concat(used(0, 37), used(1, missing)[:7])...)), []End{EndMarked, EndUnknown}},
+		{"a number of another size", page(valid, parameter(0x0203, 5, 0, 0, 0, 0xFF, 0xFF, 7, 0, 0, 1, 0, 0, 0, 9)), []End{EndUnknown, EndMarked}},
+		{"descriptors without a length", page(valid, parameter(0x0203, 0, 0, 0)), unknown},
+	} {
+		s := &statistics{partitions: 2, pages: []byte{0, 0x17}, page: tt.page}
+		if got, err := New(s).EndOfData(); err != nil || !slices.Equal(got, tt.want) {
+			t.Errorf("%s: %v, %v, want %v", tt.name, got, err, tt.want)
+		}
+	}
+
+	// A page that it does not have is not asked for.
+	s := &statistics{partitions: 2, pages: []byte{0, 0x12}}
+	if got, err := New(s).EndOfData(); err != nil || !slices.Equal(got, unknown) || !bytes.Equal(s.sent, []byte{0}) {
+		t.Errorf("a drive without the page: %v, %v after the pages % x", got, err, s.sent)
+	}
+	s = &statistics{partitions: 2, pages: []byte{0, 0x17}, refuse: 0x17}
+	if got, err := New(s).EndOfData(); !errors.Is(err, ErrIllegalRequest) || got != nil {
+		t.Errorf("a drive that refuses the page: %v, %v", got, err)
+	}
+	whole := page(valid, both(37, 86_000))
+	for _, n := range []int{0, 3, 10, len(whole) - 1} {
+		s = &statistics{partitions: 2, pages: []byte{0, 0x17}, page: whole[:n]}
+		if got, err := New(s).EndOfData(); !errors.Is(err, ErrMalformed) || got != nil {
+			t.Errorf("%d bytes of the page: %v, %v", n, got, err)
+		}
+	}
+
+	// A real page, of a tape with one partition.
+	s = &statistics{partitions: 1, pages: []byte{0, 0x17}, page: fixture(t, "log-17-hpe-lto9").Data}
+	if got, err := New(s).EndOfData(); err != nil || !slices.Equal(got, []End{EndMarked}) {
+		t.Errorf("the page of an LTO-9 drive: %v, %v", got, err)
+	}
+}
+
 func TestMedium(t *testing.T) {
 	ready := Response{}
 	for name, want := range map[string]Medium{
@@ -469,6 +567,7 @@ func FuzzParsers(f *testing.F) {
 		if len(b) > 0 {
 			if params, err := parseLogPage(b[0]&0x3F, b); err == nil {
 				parseStatistics(params)
+				parseEnds(params, 2)
 			}
 		}
 		if as, err := parseAttributes(b); err == nil {

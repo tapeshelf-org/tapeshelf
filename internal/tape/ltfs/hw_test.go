@@ -14,7 +14,57 @@ import (
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
+
+// TestEndOfData prints what the real drive says about the end of the data on the tape that is in it. It
+// reads only the chip, the beginning of the tape and log pages, and starts no program of LTFS, so it
+// changes nothing, also not on a tape that was cut. Run it alone, because the other tests erase the tape:
+//
+//	TAPESHELF_HW_DEVICE   the SCSI generic device, such as /dev/sg1
+func TestEndOfData(t *testing.T) {
+	device := os.Getenv("TAPESHELF_HW_DEVICE")
+	if device == "" {
+		t.Fatal("set TAPESHELF_HW_DEVICE to the tape drive, such as /dev/sg1, with a tape in it")
+	}
+	info, err := identifyDevice(device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev, err := scsi.Open(device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dev.Close()
+	for range maxNews {
+		if err = dev.TestUnitReady(); !news(err) {
+			break
+		}
+		t.Logf("news from the drive: %v", err)
+	}
+	if err != nil {
+		t.Fatalf("the drive has no tape ready: %v", err)
+	}
+	id, err := identify(t.Context(), dev, info.Generation, slog.New(slog.NewTextHandler(t.Output(), nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("the tape is %s %s, its end of data is %s, unmounted properly: %t", id.Generation, id.Content, id.End, id.clean)
+	partitions, err := dev.Partitions()
+	t.Logf("partitions: %d, %v", partitions, err)
+	ends, err := dev.EndOfData()
+	t.Logf("the end of the data of each partition: %v, %v", ends, err)
+	pages, err := dev.LogPages()
+	t.Logf("log pages: % X, %v", pages, err)
+	// Also if the drive does not list the page. LTFS asks for it in any case.
+	params, err := dev.LogPage(0x17)
+	t.Logf("log page 17h: %d parameters, %v", len(params), err)
+	for _, p := range params {
+		if p.Code == 0 || p.Code>>8 == 2 { // the others can name the cartridge
+			t.Logf("parameter %04Xh: % X", p.Code, p.Value)
+		}
+	}
+}
 
 // This test runs the real programs with the tape in a real drive, as root on
 // Linux. It erases the tape, so a person has to name both:
@@ -307,12 +357,8 @@ func testKilled(t *testing.T, r *realTape) {
 		if _, err := r.d.Mount(t.Context(), MountOptions{Dir: r.dir}); !errors.Is(err, tape.ErrNeedsRepair) {
 			t.Errorf("Mount = %v, want ErrNeedsRepair", err)
 		}
-		mode := RestoreIndex
-		if errors.Is(err, ErrNoEnd) {
-			mode = FindEnd
-		}
 		start := time.Now()
-		if repaired, err := r.d.Repair(t.Context(), mode); !repaired || err != nil {
+		if repaired, err := r.d.Repair(t.Context(), RestoreIndex); !repaired || err != nil {
 			t.Fatalf("Repair = %t, %v", repaired, err)
 		}
 		t.Logf("repaired in %s", since(start))

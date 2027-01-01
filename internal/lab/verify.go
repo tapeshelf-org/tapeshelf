@@ -272,12 +272,12 @@ func (v *verification) run(ctx context.Context) error {
 	}
 
 	if mountErr != nil {
-		if ctx.Err() != nil || !errors.Is(mountErr, tape.ErrNeedsRepair) && !errors.Is(checkErr, tape.ErrNeedsRepair) {
+		if ctx.Err() != nil || !repairable(mountErr) && !repairable(checkErr) {
 			return mountErr
 		}
 		mode, name := ltfs.RestoreIndex, "back to the last index"
 		switch {
-		case errors.Is(mountErr, ltfs.ErrNoEnd) || errors.Is(checkErr, ltfs.ErrNoEnd):
+		case errors.Is(mountErr, tape.ErrNoEnd) || errors.Is(checkErr, tape.ErrNoEnd):
 			mode, name = ltfs.FindEnd, "find the end of the data"
 		case v.keep:
 			mode, name = ltfs.KeepLostBlocks, "back to the last index, and save the blocks after it"
@@ -314,6 +314,11 @@ func (v *verification) run(ctx context.Context) error {
 	return err
 }
 
+// repairable reports whether ltfsck has a mode for what is wrong with the tape.
+func repairable(err error) bool {
+	return errors.Is(err, tape.ErrNeedsRepair) || errors.Is(err, tape.ErrNoEnd)
+}
+
 func stopIf(v volume) error {
 	if v == nil {
 		return nil
@@ -341,7 +346,7 @@ func (v *verification) check(ctx context.Context) (s checkStep, found, err error
 	switch {
 	case found == nil:
 		return s, nil, nil
-	case errors.Is(found, ltfs.ErrNoEnd):
+	case errors.Is(found, tape.ErrNoEnd):
 		s.Outcome = "needs a repair, because the end of the data is not marked"
 	case errors.Is(found, tape.ErrNeedsRepair):
 		s.Outcome = "needs a repair"

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -75,6 +76,21 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 	if ctx.Err() != nil {
 		return identity{}, ctx.Err()
 	}
+	if about := deviceError(err); about != nil {
+		return identity{}, about
+	}
+	// Only now, because the drive may complete what it has written when the tape moves.
+	end, about := askEnd(dev, log)
+	if about != nil {
+		return identity{}, about
+	}
+	id.End = end
+	if id.End == tape.EndMissing && err == nil && id.Content == tape.ContentBlank {
+		// The drive has just found the end at the beginning of every partition. The documents of the
+		// drives call the same answer an unknown capacity, and a new tape must not be refused for it.
+		log.Info("the drive does not say how much is on the tape, but it finds the end of the data at its beginning")
+		id.End = tape.EndUnknown
+	}
 	if err != nil {
 		return doubt("beginning of the tape", err)
 	}
@@ -96,6 +112,25 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 	}
 	id.clean = unmounted(content.uuid, chip.Attributes, other, content.indexPartition)
 	return id, nil
+}
+
+// askEnd asks the drive whether every partition has its end of data. The error is one of the drive as a
+// whole; any other leaves the answer unknown.
+func askEnd(dev *scsi.Device, log *slog.Logger) (tape.End, error) {
+	ends, err := dev.EndOfData()
+	if about := deviceError(err); about != nil {
+		return tape.EndUnknown, about
+	}
+	if err != nil {
+		log.Warn("the drive does not tell whether the tape has its end of data", "err", err)
+	}
+	switch {
+	case slices.Contains(ends, scsi.EndMissing):
+		return tape.EndMissing, nil
+	case len(ends) == 0 || slices.Contains(ends, scsi.EndUnknown):
+		return tape.EndUnknown, nil
+	}
+	return tape.EndMarked, nil
 }
 
 var barcode = regexp.MustCompile(`^[A-Z0-9]{6}(L[5-9]|M8|[LP]A)$`)

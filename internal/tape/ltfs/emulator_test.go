@@ -20,6 +20,8 @@ type reel interface {
 	attributes(partition int) map[uint16][]byte
 	setAttribute(partition int, id uint16, value []byte)
 	protected() bool
+	// endless reports whether a partition has no end of data.
+	endless(partition int) bool
 }
 
 // sense is a sense key and its code. The zero value stands for success.
@@ -218,16 +220,10 @@ func (e *emulator) answer(r scsi.Request) ([]byte, sense) {
 			b[3] = 0x80
 		}
 		if r.CDB[2]&0x3F == 0x11 {
-			more := byte(e.partitions - 1)
 			if e.partitions < 0 {
 				return nil, unsupported
-			} else if _, s := e.reel.block(1, 0); e.partitions == 0 {
-				more = 0
-				if s != endOfData {
-					more = 1
-				}
 			}
-			b = append(b, 0x11, 10, 1, more, 0, 0, 0, 0, 0, 0, 0, 0)
+			b = append(b, 0x11, 10, 1, byte(e.divided()-1), 0, 0, 0, 0, 0, 0, 0, 0)
 		}
 		b[1] = byte(len(b) - 2)
 		return b, sense{}
@@ -262,6 +258,17 @@ func (e *emulator) answer(r scsi.Request) ([]byte, sense) {
 	return nil, unsupported
 }
 
+// divided returns how many partitions the tape has.
+func (e *emulator) divided() int {
+	if e.partitions != 0 {
+		return e.partitions
+	}
+	if _, s := e.reel.block(1, 0); s != endOfData {
+		return 2
+	}
+	return 1
+}
+
 // serialPage is the page 80h of INQUIRY, which sysfs has too.
 func serialPage(serial string) []byte {
 	return append([]byte{1, 0x80, 0, byte(len(serial))}, serial...)
@@ -283,7 +290,7 @@ func (e *emulator) logPage(page byte) ([]byte, sense) {
 	}
 	switch page {
 	case 0x00:
-		b = append(b, slices.DeleteFunc([]byte{0, 0x03, 0x0D, 0x11, 0x12, 0x14}, func(p byte) bool { return p == e.unknown })...)
+		b = append(b, slices.DeleteFunc([]byte{0, 0x03, 0x0D, 0x11, 0x12, 0x14, 0x17}, func(p byte) bool { return p == e.unknown })...)
 	case 0x0D:
 		parameter(0, []byte{0, e.celsius})
 		parameter(1, []byte{0, e.limit})
@@ -301,6 +308,20 @@ func (e *emulator) logPage(page byte) ([]byte, sense) {
 			activity = 0x0B
 		}
 		parameter(0, []byte{1, 0, activity, 0})
+	case 0x17:
+		if e.reel == nil {
+			break
+		}
+		var used []byte
+		for p := range max(e.divided(), 0) {
+			n := uint32(1000)
+			if e.reel.endless(p) {
+				n = 0xFFFFFFFF
+			}
+			used = binary.BigEndian.AppendUint32(append(used, 7, 0, 0, byte(p)), n)
+		}
+		parameter(0, []byte{1})
+		parameter(0x0203, used)
 	case 0x14:
 		for code, n := range []uint32{e.loads, e.cleanings, e.powerOn} {
 			if e.noHours && code == 2 {

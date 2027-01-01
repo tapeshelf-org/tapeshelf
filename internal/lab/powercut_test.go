@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // cut turns the report of a proper run into that of a run that a power cut ended
@@ -125,6 +127,15 @@ func TestPowerCut(t *testing.T) {
 	}
 	if text := readFile(t, dir, "summary.txt"); !strings.Contains(text, "2 LOST") || !strings.Contains(text, "1 damaged") {
 		t.Errorf("summary.txt:\n%s", text)
+	}
+}
+
+// The lab may try what Drive never does, so it goes on to a repair also without an end of data.
+func TestRepairable(t *testing.T) {
+	for err, want := range map[error]bool{tape.ErrNeedsRepair: true, tape.ErrNoEnd: true, tape.ErrNoVolume: false, nil: false} {
+		if got := repairable(err); got != want {
+			t.Errorf("repairable(%v) = %t", err, got)
+		}
 	}
 }
 

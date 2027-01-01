@@ -80,7 +80,8 @@ type Volume struct {
 // can check what it has written. Files cannot be mapped into memory for that
 // reason.
 //
-// When the volume needs a repair, Mount returns tape.ErrNeedsRepair, or ErrNoEnd.
+// When the volume needs a repair, Mount returns tape.ErrNeedsRepair.
+// When a partition has no end of data, it returns tape.ErrNoEnd, which nothing repairs.
 // Without ReadOnly it also fails when LTFS can only read the tape, with the
 // reason: tape.ErrWriteProtected, tape.ErrNoSpace, tape.ErrMedia after an
 // earlier write error, or tape.ErrGeneration.

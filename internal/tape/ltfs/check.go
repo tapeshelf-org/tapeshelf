@@ -31,7 +31,7 @@ type Index struct {
 
 // Check reads the volume without a repair and lists its indexes. It returns
 // tape.ErrNeedsRepair when there is something after the last index, and
-// ErrNoEnd when the end of the data is not marked.
+// tape.ErrNoEnd when the end of the data is not marked.
 //
 // It is the ltfsck mode that changes the least, not one that never writes: if
 // the last session ended after the index on the data partition, LTFS copies that
@@ -72,8 +72,10 @@ const (
 	// KeepLostBlocks does the same and puts the blocks after the last index into
 	// the directory _ltfs_lostandfound, one file per block.
 	KeepLostBlocks
-	// FindEnd repairs a tape with the error ErrNoEnd. LTFS goes back to the index
-	// that the cartridge memory names, and can erase blocks after it.
+	// FindEnd tries to repair a tape with the error tape.ErrNoEnd. LTFS goes back to the
+	// index that the cartridge memory names, and can erase blocks after it. With an HP
+	// LTO-5 drive it failed, and such an erasure made data far in front of it unreadable,
+	// so only tapeshelf lab may use it. Drive never does.
 	FindEnd
 )
 
