@@ -20,6 +20,10 @@ FROM tape_files t WHERE t.tape_id = @tape AND t.verified_at IS NOT NULL;
 -- name: WasReadBack :one
 SELECT EXISTS (SELECT 1 FROM tape_files WHERE tape_id = ? AND verified_at IS NOT NULL);
 
+-- Whether a check or a recovery has added something that counts from a tape itself. What a job has written has its job.
+-- name: LearnedSince :one
+SELECT EXISTS (SELECT 1 FROM tape_files WHERE tape_id = ? AND job_id IS NULL AND verified_at > ?);
+
 -- name: AddUnreadableFile :exec
 INSERT INTO unreadable_files (tape_file, offset, tape_id) SELECT t.id, CAST(@offset AS INTEGER), t.tape_id FROM tape_files t WHERE t.id = @tape_file;
 

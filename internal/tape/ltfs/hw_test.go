@@ -51,7 +51,7 @@ func TestEndOfData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("the tape is %s %s, its end of data is %s, unmounted properly: %t", id.Generation, id.Content, id.End, id.clean)
+	t.Logf("the tape is %s %s, its end of data is %s, unmounted properly: %t", id.Generation, id.Content, id.End, id.Unmounted)
 	partitions, err := dev.Partitions()
 	t.Logf("partitions: %d, %v", partitions, err)
 	ends, err := dev.EndOfData()
@@ -94,7 +94,7 @@ func TestDirectVolume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("the tape is %s %s, its end of data is %s, unmounted properly: %t", id.Generation, id.Content, id.End, id.clean)
+	t.Logf("the tape is %s %s, its end of data is %s, unmounted properly: %t", id.Generation, id.Content, id.End, id.Unmounted)
 
 	dev, err := scsi.Open(device)
 	if err != nil {
@@ -132,7 +132,7 @@ func TestDirectVolume(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if id.End == tape.EndMissing || !id.clean && !id.WriteProtected {
+	if id.End == tape.EndMissing || !id.Unmounted && !id.WriteProtected {
 		t.Log("LTFS cannot mount this tape without writing to it, so there is nothing to compare with")
 		return
 	}

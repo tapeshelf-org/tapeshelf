@@ -50,6 +50,11 @@ import (
 // refuse such a tape before they begin. One that is marked as damaged they take as it is, because what the
 // catalog knows of it is all that they can save.
 //
+// If nothing shows that the last session on the tape ended with an unmount (tape.Tape.Unmounted), the files can be
+// in no index that an unmount has written. A later power cut could take them then, although they count from now on:
+// the next mount for writing would begin with a repair, and a cut during that can take the end of the data. So the
+// check closes the tape before it learns anything, and nobody repairs it again; see library.Tx.CloseForGood.
+//
 // A check also learns what is on a damaged tape, and that is often the only way: if the list on the tape is
 // damaged, every check fails, so the tape never counts again. What is learned does not count either, and
 // it does not change how the check ends; see library.Tx.Learned.
@@ -168,6 +173,9 @@ func (w *work) learn(ctx context.Context, v tape.Volume, t library.Tape, all []t
 			l.collection = c.ID
 		}
 	}
+	if err := w.closeInterrupted(ctx, t, all); err != nil {
+		return err
+	}
 	listed, err := l.fromList(ctx)
 	if err != nil {
 		return err
@@ -224,6 +232,35 @@ func (w *work) learn(ctx context.Context, v tape.Volume, t library.Tape, all []t
 	w.c.Total = job.Amount{Bytes: sum.Bytes, Files: sum.Files}
 	w.c.Looked, w.c.Unlisted = true, failed > 0
 	return w.save()
+}
+
+// closeInterrupted closes a tape of which the check is going to learn files, if its last session may have been
+// interrupted. Without an end of data, nothing is ever written to it, and what it shows is from an unmount.
+func (w *work) closeInterrupted(ctx context.Context, t library.Tape, all []tape.File) error {
+	if w.unmounted || w.c.NoEnd {
+		return nil
+	}
+	if unknown, err := w.unknownFiles(ctx, all); err != nil || len(unknown) == 0 {
+		return err
+	}
+	before := w.c.Closed
+	w.c.Closed = before || !t.Full
+	var tx *library.Tx
+	err := w.store(func(ctx context.Context, q *gen.Queries) (err error) {
+		if tx, err = w.Library.In(ctx, q); err != nil {
+			return err
+		}
+		return tx.CloseForGood(t.ID)
+	})
+	if err != nil {
+		w.c.Closed = before
+		return storeError{err}
+	}
+	w.Library.Publish(tx)
+	if t.Full {
+		return nil
+	}
+	return w.log("Nothing shows that %s was unmounted properly after the last write, and it has files that the catalog does not know. From now on they count, and a power cut during another write could take them. So %s is closed: it gets no more files, and nothing repairs it.", t.ID, t.ID)
 }
 
 // fromList takes the list that the tape has of itself, if it is good.

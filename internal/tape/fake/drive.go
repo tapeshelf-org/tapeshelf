@@ -306,9 +306,10 @@ func (d *Drive) Status(ctx context.Context) (tape.Status, error) {
 			Volume:         m.Volume,
 			Label:          m.Label,
 			End:            d.end(),
+			Unmounted:      m.Content == tape.ContentVolume && !m.Mounted && !m.NoEnd,
 		}
 		if !d.info.Generation.Reads(m.Generation) {
-			st.Tape.Content, st.Tape.Volume = tape.ContentUnknown, tape.VolumeInfo{}
+			st.Tape.Content, st.Tape.Volume, st.Tape.Unmounted = tape.ContentUnknown, tape.VolumeInfo{}, false
 		}
 	}
 	return st, nil

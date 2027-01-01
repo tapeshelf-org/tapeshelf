@@ -611,6 +611,36 @@ func TestThePowerCutWhileMarkingTakesTheEnd(t *testing.T) {
 	}
 }
 
+// The power fails while the note is written, and then a check learns files from the tape. To go on with the note would
+// begin with a repair, so the tape stays as it is.
+func TestNoRepairForTheNoteAfterACheck(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.drive.PowerOffAtSync(1, fake.BeforeIndex)
+		r.replace()
+		r.insert()
+		if m := r.tape().Mark; m.State != library.MarkWriting {
+			t.Fatalf("the note is %+v", m)
+		}
+		r.stop()
+		r.drive.PowerOn()
+		r.change(func(tx *library.Tx) error { return tx.CloseForGood("T001") })
+		r.drive.used()
+		r.start()
+		r.wait(enough)
+		for _, when := range []string{"after the check", "inserted again"} {
+			if m := r.tape().Mark; m.State != library.MarkPartly || !slices.Contains(m.Missing, library.MarkFile) {
+				t.Errorf("%s: the note is %+v", when, m)
+			}
+			// Only the note in the chip is written, and that is not on the tape.
+			if slices.Contains(r.drive.mounts, tape.ReadWrite) || !r.old.State().Mounted {
+				t.Errorf("%s: the drive did %s, and the tape is %+v", when, r.drive.used(), r.old.State())
+			}
+			r.takeOut()
+			r.insert()
+		}
+	})
+}
+
 // If the tape cannot be brought back after an interruption, it is not tried again while the tape stays in
 // the drive, and Mark.Rests says so. The pages tell the user to insert it again.
 func TestInterruptedMarkRests(t *testing.T) {

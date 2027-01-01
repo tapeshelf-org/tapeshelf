@@ -12,6 +12,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/api"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
@@ -319,6 +320,53 @@ func TestCheckOfATapeWithoutAnEndOfData(t *testing.T) {
 		check := s.untouched(tp)
 		s.wait(s.check(), "done")
 		want("after a check")
+		check()
+	})
+}
+
+// The power was gone during a session that the catalog knows nothing about, and a check finds a file of it. The file
+// counts and can be restored, and the next files go to another tape, so no repair of this one can cost it.
+func TestACheckClosesATapeThatWasNotUnmounted(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.games("games", 2)
+		games := s.collectSmall("PS5", collection.Archive, "games")
+		s.scan()
+		tp := s.first(games)
+		s.drive.eject()
+		s.must(s.drive.TakeOut())
+		content, changed := []byte("synced, and never unmounted"), time.Now().Add(-time.Hour).Truncate(time.Second)
+		jobtest.NotUnmounted(t, s.shelf, tp, func(h *jobtest.Hand) {
+			h.Put("games/late.txt", changed, content)
+			s.must(h.Volume.Sync())
+		})
+		s.must(tp.SetWriteProtected(true))
+		s.must(s.library().Change(t.Context(), func(tx *library.Tx) error { return tx.SetUnlisted("T001", true) }))
+		s.insert(tp)
+		check := s.untouched(tp)
+		id := s.check()
+		s.wait(id, "done")
+		s.wantLog(id, "So T001 is closed: it gets no more files")
+		if one := get[api.Tape](s, "/api/v1/tapes/T001"); one.State != "full" {
+			t.Errorf("after the check, the tape is %+v", one)
+		}
+		known, err := catalog.New(s.process.store).FilesAt(t.Context(), games, []string{"games/late.txt"})
+		s.must(err)
+		s.restore(object{"files": []object{{"id": known["games/late.txt"].ID}}, "to": s.nas.path("restore/mine")})
+		s.wantSame("restore/mine/games/late.txt", content, changed)
+
+		s.drive.eject()
+		s.must(s.drive.TakeOut())
+		check()
+		s.must(tp.SetWriteProtected(false))
+		check = s.untouched(tp)
+		s.nas.games("games", 3)
+		s.scan()
+		s.insert(tp)
+		write := s.archive(games)
+		s.waitFor(write, "blank_tape", "")
+		check()
+		s.swap(s.blank())
+		s.wait(write, "done")
 		check()
 	})
 }

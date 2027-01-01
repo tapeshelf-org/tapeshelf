@@ -318,6 +318,7 @@ func (w *work) keepDescription(ctx context.Context, v tape.Volume, in *tape.Tape
 	if err != nil {
 		return out, true, err
 	}
+	c.Interrupted = !in.Unmounted
 	if c.NoEnd = now.Tape != nil && now.Tape.End == tape.EndMissing; c.NoEnd {
 		if err := w.run.Log("%s has no end of data, so it is read without LTFS, as it was at its last proper unmount. It comes into the catalog as damaged. Nothing on it counts, and a restore can bring its files back after a confirmation.", i.Tape); err != nil {
 			return out, true, err

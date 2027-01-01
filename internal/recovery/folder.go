@@ -45,6 +45,10 @@ type collected struct {
 	Partly bool
 	// NoEnd means that the tape has no end of data, so everything here is as of its last proper unmount.
 	NoEnd bool `json:",omitempty"`
+	// Interrupted means that nothing shows that the tape was unmounted properly, and Closed that it was so and was
+	// closed in the catalog before its files were added. Then it stays closed, because a check can have closed it
+	// for that; see library.Tx.CloseForGood.
+	Interrupted, Closed bool `json:",omitempty"`
 	// Unlisted counts the files on the tape that are not in its list, and Last is where the last of them are:
 	// what tells whether a catalog knows of them. See unlisted.go.
 	Unlisted int             `json:",omitempty"`

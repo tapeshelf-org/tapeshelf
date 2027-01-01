@@ -248,6 +248,9 @@ type State struct {
 	// Looked means that nothing more has to be done about files that the catalog does not know; see
 	// learning.go. Unlisted means that it still does not know all of them after that.
 	Looked, Unlisted bool `json:",omitempty"`
+	// Closed means that the check has closed the tape, because it has files of an interrupted session; see
+	// learning.go.
+	Closed bool `json:",omitempty"`
 	// Ended means that the result is stored. What the job has said at the end is in Result.
 	Ended  bool   `json:",omitempty"`
 	Result string `json:",omitempty"`
@@ -304,7 +307,9 @@ type work struct {
 	drive tape.Drive
 	c     *State
 	found []finding // not stored yet
-	taker Taker     // nil for a check
+	// unmounted is tape.Tape.Unmounted of the tape, from before it was mounted.
+	unmounted bool
+	taker     Taker // nil for a check
 	// beside is taker if another drive writes at the same time what this one reads.
 	beside Beside
 }

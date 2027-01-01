@@ -1190,7 +1190,7 @@ func (d *Drive) mountable(id *identity, mode tape.MountMode) error {
 	if mode == tape.ReadWrite {
 		return d.writable(id)
 	}
-	if id.End != tape.EndMissing && !id.clean && !id.WriteProtected {
+	if id.End != tape.EndMissing && !id.Unmounted && !id.WriteProtected {
 		// LTFS would write the missing index while it mounts, even read-only.
 		return fmt.Errorf("%w, or set the write-protect tab of the cartridge to read it as it is", tape.ErrNeedsRepair)
 	}

@@ -64,6 +64,7 @@ func (w *work) passed() error {
 				w.c.Result = strings.TrimSuffix(w.c.Result, " Check it once more.")
 			}
 		}
+		w.c.Result += w.closed()
 		return err
 	})
 	if err != nil {
@@ -78,6 +79,14 @@ func (w *work) passed() error {
 	return w.log("%s", w.c.Result)
 }
 
+// closed is a sentence for the result of a check that has closed the tape, or "".
+func (w *work) closed() string {
+	if !w.c.Closed {
+		return ""
+	}
+	return " " + w.c.Tape + " gets no more files, because it has some that a later power cut could take: nothing shows that it was unmounted properly after they were written."
+}
+
 func (w *work) failed(ctx context.Context) error {
 	facts, err := w.facts(ctx)
 	if err != nil {
@@ -85,6 +94,7 @@ func (w *work) failed(ctx context.Context) error {
 	}
 	w.c.Ended, w.c.Result = true, message(w.c.Tape, facts, w.c.NoEnd)
 	what := problem.New{Kind: problem.TapeCheck, Tape: w.c.Tape, Message: w.c.Result, Facts: facts}
+	w.c.Result += w.closed()
 	var tx *library.Tx
 	opened := int64(0)
 	err = w.store(func(ctx context.Context, q *gen.Queries) (err error) {

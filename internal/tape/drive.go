@@ -255,6 +255,10 @@ type Tape struct {
 	Label string
 	// End says whether the end of the data is marked on the tape. See Drive about a tape without it.
 	End End
+	// Unmounted means that the drive knows that the last ReadWrite mount ended with Unmount, so the files of the
+	// volume are safe from every later power cut; see Volume. Otherwise it was interrupted, or the drive cannot
+	// tell, also for a tape without a volume. Whether the tape is write-protected makes no difference.
+	Unmounted bool
 }
 
 // End says whether a tape has its end of data, the mark that a drive writes behind the last block. After a

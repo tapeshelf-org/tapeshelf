@@ -74,6 +74,9 @@ func TestACheckLearnsWhatIsOnATape(t *testing.T) {
 		if r.tapeOf(number).Unlisted {
 			t.Error("the catalog still may lack files")
 		}
+		if r.tapeOf(number).Full {
+			t.Error("the tape is closed, although it was unmounted properly")
+		}
 		r.says(id, "T001 has 7 files, or packs, that the catalog does not know.", "If several files had the same content, the tape has it once, and only that list had their other paths.", "The catalog has the content of every file now that is on T001.", "T001 was read back, 18 files. Nothing is wrong.")
 		if log := r.lines(id); strings.Contains(log, "but the catalog does not know it") {
 			t.Errorf("the log says %s", log)

@@ -64,6 +64,24 @@ func (t *Tx) Learned(id string, f func() error) error {
 	return t.reopened(row, f)
 }
 
+// CloseForGood records that a tape has files that count and that only an interrupted session may have written. To
+// write to the tape again would begin with a repair, and a power cut during that could take them. So the tape gets
+// no more files, whatever has become of it. A note on an old tape that was interrupted is no reason for a repair
+// any more either: the package marking looks at the tape first again. worktape.Job.Mount refuses the jobs that
+// write to a full tape.
+func (t *Tx) CloseForGood(id string) error {
+	row, err := t.tape(id)
+	if err != nil {
+		return err
+	}
+	if m, ok := t.marks[row.ID]; ok && MarkState(m.State) == MarkWriting {
+		if err := t.setMark(row, MarkWaiting, "", ""); err != nil {
+			return err
+		}
+	}
+	return t.FillUnlisted(id)
+}
+
 // LeftAt returns the damaged older copies beside a tape from which a collection moves. The job does not read
 // them, so what only they have stays behind.
 func LeftAt(all []Tape, from Tape) (found []Tape) {

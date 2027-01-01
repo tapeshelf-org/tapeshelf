@@ -3,7 +3,9 @@ package catalog
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
@@ -48,6 +50,16 @@ func (c *Catalog) ToCheck(ctx context.Context, tape int64, after Recorded, limit
 
 // WasReadBack says whether anything on a tape was ever read back after it was written, and so has counted.
 func (t Tx) WasReadBack(tape int64) (bool, error) { return t.q.WasReadBack(t.ctx, tape) }
+
+// LearnedSince says whether files on a tape count since some time that no job here has written: a check has found them
+// there, or a recovery of the catalog.
+func (c *Catalog) LearnedSince(ctx context.Context, tape int64, since time.Time) (bool, error) {
+	learned, err := c.store.Read().LearnedSince(ctx, gen.LearnedSinceParams{TapeID: tape, VerifiedAt: new(since.Unix())})
+	if err != nil {
+		return false, fmt.Errorf("look for files that were learned from a tape: %w", err)
+	}
+	return learned, nil
+}
 
 // SumToCheck returns how much a check of a tape compares: what was read back once. A pack
 // counts with the number of its files, and with all of its bytes.

@@ -300,6 +300,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListToCheck":           {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))", "SEARCH c " + byID, "SEARCH u USING PRIMARY KEY (tape_file=?)"},
 		"SumToCheck":            {"tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)"},
 		"WasReadBack":           {"tape_files_by_position (tape_id=?)"}, // it stops at the first one that was
+		"LearnedSince":          {"tape_files_by_position (tape_id=?)"}, // only for a closed tape that was not unmounted
 		"DeleteUnreadableFiles": {"PRIMARY KEY (tape_file=?)"},
 		"GetTapeReading":        {byID},
 		"DeleteTapeReading":     {byID},

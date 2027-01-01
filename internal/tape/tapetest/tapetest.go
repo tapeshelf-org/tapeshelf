@@ -1015,6 +1015,9 @@ func afterFailure(t *testing.T, d tape.Drive, synced, later map[string][]byte, f
 	if err := d.Load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	if loadedTape(t, d).Unmounted {
+		t.Error("after an interrupted session, the drive says that the volume was unmounted")
+	}
 	v := mount(t, d, tape.ReadWrite)
 	want := map[string][]byte{}
 	for path, data := range synced {
@@ -1032,6 +1035,9 @@ func afterFailure(t *testing.T, d tape.Drive, synced, later map[string][]byte, f
 	want["new"] = content(99, 5000)
 	write(t, v, "new", want["new"])
 	unmount(t, v)
+	if !loadedTape(t, d).Unmounted {
+		t.Error("after an unmount, the drive does not say so")
+	}
 	v = mount(t, d, tape.ReadOnly)
 	check(t, v, want)
 	unmount(t, v)
@@ -1084,6 +1090,7 @@ func testNoEnd(t *testing.T, b Bench) {
 		}
 		// A drive that cannot say it learns it from the first mount.
 		want := before
+		want.Unmounted = false
 		if got := loadedTape(t, d); got.End == tape.EndUnknown {
 			if got != want {
 				t.Errorf("tape = %+v before the first mount, want %+v", got, want)

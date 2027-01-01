@@ -843,7 +843,7 @@ func (v *mountedVolume) Unmount() error {
 	var id *identity
 	if clean {
 		id = new(v.id)
-		id.clean = true
+		id.Unmounted = true
 	}
 	err = errors.Join(err, v.d.unmounted(id, v.mode, label))
 

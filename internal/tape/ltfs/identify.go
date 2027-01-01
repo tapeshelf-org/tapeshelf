@@ -19,10 +19,6 @@ import (
 type identity struct {
 	tape.Tape
 	kind scsi.CartridgeKind
-	// clean means that the last session ended with an unmount, so LTFS can mount the
-	// volume without a change. LTFS decides the same way; see ltfs_mount in
-	// libltfs/ltfs.c.
-	clean bool
 	// doubt is why Content is tape.ContentUnknown, or nil if the drive cannot read the tape at all.
 	doubt error
 }
@@ -130,7 +126,9 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 	if about := deviceError(err); about != nil {
 		return identity{}, about
 	}
-	id.clean = unmounted(content.uuid, chip.Attributes, other, content.indexPartition)
+	// LTFS decides the same way whether it can mount the volume without a change; see ltfs_mount in
+	// libltfs/ltfs.c.
+	id.Unmounted = unmounted(content.uuid, chip.Attributes, other, content.indexPartition)
 	return id, nil
 }
 

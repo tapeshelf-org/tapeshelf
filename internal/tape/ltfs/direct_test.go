@@ -531,6 +531,7 @@ func TestPowerCutDuringTheUnmount(t *testing.T) {
 			r.scsi.onCommand = func(cdb []byte) { r.scsi.refuseWrites(t, cdb) }
 
 			want := before
+			want.Unmounted = false
 			if want.End = tape.EndMissing; tt.silent {
 				want.End = tape.EndUnknown
 			}

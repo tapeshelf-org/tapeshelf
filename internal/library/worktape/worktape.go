@@ -243,6 +243,11 @@ func (m *Mounted) Unwrap() tape.Volume { return m.Volume }
 // question. See Answered.
 func (j *Job) Mount(ctx context.Context, mode tape.MountMode, begins func() error) (*Mounted, job.Outcome, error) {
 	known, out, err := j.Inside(ctx)
+	if err == nil && known != nil { // before the question, because no answer would help
+		if err := j.mayRepair(ctx, known); err != nil {
+			return nil, job.Outcome{}, err
+		}
+	}
 	asks := mode == tape.ReadWrite && j.Only != nil && !j.Own.MayAdd
 	if err == nil && asks && (known == nil || !known.Full || j.Adds) {
 		if question, err := j.mayAdd(ctx); question != nil || err != nil {
@@ -305,6 +310,28 @@ func (j *Job) Mount(ctx context.Context, mode tape.MountMode, begins func() erro
 		return nil, job.Outcome{}, m.End(ctx, err)
 	}
 	return m, job.Outcome{}, nil
+}
+
+// mayRepair returns an error if the tape of the job is closed, a mount could repair it, and a check has learned
+// files from it since the last session of the job. A power cut during the repair could take these files; see
+// library.Tx.CloseForGood. What the session of the job itself has left is no reason: none of that counts yet.
+func (j *Job) mayRepair(ctx context.Context, known *library.Tape) error {
+	if !known.Full {
+		return nil
+	}
+	in, err := tape.Inside(ctx, j.Run.Drive())
+	if err != nil || in == nil || in.Unmounted || in.End == tape.EndMissing {
+		return err // without a tape or an end of data, the mount says so
+	}
+	var since time.Time
+	if j.Power != nil && j.Power.Last != nil {
+		since = j.Power.Last.Alive
+	}
+	learned, err := j.Catalog.LearnedSince(ctx, known.Row, since)
+	if err != nil || !learned {
+		return err
+	}
+	return failure("%s has files that a check has added to the catalog, and nothing shows that the tape was unmounted properly after they were written. A repair could cost them, so nothing more is written to %s.", known.ID, known.ID)
 }
 
 // fullVolume is a tape that is full to its last block. LTFS does not mount it for writing any

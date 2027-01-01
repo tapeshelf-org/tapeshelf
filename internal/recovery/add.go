@@ -34,6 +34,18 @@ func (r *Recovery) add(ctx context.Context, st *store.Store, tapes *library.Libr
 	if err != nil {
 		return "", err
 	}
+	if c.Interrupted && !c.Closed {
+		all, err := tapes.Tapes(ctx)
+		if err != nil {
+			return "", err
+		}
+		// Describe opens the tape, so this is stored before that.
+		if c.Closed = slices.ContainsFunc(all, func(t library.Tape) bool { return t.UUID == c.Info.VolumeUUID && t.Full }); c.Closed {
+			if err := writeJSON(filepath.Join(c.dir, collectedFile), c); err != nil {
+				return "", err
+			}
+		}
+	}
 	var t library.Tape
 	var row int64
 	err = st.WriteTx(ctx, func(q *gen.Queries) error {
@@ -95,7 +107,7 @@ func (r *Recovery) add(ctx context.Context, st *store.Store, tapes *library.Libr
 			return err
 		}
 		d := described(c)
-		d.Full = d.Full || has != Read // nothing may follow what the catalog does not know
+		d.Full = d.Full || c.Closed || has != Read // nothing may follow what the catalog does not know
 		return tx.CloseDescribed(d)
 	})
 	if err != nil {

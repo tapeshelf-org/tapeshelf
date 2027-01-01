@@ -1,15 +1,19 @@
 package rebuilding
 
 import (
+	"crypto/sha256"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
@@ -218,6 +222,73 @@ func TestTheTapeOfAMoveLosesItsEnd(t *testing.T) {
 				m.wantMoved(m.last(id), threeOld)
 				m.wantOld()
 				m.wantEmpty()
+			})
+		})
+	}
+}
+
+// A check has learned a file from T002 that only an interrupted session has written, and has closed the tape. T002 is
+// full like every rebuilt tape, so that alone does not keep away the job that adds what it lacks. Without the file, the
+// job repairs the tape and goes on.
+func TestNothingIsAddedToATapeThatACheckHasClosed(t *testing.T) {
+	t.Parallel()
+	for _, learned := range []bool{true, false} {
+		t.Run(fmt.Sprint(learned), func(t *testing.T) {
+			with(t, func(t *testing.T, r *rig) {
+				r.damaged()
+				id, err := r.queue(Request{Tape: "T001"})
+				r.must(err)
+				r.insert(r.tape("T001"))
+				r.done(id)
+				r.insert(r.tape("T101"))
+				r.wait(time.Second)
+				later := r.adds("Add what T002 lacks")
+				r.waitsFor(later, "T002")
+				r.allow("T002")
+				tp := r.tape("T002")
+				content := []byte("synced, and never unmounted")
+				jobtest.NotUnmounted(t, r.shelf, tp, func(h *jobtest.Hand) {
+					if learned {
+						h.Put("late", time.Now(), content)
+						r.must(h.Volume.Sync())
+					}
+				})
+				if learned {
+					one := catalog.Described{
+						WrittenContent: catalog.WrittenContent{Size: int64(len(content)), ModTime: time.Now(), SHA256: sha256.Sum256(content)},
+						Path:           "late", Unseen: true, Name: "late", WrittenAt: time.Now(), VerifiedAt: time.Now(),
+					}
+					r.must(r.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+						tx, err := r.library.In(t.Context(), q)
+						if err != nil {
+							return err
+						}
+						known := catalog.In(t.Context(), q)
+						all, err := known.Collections()
+						if err != nil {
+							return err
+						}
+						return errors.Join(tx.SetUnlisted("T002", true), tx.CloseForGood("T002"), tx.Learned("T002", func() error {
+							return known.RecordDescribed(r.tapeOf("T002").Row, all[0].ID, []catalog.Described{one})
+						}), tx.SetUnlisted("T002", false), tx.AgreeToAdd("T002"))
+					}))
+				}
+				sum := jobtest.Checksum(t, tp)
+				r.insert(tp)
+				j := r.until(later, func(j *job.Job) bool { return j.State.Finished() })
+				if !learned {
+					if j.State != job.Done {
+						t.Errorf("the job has ended as %s: %s", j.State, r.says(later))
+					}
+					return
+				}
+				r.wantSays(later, "T002 has files that a check has added to the catalog", "nothing more is written to T002")
+				if j.State != job.Failed || jobtest.Checksum(t, tp) != sum || !tp.State().Mounted {
+					t.Errorf("the job has ended as %s, and the tape is %+v", j.State, tp.State())
+				}
+				r.insert(r.tape("T101"))
+				r.wait(time.Second)
+				r.adds("") // it would end in the same way
 			})
 		})
 	}

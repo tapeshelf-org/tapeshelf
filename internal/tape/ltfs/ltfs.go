@@ -34,8 +34,8 @@
 // that is enough: a file counts only after an unmount, so every file that counts is in that index.
 //
 // There is one way around an unmount. A check can learn files from a tape, and after an
-// interrupted session that LTFS could repair, these files are in no index of an unmount yet. So such a tape
-// has to be closed, and nobody writes to it again. That is not done yet (tapeshelf-dti.19).
+// interrupted session that LTFS could repair, these files are in no index of an unmount yet. So the check
+// closes such a tape (tape.Tape.Unmounted is false), and nobody writes to it again.
 //
 // The list is taken from the last complete index or not at all. If that index contradicts itself, an older
 // one could miss files that count, and nobody would notice.

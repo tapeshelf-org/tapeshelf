@@ -162,3 +162,29 @@ func TestNothingGivesWayToATapeWithoutAnEnd(t *testing.T) {
 		recovers(0, 2, 1)
 	})
 }
+
+// A check has closed a tape that was not unmounted properly, and the tape itself says that it is open. To read the
+// catalog from it once more does not open it again.
+func TestATapeThatACheckHasClosedStaysClosed(t *testing.T) {
+	t.Parallel()
+	for _, interrupted := range []bool{true, false} {
+		t.Run(fmt.Sprint(interrupted), func(t *testing.T) {
+			with(t, func(r *rig) {
+				tp := r.one()
+				r.goesOn()
+				r.insert(nil)
+				if interrupted {
+					jobtest.NotUnmounted(r, r.shelf, tp)
+				}
+				r.must(tp.SetWriteProtected(true))
+				r.must(r.library.Change(r.Context(), func(tx *library.Tx) error { return tx.CloseForGood("T001") }))
+				for range 2 {
+					r.read(tp)
+					if one, err := r.library.Tape(r.Context(), "T001"); err != nil || one.Full != interrupted {
+						r.Errorf("T001 is %+v, %v", one, err)
+					}
+				}
+			})
+		})
+	}
+}

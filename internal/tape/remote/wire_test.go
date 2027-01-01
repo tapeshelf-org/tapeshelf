@@ -155,6 +155,17 @@ func TestNoEndForAnOlderProgram(t *testing.T) {
 	}
 }
 
+// An older agent does not say whether the tape was unmounted properly, and then nobody takes it for granted.
+func TestUnmountedOfAnOlderAgent(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{`{"Content":2}`: false, `{"Content":2,"Unmounted":true}`: true} {
+		var s tape.Status
+		if err := json.Unmarshal([]byte(`{"State":2,"Tape":`+text+`}`), &s); err != nil || s.Tape.Unmounted != want {
+			t.Errorf("%s is %+v, %v", text, s.Tape, err)
+		}
+	}
+}
+
 func TestFit(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"", "abc", strings.Repeat("a", 50), strings.Repeat("ż", 50), strings.Repeat("写", 50), strings.Repeat("📼", 50), "\xff\xfe" + strings.Repeat("a", 50)} {

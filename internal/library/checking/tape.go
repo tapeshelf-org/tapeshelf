@@ -101,6 +101,7 @@ func (w *work) open(ctx context.Context, t library.Tape) (v tape.Volume, dead bo
 	case w.c.Locked && !in.WriteProtected:
 		return nil, false, w.wait(ctx, w.locked(), nil), w.drive.Eject()
 	}
+	w.unmounted = in.Unmounted
 	if in.Volume.UUID != "" { // otherwise LTFS says which tape it is
 		drives.Uses(w.drive)
 	}
@@ -337,6 +338,9 @@ func (w *work) description(ctx context.Context, v tape.Volume) error {
 		return err
 	case errors.Is(err, ontape.ErrNone):
 		// A job that writes ends with it, but it can have been interrupted before that.
+		if w.c.Closed {
+			return w.log("%s does not describe itself, and nothing is written to it any more that could change that.", w.c.Tape)
+		}
 		return w.log("%s does not describe itself yet. The next job that writes to it adds that.", w.c.Tape)
 	case errors.Is(err, ontape.ErrNewer):
 		newer, _ := errors.AsType[*fault.Error](err)

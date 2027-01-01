@@ -61,6 +61,23 @@ func (q *Queries) GetTapeReading(ctx context.Context, tapeID int64) (TapeReading
 	return i, err
 }
 
+const learnedSince = `-- name: LearnedSince :one
+SELECT EXISTS (SELECT 1 FROM tape_files WHERE tape_id = ? AND job_id IS NULL AND verified_at > ?)
+`
+
+type LearnedSinceParams struct {
+	TapeID     int64
+	VerifiedAt *int64
+}
+
+// Whether a check or a recovery has added something that counts from a tape itself. What a job has written has its job.
+func (q *Queries) LearnedSince(ctx context.Context, arg LearnedSinceParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, learnedSince, arg.TapeID, arg.VerifiedAt)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listTapeReadings = `-- name: ListTapeReadings :many
 SELECT r.tape_id, r.began_at,
     CAST(EXISTS (
