@@ -1,17 +1,15 @@
 package ltfs
 
 import (
-	"bytes"
 	"context"
-	"encoding/xml"
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"regexp"
 	"strings"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/ltfs/ltfsindex"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
 
@@ -239,58 +237,22 @@ func parseVOL1(b []byte) (volser string, ok bool) {
 }
 
 func (b *beginning) parseLabel(content []byte) bool {
-	var label struct {
-		XMLName  xml.Name `xml:"ltfslabel"`
-		UUID     string   `xml:"volumeuuid"`
-		Location string   `xml:"location>partition"`
-		Index    string   `xml:"partitions>index"`
-	}
-	if err := xml.Unmarshal(bytes.TrimRight(content, "\x00"), &label); err != nil || !uuidPattern.MatchString(label.UUID) {
+	label, err := ltfsindex.ParseLabel(content)
+	if err != nil || !uuidPattern.MatchString(label.UUID) {
 		return false
 	}
 	b.uuid = label.UUID
-	if label.Location != label.Index {
+	if label.Partition != label.Index {
 		b.indexPartition = 1
 	}
 	return true
 }
 
-// parseIndex reads the beginning of an index, up to the name of the root folder, which
-// is the name of the volume.
+// parseIndex takes the name of the volume from the beginning of an index.
 func (b *beginning) parseIndex(content []byte) bool {
-	d := xml.NewDecoder(bytes.NewReader(content))
-	uuid, root := "", ""
-	for {
-		token, err := d.Token()
-		if err != nil {
-			return false // the block ends before the name
-		}
-		start, ok := token.(xml.StartElement)
-		if !ok {
-			continue
-		}
-		if root == "" {
-			root = start.Name.Local
-		}
-		switch start.Name.Local {
-		case "volumeuuid":
-			if d.DecodeElement(&uuid, &start) != nil {
-				return false
-			}
-		case "name":
-			if d.DecodeElement(&b.name, &start) != nil {
-				return false
-			}
-			for _, a := range start.Attr {
-				if a.Name.Local == "percentencoded" && a.Value == "true" {
-					if name, err := url.PathUnescape(b.name); err == nil {
-						b.name = name
-					}
-				}
-			}
-			return root == "ltfsindex" && uuid == b.uuid
-		}
-	}
+	uuid, name, err := ltfsindex.Beginning(content)
+	b.name = name
+	return err == nil && uuid == b.uuid
 }
 
 // unmounted reports whether the chip says that both partitions have the last index and

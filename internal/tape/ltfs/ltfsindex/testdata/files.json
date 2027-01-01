@@ -1,0 +1,110 @@
+[
+ {
+  "path": "_tapeshelf/README.txt",
+  "size": 400,
+  "mtime": 1700000000123456789,
+  "number": 23,
+  "partition": "b",
+  "block": 65
+ },
+ {
+  "path": "games/changed.bin",
+  "size": 20000,
+  "mtime": 1700000000123456789,
+  "number": 20,
+  "partition": "b",
+  "block": 42
+ },
+ {
+  "path": "games/deep/er/zażółć & <gęślą>.txt",
+  "size": 5000,
+  "mtime": 1700000000123456789,
+  "number": 8,
+  "partition": "b",
+  "block": 12
+ },
+ {
+  "path": "games/empty too.txt",
+  "size": 0,
+  "mtime": 1700000001123456789,
+  "number": 18
+ },
+ {
+  "path": "games/empty.txt",
+  "size": 0,
+  "mtime": 1700000002123456789,
+  "number": 5
+ },
+ {
+  "path": "games/exact.bin",
+  "size": 8192,
+  "mtime": 1700000003123456789,
+  "number": 4,
+  "partition": "b",
+  "block": 10
+ },
+ {
+  "path": "games/one.bin",
+  "size": 10000,
+  "mtime": 1700000005123456789,
+  "number": 3,
+  "partition": "b",
+  "block": 7
+ },
+ {
+  "path": "games/other partition.small",
+  "size": 6000,
+  "mtime": 1700000006123456789,
+  "number": 11,
+  "partition": "a",
+  "block": 4
+ },
+ {
+  "path": "games/sparse.bin",
+  "size": 20000,
+  "mtime": 1700000007123456789,
+  "number": 21,
+  "partition": "b",
+  "block": 53
+ },
+ {
+  "path": "games/split.bin",
+  "size": 30000,
+  "mtime": 1700000008123456789,
+  "number": 13,
+  "partition": "b",
+  "block": 21
+ },
+ {
+  "path": "names/%41.txt",
+  "size": 12,
+  "mtime": 1700000000123456789,
+  "number": 17,
+  "partition": "b",
+  "block": 36
+ },
+ {
+  "path": "names/a:b 100%.txt",
+  "size": 20,
+  "mtime": 1700000001123456789,
+  "number": 15,
+  "partition": "b",
+  "block": 33
+ },
+ {
+  "path": "names/line\nbreak.txt",
+  "size": 4097,
+  "mtime": 1700000002123456789,
+  "number": 16,
+  "partition": "b",
+  "block": 34
+ },
+ {
+  "path": "pack-0001.tar",
+  "size": 20480,
+  "mtime": 1700000000123456789,
+  "number": 22,
+  "partition": "b",
+  "block": 60
+ }
+]
