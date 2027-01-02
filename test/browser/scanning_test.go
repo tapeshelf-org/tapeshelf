@@ -67,6 +67,64 @@ func TestARunningScan(t *testing.T) {
 	}
 }
 
+// TestTypingDuringAScan fills in the filter of What changed while a scan changes that page: between
+// two keys, before Enter, and between the look at the field and the click on it.
+func TestTypingDuringAScan(t *testing.T) {
+	t.Parallel()
+	n := newNAS(t)
+	n.put("work/a/1", "work/b/1")
+	if _, err := n.app.CreateCollection(t.Context(), collection.Changes{Name: new("Work"), Kind: new(collection.Archive)}, []collection.NewFolder{{Path: n.root + "/work", IncludeSubfolders: true}}); err != nil {
+		t.Fatal(err)
+	}
+	n.write()
+	p := open(t, serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))+routes.Changes())
+	const (
+		path    = `input[name="path"]`
+		field   = `document.querySelector('` + path + `')`
+		kind    = `document.querySelector('select[name="change"]')`
+		running = `document.querySelector("` + scanBox + ` .meter")`
+		typing  = `document.activeElement === ` + field + ` && ` + field + ` === window.typedInto`
+	)
+	p.waitUntil("the files are new", shows("main", "/work/b/1")+" && !"+running)
+	// scan begins one that adds a file, and returns what ends it. Both change the page.
+	scan := func(file string) (end func()) {
+		t.Helper()
+		release := n.reads.hold("work/b")
+		n.write(file)
+		p.waitUntil("the box about the scan is there", running)
+		return func() {
+			t.Helper()
+			release()
+			p.waitUntil("the scan has ended", shows("main", "/"+file)+" && !"+running)
+		}
+	}
+
+	// The box goes away after the look at the field. The click hits nothing else in its place.
+	end := scan("work/c/1")
+	x, y := p.aim(path)
+	end()
+	p.run(`window.clicks = 0; addEventListener("click", () => clicks++)`)
+	if p.clickAt(path, x, y) || value[bool](p, `clicks > 0 || document.activeElement !== document.body`) {
+		t.Error("a click on the place where the field was has hit something")
+	}
+
+	p.run(kind + `.value = "new_or_changed"; window.typedInto = ` + field)
+	p.click(path)
+	p.press(n.root + "/work/")
+	end = scan("work/d/1")
+	p.press("x")
+	end()
+	p.press("\b")
+	end = scan("work/e/1")
+	p.press("b")
+	end()
+	if got := value[string](p, field+`.value + " " + `+kind+`.value`); got != n.root+"/work/b new_or_changed" || !value[bool](p, typing) {
+		t.Errorf("after three scans, the form has %q, and the focus is in the field: %t", got, value[bool](p, typing))
+	}
+	p.press("\r")
+	p.waitUntil("the page of the folder is there", `new URLSearchParams(location.search).get("path")?.endsWith("/work/b") && `+shows("main", "/work/b/1")+` && !`+shows("main", "/work/a/"))
+}
+
 // The demo shows a scan that runs, also on a phone.
 func TestARunningScanInTheDemo(t *testing.T) {
 	t.Parallel()

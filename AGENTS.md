@@ -1851,7 +1851,7 @@ func TestPauseChangesTheCard(t *testing.T) {
 }
 ```
 
-- `open` waits until the page, its requests and its fonts are complete. `value[int](p, "scrollY")` returns the value of a JavaScript expression; `p.run` runs a script to prepare something, and `p.click` clicks.
+- `open` waits until the page, its requests and its fonts are complete. `value[int](p, "scrollY")` returns the value of a JavaScript expression; `p.run` runs a script to prepare something, and `p.click` clicks. If the page moves between the look at the element and the press, `p.click` looks again, as a person does, and the page gets nothing of the press that missed.
 - `application` has an empty catalog, no drive, and the gate of an instance without sign-in, so requests from other websites are refused as in the program. Its pages have the header `Content-Security-Policy: default-src 'self'`, so an inline script, an inline style or `eval` fails the test.
 - `p.tab.OnDialog` answers the question of `hx-confirm`; a question that no test expects is a problem. `serveRestartable` starts a server that can stop, start again and cut its connections, `hold` keeps an answer back, and `record` writes the requests down. `openJobsSite` in `jobs_test.go` has a real queue whose jobs do what the test says.
 - A console error, an uncaught exception, a request that failed and an answer with a status of 400 or more fail the test. If the test causes one on purpose, say so with a part of its text: `p.expect("/jobs/57/pause: status 409")`. It then fails if the problem does not occur. `p.allow` is for one that only some versions of the browser report.

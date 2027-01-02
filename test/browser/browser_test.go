@@ -372,17 +372,72 @@ func (p *page) run(script string) {
 // click clicks the first element that a CSS selector finds. The mouse goes to where the element is
 // at first, so click waits until it has been in one place for a few frames: when the notice about
 // the connection goes, for example, everything below it moves.
+//
+// The page can still move between the look at the place and the press, as when a message of the
+// stream takes the box about a scan away. A person sees that and moves the mouse too, so click looks
+// again. Without that, the press would hit something else, and what is typed next would go nowhere.
 func (p *page) click(selector string) {
 	p.t.Helper()
-	p.waitUntil(selector+" is in one place", fmt.Sprintf(`(() => {
-		const { x, y, width, height } = document.querySelector(%q)?.getBoundingClientRect() ?? {};
-		const place = [%[1]q, x, y, width, height].join();
-		window.inPlace = window.inPlace?.place === place ? { place, frames: window.inPlace.frames + 1 } : { place, frames: 0 };
-		if (x === undefined || window.inPlace.frames < 3) return false;
-		delete window.inPlace;
-		return true;
+	for range 10 {
+		p.waitUntil(selector+" is in one place", fmt.Sprintf(`(() => {
+			const element = document.querySelector(%q);
+			const { x, y, width, height } = element?.checkVisibility({ visibilityProperty: true }) && element.getClientRects()[0] || {};
+			const place = [%[1]q, x, y, width, height].join();
+			window.inPlace = window.inPlace?.place === place ? { place, frames: window.inPlace.frames + 1 } : { place, frames: 0 };
+			if (x === undefined || window.inPlace.frames < 3) return false;
+			delete window.inPlace;
+			return true;
+		})()`, selector))
+		x, y := p.aim(selector)
+		if p.clickAt(selector, x, y) {
+			return
+		}
+	}
+	p.t.Fatalf("click %s: the page has moved each time before the press", selector)
+}
+
+// aim returns the place for a click on an element: the center of its first box, because a link can
+// go on in the next line. It scrolls only if the element is not visible.
+func (p *page) aim(selector string) (x, y float64) {
+	p.t.Helper()
+	at := value[[]float64](p, fmt.Sprintf(`(() => {
+		const element = document.querySelector(%q);
+		element.scrollIntoViewIfNeeded();
+		const r = element.getClientRects()[0];
+		return [r.x + r.width / 2, r.y + r.height / 2];
 	})()`, selector))
-	p.do("click "+selector, chromedp.Click(chromedp.CSS(selector)))
+	return at[0], at[1]
+}
+
+// clickAt clicks at a place that aim has returned. If the element is not there any more when the
+// button goes down, the page gets nothing of the click, and clickAt returns false.
+func (p *page) clickAt(selector string, x, y float64) bool {
+	p.t.Helper()
+	p.run(fmt.Sprintf(`(() => {
+		const parts = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+		let missed;
+		const look = (e) => {
+			if (missed === undefined) {
+				const r = document.querySelector(%q)?.getBoundingClientRect();
+				missed = !r || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+			}
+			if (!missed) return;
+			e.preventDefault();
+			e.stopImmediatePropagation();
+		};
+		for (const part of parts) addEventListener(part, look, true);
+		window.clickMissed = () => {
+			for (const part of parts) removeEventListener(part, look, true);
+			delete window.clickMissed;
+			return missed === true;
+		};
+	})()`, selector))
+	p.do("click "+selector, chromedp.MouseClickXY(x, y))
+	missed, err := chromium.Run(p.tab, "see what the click on "+selector+" has hit", chromedp.Evaluate[bool](`window.clickMissed?.() ?? false`))
+	if err != nil && !leftPage(err) { // a click that opens another page has hit
+		p.t.Fatal(err)
+	}
+	return !missed
 }
 
 // value returns the value of a JavaScript expression. It waits for a promise.
