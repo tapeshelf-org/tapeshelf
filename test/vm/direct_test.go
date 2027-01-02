@@ -31,13 +31,14 @@ cd / && umount /tmp/tape
 while grep -qx ltfs /proc/[0-9]*/comm 2> /dev/null; do sleep 0.1; done
 `
 
-// sums writes the checksum of every file that LTFS shows.
+// sums writes the checksum of every file that LTFS shows, and copies the README of the tape.
 const sums = `#!/bin/sh
 set -eu
 mkdir /tmp/tape
 ltfs -o devname=$1 -o ro /tmp/tape
 cd /tmp/tape
 find . -type f -exec sha256sum --zero {} + > /out/sums
+cp _tapeshelf/README.txt /out
 cd / && umount /tmp/tape
 while grep -qx ltfs /proc/[0-9]*/comm 2> /dev/null; do sleep 0.1; done
 `
@@ -115,6 +116,7 @@ func (m machine) direct(drive string) {
 	in("/srv/bin/split " + device)
 	marked("after an unmount")
 	in("/srv/bin/sums " + device)
+	readme := m.run("cat /srv/out/README.txt")
 	want := map[string]string{}
 	for line := range strings.SplitSeq(m.run("cat /srv/out/sums"), "\x00") {
 		if sum, name, ok := strings.Cut(line, "  "); ok {
@@ -164,4 +166,5 @@ func (m machine) direct(drive string) {
 	}
 	m.same("what is read without LTFS after the repair", repaired, want)
 	m.eject(drive, tape)
+	m.byHand(drive, tape, readme, want)
 }

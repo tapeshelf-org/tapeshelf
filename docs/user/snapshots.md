@@ -143,6 +143,14 @@ As soon as you mark the tape, the chain ends, and the next snapshot is a full co
 
 If a tape has failed its check but still counts, restore what you need from it before you mark it as damaged. If it is marked already, you can [restore from it all the same](restore.md#from-a-damaged-tape), as far as it can be read.
 
+### If the power failed while a snapshot was written
+
+The tape can have [no end of data](troubleshooting.md#a-tape-without-an-end-of-data) then. Its chain ends, and the job takes the same snapshot again, as a full copy on a new tape. Insert a blank one when it asks. If you keep 2 copies, the other chain is not touched by it.
+
+Keep the old tape, and do not repair it. Nothing on it counts any more, but the snapshots that it had before can still come back with **Restore as of**, after a question. If it is a later tape of a chain, the earlier ones are as they were.
+
+Before a snapshot goes on a tape with files that exist nowhere else, such as those of older snapshots, [the job asks once](tapes.md#before-a-job-adds-to-the-only-copy). A file that is in both chains does not count for that.
+
 ## Get something back
 
 - [A folder as it was](restore.md#a-folder-as-it-was) on the day of a snapshot, with the form **Restore as of** on this page.

@@ -161,7 +161,9 @@ func TestTheOldDriveStaysAway(t *testing.T) {
 	withMoves(t, true, func(t *testing.T, m *moving) {
 		m.three()
 		id := m.start()
-		m.serve(id, func(*job.Job) bool { return m.moved(id) != nil && m.moved(id).Tapes[0].Round == 1 })
+		m.serve(id, func(j *job.Job) bool { // it has asked for the second old tape
+			return m.moved(id) != nil && m.moved(id).Tapes[0].Round == 1 && j.Wait != nil && j.Wait.Tape == "T002"
+		})
 		before, err := m.catalog.Unverified(t.Context(), m.tapeOf("T004").Row, catalog.Recorded{}, 100)
 		m.must(err)
 		m.other.PowerOff()

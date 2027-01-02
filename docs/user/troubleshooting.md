@@ -7,6 +7,7 @@ The pictures show tapeshelf with made-up data, the household of its demo mode.
 | What has happened | Go to |
 | --- | --- |
 | a job has stopped, or you got a message about a problem | [The page Problems](#the-page-problems) |
+| the power has failed while a tape was written | [After a power cut](#after-a-power-cut) |
 | a tape is gone, broken or thrown away | [A tape that is lost or damaged](#a-tape-that-is-lost-or-damaged) |
 | the folder `data` of tapeshelf is lost | [The catalog is lost](#the-catalog-is-lost) |
 | there is no drive in tapeshelf | [The drive is not found](#the-drive-is-not-found) |
@@ -37,13 +38,49 @@ Each card says what has happened, what is safe, and has a button for each thing 
 
 | The card says | What it means, and what you do |
 | --- | --- |
-| **Stopped by a power cut** | The computer went off while a tape was written. Everything up to the time on the card is safe. Press **Continue**, and insert the tape if the job asks for it. tapeshelf looks at the end of the tape and writes only what is missing. With **Later**, the job stays on **Jobs** until you press **Resume** <!-- hardware: what a power cut during a write or an index leaves on a real tape, and how long LTFS takes to repair it --> |
+| **Stopped by a power cut** | The computer went off while a tape was written. Press **Continue**, and insert the tape if the job asks for it. tapeshelf looks at the end of the tape and goes on from there. With **Later**, the job stays on **Jobs** until you press **Resume**. [After a power cut](#after-a-power-cut) says what can follow <!-- hardware: what a power cut during an index or an unmount leaves on a real tape --> |
+| "T011 has no end of data" | The power of the drive has failed while this tape was written, and LTFS cannot open it any more. tapeshelf can still read it. Do not repair it. [A tape without an end of data](#a-tape-without-an-end-of-data) has the steps |
 | **The drive was gone several times** | The drive has disappeared three times at the same place. Look at its cable and its power, and at the log. Then press **Continue** <!-- hardware: what a loose cable or a drive that is switched off looks like to tapeshelf --> |
 | **LTFS ended several times** | LTFS, the program that works with the tape, ended three times at the same place before it was done. The drive is probably fine. Look at whether the memory of the computer with the drive is full, and at the log of tapeshelf there. Then press **Continue** |
 | **The drive was gone, and LTFS ended** | Both have happened, three times in all. Look at everything that the two lines above name, and press **Continue** |
 | **The drive asks for cleaning** | Nothing is lost, and jobs go on. [Clean the drive](tapes.md#clean-the-drive) when you have a cartridge <!-- hardware: that a real drive asks for cleaning in a way that tapeshelf sees --> |
 
 If the drive is gone only once, or for a short time, there is no question: the job says that it waits for the drive, and goes on when it is back.
+
+### After a power cut
+
+> [!WARNING]
+> Never repair the tape yourself, not with `ltfsck --deep-recovery` and not with any other program, and write nothing to it. That has made tapes unreadable which could still be read before.
+
+1. Switch on the drive, and then the NAS. Leave the tape in the drive. The drive can need some minutes until it is ready.
+2. Open **Problems** and **Jobs**. One of these has happened:
+
+| What you see | What it means, and what you do |
+| --- | --- |
+| **Stopped by a power cut**, and after **Continue** the job goes on with the same tape | The tape is fine. tapeshelf first looks for the end of what is on it. That can take some minutes, and at worst as long as reading the whole tape. Let it work <!-- hardware: how long LTFS takes to find the end of a nearly full tape after an interruption --> |
+| "T011 has no end of data", or only a job that asks for a blank tape and says so about T011 | The drive marks the end of the data on a tape, and this mark is missing now. Go on with [the next part](#a-tape-without-an-end-of-data) |
+| the same, and the log of the job says that the drive cannot tell whether the end of the data is there | Some drives cannot say it. The tape may be fine, but tapeshelf does not risk it. Do the same as in the line above |
+
+If the power fails while no tape is written, the jobs go on by themselves.
+
+A small UPS, which is a battery for the drive and the NAS, spares you all of this.
+
+### A tape without an end of data
+
+Nothing on this tape counts as archived any more, and no check can change that. But tapeshelf can still read what was on it when it was last unmounted properly, and everything that ever counted was there by then. <!-- hardware: that the files of a closed session come back from such a tape through tapeshelf -->
+
+1. Take the tape out, put it back into its case, and keep it. If it is still in the drive, press **Eject now**. Do not repair it.
+2. Insert a blank tape when the job asks for it. The job writes everything again that is on the NAS and on no other tape. You do not have to start anything for that.
+3. Look at the card. It says how many files of the old tape are on the NAS, how many are on another tape, and how many exist nowhere else. **See the files** has a list.
+4. If some exist nowhere else, press the button that begins with "Restore", or **Choose what to restore**. Take **Back where they were**, so that the files are in a folder of a collection again and go on another tape. Then go on as in [From a damaged tape](restore.md#from-a-damaged-tape).
+
+The card goes away by itself when nothing is only on this tape any more.
+
+The restore reads the tape without LTFS, and compares each file with its checksum. Most of the time goes into reading and winding: a full LTO-5 tape takes about 3 hours. <!-- hardware: how long a restore from a tape without an end of data takes -->
+
+What the interrupted job had written does not come back from this tape, but it is still on the NAS, unless you have deleted it since. If tapeshelf says that it cannot read the tape at all, the power has probably failed just while the tape was unmounted. Keep the tape, and do not repair it either. <!-- hardware: what a power cut during the unmount leaves, and whether the tape can be read then -->
+
+On **Tapes**, the tape is **Damaged**. If nothing on it had ever counted, it is **Retired** and there is no card, because nothing is lost. You can [use the cartridge again](tapes.md#use-a-tape-again) then.
 
 ### A tape
 
@@ -53,7 +90,7 @@ If the drive is gone only once, or for a short time, there is no question: the j
 | "T011 does not keep what is written to it" | What was read back is not what was written, two times. Do the same as for a write error |
 | "LTFS can't read T011" | The tape is the right one, but cannot be opened. Nothing on it was changed. Press **Clean the drive first** if the drive was not cleaned for a long time, or **Try again**. If that does not help, press the button that begins with "Go on without". The job takes another tape, and this one waits for a check <!-- hardware: which errors a worn tape or a dirty drive gives with LTFS --> |
 | "Nothing that waits fits on T011" | The next item is larger than the room on this tape. Press **Insert a blank tape** |
-| "T011 has files that exist nowhere else" or "T011 may have files that exist nowhere else" | A job is about to add files to this tape, and the tape has the only copy of others. If the power goes off while something is added, the whole tape can be lost as a copy, and what is only there comes back only with a restore of hours. **Add to this tape** goes on, and nobody asks about this tape again. **Use a blank tape** leaves it as it is, for the price of a blank tape; for snapshots, the next one is a full copy. Nobody asks when a second copy of the tape has the files too |
+| "T011 has files that exist nowhere else" or "T011 may have files that exist nowhere else" | A job is about to add files to this tape, and the tape has the only copy of others. A power cut meanwhile could take that copy away. Press **Add to this tape** or **Use a blank tape**. [Before a job adds to the only copy](tapes.md#before-a-job-adds-to-the-only-copy) says what each one means |
 | "T001 failed its check" | Some files on the tape cannot be read any more. The card says how many, and whether they exist somewhere else. [The yearly check](tapes.md#the-yearly-check) says what the buttons do, and [Rebuild a tape](#rebuild-a-tape) goes on from there |
 
 ### A folder on the NAS

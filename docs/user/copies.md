@@ -25,6 +25,7 @@ From then on, you do nothing but insert tapes:
 
 - A tape is copied as a whole when it is full, and not before. The list on **Tapes** says "1/2 · when full" for one that still gets files.
 - As soon as it is full, tapeshelf adds a job for the copy, such as "Copy 2 of PS5 Vol. 2".
+- Until then, a file that you have deleted from the NAS is on one tape only. So a job [asks once](tapes.md#before-a-job-adds-to-the-only-copy) before it adds to such a tape.
 - If no blank tape is left for it, or something else is in the way, the copy is on **Jobs** under **Not queued yet**, with the reason.
 
 Snapshots are different: their second copy is written from the NAS, and not from the first tape. It is a chain on tapes of its own, so a lost tape of one chain takes nothing from the other. [Snapshots](snapshots.md#a-second-copy) explains it.

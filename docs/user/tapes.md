@@ -12,6 +12,7 @@ The pictures show tapeshelf with made-up data, the household of its demo mode.
 | change what comes first | [The queue](#the-queue) |
 | know what to do when tapeshelf asks for a tape | [Insert a tape](#insert-a-tape) |
 | use a tape that has data on it | [Use a tape again](#use-a-tape-again) |
+| know why a job asks whether it may add to a tape | [Before a job adds to the only copy](#before-a-job-adds-to-the-only-copy) |
 | know what happens when a tape is full | [A full tape](#a-full-tape) |
 | help a drive that stops all the time | [Slow folders](#slow-folders) |
 | know that a tape can still be read | [The yearly check](#the-yearly-check) |
@@ -88,7 +89,8 @@ When the job is done, you should see it under **Done** with ✓ verified. Click 
 
 - **Pause after this file** stops the job until you press **Resume**. It keeps the drive.
 - **Cancel job** ends it. What was read back stays on the tape and counts. The rest waits, and no new job starts for it until much more has piled up: press **Add to queue** under **Not queued yet** if you want one sooner.
-- You can restart tapeshelf at any time. The job goes on by itself. After a power cut during writing, it asks first, on the page **Problems**, and **Continue** goes on behind what is safe on the tape. <!-- hardware: what survives a power cut on a real drive, and how long LTFS then takes to find the end of the tape -->
+- You can restart tapeshelf at any time. The job goes on by itself. Let it stop in the usual way, because LTFS still has to unmount the tape, which can take some minutes.
+- A power cut is different. If the drive loses its power while it writes, the tape can be unreadable for LTFS afterwards. The job then goes on with a blank tape, and tapeshelf can still read the old one. [After a power cut](troubleshooting.md#after-a-power-cut) says what to do, and above all what not to do. <!-- hardware: how often a cut leaves a tape without its end, also during an index or an unmount -->
 
 ## The queue
 
@@ -151,6 +153,18 @@ An old tape whose files are on a newer one has the button **Nobody needs it** on
 3. Insert the tape when a job needs a blank one, and type ERASE. Only that erases it. If it is in the drive already, press **Eject now** and insert it again. If the question says that files were not seen on the NAS again, which can happen after the catalog came back from the tapes, press **Eject now** and let a scan look first.
 
 If there is a sentence in place of the button, a job needs the tape, snapshots on later tapes have files on it, or it may be the last one with its files.
+
+## Before a job adds to the only copy
+
+An open tape gets more files later. If the power fails while a job adds to it, the whole tape can stop counting, also the files that were on it before. tapeshelf can still read them, but only with a restore of hours, and you need another tape for them.
+
+So a job asks before it adds to a tape that has files which exist nowhere else. **Problems** has a card such as "T008 has files that exist nowhere else", which says how many they are. Nothing is written until you answer, and the other jobs can use the drive meanwhile.
+
+- **Add to this tape** goes on with this tape. Nobody asks about this tape again, also not for a later job. Take it if the risk is small enough for you, for example because the drive and the NAS are on a UPS.
+- **Use a blank tape** closes this tape and goes on with a blank one. The room that is left on the old tape stays empty. For snapshots, the next one is then a full copy. If a job only adds what a [rebuilt tape](troubleshooting.md#rebuild-a-tape) was lacking, this button is not there.
+- If you want neither, cancel the job. The next one asks again.
+
+Nobody asks if the files are also on the NAS, or on another tape that counts. So a second copy takes the question away. [Snapshots](snapshots.md#a-second-copy) get theirs right after the first one. In the other collections, a tape is [copied when it is full](copies.md#two-copies-by-themselves), so keep the files on the NAS until then.
 
 ## A tape that may have more files
 
@@ -240,9 +254,9 @@ These words are in the column **Status** on **Tapes**:
 | **Check due** | it was not read back for a year. It still counts | [check it](#the-yearly-check) |
 | **Suspect** | something on it could not be written or read. Its good files still count | check it |
 | **Lost** | you have said that you cannot find it. It does not count | if you find it, press **Mark it as found** |
-| **Damaged** | you have said that it is broken. It does not count | rebuild it, or look at **What to do now** for a tape that is not rebuilt. A check without an error takes the mark away |
+| **Damaged** | you have said that it is broken, or a power cut has taken its end of data. It does not count | rebuild it, or look at **What to do now** for a tape that is not rebuilt. A check without an error takes the mark away, but not after [a power cut](troubleshooting.md#a-tape-without-an-end-of-data) |
 | **Destroyed** | it does not exist any more | nothing |
 | **Replaced** | another tape has everything that was on it | nothing |
-| **Retired** | nobody needs it | you can use the cartridge again |
+| **Retired** | nobody needs it. That can also be a tape on which nothing counted yet when the power failed | you can [use the cartridge again](#use-a-tape-again) |
 
 If a tape is gone or broken, choose it on **Tapes** and press **Mark as lost or damaged…**. The page first says what is still safe without the tape, and nothing changes before you press one of its buttons. [A tape that is lost or damaged](troubleshooting.md#a-tape-that-is-lost-or-damaged) goes through it.

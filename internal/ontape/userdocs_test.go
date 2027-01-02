@@ -5,16 +5,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/ontape/ontapetest"
 	"github.com/tapeshelf-org/tapeshelf/test/userdocs"
 )
 
 // The page docs/user/without-tapeshelf.md is for somebody who has nothing but a tape. Its commands
 // run as they are here, except for the two folders in TAPE and OUT. What cannot run is compared
-// with the README of the tape, word for word: the commands that need LTFS, and those for the
-// pieces of a large file, which TestReadme runs with two tapes.
+// with the README of the tape, word for word: the commands that need LTFS or a drive, and those for
+// the pieces of a large file, which TestReadme runs with two tapes.
 func TestReadingATapeWithoutTapeshelf(t *testing.T) {
 	t.Parallel()
 	h := newHousehold(t)
@@ -31,11 +33,13 @@ func TestReadingATapeWithoutTapeshelf(t *testing.T) {
 
 	blocks, err := userdocs.Commands("../../docs/user/without-tapeshelf.md")
 	h.ok(err)
+	byHand := ontapetest.ByHand(t, string(readme)) // test/vm runs them on a drive
 	var script strings.Builder
 	script.WriteString("set -e\n")
 	run, compared := 0, 0
 	for _, block := range blocks {
-		if strings.HasPrefix(block, "ltfs ") || strings.HasPrefix(block, "umount ") || strings.Contains(block, "one/parts") {
+		if strings.HasPrefix(block, "ltfs ") || strings.HasPrefix(block, "umount ") || strings.Contains(block, "one/parts") ||
+			slices.Contains(byHand, block) {
 			compared++
 			for line := range strings.Lines(block) {
 				if !strings.Contains(string(readme), strings.TrimSpace(line)) {
@@ -55,8 +59,8 @@ func TestReadingATapeWithoutTapeshelf(t *testing.T) {
 			script.WriteString(line)
 		}
 	}
-	if run != 6 || compared != 3 {
-		t.Errorf("the page has %d blocks that run and %d that are compared, want 6 and 3", run, compared)
+	if run != 6 || compared != 7 {
+		t.Errorf("the page has %d blocks that run and %d that are compared, want 6 and 7", run, compared)
 	}
 	cmd := exec.CommandContext(t.Context(), "sh")
 	cmd.Stdin = strings.NewReader(script.String())

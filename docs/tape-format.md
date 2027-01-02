@@ -107,6 +107,14 @@ A file that the new set has as it was is not written again and keeps its name. F
 
 Without an interruption there are no first names, except on a tape that was full right then. A tape with neither `tape.json.new` nor `tape.json` was not finished. Its files are good all the same.
 
+### After a power cut
+
+If the power of a drive fails while it writes, the tape can be left without an end of data, and LTFS does not mount it any more. The format needs nothing for that, and no file on the tape says it, because nothing can be written any more.
+
+The tape still has everything from its last proper unmount: the index of LTFS in the index partition, the files that this index names, and with them a whole folder `_tapeshelf`. The index says for each file in which blocks of the data partition it is, and `block` in the manifest is the first of them. A block has 512 KiB, and the last one of a piece can be shorter. Everything that the interrupted session has written is behind these files, and a reader ignores it. If the power fails during the unmount itself, the index partition can be without a whole index. LTFS writes the same index to the data partition before that.
+
+A program that reads such a tape must not write to it, not even a new end. The README says how to get a file with `mt` and `dd`.
+
 ### `tape.json`
 
 A JSON object. Times are in UTC, as in RFC 3339. A reader looks at `format` and `format_version` first, and reads nothing else if it does not know the version.

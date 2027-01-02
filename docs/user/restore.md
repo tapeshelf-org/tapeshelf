@@ -115,7 +115,7 @@ A tape that is marked as damaged does not count, but a part of it can often stil
 
 1. Tick what you want. A box below **Tape needed** says how many files are only on a damaged tape, and on which.
 2. Press the button in that box, such as "Restore from T004…". If other tapes have a part of what you ticked, it is called "Restore all, also from T004…", and **Restore · add to queue** brings back only the rest.
-3. Read the question and confirm it. Then go on as in [Insert the tape](#insert-the-tape), with the write-protect tab of the tape closed.
+3. Read the question and confirm it. Then go on as in [Insert the tape](#insert-the-tape), with the write-protect tab of the tape closed. For a tape without an end of data, the tab can stay as it is.
 
 You should see the job under **Done**. What could not be read is in its log, and the rest is in the folder that you chose. Each file was compared with its checksum: one that is not right does not come back.
 
@@ -123,6 +123,8 @@ You should see the job under **Done**. What could not be read is in its log, and
 - The files are not safe yet. They count as archived only when they are on another tape. So put them into a folder of a collection, and archive them.
 - If the drive cannot open the tape at all, the job ends and says so. [Clean the drive](tapes.md#clean-the-drive) and try once more.
 - A tape that is lost, destroyed or replaced cannot be used like that.
+
+If a tape is damaged because [it has no end of data after a power cut](troubleshooting.md#a-tape-without-an-end-of-data), the page says so, and that tapeshelf reads it without LTFS. You do the same as above. What was on the tape at its last proper unmount can come back. What the interrupted job had added cannot, but it usually is still on the NAS.
 
 If you have not marked the tape yet, restore first and mark it afterwards. Then there is no question, and a move takes its files along.
 

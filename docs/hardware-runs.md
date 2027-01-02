@@ -4,7 +4,7 @@ Four runs with the real tape drive answer the questions on which the design depe
 
 One more command, `lab previews`, needs no drive; see "Previews, without the drive".
 
-The commands are a tool for these runs only. When the results are in, `internal/lab` and this page can be deleted, except runs 5 and 6, "What the docs for users wait for" and "What else nobody has tried".
+The commands are a tool for these runs only. When the results are in, `internal/lab` and this page can be deleted, except runs 5 and 6, "What the real drive has shown", "What the docs for users wait for" and "What else nobody has tried".
 
 ## What you need
 
@@ -22,17 +22,81 @@ The commands are a tool for these runs only. When the results are in, `internal/
 | 3. Reading the drive while it writes | ebk.8 | 25 min | 90 GB more | yes, to press eject once |
 | 4. Power cut | ebk.7 | 3 × 20 min, then 3 h and a check of unknown length | erased, up to 1.5 TB | at each cut |
 
-The times are calculated for a drive that writes 140 MB/s. Nobody has measured them yet.
+The times are calculated for a drive that writes 140 MB/s. "What the real drive has shown" has what was measured.
 
-All commands except the previews were tried on a virtual LTO-5 drive, with the real LTFS and tapes of 1.5 GB; see "Virtual drives" in `AGENTS.md`. That found two faults of the commands, which are corrected. It cannot answer these questions:
+Before the real drive, all commands except the previews were tried on a virtual LTO-5 drive, with the real LTFS and tapes of 1.5 GB; see "Virtual drives" in `AGENTS.md`. That found two faults of the commands, which are corrected. It could not answer these questions:
 
 - **Speed, buffers and repositions** (run 2), and every time in the tables above.
 - **TapeAlert flags and log page 34h** (run 3): no virtual drive has them.
-- **Which way works while LTFS writes** (run 3). With the virtual drive all do: the attributes of LTFS, and `bsg` and `nst` with more rights; `/dev/sg*` is busy, as expected. None disturbed the writing. The firmware of the real drive may think otherwise.
+- **Which way works while LTFS writes** (run 3). With the virtual drive all do: the attributes of LTFS, and `bsg` and `nst` with more rights; `/dev/sg*` is busy, as expected. None disturbed the writing.
 - **The end of a tape.** The virtual drives of HP and IBM differ there: without an early warning, LTFS refuses every change of a full tape, also a removal. No run here shows what the real drive does; `make test-hw` does, if it is told to write the whole tape; see the top of `internal/tape/ltfs/hw_drive_test.go`.
 - **The power cut** (run 4). There, the programs were killed and the drive stayed on, so nothing in its memory was lost. Everything that was synced was there afterwards. With the real drive it was different; see run 4.
 
 Run 1 comes first: if it fails, the others cannot work. The power cut comes last, because it can leave the tape in a bad state.
+
+## What the real drive has shown
+
+One drive was used, an HP Ultrium 3000 (LTO-5, half height, SAS, firmware Z64D), with LTO-5 tapes and LTFS 2.4.9.0, on a computer with Debian 13. Nothing here says anything about another drive or generation. What is not in these tables has not been done.
+
+### Runs 1 to 3, on 2026-12-30
+
+These were made with the program from before the first release candidate.
+
+| What | Result |
+| --- | --- |
+| Run 1, 4 GB in 8 files | passed: everything was read back after a new mount and was the same. Format 49 s, mount 48 s, write and sync 35.8 s, unmount 39 s, second mount 68 s, read and compare 57 s, `ltfsck` 129 s |
+| Run 2, six cases with generated data | passed. To tape: 129 MB/s without a limit, and 125, 87, 67, 48 and 30 MB/s with a source of 120, 80, 60, 40 and 20 MB/s, of which a part came from the full buffer |
+| Does the drive stop with a slow source? | The counter of repositions (log page 34h) stayed at 0 in every case. But in a second run, the drive could be heard stopping and starting at 20 MB/s. So this counter cannot be trusted here, and the slowest speed without stops is not known |
+| Temperature | 50 to 56 °C while it wrote, less with a slow source |
+| Run 3, reading the drive while it writes | passed. The attributes of LTFS work without more rights, at 96 % of the speed (134 MB/s). `bsg` and `nst` work with more rights, at 92 %, and `/dev/sg*` is busy. No file was damaged. Reading log page 12h or 2Eh does not clear the TapeAlert flags. The bar code stays in the chip, also after the tape was taken out |
+
+Some earlier tries of run 2 ended because the drive started again by itself. Its enclosure was the probable reason, and after that was repaired, it did not happen again in these runs. The drive agent noticed it and found the drive again.
+
+### tapeshelf itself
+
+| What | Version | Result |
+| --- | --- | --- |
+| A first tape, with the drive on another computer: 660 files, about 3 GB, over Wi-Fi | before v1.0.0-rc1, 2026-12-30 | format after ERASE, writing and reading back passed |
+| Restore of one folder from it | the same | 11 files, 741 MB: every checksum and every time of a file was right. The owner was not restored, because the container did not see the owners on that share |
+| 266 GB added to this tape | 8c7815a4, 2026-12-30 | passed. Collected at about 30 MB/s over more than two hours, then written at about 157 MB/s on average, more than the drive writes without compression, and read back at 147 MB/s |
+| Recovery of the catalog from this tape, with an empty catalog | 791bc5a0, 2026-12-30 | passed: 2 min 10 s from the connection of the drive agent until the tape was mounted, and 37 s to read the catalog. All 20,079 files were as before, and the scan afterwards queued nothing |
+| Reading this tape without tapeshelf, with step 4 of its README | v1.0.0-rc1, 2026-12-31 | all 20,079 files came back with the right checksums. 72 of them, those of the kind "copy", had the date of the reading. The README sets their dates since then |
+
+### A full tape, on 2026-12-31 and 2027-01-01, with v1.0.0-rc1
+
+The data was generated and did not compress.
+
+| What | Result |
+| --- | --- |
+| Erase after the question, and format | 4 min 13 s, with the time for the answer |
+| Write 1,404.1 GB in 11,314 files | 3 h 7 min, with about 8 min for the restart in the next line. LTFS gives such a tape 1,434.3 GB |
+| Restart of the container at 447 GB | The job went on by itself, and no data was lost. But the container ended after 5 s and cut LTFS off while it unmounted the tape. The next mount took 4 min 21 s, because LTFS checked the tape. Later versions wait for the unmount; nobody has repeated this with one |
+| Mount of the full tape | 2 min 15 s |
+| Read back | 2 h 53 min, nothing failed |
+| Write the description, and close the tape | 8 min 20 s |
+| From the click to the closed tape | 6 h 13 min. Then the job ejected the tape and asked for the next one |
+| The check of this tape, as a job of its own | 2 h 51 min, 11,314 files, nothing was wrong. No corrected or failed reads, no TapeAlert flag, 53 °C at the end |
+| `ltfsck` on this tape, which was unmounted properly | 4 min 6 s, with the exit status 1, because LTFS brought its note in the chip up to date. Nothing was wrong |
+
+### Run 4: power cuts of the drive
+
+Each time, the power of the drive was cut in the middle of a write, with LTFS 2.4.9.0.
+
+| | First cut, 2026-12-31 | Second cut, 2027-01-01 | Third cut, 2027-01-01 |
+| --- | --- | --- | --- |
+| The tape | a first session that was never closed | the same, on a tape that had been read without an error the night before | 30 GB in a session that was closed, then 48 GB more |
+| Written at the cut | 86 GB, the last sync 50 s before | 507 GB, the last sync 52 s and 6.6 GB before | 78.7 GB, with one sync in the second session |
+| The drive was ready again | after about 2 min | after 2 min 33 s | not recorded |
+| `ltfsck` without a repair | 37 s: the end of the data is missing | 37 s: the same | not started |
+| Mount | refused after 20 s. The option `force_mount_no_eod` failed too, after 17 min | refused after 20 s | not tried |
+| Simple repair of `ltfsck` | failed after 19 min, in LOCATE | failed after 17 min, in LOCATE | not tried |
+| `ltfsck --deep-recovery` | read 85.9 GB without an error in 14 min, then failed in LOCATE after 18 min | read everything without an error in 64 min, then failed in LOCATE after 16.5 min. 1 h 40 min for everything | not tried |
+| A new end, written by hand behind the last index | LTFS still did not open the tape, and block 8044, far in front of the new end, could no longer be read | the same with block 1284, which was read without an error two hours before. Unloading the tape did not help | not tried |
+| What can be read without LTFS | everything in order, until the new end was written | everything in order, until the new end was written | everything in order from block 0 to the cut. LOCATE to blocks 1000 to 57000 of the closed session took 4 to 61 s. Two readings were compared with what was written: every block of the closed session was unchanged |
+
+So a power cut during a write can leave a tape that LTFS does not open and cannot repair, and a write to such a tape destroys more. "A tape without an end of data" in `docs/product.md` has what follows from that.
+
+These were not tried yet: a cut during an index or the unmount, on a nearly full tape, while nothing is written, and while a tape is read; the SAS cable; the time of `ltfsck` after an interruption on a nearly full tape; and what tapeshelf itself does now with such a tape. [The checklist](release-checklist.md#after-a-power-cut) has them.
 
 ## What can go wrong
 
@@ -164,7 +228,7 @@ Every line of the log is on the disk of the NAS before the step that it describe
 
 ## Run 5: the wrong tape, ERASE and cleaning
 
-**This run uses tapeshelf itself, not `lab`, and it erases tapes.** Nobody has tried any of it on a real drive. Use only tapes that may be erased, and a tapeshelf with a data folder of its own, so that its catalog has nothing that matters. Put every other tape away before you begin.
+**This run uses tapeshelf itself, not `lab`, and it erases tapes.** On a real drive, only the erase with the right answer was done; see "What the real drive has shown". Use only tapes that may be erased, and a tapeshelf with a data folder of its own, so that its catalog has nothing that matters. Put every other tape away before you begin.
 
 Besides the tape of the other runs you need a blank tape, a cleaning cartridge, a tape that LTFS or another program has written, and if possible a tape of another generation.
 
@@ -307,7 +371,7 @@ The generated data cannot be compressed. LTFS switches compression on (`ltfs_com
 
 `make hardware-comments` lists the sentences of `docs/user` that a run with the drive has to confirm, each with what has to be seen or measured. Readers never see these comments. These two are about more than one sentence:
 
-- **[Reading a tape without tapeshelf](user/without-tapeshelf.md), from its first to its last command:** mount a tape of tapeshelf with LTFS on a computer without tapeshelf, and follow the page. Until now, its commands ran only on the folder that a simulated drive leaves for a tape, and those of its steps 1 and 7 not at all.
+- **[Reading a tape without tapeshelf](user/without-tapeshelf.md), from its first to its last command:** mount a tape of tapeshelf with LTFS on a computer without tapeshelf, and follow the page. Until now, step 4 of a README has brought a whole real tape back, and the other commands of the page ran only on the folder that a simulated drive leaves for a tape. Those for a tape that LTFS refuses ran on a virtual drive, whose tape had its end.
 - **Step 7 of [Install](install.md#7-connect-the-tape-drive), and the commands with `sg` in its step 1,** with a drive. Without one, it was only seen that the container starts with these lines and says that there is no drive.
 
 `make test-hw` has not run with a real drive either; see the top of `internal/tape/ltfs/hw_drive_test.go`.
@@ -330,7 +394,7 @@ These need other things than the runs above, and most of them no drive. The page
 | a scan that takes hours, and many thousands of photos, RAW files and photos of phones | the files were few and small |
 | a slow folder with a buffer on a real disk | the tests do it with simulated tapes |
 | **A drive in another computer** | |
-| two computers with a real network, and TLS through a proxy | both programs ran on one computer, also through nginx 1.29 without TLS |
+| a cable network between the two computers, and TLS through a proxy | a job ran over Wi-Fi; the proxy was tried on one computer, nginx 1.29 without TLS |
 | sleep, and a real shutdown of that computer. Do the drive and LTFS survive sleep? | only the program was stopped and killed |
 | **Sign-in, messages and scripts** | |
 | Authentik and oauth2-proxy | Authelia 4.39 was tried, with nginx 1.29, Traefik 3.8 and a certificate of our own |

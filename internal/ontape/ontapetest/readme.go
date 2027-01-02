@@ -29,6 +29,7 @@ func Commands(t testing.TB, text, tape, out string) string {
 	if !found {
 		t.Fatalf("there are no steps in\n%s", text)
 	}
+	steps, _, _ = strings.Cut(steps, afterPowerCut)
 	var script strings.Builder
 	for line := range strings.SplitSeq(steps, "\n") {
 		if step := regexp.MustCompile(`^[2-7]\. `).FindString(line); step != "" {
@@ -50,6 +51,29 @@ func Commands(t testing.TB, text, tape, out string) string {
 		}
 	}
 	return script.String()
+}
+
+// afterPowerCut is the heading of the last part. Its commands read the tape drive itself.
+const afterPowerCut = "\nIF LTFS REFUSES A TAPE AFTER A POWER CUT\n"
+
+// ByHand returns the commands with which the README reads a tape that LTFS refuses, in their blocks.
+func ByHand(t testing.TB, text string) (blocks []string) {
+	t.Helper()
+	_, part, found := strings.Cut(text, afterPowerCut)
+	if !found {
+		t.Fatalf("the README does not say what to do with a tape that LTFS refuses:\n%s", text)
+	}
+	inside := false
+	for line := range strings.SplitSeq(part, "\n") {
+		command, ok := strings.CutPrefix(line, "    ")
+		if ok && !inside {
+			blocks = append(blocks, "")
+		}
+		if inside = ok; ok {
+			blocks[len(blocks)-1] += command + "\n"
+		}
+	}
+	return blocks
 }
 
 // Run gives a script to a plain shell. It returns the output of each step and the error messages.

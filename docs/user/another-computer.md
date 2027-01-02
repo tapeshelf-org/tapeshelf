@@ -99,7 +99,12 @@ After ten minutes, you also get a message, if **A tape needs changing** is ticke
 
 If you shut it down while a job writes, nothing breaks. The drive finishes the file in hand, and the tape gets its list of files. That can take some minutes, so let the computer do it. <!-- hardware: how long LTFS needs to finish a tape at a shutdown, and that 10 minutes are enough --> When it is on again, the job goes on by itself.
 
-If the power fails, or somebody pulls the plug, tapeshelf asks on **Problems** before it goes on, under **Stopped by a power cut**. Press **Continue**. <!-- hardware: what a power cut of only the computer with the drive leaves on a tape -->
+If the power fails, or somebody pulls the plug, it matters whether the drive has lost its power too:
+
+- **Stopped by a power cut** is on **Problems** if only the computer went off. Press **Continue**. tapeshelf looks at the end of the tape and goes on. <!-- hardware: what a power cut of only the computer with the drive leaves on a tape -->
+- "T011 has no end of data" is there if the drive went off while it wrote. The job goes on with a blank tape. Do not repair the old one, also not with LTFS on that computer. [After a power cut](troubleshooting.md#after-a-power-cut) says how its files come back.
+
+What was in the spool of that computer is not lost, because the files are still on the NAS. A small UPS belongs to the drive and its computer; one for the NAS alone does not protect the tape.
 
 If only the network is gone for a while, the drive writes on with what it has, and the job waits until the computer is there again. Its card can say **Still busy** then, until the drive is done with that.
 
