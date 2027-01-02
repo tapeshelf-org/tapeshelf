@@ -497,8 +497,8 @@ func (j *Job) PowerCut(s *Session) problem.New {
 	return problem.New{
 		Kind: problem.PowerCut, Tape: j.Own.Tape, Drive: j.Run.Drive().Info().Serial,
 		Facts: problem.PowerCutFacts{StoppedAt: s.Alive, SafeUntil: s.Synced},
-		Message: "The power was gone while tapeshelf wrote on " + j.Own.Tape + ". Everything up to the last index on the tape is safe. " +
-			"To go on, tapeshelf checks the end of the tape and writes only what is missing.",
+		Message: "The power was gone while tapeshelf wrote on " + j.Own.Tape + ". If the drive kept its power, everything up to the last index on the tape is safe. " +
+			"To go on, tapeshelf checks the end of the tape and writes what is missing.",
 	}
 }
 

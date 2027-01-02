@@ -263,7 +263,7 @@ func TestProblemCards(t *testing.T) {
 		problem app.Problem
 		want    card
 	}{
-		{sample[0], card{"Stopped by a power cut", "job #57 · PS5 → T008", ui.BoxWarn, "Writing stopped on Dec 18, 03:12. Everything up to the last saved index, on Dec 18, 02:58, is safe", "*Continue · insert T008=continue, Later=later"}},
+		{sample[0], card{"Stopped by a power cut", "job #57 · PS5 → T008", ui.BoxWarn, "Writing stopped on Dec 18, 03:12. If the drive kept its power, everything up to the last saved index, on Dec 18, 02:58, is safe", "*Continue · insert T008=continue, Later=later"}},
 		{sample[1], card{"A folder can't be reached", "job #58 · Family archive → T010", ui.BoxWarn, "28 of 6,519 items are left. tapeshelf tries again every 15 min for 6 h.", "Try now=retry, Finish without them, add them later=finish_without"}},
 		{sample[2], card{"A folder is empty, and not everything from it is on tape", "scan, Dec 18, 21:05 · Retro Games", ui.BoxWarn, "Safe on tape: 371,540 files. Not on tape: 41,589 files, 630 GB.", "Look again, Show the files /collections/retro-games/files, I deleted them?"}},
 		{sample[3], card{"Write error on T011", "job #59 · Retro Games Vol. 2", ui.BoxBad, "a media error at 420 GB", "*Insert a blank tape=use_blank_tape, Clean the drive first"}},

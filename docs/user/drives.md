@@ -51,7 +51,7 @@ A drive in another computer is in the same list, and its name ends with the name
 
 ## Writing and ejecting
 
-**Writing to a tape** has the memory for each drive, how much is written again after a power cut, and which folders go through the buffer. Its values are right for most homes, and each one has a sentence that says when to change it.
+**Writing to a tape** has the memory for each drive, how much is written again after an interruption, and which folders go through the buffer. Its values are right for most homes, and each one has a sentence that says when to change it.
 
 A tape stays in the drive until you eject it. Tick **Eject it by itself** and choose the minutes if you want the tape to come out alone. **Overview**, **Jobs** and the card of the drive on this page then say when that happens, with the button **Keep it in**. <!-- hardware: that a real drive gives the tape out by itself -->
 

@@ -299,8 +299,8 @@ type WritingSettings struct {
 	// is, for a source that is fast enough but has gaps.
 	StageAlways Setting[[]string] `json:"stage_always"`
 	// SyncEveryGB is how much is written, in billions of bytes, until the tape gets an
-	// index that has it. A power cut costs at most that much. See plan.SyncEvery for its
-	// limits on a tape.
+	// index that has it. An interruption costs at most that much, if the drive keeps its
+	// power. See plan.SyncEvery for its limits on a tape.
 	SyncEveryGB Setting[int] `json:"sync_every_gb"`
 	// SpoolStart says when the tape starts in a drive that has a spool: a folder on a disk next to
 	// it in which the files wait for the tape.

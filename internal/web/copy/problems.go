@@ -385,8 +385,8 @@ const ProblemCheck = "check"
 // What has happened, and what is safe.
 
 func ProblemPowerCutText(at, safe, tape string) string {
-	return "Writing stopped on " + at + ". Everything up to the last saved index, on " + safe + ", is safe on the tape. When you insert " + tape +
-		", tapeshelf checks the end of the tape and writes only what's missing."
+	return "Writing stopped on " + at + ". If the drive kept its power, everything up to the last saved index, on " + safe + ", is safe on the tape. When you insert " + tape +
+		", tapeshelf checks the end of the tape and writes what's missing."
 }
 
 // What tapeshelf does about a folder that cannot be reached. The sentence before says which.

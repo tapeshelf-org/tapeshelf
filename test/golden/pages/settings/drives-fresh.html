@@ -244,11 +244,11 @@
               </div>
               <div class="settings-value">
                 <label class="field field--inline">
-                  After a power cut, write again at most
+                  After an interruption, write again at most
                   <input id="settings-writing-sync-every-gb" class="mono settings-number" inputmode="numeric" value="10" placeholder="" autocomplete="off" autocapitalize="none" spellcheck="false" name="writing.sync_every_gb">
                   <span class="muted">GB, usually 10</span>
                 </label>
-                <p class="hint">Each time that so much is written, tapeshelf notes on the tape what it has, and the tape stops for a moment. Set more for fewer stops, or less if the power often fails. A full tape always gets between 20 and 100 notes, so on a large tape this amount can be larger than what you set here.</p>
+                <p class="hint">Each time that so much is written, tapeshelf notes on the tape what it has, and the tape stops for a moment. Set more for fewer stops, or less if jobs are often interrupted. If the drive loses its power while it writes, the job may have to write everything again. A full tape always gets between 20 and 100 notes, so on a large tape this amount can be larger than what you set here.</p>
               </div>
               <h3>When the tape keeps stopping</h3>
               <p class="small">A folder that is too slow for the drive makes the tape stop again and again. A buffer on a fast disk prevents that. tapeshelf asks when it would help, and the page has the steps.</p>

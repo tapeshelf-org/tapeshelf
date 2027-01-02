@@ -870,7 +870,7 @@ Files wait in `/staging`, or in the spool of a drive on another computer (see `d
 
 ### The settings of writing
 
-The page Drives has the five values that say how files get to a tape: the memory for each drive, how much a power cut may cost, which folders go through the buffer, which ones always do, and how large the buffer is. Each has a sentence that says what it changes and when to touch it, for somebody who does not know tapes, and the value that it has at first. The page about the buffer proposes values for this household and has buttons for them; both change the same settings.
+The page Drives has the five values that say how files get to a tape: the memory for each drive, how much an interruption may cost, which folders go through the buffer, which ones always do, and how large the buffer is. Each has a sentence that says what it changes and when to touch it, for somebody who does not know tapes, and the value that it has at first. The page about the buffer proposes values for this household and has buttons for them; both change the same settings.
 
 - **Which folders go through the buffer** is a choice, because the numbers `-1` and `0` of `TAPESHELF_STAGE_BELOW_MB_S` say nothing to anybody: those that are too slow for the drive, those below a speed of one's own, or only those in the list.
 - A value that is set in compose.yml is locked, as everywhere.
