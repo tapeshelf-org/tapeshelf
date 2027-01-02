@@ -297,7 +297,8 @@ func TestWhichTagIsPublished(t *testing.T) {
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_AUTHOR_NAME=A", "GIT_AUTHOR_EMAIL=a@example.org",
 		"GIT_COMMITTER_NAME=A", "GIT_COMMITTER_EMAIL=a@example.org",
 	}
-	// v1.0.0 is on the same commit as its last candidate, and newer.
+	// v1.0.0 is on the same commit as its last candidate, and newer. git describe names the newest tag of a commit, so
+	// the other tags there are older, whatever day it is.
 	if out, err := bash(t, dir, `
 		git init --quiet
 		commit() { git commit --quiet --allow-empty --message "$1"; }
@@ -307,9 +308,9 @@ func TestWhichTagIsPublished(t *testing.T) {
 		commit two
 		GIT_COMMITTER_DATE='2027-01-01T00:00:00Z' git tag -a -m x v1.0.0-rc2
 		GIT_COMMITTER_DATE='2027-01-02T00:00:00Z' git tag -a -m x v1.0.0
-		git tag -a -m x v1.0
+		GIT_COMMITTER_DATE='2026-12-30T00:00:00Z' git tag -a -m x v1.0
 		git update-ref refs/remotes/origin/main HEAD
-		git tag -a -m x v1.0.0-beta1
+		GIT_COMMITTER_DATE='2026-12-31T00:00:00Z' git tag -a -m x v1.0.0-beta1
 		commit three
 		git tag -a -m x v1.1.0
 	`, env...); err != nil {
