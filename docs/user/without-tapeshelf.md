@@ -148,7 +148,7 @@ Without tapeshelf, `mt` and `dd` can read the tape on Linux. This is work by han
    tail -c 20 index.xml
    ```
 
-   The last command has to show `</ltfsindex>`. If it does not, the power has failed while the tape was unmounted, and only tapeshelf can look for another list.
+   Be patient: if the drive does not find a place on the tape, it can search for more than a quarter of an hour before it gives up. The last command has to show `</ltfsindex>`. If it does not, the power has failed while the tape was unmounted, and only tapeshelf can look for another list.
 
 2. Find a file by its name without the folders. Begin with the manifest, which says what is on the tape:
 

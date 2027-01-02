@@ -61,6 +61,23 @@ func (e *emulator) refuseWrites(t *testing.T, cdb []byte) {
 	}
 }
 
+// stayAtLabel fails the test for a command that moves the tape behind the label of an index partition without an
+// end of data. There a LOCATE of a real drive has tried for 988 s, and failed.
+func (e *emulator) stayAtLabel(t *testing.T, cdb []byte) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.reel == nil || !e.reel.endless(0) || e.unknown == 0x17 {
+		return
+	}
+	const behind = 3
+	switch {
+	case cdb[0] == 0x92 && cdb[3] == 0 && binary.BigEndian.Uint64(cdb[4:]) >= behind:
+		t.Errorf("LOCATE to block %d of an index partition without an end", binary.BigEndian.Uint64(cdb[4:]))
+	case cdb[0] == 0x08 && e.partition == 0 && e.position >= behind:
+		t.Errorf("READ of block %d of an index partition without an end", e.position)
+	}
+}
+
 // stayBefore fails the test for a command that moves the tape to a block of the data partition from behind on.
 func (e *emulator) stayBefore(t *testing.T, cdb []byte, behind int) {
 	e.mu.Lock()
@@ -528,7 +545,10 @@ func TestPowerCutDuringTheUnmount(t *testing.T) {
 			}
 			r.ltfs.called()
 			r.scsi.insert(r.tape)
-			r.scsi.onCommand = func(cdb []byte) { r.scsi.refuseWrites(t, cdb) }
+			r.scsi.onCommand = func(cdb []byte) {
+				r.scsi.refuseWrites(t, cdb)
+				r.scsi.stayAtLabel(t, cdb)
+			}
 
 			want := before
 			want.Unmounted = false
@@ -801,6 +821,7 @@ func TestOnlyTheLabel(t *testing.T) {
 			reads, data := 0, false
 			r.scsi.onCommand = func(cdb []byte) {
 				r.scsi.refuseWrites(t, cdb)
+				r.scsi.stayAtLabel(t, cdb)
 				switch {
 				case cdb[0] == 0x92:
 					data = cdb[3] == 1

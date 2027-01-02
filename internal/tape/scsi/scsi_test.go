@@ -209,8 +209,8 @@ func TestLogPages(t *testing.T) {
 	}
 }
 
-// statistics answers the questions of EndOfData. Its bytes are built by hand from the tables of [IBM] and
-// [HP6]; no drive has sent them.
+// statistics answers the questions of EndOfData. Most of its bytes are built by hand from the tables of [IBM]
+// and [HP6]; no drive has sent them.
 type statistics struct {
 	partitions byte
 	pages      []byte
@@ -304,6 +304,18 @@ func TestEndOfData(t *testing.T) {
 	s = &statistics{partitions: 1, pages: []byte{0, 0x17}, page: fixture(t, "log-17-hpe-lto9").Data}
 	if got, err := New(s).EndOfData(); err != nil || !slices.Equal(got, []End{EndMarked}) {
 		t.Errorf("the page of an LTO-9 drive: %v, %v", got, err)
+	}
+
+	// What an HP LTO-5 drive has sent after power cuts. Its manual does not have the page.
+	pages := fixture(t, "log-00-hp-lto5").Data[4:]
+	for name, want := range map[string][]End{
+		"log-17-hp-lto5-no-end-1": {EndMarked, EndMissing}, // nothing is used on partition 0, and its end is there
+		"log-17-hp-lto5-no-end-0": {EndMissing, EndMarked},
+	} {
+		s = &statistics{partitions: 2, pages: pages, page: fixture(t, name).Data}
+		if got, err := New(s).EndOfData(); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: %v, %v, want %v", name, got, err, want)
+		}
 	}
 }
 

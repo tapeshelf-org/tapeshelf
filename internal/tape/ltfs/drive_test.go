@@ -685,6 +685,7 @@ func TestNoEndOfData(t *testing.T) {
 			t.Run(fmt.Sprintf("%s, write-protected %t", name, tab), func(t *testing.T) {
 				r := without(t, partition)
 				r.tape.tab = tab
+				r.scsi.onCommand = func(cdb []byte) { r.scsi.stayAtLabel(t, cdb) }
 				r.ltfs.on(func(what string) error {
 					t.Errorf("LTFS was started for %q", what)
 					return nil
@@ -700,7 +701,7 @@ func TestNoEndOfData(t *testing.T) {
 					v, err := r.Mount(t.Context(), tape.ReadOnly)
 					if partition == 0 && dirty { // otherwise the chip proves that the index of the data partition is as new
 						r.want("Mount for reading", err, tape.ErrMedia)
-						for _, part := range []string{"the index partition has no end of data", "the tape was written after the last note in the chip", "changes nothing"} {
+						for _, part := range []string{"the tape has no end of data, and no index that can be trusted", "the tape was written after the last note in the chip"} {
 							if err == nil || !strings.Contains(err.Error(), part) {
 								t.Errorf("the error does not say %q: %v", part, err)
 							}
@@ -730,6 +731,7 @@ func TestNoEndOfData(t *testing.T) {
 				}
 
 				r.tape.tab = false
+				r.scsi.onCommand = nil
 				r.ltfs.on(nil)
 				r.ltfs.called()
 				r.want("Erase another cartridge", r.Erase(t.Context(), "other"), tape.ErrWrongTape)

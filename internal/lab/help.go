@@ -244,7 +244,8 @@ tape where LTFS keeps its indexes. Run it after a power cut, before anything els
 Insert:     the tape that was cut, or any other LTFS tape.
 The tape:   is only read. No program of LTFS is started, and nothing is repaired.
 Time:       a minute. On a tape that was cut, some minutes: the drive can look for
-            a block that it does not find for four minutes and longer.
+            a block that it does not find for four minutes and longer. If the
+            index partition has no end, one drive took more than 16 minutes.
 Send back:  the whole report directory. It has no serial numbers; the terminal
             shows them.
 

@@ -42,8 +42,8 @@
 //
 // # A power cut during the unmount
 //
-// This was read in the source of LTFS, and nobody has measured it. ltfs_write_index in libltfs/ltfs.c writes
-// the indexes of an unmount in this order:
+// This was read in the source of LTFS, and what three cuts with an HP LTO-5 drive have left fits it; see run 4 in
+// docs/hardware-runs.md. ltfs_write_index in libltfs/ltfs.c writes the indexes of an unmount in this order:
 //
 //  1. The index of the data partition, behind everything that is there, and a file mark that the drive has
 //     to confirm. It is left out if nothing has changed since the last sync, which has written and noted
@@ -77,8 +77,11 @@
 // index partition is unknown as well, and not other data. tape.Tape.LabelUUID has the UUID of the label then, for
 // the name alone: Drive.Mount fails with the reason.
 //
-// Whether a drive still has the last note in the chip after a cut is not known. LTFS asks it not to hold the
-// note back (sg_write_attribute in tape_drivers/linux/sg/sg_tape.c).
+// After those three cuts, the chip still had the last note. LTFS asks the drive not to hold it back
+// (sg_write_attribute in tape_drivers/linux/sg/sg_tape.c). Other drives were not tried.
+//
+// Neither identify nor openDirect reads the index partition behind its label if the drive says that it has no end:
+// a LOCATE of the HP drive to block 4, in front of the index, tried for 988 s and failed.
 //
 // # Interruptions
 //

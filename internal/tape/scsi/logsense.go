@@ -260,8 +260,8 @@ func (d *Device) EndOfData() ([]End, error) {
 }
 
 // parseEnds reads the parameter 0203h, the approximate used native capacity of each partition, from its
-// beginning to the end of the data ([IBM] table 274, [HP6] p. 83; [HP5] does not have the page). [IBM] says
-// only that FFFFFFFFh stands for an unknown capacity. That the end is missing then is what
+// beginning to the end of the data ([IBM] table 274, [HP6] p. 83; [HP5] does not have the page, but an HP LTO-5
+// drive sends it like this). [IBM] says only that FFFFFFFFh stands for an unknown capacity. That the end is missing then is what
 // sg_get_eod_status of [LTFS] makes of it.
 //
 // It differs from [LTFS] where that takes an end for good without a number for it: a partition that the

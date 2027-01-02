@@ -1,0 +1,10 @@
+{
+  "source": "Recorded by tapeshelf lab end v1.0.0-rc2 on an HP Ultrium 3000 (LTO-5, firmware Z64D) on 2027-01-02, which has page 17h although [HP5] does not describe it",
+  "command": "LOG SENSE",
+  "cdb": "4d 00 40 00 00 00 00 40 00 00",
+  "in": 16384,
+  "data": "00 00 00 16 00 02 03 0c 0d 11 12 13 14 15 16 17 18 1b 2e 30 31 32 33 34 35 3e",
+  "status": 0,
+  "host_status": 0,
+  "driver_status": 0
+}

@@ -78,7 +78,7 @@ The card goes away by itself when nothing is only on this tape any more.
 
 The restore reads the tape without LTFS, and compares each file with its checksum. Most of the time goes into reading and winding: a full LTO-5 tape takes about 3 hours. <!-- hardware: how long a restore from a tape without an end of data takes -->
 
-What the interrupted job had written does not come back from this tape, but it is still on the NAS, unless you have deleted it since. If tapeshelf says that it cannot read the tape at all, the power has probably failed just while the tape was unmounted. Keep the tape, and do not repair it either. <!-- hardware: what a power cut during the unmount leaves, and whether the tape can be read then -->
+What the interrupted job had written does not come back from this tape, but it is still on the NAS, unless you have deleted it since. If the power fails just while the tape is unmounted, one of the two lists of files on it can be lost, and tapeshelf takes the other one. If it says that it cannot read the tape at all, it has found no list that it can trust. Keep the tape, and do not repair it either.
 
 On **Tapes**, the tape is **Damaged**. If nothing on it had ever counted, it is **Retired** and there is no card, because nothing is lost. You can [use the cartridge again](tapes.md#use-a-tape-again) then.
 

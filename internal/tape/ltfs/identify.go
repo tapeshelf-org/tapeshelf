@@ -70,7 +70,7 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 		return id, nil
 	}
 
-	content := beginning{ctx: ctx, dev: dev}
+	content := beginning{ctx: ctx, dev: dev, log: log}
 	id.Content, err = content.read()
 	if ctx.Err() != nil {
 		return identity{}, ctx.Err()
@@ -78,12 +78,12 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 	if about := deviceError(err); about != nil {
 		return identity{}, about
 	}
-	// Only now, because the drive may complete what it has written when the tape moves.
-	end, about := askEnd(dev, log)
-	if about != nil {
-		return identity{}, about
+	if !content.asked {
+		if about := content.askEnd(); about != nil {
+			return identity{}, about
+		}
 	}
-	id.End = end
+	id.End = wholeEnd(content.ends)
 	if id.End == tape.EndMissing && err == nil && id.Content == tape.ContentBlank {
 		// The drive has just found the end at the beginning of every partition. The documents of the
 		// drives call the same answer an unknown capacity, and a new tape must not be refused for it.
@@ -156,23 +156,15 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 	return id, nil
 }
 
-// askEnd asks the drive whether every partition has its end of data. The error is one of the drive as a
-// whole; any other leaves the answer unknown.
-func askEnd(dev *scsi.Device, log *slog.Logger) (tape.End, error) {
-	ends, err := dev.EndOfData()
-	if about := deviceError(err); about != nil {
-		return tape.EndUnknown, about
-	}
-	if err != nil {
-		log.Warn("the drive does not tell whether the tape has its end of data", "err", err)
-	}
+// wholeEnd returns what the ends of all partitions say about the tape.
+func wholeEnd(ends []scsi.End) tape.End {
 	switch {
 	case slices.Contains(ends, scsi.EndMissing):
-		return tape.EndMissing, nil
+		return tape.EndMissing
 	case len(ends) == 0 || slices.Contains(ends, scsi.EndUnknown):
-		return tape.EndUnknown, nil
+		return tape.EndUnknown
 	}
-	return tape.EndMarked, nil
+	return tape.EndMarked
 }
 
 var barcode = regexp.MustCompile(`^[A-Z0-9]{6}(L[5-9]|M8|[LP]A)$`)
@@ -233,10 +225,16 @@ func identifyIncompatible(dev *scsi.Device, drive tape.Generation, log *slog.Log
 type beginning struct {
 	ctx context.Context
 	dev *scsi.Device
+	log *slog.Logger
+
+	// ends is what the drive says about the end of the data of each partition, once asked is true.
+	ends  []scsi.End
+	asked bool
 
 	volser, uuid, name string
 	indexPartition     int
-	// lost is true if the drive finds the end of the data where the index partition should have its index.
+	// lost is true if the drive finds the end of the data where the index partition should have its index, or
+	// says that this partition has no end.
 	lost bool
 }
 
@@ -276,6 +274,15 @@ func (b *beginning) read() (tape.Content, error) {
 	}
 	var index []byte
 	if err == nil && ok {
+		if err := b.askEnd(); err != nil {
+			return 0, err
+		}
+		// Behind the label of an index partition without an end, nobody knows which index is the last one, and
+		// looking for it can take long: see "A power cut during the unmount" in the comment of the package.
+		if b.indexPartition == 0 && len(b.ends) > 0 && b.ends[0] == scsi.EndMissing {
+			b.lost = true
+			return tape.ContentOther, nil
+		}
 		index, err = b.afterFilemarks()
 		b.lost = errors.Is(err, scsi.ErrEndOfData)
 	}
@@ -283,6 +290,21 @@ func (b *beginning) read() (tape.Content, error) {
 		return tape.ContentOther, nil
 	}
 	return tape.ContentVolume, err
+}
+
+// askEnd asks the drive whether each partition has its end of data. Call it after the tape has moved, because the
+// drive may complete then what it has written. The error is one of the drive as a whole; any other leaves the
+// answer unknown.
+func (b *beginning) askEnd() error {
+	ends, err := b.dev.EndOfData()
+	if about := deviceError(err); about != nil {
+		return about
+	}
+	if err != nil {
+		b.log.Warn("the drive does not tell whether the tape has its end of data", "err", err)
+	}
+	b.ends, b.asked = ends, true
+	return nil
 }
 
 func (b *beginning) blockZero(partition int) ([]byte, error) {

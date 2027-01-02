@@ -78,7 +78,7 @@ The data was generated and did not compress.
 | The check of this tape, as a job of its own | 2 h 51 min, 11,314 files, nothing was wrong. No corrected or failed reads, no TapeAlert flag, 53 °C at the end |
 | `ltfsck` on this tape, which was unmounted properly | 4 min 6 s, with the exit status 1, because LTFS brought its note in the chip up to date. Nothing was wrong |
 
-### Run 4: power cuts of the drive
+### Run 4: power cuts of the drive, on 2026-12-31 and 2027-01-01
 
 Each time, the power of the drive was cut in the middle of a write, with LTFS 2.4.9.0.
 
@@ -96,7 +96,49 @@ Each time, the power of the drive was cut in the middle of a write, with LTFS 2.
 
 So a power cut during a write can leave a tape that LTFS does not open and cannot repair, and a write to such a tape destroys more. "A tape without an end of data" in `docs/product.md` has what follows from that.
 
-These were not tried yet: a cut during an index or the unmount, on a nearly full tape, while nothing is written, and while a tape is read; the SAS cable; the time of `ltfsck` after an interruption on a nearly full tape; and what tapeshelf itself does now with such a tape. [The checklist](release-checklist.md#after-a-power-cut) has them.
+### Run 4 with v1.0.0-rc2, on 2027-01-02
+
+The same drive was used, with two cartridges. Only `tapeshelf lab` has read these tapes. The product itself, with its jobs, its restore and the page Problems, has not seen one on the real drive.
+
+**The tape of the third cut above**, to which nothing was written since. It was only read:
+
+| What | Result |
+| --- | --- |
+| What the drive says | It lists log page 17h, which its manual does not have. The data partition has no end, and the index partition has one |
+| The files of the closed session, without LTFS | The list was there after 0.7 s, and after 13 s in a later reading. All 60 files, 30 GB, were read in less than 4 minutes, and every SHA-256 was right. Two LOCATEs, the longer one 5.5 s |
+| 12 of these files from the last to the first | All were right. Most LOCATEs backwards took 24 to 30 s, and two took 116 and 135 s |
+| The 34 files that were synced in the interrupted session | They cannot be read without the indexes of the data partition, which tapeshelf does not look for, as decided |
+
+**A cut of the drive alone during the unmount**, three times, each with files that were added to a closed session. LTFS first writes the index to the data partition, which took 2.3 s. Then it winds to the index partition for about 60 s, and writes the index there in about 9 s.
+
+| | First cut | Second cut | Third cut |
+| --- | --- | --- | --- |
+| When | about 13 s after the unmount began, while the tape was winding | about 4.5 s after LTFS began to write to the index partition | about 6 s after LTFS began to write there, with a larger index, for 5,279 added files |
+| Which partition has its end | both | both | only the data partition |
+| The index partition | has the whole old index | has the whole old index | cannot be read: LOCATE to block 4 failed after 988 s with sense 3/1400h |
+| The data partition | has the whole new index | the same | the same |
+| The chip | still has the note about this new index | the same | the same |
+| The files, without LTFS | all 10 of the closed session were right | both of the closed session were right | all 5,286 were right, also those of the session whose unmount was cut. The list came from the data partition after 72 s |
+
+So the index partition can lose its only index, and then the one of the data partition takes its place. No file that was compared was lost. Whether LTFS repairs the tapes of the first two cuts was not tried.
+
+**The drive keeps its power**, while LTFS adds files to a closed session and writes an index every minute:
+
+| | `kill -9` of `ltfs` | `docker kill` of the container |
+| --- | --- | --- |
+| When | about 30 s after an index | the same |
+| Which partition has its end | both | both |
+| The files of the closed session, without LTFS | all 17 were right | all 25 were right |
+| `ltfsck` without a repair | needs a repair, 99 s | needs a repair, 128 s |
+| Repair of `ltfsck` back to the last index | passed, 273 s | passed, 241 s |
+| The files that were synced in the interrupted session, after the repair | all 17 were right | all 16 were right |
+| Lost | 3.7 GB that were written after the last index | 4.2 GB, the same |
+
+After the first repair, another `ltfsck` on the good tape took 374 s. None of these tapes was nearly full.
+
+So in these two cases, the drive did not call the end missing on a tape that LTFS can repair.
+
+These are still open: a cut while a tape is only read, and one while it is mounted and nothing is written; a cut in a first session that was never closed, with the new version; the SAS cable; a nearly full tape, also the time of `ltfsck` after an interruption; and the whole path in the product. [The checklist](release-checklist.md#after-a-power-cut) has them.
 
 ## What can go wrong
 
@@ -197,7 +239,7 @@ The same steps each time:
 2. Switch the power off. Do not touch the tape.
 3. Switch it on again, the drive first. The HP LTO-5 drive needs about two minutes to start, and then loads the tape. The next command waits for both, for up to 10 minutes.
 4. If the command is still running, wait for it to end with an error. Press Ctrl-C if it takes more than 10 minutes.
-5. Run `lab end`. It says what the drive and the chip know about the end of the data, and what is where LTFS keeps its indexes. It reads only.
+5. Run `lab end`. It says what the drive and the chip know about the end of the data, and what is where LTFS keeps its indexes. It reads only. If the index partition has no end, it can take 16 minutes longer, because the drive searches there.
 6. Run `lab powercut verify`. It compares the files without LTFS and reads only. Let it finish, also if it takes long: that time is one of the results.
 
 **Nothing repairs the tape unless you type `--repair`.** After a power cut during a write, an HP LTO-5 drive had no end of data on the data partition. `ltfsck` has repaired neither of the two tapes on which it was tried, and one try took 1 hour and 40 minutes. Every attempt to write an end mark made data unreadable far in front of it. So use `lab powercut verify --repair` only if `lab end` says "marked" for every partition, or if the tape may be lost.
@@ -214,7 +256,7 @@ The same steps each time:
 
 `--append` needs a tape that LTFS can mount. After a cut that took the end of the data, the next row needs `--erase`.
 
-Cut U takes luck, because the unmount can be over after some seconds. During the unmount, the log gets a line five times a second. `verify` says how long after its beginning the last one came, which is the moment of the cut if the NAS lost its power too. If only the drive lost it, note the time yourself.
+Cut U takes luck. With the HP LTO-5 drive, LTFS wrote to the data partition for about 2 s, wound for about 60 s, and then wrote to the index partition for about 9 s. A cut while it wound took nothing. Of two cuts in those 9 s, one took the old index, so cut a little more than a minute after the message. During the unmount, the log gets a line five times a second. `verify` says how long after its beginning the last one came, which is the moment of the cut if the NAS lost its power too. If only the drive lost it, note the time yourself.
 
 Cut C writes for about 3 hours. Start it in the evening, and let `verify --repair` run during the night.
 

@@ -25,7 +25,7 @@ The runs of [hardware-runs.md](hardware-runs.md), which has the steps and what m
 | Runs 0 and 1: the drive, and LTFS in the container | "read back after a new mount and the same as written" | passed on 2026-12-30 with an earlier version |
 | Run 2: throughput | the speed through LTFS, and how slow a source may be before the tape stops | done on 2026-12-30 with an earlier version: 129 MB/s. How slow a source may be is not known, because the counter of the drive does not show its stops |
 | Run 3: reading the drive while it writes | the drive answers, and the writing does not become slower | done on 2026-12-30 with an earlier version: it answers, and the speed is 96 % |
-| Run 4: power cuts | nothing is lost from the sessions that were closed; the time of `ltfsck` on a nearly full tape that LTFS was killed on | failed with v1.0.0-rc1 on 2026-12-31 and 2027-01-01: after three cuts during a write, the tapes had no end of data, and `ltfsck` repaired neither of the two on which it was tried. The files of a closed session could still be read. tapeshelf treats such tapes in another way since then; see "After a power cut" below. The other cuts: not tried |
+| Run 4: power cuts | nothing is lost from the sessions that were closed; the time of `ltfsck` on a nearly full tape that LTFS was killed on | failed with v1.0.0-rc1 on 2026-12-31 and 2027-01-01: after three cuts during a write, the tapes had no end of data, and `ltfsck` repaired neither of the two on which it was tried. The files of a closed session could still be read. tapeshelf treats such tapes in another way since then; see "After a power cut" below. With `tapeshelf lab` of v1.0.0-rc2 on 2027-01-02: nothing was lost from the closed sessions, also after three cuts during the unmount, and `ltfsck` repaired the tape after LTFS was killed and after the container was killed. The cuts while a tape is only read and while nothing is written, and a nearly full tape: not tried |
 | Run 5: the wrong tape, ERASE and cleaning | what its table says. No tape of the library is ever offered for erasing | |
 | Run 6: snapshots on three tapes | what its table says | |
 | Previews, without the drive | files in a second, and memory | |
@@ -70,14 +70,14 @@ Use tapes that may be lost. Run 4 of [hardware-runs.md](hardware-runs.md#run-4-p
 
 | Do | Must be seen | Result |
 | --- | --- | --- |
-| Load a tape that lost its power while files were added to a closed session | the drive says that the end is missing; no program of LTFS starts; every file of the closed session has the right checksum | |
+| Load a tape that lost its power while files were added to a closed session | the drive says that the end is missing; no program of LTFS starts; every file of the closed session has the right checksum | only with `tapeshelf lab` of v1.0.0-rc2, on 2027-01-02: the data partition has no end, and all 60 files had the right checksums, read without LTFS in less than 4 minutes. In the product: not tried |
 | Add files to an open tape, of whose files some are gone from the NAS, and cut the power of the drive and the NAS during the write | the card "has no end of data"; no repair; the job goes on with a blank tape; the files that only the old tape has come back with the right checksums; note the time | |
 | The same with the power of the drive alone | the same | |
 | The same with the drive in another computer | the same | |
 | Cut the power on the first tape of a collection, before anything on it has counted | the tape is retired; after ERASE, the cartridge takes a whole job | |
-| Cut the power while the tape is unmounted, several times | note which partition has no end, and whether the files can be read | |
+| Cut the power while the tape is unmounted, several times | note which partition has no end, and whether the files can be read | only with `tapeshelf lab` of v1.0.0-rc2, on 2027-01-02, three cuts of the drive alone: after two, both partitions had their end. After the third, the index partition had none, and the list came from the data partition. Every file that was compared was right each time: 10, 2 and 5,286. In the product: not tried |
 | Cut the power while a tape is only read, and while one is mounted and nothing is written | note what the drive says about the end | |
-| Kill LTFS, restart the container, and pull the cable, each during a write | the drive says that the end is there, and the job goes on with the same tape; note the time of the repair, also on a nearly full tape | |
+| Kill LTFS, restart the container, and pull the cable, each during a write | the drive says that the end is there, and the job goes on with the same tape; note the time of the repair, also on a nearly full tape | only with `tapeshelf lab` of v1.0.0-rc2, on 2027-01-02: after `kill -9` of LTFS and after `docker kill` of the container, the end was there, and the repair took 273 and 241 s. The cable, a nearly full tape, and a job that goes on: not tried |
 | Follow [If LTFS refuses a tape after a power cut](user/without-tapeshelf.md#if-ltfs-refuses-a-tape-after-a-power-cut) on such a tape, with the write-protect switch closed | the manifest and a file come back with the right checksums | |
 
 ## Around the drive

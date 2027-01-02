@@ -40,8 +40,9 @@ const (
 	readOver = 300
 
 	// readToward is how many blocks are read to get to one that LOCATE does not find. That is 50 GB,
-	// which takes an LTO-5 drive about six minutes. A drive tries for four minutes before it gives up,
-	// and each file behind a damaged place can cost that (tapeshelf-dti.12).
+	// which takes an LTO-5 drive about six minutes. A drive tries for four minutes and longer before it
+	// gives up, an HP LTO-5 drive once for 988 s, and each file behind a damaged place can cost that
+	// (tapeshelf-dti.12).
 	readToward = 100_000
 
 	// usageWait is how long a question for the free space may take before the last
