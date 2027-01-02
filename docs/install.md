@@ -63,14 +63,14 @@ echo sg | sudo tee /etc/modules-load.d/tapeshelf.conf
 ### 2. Get the image
 
 ```bash
-docker pull ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc1
-docker run --rm ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc1 tapeshelf version
+docker pull ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc2
+docker run --rm ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc2 tapeshelf version
 ```
 
 The last command should print two lines:
 
 ```
-tapeshelf v1.0.0-rc1
+tapeshelf v1.0.0-rc2
 LTFS 2.4.9.0
 ```
 
@@ -118,7 +118,7 @@ Create the file `/srv/tapeshelf/compose.yml` with this content. The page Storage
 ```yaml
 services:
   tapeshelf:
-    image: ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc1
+    image: ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc2
     restart: unless-stopped
     ports:
       - "8420:8420"
@@ -177,7 +177,7 @@ docker compose logs
 ```
 
 ```
-level=INFO msg=versions tapeshelf=v1.0.0-rc1 ltfs=2.4.9.0
+level=INFO msg=versions tapeshelf=v1.0.0-rc2 ltfs=2.4.9.0
 level=WARN msg="there is no sign-in: everybody who can reach this address can do everything, also erase tapes" help="set TAPESHELF_TRUSTED_PROXY to the address of a reverse proxy that handles sign-in"
 level=INFO msg=listening addr=[::]:8420
 level=INFO msg="the scan has ended" result=complete problems=0 files=1204 …

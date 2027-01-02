@@ -4,7 +4,7 @@ The steps in their order, for a person or an agent. Only the owner decides that 
 
 | Version | What it is |
 | --- | --- |
-| `v1.0.0-rc1` | the release candidate. Its image is public, and exactly this version goes through the [checklist for the real drive](release-checklist.md). If a fault has to be corrected, the next one is `v1.0.0-rc2` |
+| `v1.0.0-rc2` | the newest release candidate. Its image is public, and exactly this version goes through the [checklist for the real drive](release-checklist.md). If a fault has to be corrected, the next one is `v1.0.0-rc3` |
 | `v1.0.0` | the first release, together with the site tapeshelf.org |
 | later ones | `v1.0.1` corrects something, `v1.1.0` brings something new |
 

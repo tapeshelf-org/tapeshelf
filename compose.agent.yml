@@ -4,7 +4,7 @@
 services:
   tapeshelf-drive-agent:
     # The same version as in the compose.yml of the NAS.
-    image: ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc1
+    image: ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc2
     command: ["tapeshelf", "drive-agent"]
     restart: unless-stopped
     # The name that tapeshelf shows for this computer. Without it, Docker makes one up.

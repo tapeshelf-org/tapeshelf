@@ -3,7 +3,7 @@
 # the same lines, and a test compares the three.
 services:
   tapeshelf:
-    image: ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc1
+    image: ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc2
     restart: unless-stopped
     # Delete this when a reverse proxy in the same Docker network handles sign-in.
     ports:

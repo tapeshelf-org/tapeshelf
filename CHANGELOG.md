@@ -2,6 +2,28 @@
 
 What is new in each version, for people who use tapeshelf. From version 1.0.0 on, an upgrade keeps your database; [Upgrade, and go back](https://github.com/tapeshelf-org/tapeshelf/blob/main/docs/install.md#upgrade-and-go-back) has the steps.
 
+## 1.0.0-rc2 (2027-01-02)
+
+The second release candidate. Tests with a real drive have shown that a power cut during a write can leave a tape that LTFS does not open any more, and that repairing such a tape destroys more. This version deals with that.
+
+**After a power cut**
+
+- **tapeshelf recognises such a tape** and never repairs it or writes to it. The job goes on with a blank tape, and the old one no longer counts as a copy.
+- **The files on it can come back.** Restore, the check, a rebuild and the recovery of the catalog read the tape without LTFS, as it was when it was last unmounted properly. What the interrupted job had written is written again from the NAS. So far, this way of reading has been tried only on simulated and virtual drives.
+- **Problems says what is at stake**: how many files are only on that tape, with a button to restore them.
+- **A job asks once** before it adds to a tape that has files which exist nowhere else.
+- [After a power cut](https://github.com/tapeshelf-org/tapeshelf/blob/main/docs/user/troubleshooting.md#after-a-power-cut) says what to do. Above all: never run a repair yourself.
+
+**Also corrected**
+
+- Stopping or restarting the container waits until LTFS has unmounted the tape.
+- A drive that is still starting after a power cut is waited for.
+- The README on a tape brings every file back with its date, and says how to get a file from a tape that LTFS refuses.
+
+**To upgrade from 1.0.0-rc1**, follow [Upgrade, and go back](https://github.com/tapeshelf-org/tapeshelf/blob/main/docs/install.md#upgrade-and-go-back): make a copy of the database first, and write the new version into your `compose.yml`. If a drive is in another computer, upgrade the drive agent there to the same version.
+
+The image is `ghcr.io/tapeshelf-org/tapeshelf:v1.0.0-rc2`.
+
 ## 1.0.0-rc1 (2026-12-31)
 
 The first version that anybody can download, a release candidate for 1.0.0. Use it to try tapeshelf, and keep your originals. A database or a tape of this version may not fit 1.0.0 without a new start.
