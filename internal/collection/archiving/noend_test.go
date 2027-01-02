@@ -130,9 +130,8 @@ func (a atOperation) String() string {
 	return fmt.Sprintf("%s, %s operation %d", a.how, when, a.n)
 }
 
-// cutAt begins a job and cuts the power at a moment. lost is false if the tape has kept its end, and over is true if
-// the job has fewer operations.
-func (r *rig) cutAt(a atOperation, tp *fake.Tape, queue func() int64) (id int64, lost, over bool) {
+// cutAt begins a job and cuts the power at a moment. lost is false if the tape has kept its end.
+func (r *rig) cutAt(a atOperation, tp *fake.Tape, queue func() int64) (id int64, lost bool) {
 	r.t.Helper()
 	var moment <-chan struct{}
 	release := func() {}
@@ -143,35 +142,82 @@ func (r *rig) cutAt(a atOperation, tp *fake.Tape, queue func() int64) (id int64,
 		moment = r.watch.Begins(a.n)
 	}
 	id = queue()
-	for at := false; !at; {
-		select {
-		case <-moment:
-			at = true
-		case <-time.After(10 * time.Second):
-			if r.get(id).State.Finished() {
-				return id, false, true
-			}
-		}
+	select {
+	case <-moment:
+	case <-time.After(time.Hour):
+		r.t.Fatalf("the drive does only %v: %s", r.watch.Operations(), summary(r.get(id)))
 	}
 	if !a.after {
 		r.wait(time.Millisecond)
 	}
-	return id, r.loseEnd(tp, a.how, release), false
+	return id, r.loseEnd(tp, a.how, release)
 }
 
-// cutEverywhere calls f for the moments of a job, each step-th one, until f says that the job is over.
-func cutEverywhere(t *testing.T, step int, f func(t *testing.T, r *rig, a atOperation) (over bool)) {
+// whileWriting runs a job to its end, and returns the numbers of the operations that find the tape mounted
+// for writing when they begin, and when they have ended.
+func (r *rig) whileWriting(queue func() int64) (in, after []int) {
+	r.t.Helper()
+	r.watch.Begins(0) // counts from here
+	var mounts []int
+	r.drive.set(func() { r.drive.mounted = func() { mounts = append(mounts, len(r.watch.Operations())) } })
+	if id := queue(); !r.follow(id, func(j *job.Job) bool { return j.State.Finished() }).State.Finished() {
+		r.t.Fatalf("the job is %s\n%s", summary(r.get(id)), r.lines(id))
+	}
+	all := r.watch.Operations()
+	for _, n := range mounts {
+		for all[n-1] != "unmount" {
+			after = append(after, n)
+			n++
+			in = append(in, n)
+		}
+	}
+	return in, after
+}
+
+// course is a job that cutEverywhere disturbs.
+type course struct {
+	tp    *fake.Tape // the one that the job writes
+	queue func() int64
+	// wants looks at the job in the end. asked is what it said when it asked for a blank tape.
+	wants func(id int64, asked *job.Job)
+}
+
+// cutEverywhere cuts the power at each step-th moment of a job, which begin prepares anew for each of them. Only a
+// tape that is mounted for writing can lose its end, so the other moments are left out, about half of them.
+// TestInterruptedAtEveryMoment has those.
+func cutEverywhere(t *testing.T, step int, begin func(r *rig) course) {
+	var in, after []int
+	with(t, 200, func(_ *testing.T, r *rig) {
+		in, after = r.whileWriting(begin(r).queue)
+	})
+	if len(in) < 10 || len(after) < 10 {
+		t.Fatalf("the tape is mounted for writing in the operations %v, and after %v", in, after)
+	}
 	for i, a := range []atOperation{{how: everything}, {how: everything, after: true}, {how: driveAlone}, {how: driveAlone, after: true}} {
 		t.Run(strings.TrimSuffix(a.String(), " operation 0"), func(t *testing.T) {
 			t.Parallel()
-			for a.n = 1 + i%step; ; a.n += step {
-				over := false
-				with(t, 200, func(t *testing.T, r *rig) { over = f(t, r, a) })
+			moments := in
+			if a.after {
+				moments = after
+			}
+			for _, a.n = range moments {
+				if a.n%step != (1+i)%step {
+					continue
+				}
+				with(t, 200, func(t *testing.T, r *rig) {
+					c := begin(r)
+					id, lost := r.cutAt(a, c.tp, c.queue)
+					if !lost {
+						t.Fatalf("the tape was not mounted for writing: %v", r.watch.Operations())
+					}
+					before := r.print(c.tp)
+					c.wants(id, r.goesOn(id))
+					if r.print(c.tp) != before {
+						t.Error("the job has changed the tape")
+					}
+				})
 				if t.Failed() {
 					t.Fatalf("after a cut: %s", a)
-				}
-				if over {
-					return
 				}
 			}
 		})
@@ -183,37 +229,29 @@ func TestANewTapeLosesItsEnd(t *testing.T) { newTapeLosesItsEnd(t, 6) }
 
 func newTapeLosesItsEnd(t *testing.T, step int) {
 	t.Parallel()
-	cutEverywhere(t, step, func(t *testing.T, r *rig, a atOperation) (over bool) {
+	cutEverywhere(t, step, func(r *rig) course {
 		r.item("g/one")
 		r.item("g/two")
 		g := r.collect("g")
 		r.scan()
 		tp := r.blank()
 		r.insert(tp)
-		id, lost, over := r.cutAt(a, tp, func() int64 { return r.queue(g) })
-		if over || !lost {
-			return over
-		}
-		before := r.print(tp)
-		r.goesOn(id)
-		// The library has no T001 if it did not know the volume yet.
-		if first := r.tapes()[0]; first.ID == "T001" {
-			// It is damaged if the cut came after everything was read back.
-			is := library.Retired
-			if len(r.entries(first.Row)) > 0 {
-				is = library.Damaged
+		return course{tp, func() int64 { return r.queue(g) }, func(id int64, _ *job.Job) {
+			// The library has no T001 if it did not know the volume yet.
+			if first := r.tapes()[0]; first.ID == "T001" {
+				// It is damaged if the cut came after everything was read back.
+				is := library.Retired
+				if len(r.entries(first.Row)) > 0 {
+					is = library.Damaged
+				}
+				r.left(id, "T001", is)
 			}
-			r.left(id, "T001", is)
-		}
-		r.nothingLeft(g)
-		r.described(g)
-		if j := r.get(id); fmt.Sprint(j.Tapes) != "[T002]" {
-			t.Errorf("the job has the tapes %v", j.Tapes)
-		}
-		if r.print(tp) != before {
-			t.Error("the job has changed the tape")
-		}
-		return false
+			r.nothingLeft(g)
+			r.described(g)
+			if j := r.get(id); fmt.Sprint(j.Tapes) != "[T002]" {
+				r.t.Errorf("the job has the tapes %v", j.Tapes)
+			}
+		}}
 	})
 }
 
@@ -250,7 +288,7 @@ func TestTheLastStepLosesTheEnd(t *testing.T) {
 						t.Errorf("%v wait before the job knows it", r.waiting(g))
 					}
 				}
-				id, lost, _ := r.cutAt(a, tp, func() int64 { return r.queue(g) })
+				id, lost := r.cutAt(a, tp, func() int64 { return r.queue(g) })
 				if !lost {
 					t.Fatal("the tape was not mounted for writing")
 				}
@@ -272,7 +310,7 @@ func TestAnOpenTapeLosesItsEnd(t *testing.T) { openTapeLosesItsEnd(t, 5) }
 
 func openTapeLosesItsEnd(t *testing.T, step int) {
 	t.Parallel()
-	cutEverywhere(t, step, func(t *testing.T, r *rig, a atOperation) (over bool) {
+	cutEverywhere(t, step, func(r *rig) course {
 		r.item("g/old")
 		r.item("g/gone")
 		g := r.collect("g")
@@ -285,28 +323,21 @@ func openTapeLosesItsEnd(t *testing.T, step int) {
 		r.item("g/new")
 		r.scan()
 		r.setThreshold(g, 1_500_000)
-		id, lost, over := r.cutAt(a, tp, func() int64 { return must(r.engine.Queue(t.Context(), Spec(g, true))).ID })
-		if over || !lost {
-			return over
-		}
-		before := r.print(tp)
-		asked := r.goesOn(id)
-		r.left(id, "T001", library.Damaged)
-		if log := r.lines(id); !strings.Contains(log, "“g/gone/large” is only on T001 now.") || strings.Contains(log, "“g/old/large”") || strings.Contains(log, "“g/new/large”") {
-			t.Errorf("the log does not name what only T001 has:\n%s", log)
-		}
-		if d := current(asked).Detail; !strings.HasPrefix(d, "T001 has no end of data after a power cut") || !strings.HasSuffix(d, "Insert a blank LTO-5 tape. It becomes T002.") {
-			t.Errorf("the step says %q", d)
-		}
-		if w := asked.Wait; w.OutNumber != "T001" || !w.OutNoEnd || w.WrongTape != "" {
-			t.Errorf("the job waits for %+v", w)
-		}
-		r.nothingLeft(g)
-		r.described(g)
-		if r.print(tp) != before {
-			t.Error("the job has changed the tape")
-		}
-		return false
+		queue := func() int64 { return must(r.engine.Queue(r.t.Context(), Spec(g, true))).ID }
+		return course{tp, queue, func(id int64, asked *job.Job) {
+			r.left(id, "T001", library.Damaged)
+			if log := r.lines(id); !strings.Contains(log, "“g/gone/large” is only on T001 now.") || strings.Contains(log, "“g/old/large”") || strings.Contains(log, "“g/new/large”") {
+				r.t.Errorf("the log does not name what only T001 has:\n%s", log)
+			}
+			if d := current(asked).Detail; !strings.HasPrefix(d, "T001 has no end of data after a power cut") || !strings.HasSuffix(d, "Insert a blank LTO-5 tape. It becomes T002.") {
+				r.t.Errorf("the step says %q", d)
+			}
+			if w := asked.Wait; w.OutNumber != "T001" || !w.OutNoEnd || w.WrongTape != "" {
+				r.t.Errorf("the job waits for %+v", w)
+			}
+			r.nothingLeft(g)
+			r.described(g)
+		}}
 	})
 }
 
@@ -520,7 +551,7 @@ func chainLosesItsEnd(t *testing.T, step int) {
 	for _, copy := range []int{1, 2} {
 		t.Run(fmt.Sprint("copy ", copy), func(t *testing.T) {
 			t.Parallel()
-			cutEverywhere(t, step, func(t *testing.T, r *rig, a atOperation) (over bool) {
+			cutEverywhere(t, step, func(r *rig) course {
 				r.item("docs/one")
 				r.docs(collection.SnapshotChanges{})
 				first, second := r.blank(), r.blank()
@@ -541,29 +572,21 @@ func chainLosesItsEnd(t *testing.T, step int) {
 					r.insert(tp)
 					queue = func() int64 { return r.queueCopy(2) }
 				}
-				id, lost, over := r.cutAt(a, tp, queue)
-				if over || !lost {
-					return over
-				}
-				before := r.print(tp)
-				r.goesOn(id)
-				r.left(id, bad, library.Damaged)
-				known := r.tapes()
-				i := slices.IndexFunc(known, func(t library.Tape) bool { return t.Copy == copy && t.Condition == library.OK })
-				if i < 0 {
-					t.Fatalf("there is no new tape for copy %d: %+v", copy, known)
-				}
-				all := r.snapshots()
-				on := all[len(all)-1].Tapes
-				at := slices.IndexFunc(on, func(s catalog.SnapshotTape) bool { return s.Tape == known[i].Row })
-				if at < 0 || !on[at].Full {
-					t.Errorf("the last snapshot is on %+v, want a full copy on %s", on, known[i].ID)
-				}
-				r.check(r.shelf.Tapes()[len(r.shelf.Tapes())-1], want)
-				if r.print(tp) != before {
-					t.Error("the job has changed the tape")
-				}
-				return false
+				return course{tp, queue, func(id int64, _ *job.Job) {
+					r.left(id, bad, library.Damaged)
+					known := r.tapes()
+					i := slices.IndexFunc(known, func(t library.Tape) bool { return t.Copy == copy && t.Condition == library.OK })
+					if i < 0 {
+						r.t.Fatalf("there is no new tape for copy %d: %+v", copy, known)
+					}
+					all := r.snapshots()
+					on := all[len(all)-1].Tapes
+					at := slices.IndexFunc(on, func(s catalog.SnapshotTape) bool { return s.Tape == known[i].Row })
+					if at < 0 || !on[at].Full {
+						r.t.Errorf("the last snapshot is on %+v, want a full copy on %s", on, known[i].ID)
+					}
+					r.check(r.shelf.Tapes()[len(r.shelf.Tapes())-1], want)
+				}}
 			})
 		})
 	}

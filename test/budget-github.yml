@@ -14,16 +14,19 @@ package: 8m
 
 # The unit tests alone take longer than a job may. Each part is a tier of its own here and
 # needs a job. A package belongs to the part with the closest pattern, so a new one is in
-# unit-rest until somebody moves it. The parts took about the same time on 2026-12-22;
-# the reports of the runs have the seconds of each package.
+# unit-rest until somebody moves it. On 2027-01-02, the parts were made so that they take about
+# the same time; the reports of the runs have the seconds of each package.
 #
 # packages_at_once is -p of go test: how many packages are compiled or tested at the same
 # time; without it, as many as there are processors. With 2, a big package has more of the
 # processors and stays away from the limit above, and the job takes a little longer.
 split:
   unit:
+    - name: unit-collection
+      packages: [./internal/collection/...]
+      packages_at_once: 2
     - name: unit-catalog
-      packages: [./internal/catalog/..., ./internal/collection/..., ./internal/recovery/..., ./internal/store/...]
+      packages: [./internal/catalog/..., ./internal/job/..., ./internal/library/..., ./internal/ontape/..., ./internal/recovery/..., ./internal/store/...]
       packages_at_once: 2
     - name: unit-rest
       packages: [./...]

@@ -59,13 +59,14 @@ func (c *shareContent) Read(p []byte) (int, error) {
 }
 
 // small is how many times smaller than in reality the tape and the files are here, and how many
-// times slower the shares. So the times are the real ones.
+// times slower the shares. So the times are the real ones. Only a block is ten times as large as a real one, because
+// each of them takes computing time.
 const small = 10_000
 
 func (r *rig) onShare(s share) {
 	r.t.Helper()
 	r.tune = func(o *pipeline.Options) {
-		o.Buffer, o.Block = o.Buffer/small, 500
+		o.Buffer, o.Block = o.Buffer/small, 1000
 		o.StageBelow, o.StagingLimit, o.Fastest, o.Slowest, o.DriveMemory = o.StageBelow/small, o.StagingLimit/small, o.Fastest/small, o.Slowest/small, o.DriveMemory/small
 	}
 	s.speed /= small

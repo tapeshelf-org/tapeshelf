@@ -26,7 +26,7 @@ func TestMemoryOfSQLite(t *testing.T) {
 			tls := libc.NewTLS()
 			defer tls.Close()
 			for i := range 500 {
-				size := 1 + (i*7919+n)%9000 // pages of the database have 4096
+				size := 1 + (i*7919+n)%20_000 // pages of the database have 4096, and above 16 KB there are no lists
 				p := piece{allocate(tls, int32(size)), bytes.Repeat([]byte{byte(n + i)}, size)}
 				copy(memoryOf(p), p.content)
 				if i%3 == 0 {
@@ -56,4 +56,25 @@ func TestMemoryOfSQLite(t *testing.T) {
 	close(passed)
 	freeing.Wait()
 	free(nil, 0) // allowed, as in C
+}
+
+// A piece from a list is the next one of its size after it was freed, and never one of another
+// size. All have the room that SQLite has asked for, also at the limits of the lists.
+func TestFreedMemoryIsUsedAgain(t *testing.T) {
+	tls := libc.NewTLS()
+	defer tls.Close()
+	for _, size := range []int32{1, 16, 17, 1200, 1<<largest - header, 1<<largest - header + 1, 100_000} {
+		p := allocate(tls, size)
+		if got := sizeOf(tls, p); got < size {
+			t.Errorf("a piece has %d bytes, want %d", got, size)
+		}
+		free(tls, p)
+		other := allocate(tls, 3*size+header)
+		again := allocate(tls, size)
+		if inList := size <= 1<<largest-header; inList && (other == p || again != p) {
+			t.Errorf("after the piece %x with %d bytes was freed, a larger one is at %x and the next at %x", p, size, other, again)
+		}
+		free(tls, other)
+		free(tls, again)
+	}
 }

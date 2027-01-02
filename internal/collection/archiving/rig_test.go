@@ -82,6 +82,8 @@ type guard struct {
 	formats      int
 	// writing means that a volume is mounted for writing.
 	writing bool
+	// mounted is called in every Mount for writing that has worked, if it is set.
+	mounted func()
 	// lost is the tape that has no end of data, or nil. Nothing may be written to it any more.
 	lost *fake.Tape
 	// allowed is the cartridge for which the test has typed ERASE, until it was erased.
@@ -172,7 +174,10 @@ func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 	if err != nil {
 		return nil, err
 	}
-	g.set(func() { g.writing = mode == tape.ReadWrite })
+	var tell func()
+	if g.set(func() { g.writing, tell = mode == tape.ReadWrite, g.mounted }); tell != nil && mode == tape.ReadWrite {
+		tell()
+	}
 	return &guardedVolume{v, g}, nil
 }
 
@@ -324,6 +329,10 @@ func cases[T any](all []T, few ...T) []T {
 // TestMain limits how many tests run at once, and on how many processors. Each test has many
 // goroutines that wake each other. More processors than these mostly look for work, which
 // other packages need at the same time, and the tests here are not done any sooner.
+//
+// A server here has two connections that read, not one for each processor. Each connection reads
+// the schema and compiles every statement anew, and a test starts several servers. With two of them,
+// readers still run at the same time.
 func TestMain(m *testing.M) {
 	const most = 12
 	flag.Parse()
@@ -334,6 +343,7 @@ func TestMain(m *testing.M) {
 		}
 	}
 	runtime.GOMAXPROCS(min(most, runtime.GOMAXPROCS(0)))
+	store.Readers = 2
 	os.Exit(m.Run())
 }
 

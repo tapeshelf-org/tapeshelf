@@ -2,7 +2,9 @@ package storetest
 
 import (
 	"fmt"
-	"sync"
+	"math/bits"
+	"runtime"
+	"sync/atomic"
 	"unsafe"
 
 	"modernc.org/libc"
@@ -21,62 +23,125 @@ import (
 // are the same allocator that libc uses. This also helps the race detector: a lock that
 // everybody takes puts everything that the goroutines do in an order, and so hides races
 // between them.
+//
+// The race detector makes every step of an allocator expensive, and most of all the locks. So a
+// piece that is freed waits in a list for the next one of its size, the lock is a single word, and
+// the few functions that SQLite calls for each piece are hidden from the detector (go:norace). It
+// still sees the lock, and everything else that uses the memory.
 
 // heaps is how many there are. Every connection uses one of them.
 const heaps = 64
 
+// The pieces in the lists have the sizes 32, 64 and so on up to 16 KB, with their header. These are the
+// powers of 2. What is larger goes back to the allocator.
+const (
+	smallest = 5
+	largest  = 14
+)
+
 var memories [heaps]struct {
-	mu   sync.Mutex
+	lock lock
 	heap memory.Allocator
-	_    [64]byte // keeps the locks in different cache lines
+	// freed has the first piece of each list. The second word of a piece is the address of the next one.
+	freed [largest + 1]uintptr
+	_     [64]byte // keeps the locks in different cache lines
 }
 
-// header is in front of every piece of memory and has the number of its heap, because
-// another connection may free it. It keeps the alignment of the allocator.
+// lock is a mutex for a few instructions. Almost always nobody else has it, because there are more
+// heaps than connections that work at the same time. With the race detector, a sync.Mutex takes
+// more than twice as long.
+type lock struct{ taken atomic.Bool }
+
+func (l *lock) take() {
+	for !l.taken.CompareAndSwap(false, true) {
+		runtime.Gosched()
+	}
+}
+
+func (l *lock) release() { l.taken.Store(false) }
+
+// header is in front of every piece of memory. Its first word has the number of the heap,
+// because another connection may free the piece, and above it the power of 2 of the size, or 0
+// for a larger piece. It keeps the alignment of the allocator.
 const header = 16
 
-// word is the first word of a header.
+// word returns the word at an address. The race detector brings a check of such pointers, which
+// takes longer than everything else here; the allocator is compiled without it too.
+//
+//go:nocheckptr
+//go:norace
 func word(p uintptr) *uintptr { return *(**uintptr)(unsafe.Pointer(&p)) }
 
+// kind returns the heap and the power of 2 from a header.
+//
+//go:norace
+func kind(p uintptr) (heap, power uintptr) {
+	first := *word(p)
+	return first & 0xff, first >> 8
+}
+
+//go:norace
 func allocate(tls *libc.TLS, size int32) uintptr {
 	n := uintptr(uint32(tls.ID) % heaps)
 	m := &memories[n]
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	p, err := m.heap.UintptrMalloc(int(size) + header)
+	all, power := int(size)+header, 0
+	if all <= 1<<largest {
+		power = max(smallest, bits.Len(uint(all-1)))
+		all = 1 << power
+	}
+	m.lock.take()
+	defer m.lock.release()
+	if p := m.freed[power]; p != 0 {
+		m.freed[power] = *word(p + 8)
+		return p + header // the first word is still right
+	}
+	p, err := m.heap.UintptrMalloc(all)
 	if err != nil {
 		return 0 // SQLite reports that there is no memory
 	}
-	*word(p) = n
+	*word(p) = n | uintptr(power)<<8
 	return p + header
 }
 
+//go:norace
 func free(_ *libc.TLS, p uintptr) {
 	if p == 0 {
 		return
 	}
-	m := &memories[*word(p - header)]
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if err := m.heap.UintptrFree(p - header); err != nil {
+	p -= header
+	heap, power := kind(p)
+	m := &memories[heap]
+	m.lock.take()
+	defer m.lock.release()
+	if power != 0 {
+		*word(p + 8), m.freed[power] = m.freed[power], p
+		return
+	}
+	if err := m.heap.UintptrFree(p); err != nil {
 		panic(fmt.Sprintf("storetest: free the memory of SQLite: %v", err))
 	}
 }
 
-func reallocate(_ *libc.TLS, p uintptr, size int32) uintptr {
-	m := &memories[*word(p - header)]
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	moved, err := m.heap.UintptrRealloc(p-header, int(size)+header)
-	if err != nil {
+func reallocate(tls *libc.TLS, p uintptr, size int32) uintptr {
+	old := sizeOf(tls, p)
+	if size <= old {
+		return p
+	}
+	moved := allocate(tls, size)
+	if moved == 0 {
 		return 0
 	}
-	return moved + header
+	libc.Xmemcpy(tls, moved, p, types.Size_t(old))
+	free(tls, p)
+	return moved
 }
 
 func sizeOf(_ *libc.TLS, p uintptr) int32 {
 	if p == 0 {
 		return 0
+	}
+	if _, power := kind(p - header); power != 0 {
+		return 1<<power - header
 	}
 	return int32(memory.UintptrUsableSize(p-header)) - header
 }

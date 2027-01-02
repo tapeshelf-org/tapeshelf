@@ -40,6 +40,7 @@ jobs:
         # compile what is missing again each time.
         include:
           - {job: lint, tiers: gen lint rules, cache: lint, saves: true}
+          - {job: unit-collection, tiers: unit-collection, cache: race, saves: false}
           - {job: unit-catalog, tiers: unit-catalog, cache: race, saves: false}
           - {job: unit-rest, tiers: unit-rest, cache: race, saves: true}
           - {job: e2e, tiers: e2e, cache: race, saves: false}
