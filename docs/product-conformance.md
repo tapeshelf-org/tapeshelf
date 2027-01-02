@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of January 1, 2027: 1660 decisions; 1635 with a test, 0 with an issue, 25 not testable here.
+As of January 2, 2027: 1662 decisions; 1637 with a test, 0 with an issue, 25 not testable here.
 
 ## Who it is for
 
@@ -653,6 +653,8 @@ As of January 1, 2027: 1660 decisions; 1635 with a test, 0 with an issue, 25 not
 | After a power cut, the job does not ask if its tape is in the drive and has no end of data. | `internal/collection/archiving` `TestANewTapeLosesItsEnd`, `TestTheLastStepLosesTheEnd` |
 | After a kill, or a power cut that leaves the end of data on the tape, the job says LTFS looks for the end of the tape, and can be cancelled meanwhile. | `test/e2e` `TestPowerCutDuringTheRepair` |
 | Unrecorded files are removed if the NAS has the same ones; anything else unknown stays and does not count. | `internal/collection/archiving` `TestTapeIsAheadOfTheCatalog`, `TestUnknownFilesStay`; `test/e2e` `TestPowerCutAndChangedFiles` |
+| A tape whose index partition has lost its index in an unmount that was cut off is known by its label and the index of the data partition that the chip names, and the next job that writes repairs it. | `internal/tape/ltfs` `TestKilledDuringTheUnmount`, `TestLostIndex`; `test/vm` `TestVirtualDrives` (case "killed in the middle of an unmount") |
+| Without that proof, it cannot be read and the log says why; it is other data only if the data partition ends behind its first index. | `internal/tape/ltfs` `TestLostIndex` |
 | A job writes volume after volume; each is read back and described before the next blank tape is asked for. | `internal/collection/archiving` `TestSeveralVolumes`; `test/e2e` `TestThreeVolumes` |
 | Between volumes the job looks again: what was kept for later is not written, and the rest must reach the threshold. | `internal/collection/archiving` `TestChoiceBetweenTwoVolumes`, `TestEnoughForTheNextVolume` |
 | The job says which tape of how many; only tapes in hand have numbers. | `internal/collection/archiving` `TestSeveralVolumes` |

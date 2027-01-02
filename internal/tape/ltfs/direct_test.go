@@ -555,6 +555,189 @@ func TestPowerCutDuringTheUnmount(t *testing.T) {
 	}
 }
 
+// LTFS ends while it overwrites the index of the index partition, and the drive keeps its power. The end of the
+// data is marked then, so the plain repair of LTFS may bring the index back.
+func TestKilledDuringTheUnmount(t *testing.T) {
+	for _, silent := range []bool{false, true} { // whether the drive says that the end is there
+		t.Run(fmt.Sprintf("silent %t", silent), func(t *testing.T) {
+			r := newRig(t)
+			if silent {
+				r.scsi.unknown = 0x17
+			}
+			r.must(r.Format(t.Context(), options))
+			v := r.mountTape(tape.ReadWrite)
+			r.must(writeTo(t.Context(), v, "counted", "counted"))
+			r.must(v.Unmount())
+			before := r.loadedTape()
+			if !before.Unmounted {
+				t.Fatalf("the tape is %+v", before)
+			}
+
+			v = r.mountTape(tape.ReadWrite)
+			r.must(writeTo(t.Context(), v, "new", "new"))
+			r.ltfs.on(func(what string) error {
+				if what != overwriting {
+					return nil
+				}
+				r.tape.set(func() {
+					r.tape.blocks[0] = append(r.tape.blocks[0][:4:4], nil)
+					r.tape.write()
+				})
+				return tape.ErrProgramEnded
+			})
+			r.want("Unmount", v.Unmount(), tape.ErrProgramEnded)
+			r.ltfs.on(nil)
+			r.scsi.insert(r.tape)
+			r.ltfs.called()
+
+			want := before
+			want.Unmounted = false
+			if got := r.loadedTape(); got != want {
+				t.Errorf("the tape is %+v, want %+v", got, want)
+			}
+			_, err := r.Mount(t.Context(), tape.ReadOnly)
+			r.want("Mount for reading", err, tape.ErrNeedsRepair)
+			r.want("Format", r.Format(t.Context(), options), tape.ErrNotBlank)
+			r.wantCalls()
+
+			v, err = r.Mount(t.Context(), tape.ReadWrite)
+			r.must(err)
+			r.wantCalls("mount", "repair", "mount")
+			if v.Info() != before.Volume {
+				t.Errorf("the volume is %+v, want %+v", v.Info(), before.Volume)
+			}
+			r.wantPaths(v, "counted", "new")
+			r.must(writeTo(t.Context(), v, "newer", "newer"))
+			r.must(v.Unmount())
+			r.scsi.insert(r.tape)
+			if got := r.loadedTape(); got != before {
+				t.Errorf("the tape is %+v after the repair, want %+v", got, before)
+			}
+		})
+	}
+}
+
+// What is made of a tape whose index partition ends behind its label, while the end of the data is not missing. Only
+// what the chip and the data partition prove makes it a volume, and it is no foreign data while that leaves a
+// doubt.
+func TestLostIndex(t *testing.T) {
+	const uuid, other = "83850c7f-3fc3-4e41-9977-049beee964d4", "00000000-3fc3-4e41-9977-049beee964d4"
+	index := func(uuid string, generation uint64) []byte {
+		return indexOf(uuid, "Vol", "b", 7, generation, &content{})
+	}
+	type note struct {
+		generation uint64
+		uuid       string
+	}
+	usual := [2]*note{{6, uuid}, {7, uuid}}
+	used := []any{[]byte("a file"), nil, index(uuid, 7), nil} // behind the first index
+	const at = 9                                              // where its index is
+
+	for _, tt := range []struct {
+		name   string
+		behind []any
+		chip   [2]*note
+		same   bool // the chip says that nothing was written since
+		change func(*rig)
+		is     tape.Content
+		why    string // a part of the log
+	}{
+		{name: "lost in an unmount", behind: used, chip: usual, is: tape.ContentVolume},
+		{name: "no change that the chip has noticed", behind: used, chip: [2]*note{{7, uuid}, {7, uuid}}, same: true, is: tape.ContentVolume},
+		{name: "lost before its file mark", behind: used, chip: usual, is: tape.ContentVolume,
+			change: func(r *rig) { r.tape.blocks[0] = r.tape.blocks[0][:4] }},
+
+		{name: "the chip has missed a write", behind: used, chip: [2]*note{{7, uuid}, {7, uuid}}, is: tape.ContentUnknown, why: "the tape was written after the last note"},
+		{name: "an older note than the last unmount", behind: used, chip: [2]*note{{8, uuid}, {7, uuid}}, is: tape.ContentUnknown, why: "the last unmount has written 8"},
+		{name: "nothing in the chip", behind: used, is: tape.ContentUnknown, why: "the chip does not name one of this volume"},
+		{name: "a chip that cannot be read", behind: used, chip: usual, is: tape.ContentUnknown, why: "cannot take its place",
+			change: func(r *rig) { r.scsi.refuse[0x8C] = sense{key: 3, code: 0x1112} }},
+		{name: "another generation than in the chip", behind: used, chip: [2]*note{{6, uuid}, {9, uuid}}, is: tape.ContentUnknown, why: "has the generation 7, and the chip says 9"},
+		{name: "an index of another volume", behind: []any{[]byte("a file"), nil, index(other, 7), nil}, chip: usual, is: tape.ContentUnknown, why: "belongs to the volume"},
+		{name: "a file in place of the index", behind: []any{[]byte("a file"), nil, []byte("a file"), nil}, chip: usual, is: tape.ContentUnknown, why: "cannot take its place"},
+		{name: "an unreadable index", behind: []any{[]byte("a file"), nil, unreadable, nil}, chip: usual, is: tape.ContentUnknown, why: "cannot take its place"},
+		{name: "a data partition that is unreadable", behind: []any{unreadable}, is: tape.ContentUnknown, why: "cannot take its place"},
+
+		{name: "other data behind the label, and the drive cannot tell about the end", behind: used, is: tape.ContentOther, change: func(r *rig) {
+			r.scsi.unknown = 0x17
+			r.tape.blocks[0] = append(r.tape.blocks[0], []byte("a file"))
+		}},
+		{name: "lost in an unmount, and the drive cannot tell about the end", behind: used, chip: usual, is: tape.ContentVolume,
+			change: func(r *rig) { r.scsi.unknown = 0x17 }},
+		{name: "nothing in the chip, and the drive cannot tell about the end", behind: used, is: tape.ContentUnknown, why: "cannot take its place",
+			change: func(r *rig) { r.scsi.unknown = 0x17 }},
+
+		// mkltfs has written the data partition, and the chip still knows the volume from before.
+		{name: "a format that was cut off", chip: [2]*note{{20, other}, {1, uuid}}, is: tape.ContentOther},
+		{name: "a format that was cut off on a new tape", chip: [2]*note{nil, {1, uuid}}, is: tape.ContentOther},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t)
+			c := r.tape
+			c.blocks[0] = []any{vol1("T00001"), nil, label(uuid, "a"), nil, nil}
+			c.blocks[1] = append([]any{vol1("T00001"), nil, label(uuid, "b"), nil, nil, index(uuid, 1), nil}, tt.behind...)
+			c.write()
+			for p, n := range tt.chip {
+				if n != nil {
+					c.uuid, c.index[p] = n.uuid, [2]int{5, at}[p]
+					c.vouch(p, n.generation)
+				}
+			}
+			if !tt.same {
+				c.write()
+			}
+			if tt.change != nil {
+				tt.change(r)
+			}
+			r.scsi.onCommand = func(cdb []byte) { r.scsi.refuseWrites(t, cdb) }
+			got := r.loadedTape()
+			want := tape.VolumeInfo{}
+			if tt.is == tape.ContentVolume {
+				want = tape.VolumeInfo{UUID: uuid, Name: "Vol", Barcode: "T00001L5"}
+			}
+			end := tape.EndMarked
+			if r.scsi.unknown != 0 {
+				end = tape.EndUnknown
+			}
+			if got.Content != tt.is || got.Volume != want || got.End != end || got.Unmounted {
+				t.Errorf("the tape is %+v, want %s with %+v, not unmounted", got, tt.is, want)
+			}
+			if r.lines.count(tt.why) == 0 {
+				t.Errorf("the log does not say %q", tt.why)
+			}
+			if r.Format(t.Context(), options) == nil {
+				t.Error("the tape was formatted")
+			}
+			r.wantCalls()
+		})
+	}
+}
+
+// An ordinary tape is identified at its beginning: with one LOCATE and the six blocks up to the index, and with
+// nothing from the data partition but its attributes.
+func TestCostOfAnOrdinaryTape(t *testing.T) {
+	r := newRig(t)
+	r.must(r.Format(t.Context(), options))
+	locates, reads := 0, 0
+	r.scsi.onCommand = func(cdb []byte) {
+		switch cdb[0] {
+		case 0x92:
+			if locates++; cdb[3] != 0 {
+				t.Errorf("LOCATE in partition %d", cdb[3])
+			}
+		case 0x08:
+			reads++
+		}
+	}
+	r.scsi.insert(r.tape)
+	if got := r.loadedTape(); got.Content != tape.ContentVolume || !got.Unmounted {
+		t.Errorf("the tape is %+v", got)
+	}
+	if locates != 1 || reads != 6 {
+		t.Errorf("%d LOCATEs and %d reads, want 1 and 6", locates, reads)
+	}
+}
+
 // Without a usable note in the chip, a tape that has lost its index stays unknown, and the error says why.
 func TestNoIndexAtAll(t *testing.T) {
 	r := without(t, 0)

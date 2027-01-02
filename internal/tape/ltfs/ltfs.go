@@ -65,6 +65,13 @@
 // LTFS ignores it if the chip does not take a note, and it writes none if the drive has no usable volume change
 // reference. Both are why the chip has to prove more than that it names an index.
 //
+// If only LTFS ends during step 3, the drive marks the end of the data, and identify sees the end where the index
+// should be. It takes the tape for the volume by the same proof, and Drive.Mount lets LTFS repair it without
+// options. That state was made by hand on a virtual drive, with a file mark in place of the index: ltfs asks for
+// ltfsck then (11220E), and ltfsck copies the index of the data partition. Without the proof, the tape is
+// tape.ContentUnknown, unless nothing follows the first index of the data partition, as in a format that was
+// broken off.
+//
 // Whether a drive still has the last note in the chip after a cut is not known. LTFS asks it not to hold the
 // note back (sg_write_attribute in tape_drivers/linux/sg/sg_tape.c).
 //

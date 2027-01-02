@@ -52,6 +52,7 @@ func TestVirtualDrives(t *testing.T) {
 	t.Run("killed in the middle of a write", func(t *testing.T) { m.with(t).killed() })
 	t.Run("restarted in the middle of a write", func(t *testing.T) { m.with(t).restarted() })
 	t.Run("power cut in the middle of a write", func(t *testing.T) { m.with(t).powerCut() })
+	t.Run("killed in the middle of an unmount", func(t *testing.T) { m.with(t).cutUnmount() })
 	t.Run("summary that is replaced", func(t *testing.T) { m.with(t).summaries() })
 	t.Run("read without LTFS", func(t *testing.T) {
 		for _, drive := range []string{hp, ibm9} {
@@ -393,15 +394,21 @@ func (m machine) repairs() int {
 // photosAre checks that a job has brought all photos to one tape.
 func (m machine) photosAre(tape string) {
 	m.t.Helper()
-	if n := m.waiting("photos"); n != 0 {
+	m.allOn("photos", tape)
+}
+
+// allOn checks that the jobs have brought a whole folder to one tape.
+func (m machine) allOn(folder, tape string) {
+	m.t.Helper()
+	if n := m.waiting(folder); n != 0 {
 		m.t.Errorf("%d bytes wait for a tape after the job", n)
 	}
 	m.run("rm -rf /mnt/nas/restore/back")
-	m.restore("photos", tape)
+	m.restore(folder, tape)
 	m.check("T001")
 	m.end()
 	m.eject(hp, tape)
-	m.compare("photos", tape)
+	m.compare(folder, tape)
 }
 
 // powerCut kills LTFS and everything else in the middle of a write, and starts the whole
@@ -454,6 +461,7 @@ func (m machine) powerCut() {
 // full writes more than a tape holds. tapeshelf takes a new one for what it is sold with,
 // 1.4 TB, so the end comes much too early.
 func (m machine) full() {
+	m.run("rm -rf /mnt/nas/photos/* /mnt/nas/restore/back") // of the tests before; this one needs the room
 	m.run(`cd /mnt/nas/projects; for i in $(seq 30); do head -c $((20000000 + i * 333)) /dev/urandom > "$i.iso"; done`)
 	m.begin()
 	m.collect("projects")
@@ -526,7 +534,8 @@ func (m machine) protect(name string) {
 }
 
 // compare reads tapes without tapeshelf, as somebody does who has nothing else, and looks
-// for every file of a folder of the NAS by its checksum. Small files are in tars.
+// for every file of a folder of the NAS by its checksum. Small files are in tars. Then it throws the tapes away,
+// because the disk of the VM is small, and the application needs 2 GB of it free.
 func (m machine) compare(folder string, tapes ...string) {
 	m.t.Helper()
 	found := map[string]bool{}
@@ -556,6 +565,7 @@ func (m machine) compare(folder string, tapes ...string) {
 			}
 		}
 		m.eject(hp, name)
+		m.run("rm -rf /var/lib/mhvtl/" + name)
 	}
 	files := 0
 	for line := range strings.Lines(m.run("cd /mnt/nas/" + folder + " && find . -type f -exec sha256sum {} +")) {
@@ -646,8 +656,10 @@ func (m machine) await(what string, happened func() bool) {
 }
 
 type loaded struct {
-	Blank          bool `json:"blank"`
-	WriteProtected bool `json:"write_protected"`
+	Tape           string `json:"tape"`
+	Blank          bool   `json:"blank"`
+	Foreign        bool   `json:"foreign"`
+	WriteProtected bool   `json:"write_protected"`
 }
 
 func (m machine) loaded() loaded {

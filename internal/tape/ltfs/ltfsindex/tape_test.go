@@ -413,14 +413,18 @@ func TestBeginningNamesTheVolume(t *testing.T) {
 	b := m.last(t)
 	// The index has the name of a rule before that of the volume, and is cut off here.
 	b = b[:bytes.Index(b, []byte("<contents>"))]
-	uuid, name, err := Beginning(b)
-	if err != nil || uuid != m.label(t).UUID || name != "Próba: 100%" {
-		t.Errorf("%q, %q, %v", uuid, name, err)
+	whole, err := Parse(bytes.NewReader(m.last(t)), m.label(t))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, _, err := Beginning(b[:bytes.Index(b, []byte("<directory>"))]); err == nil {
+	got, err := Beginning(b)
+	if err != nil || got.UUID != m.label(t).UUID || got.Name != "Próba: 100%" || got.Generation != whole.Generation || got.Generation == 0 {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if _, err := Beginning(b[:bytes.Index(b, []byte("<directory>"))]); err == nil {
 		t.Error("no error for a beginning without the name")
 	}
-	if _, _, err := Beginning(m.blocks[0][2]); err == nil {
+	if _, err := Beginning(m.blocks[0][2]); err == nil {
 		t.Error("no error for a label")
 	}
 }

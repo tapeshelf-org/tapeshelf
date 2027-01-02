@@ -418,6 +418,9 @@ func (l *fakeLTFS) Repair(ctx context.Context, mode RepairMode) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.write()
+	if len(c.blocks[0]) == 5 { // it has lost its index, and LTFS takes the one of the data partition
+		c.putIndex(0, c.last)
+	}
 	c.vouch(0, 1)
 	c.vouch(1, 1)
 	return true, nil
@@ -589,6 +592,7 @@ func (s *fakeSession) finish(ctx context.Context, what string) error {
 	if s.c.blocks[1] != nil { // as in sync
 		s.c.putIndex(1, s.now)
 	}
+	s.c.last = s.now.clone()
 	s.c.vouch(1, s.now.next)
 	s.c.mu.Unlock()
 	err := s.l.hook(overwriting)

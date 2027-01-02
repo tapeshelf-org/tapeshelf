@@ -88,8 +88,9 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 		log.Info("the drive does not say how much is on the tape, but it finds the end of the data at its beginning")
 		id.End = tape.EndUnknown
 	}
-	if (err != nil || id.Content != tape.ContentVolume) && id.End != tape.EndMarked && content.uuid != "" {
-		// The label is there, and the index behind it is not.
+	standsIn := false // the index of the data partition, for the one of the index partition
+	if content.lost || (err != nil || id.Content != tape.ContentVolume) && id.End != tape.EndMarked && content.uuid != "" {
+		// The label is there, and the index behind it is not. No ordinary tape comes here.
 		name, about := content.nameOfData(chip.Attributes)
 		if ctx.Err() != nil {
 			return identity{}, ctx.Err()
@@ -98,12 +99,27 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 			return identity{}, device
 		}
 		if about == nil {
-			log.Warn("the index partition has lost its index, as after a power cut during an unmount; the data partition has one", "err", err)
-			id.Content, content.name, err = tape.ContentVolume, name, nil
+			log.Warn("the index partition has lost its index, as after an unmount that was cut off; the data partition has one", "end_of_data", id.End, "err", err)
+			id.Content, content.name, err, standsIn = tape.ContentVolume, name, nil, true
 		} else {
 			log.Warn("no index says which volume is on the tape", "label", content.uuid, "err", about)
-			if err != nil {
+			switch {
+			case err != nil:
 				err = fmt.Errorf("%w; the index of the data partition cannot take its place: %w", err, about)
+			case !content.lost || id.End == tape.EndMissing:
+				// Something else is where the index should be, or the tape has no end and nothing more is read.
+			default:
+				// A volume that somebody has used is no foreign data only because its index is not proved.
+				unfinished, failed := content.unfinished()
+				if ctx.Err() != nil {
+					return identity{}, ctx.Err()
+				}
+				if device := deviceError(failed); device != nil {
+					return identity{}, device
+				}
+				if !unfinished {
+					err = fmt.Errorf("the index partition has no index, and the one of the data partition cannot take its place: %w", cmp.Or(failed, about))
+				}
 			}
 		}
 	}
@@ -127,8 +143,8 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 		return identity{}, about
 	}
 	// LTFS decides the same way whether it can mount the volume without a change; see ltfs_mount in
-	// libltfs/ltfs.c.
-	id.Unmounted = unmounted(content.uuid, chip.Attributes, other, content.indexPartition)
+	// libltfs/ltfs.c. The chip may have missed that the index was lost.
+	id.Unmounted = !standsIn && unmounted(content.uuid, chip.Attributes, other, content.indexPartition)
 	return id, nil
 }
 
@@ -212,6 +228,8 @@ type beginning struct {
 
 	volser, uuid, name string
 	indexPartition     int
+	// lost is true if the drive finds the end of the data where the index partition should have its index.
+	lost bool
 }
 
 // read returns an error for everything that it does not understand or cannot read.
@@ -251,6 +269,7 @@ func (b *beginning) read() (tape.Content, error) {
 	var index []byte
 	if err == nil && ok {
 		index, err = b.afterFilemarks()
+		b.lost = errors.Is(err, scsi.ErrEndOfData)
 	}
 	if errors.Is(err, scsi.ErrEndOfData) || err == nil && (!ok || !b.parseIndex(index)) {
 		return tape.ContentOther, nil
@@ -282,8 +301,9 @@ func (b *beginning) afterFilemarks() (block []byte, err error) {
 }
 
 // nameOfData returns the name of the volume from the index of the data partition, for a tape whose index
-// partition has the label and no index. It takes only the index that openDirect takes; see standIn. first are
-// the attributes of partition 0.
+// partition has the label and no index. It takes only the index that openDirect takes; see standIn. It reads
+// one block of it: that the index is complete is what the chip says, because LTFS notes an index only after
+// its file mark. first are the attributes of partition 0.
 func (b *beginning) nameOfData(first scsi.Attributes) (string, error) {
 	second, err := b.dev.Attributes(1)
 	if err != nil {
@@ -296,15 +316,41 @@ func (b *beginning) nameOfData(first scsi.Attributes) (string, error) {
 	if err := b.dev.Locate(uint8(1-b.indexPartition), note.Block); err != nil {
 		return "", err
 	}
-	index, err := b.dev.ReadBlock(firstBytes)
+	block, err := b.dev.ReadBlock(firstBytes)
 	if err != nil {
 		return "", err
 	}
-	uuid, name, err := ltfsindex.Beginning(index)
-	if err == nil && uuid != b.uuid {
-		err = fmt.Errorf("the index of the data partition belongs to the volume %q", uuid)
+	index, err := ltfsindex.Beginning(block)
+	switch {
+	case err != nil:
+		return "", err
+	case index.UUID != b.uuid:
+		return "", fmt.Errorf("the index of the data partition belongs to the volume %q", index.UUID)
+	case index.Generation != note.Generation:
+		return "", fmt.Errorf("the index of the data partition has the generation %d, and the chip says %d", index.Generation, note.Generation)
 	}
-	return name, err
+	return index.Name, nil
+}
+
+// unfinished reports whether the data partition ends behind its first index, so nobody has used the volume
+// yet. mkltfs leaves that if it is cut off before the index of the index partition, because it writes the
+// data partition first (ltfs_format_tape in libltfs/ltfs.c). That index is in block 5, as in the index
+// partition, and a file mark follows.
+func (b *beginning) unfinished() (bool, error) {
+	if err := b.ctx.Err(); err != nil {
+		return false, err
+	}
+	err := b.dev.Locate(uint8(1-b.indexPartition), 7)
+	if err == nil {
+		_, err = b.dev.ReadBlock(firstBytes)
+	}
+	switch {
+	case errors.Is(err, scsi.ErrEndOfData):
+		return true, nil
+	case errors.Is(err, scsi.ErrFilemark):
+		return false, nil
+	}
+	return false, err
 }
 
 // parseVOL1 returns the serial in the first label of an LTFS tape.
@@ -329,9 +375,9 @@ func (b *beginning) parseLabel(content []byte) bool {
 
 // parseIndex takes the name of the volume from the beginning of an index.
 func (b *beginning) parseIndex(content []byte) bool {
-	uuid, name, err := ltfsindex.Beginning(content)
-	b.name = name
-	return err == nil && uuid == b.uuid
+	index, err := ltfsindex.Beginning(content)
+	b.name = index.Name
+	return err == nil && index.UUID == b.uuid
 }
 
 // unmounted reports whether the chip says that both partitions have the last index and

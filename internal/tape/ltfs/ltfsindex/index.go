@@ -95,15 +95,15 @@ func Parse(r io.Reader, label Label) (*Index, error) {
 	return &p.ix, nil
 }
 
-// Beginning returns what the beginning of an index says about the volume. It needs the
+// Beginning returns the UUID, the generation and the name from the beginning of an index. It needs the
 // index only up to the name of the root folder, which is the name of the volume.
-func Beginning(content []byte) (uuid, name string, err error) {
+func Beginning(content []byte) (Index, error) {
 	p := newParser(bytes.NewReader(content))
 	p.beginning = true
 	if err := p.index(); !errors.Is(err, errEnough) {
-		return "", "", p.explain(cmp.Or(err, errors.New("the volume has no name")))
+		return Index{}, p.explain(cmp.Or(err, errors.New("the volume has no name")))
 	}
-	return p.ix.UUID, p.ix.Name, nil
+	return p.ix, nil
 }
 
 // errEnough ends the reading of a beginning.
@@ -339,7 +339,7 @@ func (p *parser) index() error {
 	seen := fields{}
 	err := p.children(func(start xml.StartElement) (err error) {
 		name := start.Name.Local
-		if p.beginning && name != "volumeuuid" && name != "directory" {
+		if p.beginning && name != "volumeuuid" && name != "generationnumber" && name != "directory" {
 			return p.skip()
 		}
 		switch name {

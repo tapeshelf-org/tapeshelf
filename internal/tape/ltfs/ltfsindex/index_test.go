@@ -175,7 +175,7 @@ func FuzzParse(f *testing.F) {
 	f.Add([]byte(index(file("a", "9", extents([4]string{"4", "7", "4095", "5"}, [4]string{"0", "8", "0", "4"})))))
 	label := m.label(f)
 	f.Fuzz(func(t *testing.T, b []byte) {
-		_, _, _ = Beginning(b)
+		_, _ = Beginning(b)
 		_, _ = ParseLabel(b)
 		label := label
 		if !bytes.Contains(b, []byte(label.UUID)) {
