@@ -746,7 +746,7 @@ func TestNoIndexAtAll(t *testing.T) {
 		r.tape.write()
 	})
 	r.scsi.insert(r.tape)
-	if got := r.loadedTape(); got.Content != tape.ContentUnknown || got.End != tape.EndMissing || got.Volume != (tape.VolumeInfo{}) {
+	if got := r.loadedTape(); got.Content != tape.ContentUnknown || got.End != tape.EndMissing || got.Volume != (tape.VolumeInfo{}) || got.LabelUUID == "" {
 		t.Errorf("the tape is %+v", got)
 	}
 	_, err := r.Mount(t.Context(), tape.ReadOnly)
@@ -755,6 +755,86 @@ func TestNoIndexAtAll(t *testing.T) {
 		t.Errorf("the error does not say why: %v", err)
 	}
 	r.wantCalls()
+}
+
+// A tape without an end of data that has the label of a volume and no index that can be trusted cannot be read, and
+// the error says why. It is no foreign data, and only its label says which tape it is. Nothing is read behind the
+// index that the chip names, and nothing twice.
+func TestOnlyTheLabel(t *testing.T) {
+	const uuid, other = "83850c7f-3fc3-4e41-9977-049beee964d4", "00000000-3fc3-4e41-9977-049beee964d4"
+	index := func(uuid string, generation uint64) []byte {
+		return indexOf(uuid, "Vol", "b", 7, generation, &content{})
+	}
+	begins := []any{vol1("T00001"), nil, label(uuid, "a"), nil}
+	for _, tt := range []struct {
+		name   string
+		first  []any // the index partition
+		noEnd  [2]bool
+		noted  uint64 // the generation that the chip has for the index of the data partition, or 0
+		reads  int    // blocks of the data partition
+		is     tape.Content
+		label  string
+		reason string
+	}{
+		{"nothing in the chip", append(begins[:4:4], nil), [2]bool{true, false}, 0, 0, tape.ContentUnknown, uuid, "the chip does not name one"},
+		{"no end on the data partition", append(begins[:4:4], nil), [2]bool{false, true}, 0, 0, tape.ContentUnknown, uuid, "the chip does not name one"},
+		{"another generation than in the chip", append(begins[:4:4], nil), [2]bool{true, false}, 9, 1, tape.ContentUnknown, uuid, "has the generation 7, and the chip says 9"},
+		{"half an index", append(begins[:4:4], nil, index(uuid, 7)[:40]), [2]bool{true, false}, 0, 0, tape.ContentUnknown, uuid, "the chip does not name one"},
+		{"an index of another volume", append(begins[:4:4], nil, index(other, 7)), [2]bool{true, false}, 0, 0, tape.ContentUnknown, uuid, "the chip does not name one"},
+		{"an index that the chip proves", append(begins[:4:4], nil), [2]bool{true, false}, 7, 1, tape.ContentVolume, "", ""},
+		{"a format that was cut off before the label", begins[:2], [2]bool{true, false}, 0, 0, tape.ContentOther, "", ""},
+		{"data of another program", []any{[]byte("holiday.tar")}, [2]bool{true, false}, 0, 0, tape.ContentOther, "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t)
+			c := r.tape
+			c.blocks[0] = tt.first
+			c.blocks[1] = []any{vol1("T00001"), nil, label(uuid, "b"), nil, nil, index(uuid, 1), nil, []byte("a file"), nil, index(uuid, 7), nil}
+			c.noEnd = tt.noEnd
+			c.write()
+			if tt.noted != 0 {
+				c.uuid, c.index = uuid, [2]int{5, 9}
+				c.vouch(0, tt.noted-1)
+				c.vouch(1, tt.noted)
+				c.write()
+			}
+			reads, data := 0, false
+			r.scsi.onCommand = func(cdb []byte) {
+				r.scsi.refuseWrites(t, cdb)
+				switch {
+				case cdb[0] == 0x92:
+					data = cdb[3] == 1
+				case cdb[0] == 0x08 && data:
+					reads++
+				}
+			}
+			got := r.loadedTape()
+			if got.Content != tt.is || got.End != tape.EndMissing || got.LabelUUID != tt.label || got.Unmounted || (got.Volume.UUID != "") != (tt.is == tape.ContentVolume) {
+				t.Errorf("the tape is %+v, want %s with the label %q", got, tt.is, tt.label)
+			}
+			if reads != tt.reads {
+				t.Errorf("%d blocks of the data partition were read, want %d", reads, tt.reads)
+			}
+			_, err := r.Mount(t.Context(), tape.ReadWrite)
+			r.want("Mount for writing", err, tape.ErrNoEnd)
+			if r.Format(t.Context(), options) == nil {
+				t.Error("the tape was formatted")
+			}
+			if tt.label != "" {
+				for _, mode := range []tape.MountMode{tape.ReadOnly, tape.ReadNoEnd} {
+					_, err = r.Mount(t.Context(), mode)
+					if !errors.Is(err, tape.ErrMedia) || !strings.Contains(err.Error(), tt.reason) {
+						t.Errorf("Mount for reading = %v, want %q", err, tt.reason)
+					}
+				}
+				if r.lines.count(tt.reason) == 0 {
+					t.Errorf("the log does not say %q", tt.reason)
+				}
+				r.want("WriteChip", r.WriteChip(t.Context(), got.Cartridge, "text"), tape.ErrNoEnd)
+			}
+			r.wantCalls()
+		})
+	}
 }
 
 // far returns a tape with files of one block at these places, each with its number as the content.

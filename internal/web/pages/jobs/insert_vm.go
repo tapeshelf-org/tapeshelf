@@ -524,7 +524,7 @@ func newWrong(r app.TapeRequest) *WrongVM {
 	}
 	switch {
 	case loaded.Tape != "" && loaded.Tape != r.Want.Number:
-		vm.Title = copy.WrongNamed(loaded.Tape, loaded.Cartridge.Volume.Name)
+		vm.Title = copy.WrongNamed(loaded.Tape, loaded.Cartridge.KnownAs())
 		if wantsBlank {
 			vm.Title += " " + copy.WrongNotBlank
 		}

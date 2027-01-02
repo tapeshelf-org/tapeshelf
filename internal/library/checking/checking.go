@@ -263,8 +263,8 @@ func (c *State) failed() bool { return c.Unreadable > 0 || c.Description || c.Un
 // is compared, but a wrong tape would make all files unreadable. So the volume must be the right
 // one, or the cartridge if the drive cannot say which volume is on it.
 func (c *State) is(t *tape.Tape) bool {
-	if t.Volume.UUID != "" {
-		return t.Volume.UUID == c.UUID
+	if uuid := t.KnownUUID(); uuid != "" {
+		return uuid == c.UUID
 	}
 	return c.Cartridge != "" && t.Cartridge == c.Cartridge && (t.Content == tape.ContentVolume || t.Content == tape.ContentUnknown)
 }
@@ -430,7 +430,7 @@ func (w *work) wait(ctx context.Context, why string, other *tape.Tape) job.Outco
 	wait := job.Wait{Reason: job.ReasonTape, Tape: w.c.Tape}
 	if other != nil {
 		number := ""
-		if uuid := other.Volume.UUID; uuid != "" {
+		if uuid := other.KnownUUID(); uuid != "" {
 			// It is only for a text, so an error does not matter.
 			numbers, err := w.Library.Numbers(ctx, []string{uuid})
 			if err != nil {

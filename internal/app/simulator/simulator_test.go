@@ -52,7 +52,7 @@ func TestEveryFaultCanBeTriggered(t *testing.T) {
 		"Drive.Warm":             "a temperature is no fault, and changes nothing but a line",
 		"Tape.SetWriteProtected": "FailTape", "Tape.FailWritesAt": "FailTape", "Tape.EndAt": "FailTape",
 		"Tape.EndWithoutWarningAt": "FailTape",
-		"Tape.Shrink":              "FailTape", "Tape.FailMounts": "FailTape",
+		"Tape.Shrink":              "FailTape", "Tape.FailMounts": "FailTape", "Tape.LoseIndex": "FailTape",
 		"Tape.MakeUnreadable": "FailTape", "Tape.Corrupt": "FailTape", "Tape.ClearFaults": "FailTape",
 		"Tape.ID": "State", "Tape.State": "State",
 		"Tape.FilesDir": "for a look at the files, not a fault",
@@ -276,9 +276,9 @@ func TestTheTapeLosesItsEnd(t *testing.T) {
 
 func TestTapeFaults(t *testing.T) {
 	s := start(t, t.TempDir())
-	must(t, s.AddTape(TapeBlank, 5, false))
+	must(t, s.AddTape(TapeVolume, 5, false))
 	faulty := func() bool { return s.State().Tapes[0].Faulty }
-	for _, f := range []TapeFault{FaultBadSpot, FaultShort, FaultShortFinal, FaultSmaller, FaultNoMount, FaultUnreadable, FaultCorrupt} {
+	for _, f := range []TapeFault{FaultBadSpot, FaultShort, FaultShortFinal, FaultSmaller, FaultNoMount, FaultNoIndex, FaultUnreadable, FaultCorrupt} {
 		must(t, s.FailTape("tape-1", f, "games/a.pkg", 100))
 		if !faulty() {
 			t.Errorf("%s: the tape is not damaged", f)

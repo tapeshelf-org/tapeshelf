@@ -141,6 +141,39 @@ func TestNoEndAfterACutInUnmount(t *testing.T) {
 	}
 }
 
+// Without an index that can be trusted, only the label says which tape it is, and only if the end is missing.
+func TestLostIndex(t *testing.T) {
+	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {
+		c, v := unmountedOnce(t, s, d)
+		uuid := v.Info().UUID
+		d.LoseEnd()
+		d.PowerOff()
+		v.Unmount()
+		d.PowerOn()
+		must(t, d.Load(t.Context()))
+		must(t, c.LoseIndex())
+		got := status(t, d).Tape
+		if got.Content != tape.ContentUnknown || got.Volume != (tape.VolumeInfo{}) || got.LabelUUID != uuid || got.End != tape.EndMissing || got.Unmounted {
+			t.Errorf("the tape is %+v, want only the label %s", got, uuid)
+		}
+		wantError(t, "Mount for writing", mountError(d), tape.ErrNoEnd)
+		for _, mode := range []tape.MountMode{tape.ReadOnly, tape.ReadNoEnd} {
+			_, err := d.Mount(t.Context(), mode)
+			wantError(t, "Mount for reading", err, tape.ErrMedia)
+		}
+		must(t, d.HideEnd(true))
+		must(t, d.Eject())
+		must(t, d.Load(t.Context()))
+		if got := status(t, d).Tape; got.Content != tape.ContentUnknown || got.KnownUUID() != "" {
+			t.Errorf("a drive that does not say that the end is missing has %+v", got)
+		}
+		must(t, d.Erase(t.Context(), got.Cartridge))
+		if got := status(t, d).Tape; got.Content != tape.ContentBlank || got.KnownUUID() != "" {
+			t.Errorf("after the erasure, the tape is %+v", got)
+		}
+	})
+}
+
 // Only a power cut while a volume is mounted for writing takes the end, and only if somebody has asked.
 func TestEndStays(t *testing.T) {
 	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {

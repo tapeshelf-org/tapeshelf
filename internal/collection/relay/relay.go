@@ -717,7 +717,7 @@ func (w *Work) Eject(uuid string) error { return EjectFrom(w.Drive, uuid) }
 // EjectFrom is Eject for any drive of a job.
 func EjectFrom(drive tape.Drive, uuid string) error {
 	in, err := tape.Inside(context.Background(), drive)
-	if err != nil || in == nil || in.Volume.UUID != uuid {
+	if err != nil || in == nil || in.KnownUUID() != uuid {
 		return nil // the next step looks by itself
 	}
 	if err := drive.Eject(); err != nil && !errors.Is(err, tape.ErrNoTape) {

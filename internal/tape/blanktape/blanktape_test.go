@@ -61,6 +61,15 @@ func TestTapesThatAreEjected(t *testing.T) {
 				return errors.Join(tx.SetUnlisted(number, true), tx.NoEnd(number)) // something on it has counted
 			}))
 		}, "This is T001, which is marked as damaged.", "T001"},
+		{"damaged, and only its label can be read", func(r *rig) *fake.Tape {
+			return r.onlyLabel(r.marked(func(tx *library.Tx, number string) error {
+				return errors.Join(tx.SetUnlisted(number, true), tx.NoEnd(number))
+			}))
+		}, "This is T001, which is marked as damaged.", "T001"},
+		{"of the catalog, and only its label can be read", func(r *rig) *fake.Tape {
+			tp, _ := r.ours("ours")
+			return r.onlyLabel(tp)
+		}, "This is T001, and the catalog counts on it.", "T001"},
 		{"of the catalog, erased by somebody else", func(r *rig) *fake.Tape {
 			tp, _ := r.ours("ours")
 			r.eraseElsewhere(tp)
@@ -235,6 +244,16 @@ func TestTapesThatAreAskedAbout(t *testing.T) {
 			says:  "It was T001, which is marked as retired. " + blanktape.NoEnd,
 			found: &blanktape.Found{Files: 1, Bytes: 13},
 			known: &blanktape.Known{Tape: "T001", Condition: library.Retired}, noEnd: true},
+		{name: "the same one, and only its label can be read",
+			make: func(r *rig) *fake.Tape {
+				return r.onlyLabel(r.marked(func(tx *library.Tx, number string) error { return tx.NoEnd(number) }))
+			},
+			says:  "It was T001, which is marked as retired. " + blanktape.NoEnd,
+			known: &blanktape.Known{Tape: "T001", Condition: library.Retired}, noEnd: true},
+		{name: "a volume of another program, of which only the label can be read",
+			make:  func(r *rig) *fake.Tape { return r.onlyLabel(r.foreign("backups", "2016/a")) },
+			says:  "It is not in the catalog. " + blanktape.NoEnd,
+			noEnd: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

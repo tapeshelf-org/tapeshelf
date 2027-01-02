@@ -112,7 +112,7 @@ func (l *Library) FoundNoEnd(ctx context.Context, loaded tape.Tape) (id string, 
 // withoutEnd returns the tape in a drive if it is one of the library and nobody has recorded yet that it has no
 // end, or nil.
 func (t *Tx) withoutEnd(loaded tape.Tape) *gen.Tape {
-	row := t.byUUID(loaded.Volume.UUID)
+	row := t.byUUID(loaded.KnownUUID())
 	if loaded.End != tape.EndMissing || row == nil || row.NoEndAt != nil ||
 		row.Cartridge != "" && loaded.Cartridge != "" && row.Cartridge != loaded.Cartridge {
 		return nil

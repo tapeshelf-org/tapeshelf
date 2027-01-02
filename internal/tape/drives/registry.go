@@ -283,8 +283,8 @@ func (r *Registry) AnnounceEjects(of func(serial, stay string) Leaving) { r.leav
 func (r *Registry) withNumbers(list []Drive) []Drive {
 	var uuids []string
 	for _, d := range list {
-		if d.Loaded != nil && d.Loaded.Cartridge.Volume.UUID != "" {
-			uuids = append(uuids, d.Loaded.Cartridge.Volume.UUID)
+		if d.Loaded != nil && d.Loaded.Cartridge.KnownUUID() != "" {
+			uuids = append(uuids, d.Loaded.Cartridge.KnownUUID())
 		}
 	}
 	var known map[string]string
@@ -301,7 +301,7 @@ func (r *Registry) withNumbers(list []Drive) []Drive {
 			continue
 		}
 		loaded := *d.Loaded
-		loaded.Tape = known[loaded.Cartridge.Volume.UUID]
+		loaded.Tape = known[loaded.Cartridge.KnownUUID()]
 		loaded.Foreign = !loaded.Blank && loaded.Tape == ""
 		if r.leaving != nil {
 			loaded.Leaving = r.leaving(d.Serial, loaded.Stay)

@@ -55,6 +55,8 @@ type cartridge struct {
 	// the last proper unmount then, or of the one that was interrupted, and Mounted is false, because there is
 	// nothing to repair.
 	NoEnd bool `json:",omitempty"`
+	// NoIndex is a fault, see LoseIndex.
+	NoIndex bool `json:",omitempty"`
 
 	// Calibration is what TapeOptions.Calibration says, until a drive has done it.
 	Calibration time.Duration `json:",omitempty"`
@@ -215,7 +217,7 @@ func (t *Tape) State() TapeState {
 		ID: t.id, Generation: m.Generation, Capacity: t.capacity(), Content: m.Content, Volume: m.Volume,
 		Mounted: m.Mounted, NoEnd: m.NoEnd,
 		WriteProtected: m.WriteProtected, Cleaning: m.Cleaning, CleaningsLeft: m.CleaningsLeft,
-		Faulty: m.BadSpot > 0 || m.End > 0 || m.Holds > 0 || m.NoMount || len(m.Damage) > 0,
+		Faulty: m.BadSpot > 0 || m.End > 0 || m.Holds > 0 || m.NoMount || m.NoIndex || len(m.Damage) > 0,
 	}
 	if t.drive != nil {
 		s.Drive, s.Ejected = t.drive.info.Serial, t.drive.saved.Ejected
@@ -268,6 +270,13 @@ func (t *Tape) FailMounts() error {
 	return t.change(func() { t.meta.NoMount = true })
 }
 
+// LoseIndex takes every index from a volume that can be trusted, as a power cut during an unmount can do. Nothing
+// can be read then, and only Erase makes the tape usable. If the tape has lost its end too, see Drive.LoseEnd, the
+// drive still says the UUID of the label.
+func (t *Tape) LoseIndex() error {
+	return t.change(func() { t.meta.NoIndex = t.meta.Content == tape.ContentVolume })
+}
+
 // MakeUnreadable damages a file, so that reading it fails from an offset on. If
 // no file has the path yet, it damages the next one written there. A file that
 // is written to the same path later is fine.
@@ -284,7 +293,7 @@ func (t *Tape) Corrupt(path string, offset int64) error {
 // ClearFaults removes all faults of the tape.
 func (t *Tape) ClearFaults() error {
 	return t.change(func() {
-		t.meta.BadSpot, t.meta.End, t.meta.Final, t.meta.Holds, t.meta.NoMount, t.meta.Damage = 0, 0, false, 0, false, nil
+		t.meta.BadSpot, t.meta.End, t.meta.Final, t.meta.Holds, t.meta.NoMount, t.meta.NoIndex, t.meta.Damage = 0, 0, false, 0, false, false, nil
 	})
 }
 
@@ -344,7 +353,7 @@ func (t *Tape) clear(content tape.Content) error {
 		return err
 	}
 	t.meta.Content, t.meta.Volume, t.meta.Label = content, tape.VolumeInfo{}, ""
-	t.meta.Mounted = false
+	t.meta.Mounted, t.meta.NoIndex = false, false
 	if content == tape.ContentBlank { // an Erase that was interrupted may not have come so far
 		t.meta.NoEnd = false
 	}

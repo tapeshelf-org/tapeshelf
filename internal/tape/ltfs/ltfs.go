@@ -72,6 +72,11 @@
 // tape.ContentUnknown, unless nothing follows the first index of the data partition, as in a format that was
 // broken off.
 //
+// If a cut has taken the end of the data and there is no such proof, the tape is tape.ContentUnknown too, and
+// identify reads nothing more to find out why. So a format that a power cut has broken off behind the label of the
+// index partition is unknown as well, and not other data. tape.Tape.LabelUUID has the UUID of the label then, for
+// the name alone: Drive.Mount fails with the reason.
+//
 // Whether a drive still has the last note in the chip after a cut is not known. LTFS asks it not to hold the
 // note back (sg_write_attribute in tape_drivers/linux/sg/sg_tape.c).
 //

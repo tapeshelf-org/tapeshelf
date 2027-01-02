@@ -59,6 +59,20 @@ func TestACheckWithoutAnEnd(t *testing.T) {
 	}
 }
 
+// No index can be trusted any more. The check knows its tape by the label, and says that nothing can be read.
+func TestACheckKnowsTheLabel(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		tp, number := r.tape(1, all)
+		jobtest.LoseEnd(t, r.shelf, tp)
+		r.must(tp.LoseIndex())
+		id := r.check(tp, number)
+		r.says(id, "LTFS cannot open "+number+" any more, so nothing on it can be read in this drive.")
+		if one := r.tapeOf(number); one.Condition != library.Damaged || one.NoEndAt == nil || one.CheckedAt != nil {
+			t.Errorf("after the check, the tape is %+v", one)
+		}
+	})
+}
+
 // Nobody knows before the check that the tape has no end of data.
 func TestACheckFindsNoEnd(t *testing.T) {
 	t.Parallel()

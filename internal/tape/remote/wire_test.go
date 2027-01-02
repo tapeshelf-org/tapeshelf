@@ -166,6 +166,17 @@ func TestUnmountedOfAnOlderAgent(t *testing.T) {
 	}
 }
 
+// An older agent does not say what the label of a tape without an end of data is, and then nobody knows the tape.
+func TestLabelOfAnOlderAgent(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{`{"End":2}`: "", `{"End":2,"LabelUUID":"U1"}`: "U1"} {
+		var s tape.Status
+		if err := json.Unmarshal([]byte(`{"State":2,"Tape":`+text+`}`), &s); err != nil || s.Tape.KnownUUID() != want || s.Tape.Volume.UUID != "" {
+			t.Errorf("%s is %+v, %v", text, s.Tape, err)
+		}
+	}
+}
+
 func TestFit(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"", "abc", strings.Repeat("a", 50), strings.Repeat("ż", 50), strings.Repeat("写", 50), strings.Repeat("📼", 50), "\xff\xfe" + strings.Repeat("a", 50)} {

@@ -521,7 +521,7 @@ func (d *Drive) identify(ctx context.Context, dev *scsi.Device) (id identity, er
 		if errors.Is(id.doubt, scsi.ErrMedium) {
 			d.damaged = true
 		}
-		if id.doubt == nil {
+		if id.doubt == nil || id.settled {
 			break
 		}
 	}

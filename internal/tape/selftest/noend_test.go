@@ -19,11 +19,13 @@ func TestTheTapeLosesItsEnd(t *testing.T) {
 	for _, tt := range []struct {
 		name          string
 		silent, keeps bool
+		onlyLabel     bool // the cut takes every index too
 		driveAlone    bool
 		says          string
 	}{
 		{name: "the drive says it", says: "the tape has no end of data since then."},
 		{name: "only the drive has lost its power", driveAlone: true, says: "the tape has no end of data since then."},
+		{name: "only the label is left", onlyLabel: true, says: "the tape has no end of data since then."},
 		{name: "the drive cannot say it, and LTFS does", silent: true, says: "the tape has no end of data since then."},
 		{name: "the drive cannot say that the end is there", silent: true, keeps: true, says: "the drive cannot tell whether the tape still has its end of data."},
 	} {
@@ -32,7 +34,7 @@ func TestTheTapeLosesItsEnd(t *testing.T) {
 			test := func(t *testing.T, r *rig) {
 				for _, after := range []string{"load format mount", "load format mount write", "load format mount write sync"} {
 					for _, hold := range []bool{false, true} {
-						r.loses(len(strings.Fields(after)), hold, tt.keeps, tt.driveAlone, tt.says)
+						r.loses(len(strings.Fields(after)), hold, tt.keeps, tt.driveAlone, tt.onlyLabel, tt.says)
 					}
 				}
 			}
@@ -44,7 +46,7 @@ func TestTheTapeLosesItsEnd(t *testing.T) {
 }
 
 // loses cuts the power in the nth operation of a test, or after it with hold.
-func (r *rig) loses(n int, hold, keeps, driveAlone bool, says string) {
+func (r *rig) loses(n int, hold, keeps, driveAlone, onlyLabel bool, says string) {
 	t := r.t
 	t.Helper()
 	tp := r.insertNext()
@@ -74,6 +76,9 @@ func (r *rig) loses(n int, hold, keeps, driveAlone bool, says string) {
 	r.wait(15 * time.Second)
 	if is := tp.State(); is.NoEnd == keeps || keeps != is.Mounted {
 		t.Fatalf("the tape was not mounted for writing: %v", r.watch.Operations())
+	}
+	if onlyLabel {
+		r.must(tp.LoseIndex())
 	}
 	r.watch.Spare(t, tp)
 	r.drive.PowerOn()

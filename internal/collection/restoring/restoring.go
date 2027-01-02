@@ -792,8 +792,8 @@ type need struct {
 // compared, so one of both proofs is enough: the volume, or the cartridge if the drive cannot
 // say which volume is on it.
 func (n *need) is(t *tape.Tape) bool {
-	if t.Volume.UUID != "" {
-		return t.Volume.UUID == n.UUID
+	if uuid := t.KnownUUID(); uuid != "" {
+		return uuid == n.UUID
 	}
 	return n.Cartridge != "" && t.Cartridge == n.Cartridge && (t.Content == tape.ContentVolume || t.Content == tape.ContentUnknown)
 }

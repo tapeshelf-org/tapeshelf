@@ -110,6 +110,7 @@ const (
 	DevDriveShortFinal      = "The same, and then nothing can be deleted from it"
 	DevDriveSmaller         = "It has room for only so many bytes"
 	DevDriveNoMount         = "LTFS cannot read it"
+	DevDriveNoIndex         = "The volume loses its index"
 	DevDriveUnreadable      = "A file cannot be read from a byte on"
 	DevDriveCorrupt         = "A file has one wrong byte"
 	DevDriveRepair          = "Repair everything"

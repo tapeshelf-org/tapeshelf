@@ -58,14 +58,15 @@ type Own struct {
 	MayAdd bool `json:",omitempty"`
 }
 
-// Foreign says why a tape is not the one of the job, or "".
+// Foreign says why a tape is not the one of the job, or "". A tape without an end of data is known by its label
+// alone, and nothing mounts it for writing; see tape.Tape.LabelUUID.
 func (o *Own) Foreign(t *tape.Tape) string {
 	switch {
 	case t.Cartridge == "":
 		return "The chip in the cartridge cannot be read, so tapeshelf cannot tell whether this is " + o.Tape + "."
 	case t.Content == tape.ContentVolume && t.Volume.UUID == "":
 		return "The drive cannot say which volume is on the tape."
-	case t.Content != tape.ContentVolume || t.Volume.UUID != o.UUID || o.UUID == "":
+	case t.Content != tape.ContentVolume && t.LabelUUID == "" || t.KnownUUID() != o.UUID || o.UUID == "":
 		name := "“" + t.KnownAs() + "”"
 		if b := t.Volume.Barcode; b != "" && b != t.KnownAs() {
 			name += " with the barcode " + b // copies of a volume have the same name
@@ -122,14 +123,15 @@ var ErrMayHaveNoEnd = fmt.Errorf("the power was gone while the tape was written,
 // Number returns the number of a tape in the library, or "". It is only for a text, so an
 // error does not matter.
 func (j *Job) Number(t *tape.Tape) string {
-	if t.Volume.UUID == "" {
+	uuid := t.KnownUUID()
+	if uuid == "" {
 		return ""
 	}
-	numbers, err := j.Library.Numbers(context.Background(), []string{t.Volume.UUID})
+	numbers, err := j.Library.Numbers(context.Background(), []string{uuid})
 	if err != nil {
 		j.Log.Error("cannot find out the number of a tape", "err", err)
 	}
-	return numbers[t.Volume.UUID]
+	return numbers[uuid]
 }
 
 // Wait asks for the tape of the job. other is the one that was in the drive instead, or nil.

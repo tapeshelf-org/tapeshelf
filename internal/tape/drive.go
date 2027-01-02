@@ -251,6 +251,11 @@ type Tape struct {
 	Content        Content
 	// Volume is set only for ContentVolume.
 	Volume VolumeInfo
+	// LabelUUID is set only for ContentUnknown with EndMissing: the UUID in the label of LTFS at the beginning of a
+	// tape on which no index can be trusted. It says which tape this is, and nothing about what can be read: no
+	// Mount opens the tape. So whoever wants to use a volume compares Volume, and KnownUUID is for the rest. It is
+	// empty if the drive does not say it, as an older drive agent.
+	LabelUUID string `json:",omitempty"`
 	// Label is the text in the chip: the volume name, unless SetLabel changed it.
 	Label string
 	// End says whether the end of the data is marked on the tape. See Drive about a tape without it.

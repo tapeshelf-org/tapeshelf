@@ -175,6 +175,50 @@ func TestAFirstTapeLosesItsEnd(t *testing.T) {
 	})
 }
 
+// The power goes while an unmount writes the last index, and no index on the tape can be trusted afterwards. The
+// job leaves its tape, the pages name it by its label and never call it foreign, and a check says that nothing on it
+// can be read.
+func TestOnlyTheLabelSaysWhichTapeItIs(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		games := s.games()
+		tp := s.first(games)
+		s.nas.games("games/more", 1)
+		s.scan()
+		before := s.nasNow()
+		s.losesEndAfter(600_000)
+		id := s.archive(games)
+		s.awaitPowerCut()
+		s.must(tp.LoseIndex())
+		unchanged := s.untouched(tp)
+		s.waitFor(id, "blank_tape", "T001 has no end of data after a power cut")
+		s.wantNoEnd("after the cut", "T001", "damaged")
+
+		// Somebody inserts it again in place of a blank one. It is named, and nobody is asked about ERASE.
+		s.insert(tp)
+		j := s.waitFor(id, "blank_tape", "This is T001, which is marked as damaged.")
+		if j.Problem != nil {
+			t.Errorf("the job asks %d about a tape that the catalog knows", *j.Problem)
+		}
+		d := get[[]api.Drive](s, "/api/v1/drives")[0]
+		if l := d.Loaded; l == nil || l.Tape != "T001" || l.Foreign || l.LTFS || l.Blank {
+			t.Errorf("the drive has %+v", l)
+		}
+		s.wantPage("/jobs/"+fmt.Sprint(id)+"/insert-tape", "That's T001, ", "It goes back into the case marked T001.")
+		s.wantPage("/drives", "This drive cannot read the tape that is in it.")
+
+		s.swap(s.blank())
+		s.wait(id, "done")
+		s.wantArchived(games)
+		s.swap(tp)
+		check := s.check()
+		s.wait(check, "done")
+		s.wantLog(check, "LTFS cannot open T001 any more")
+		s.wantNoEnd("after the check", "T001", "damaged")
+		unchanged()
+		storagetest.Same(t, s.nas.root, before)
+	})
+}
+
 // The drive cannot say whether a tape has its end. When only tapeshelf starts again, the tape is repaired and goes
 // on. After a power cut, the job leaves it, although its end may be there.
 func TestADriveThatCannotSayItAfterAPowerCut(t *testing.T) {

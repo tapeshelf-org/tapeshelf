@@ -411,6 +411,7 @@ Code that uses a tape works with `tape.Drive` and `tape.Volume` only. Their comm
 - Replace a file that must never be missing with `Rename`, as `internal/ontape` does, and never with `Remove` and `Create`.
 - `Erase` is the only call that destroys data.
 - A tape whose `Tape.End` is `EndMissing` is never written again: everything that writes, except `Erase`, fails with `tape.ErrNoEnd`, which is not a `tape.ErrNeedsRepair`. Mounted read-only, it has the files of its last proper `Unmount`, without what was synced later. A job that only reads mounts with `library.Library.MountToRead`, which passes on what the library knows as `tape.ReadNoEnd`, so nobody has to close the tab, also in a drive that cannot say it. `EndUnknown` means that the drive does not say it, so never treat or show it as fine.
+- `Tape.LabelUUID` is for a tape without an end of data on which no index can be trusted: its label still says which volume it has, and its `Content` is `ContentUnknown`. Use `Tape.KnownUUID` to name a tape, to find it in the catalog or to keep off it. Use `Tape.Volume` for everything that is about a volume which can be mounted.
 
 Tests and `TAPESHELF_DEV=1` use `internal/tape/fake`, which takes as long as a real drive: writing a tape of 1 MB takes three hours. Use it on the fake clock, or set `DriveOptions.Speed`.
 
@@ -422,6 +423,7 @@ err = drive.Insert(blank)
 err = drive.Load(ctx) // waits until the tape is ready
 drive.LoseEnd() // the next power cut during a mount for writing leaves the tape without an end of data; one in Unmount after the index leaves the new files
 drive.PowerOffAfter(5000)
+err = blank.LoseIndex() // for a volume: only its label can be read, and nothing can be mounted
 ```
 
 A change of the contract needs a check in `internal/tape/tapetest`. `internal/tape/ltfs` runs that suite four times: in `make ci` on fakes of LTFS and of the SCSI commands, in `make test-image` with the real LTFS programs and a directory as the tape, in `make test-vtl` on virtual drives of two makers, and in `make test-hw` with a real drive.
@@ -429,7 +431,7 @@ A change of the contract needs a check in `internal/tape/tapetest`. `internal/ta
 Rules for `internal/tape/ltfs`:
 
 - `Drive` sends no SCSI command while a volume is mounted. `Status` answers from memory then. Only the temperature and the TapeAlert flags are newer: `health.go` reads their log pages through an attribute of LTFS, at most twice a minute. Read nothing else that way without a measurement, and never the cartridge memory, which takes long enough to slow the writing, or the page 2Eh, which clears the flags.
-- A tape is blank only if the drive reports the end of the data at the beginning of every partition. Any doubt is `ContentUnknown`. A command that the drive answers with `scsi.ErrMoving` was not carried out: something else still moves the tape, and what is read then says nothing about its beginning.
+- A tape is blank only if the drive reports the end of the data at the beginning of every partition. Any doubt is `ContentUnknown`, and so is a tape with the label of LTFS, no end of data and no index that the chip proves. A command that the drive answers with `scsi.ErrMoving` was not carried out: something else still moves the tape, and what is read then says nothing about its beginning.
 - No program of LTFS starts for a tape whose `End` is `EndMissing`, except `mkltfs` for `Erase`, and `Drive` never repairs with `FindEnd`, which is for `tapeshelf lab powercut verify --repair` alone. `identify` asks the drive for the end (log page 17h) after the tape has moved and before the first program can run.
 - Change files on the tape only through the `tree`, which holds the root folder open. After an unmount, a path below the mountpoint is a directory on the disk of the NAS.
 - A call that LTFS has to answer can hang. Make it through `do` or `change`.

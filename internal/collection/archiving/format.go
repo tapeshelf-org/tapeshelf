@@ -83,7 +83,7 @@ func (w *work) format(ctx context.Context) (job.Outcome, error) {
 	if w.c.LeftFormatted(in) {
 		return w.formatted(ctx)
 	}
-	if in != nil && w.c.Cartridge != "" && in.Cartridge == w.c.Cartridge && in.Content == tape.ContentOther && !blanktape.Answered(w.run) {
+	if in != nil && w.c.Cartridge != "" && in.Cartridge == w.c.Cartridge && (in.Content == tape.ContentOther || in.LabelUUID != "") && !blanktape.Answered(w.run) {
 		// It looks like the last call, but another program may have used the tape since.
 		// Nobody can tell, so it is like every tape that is not blank.
 		if err := w.run.Log("Formatting the tape with the cartridge number %s was interrupted, so it is not blank any more.", in.Cartridge); err != nil {

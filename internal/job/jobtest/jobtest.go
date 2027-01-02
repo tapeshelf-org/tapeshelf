@@ -228,8 +228,8 @@ func (s Seeing) List() []drives.Drive {
 		if err != nil {
 			continue
 		}
-		if s.Library != nil && now.Loaded != nil && now.Loaded.Cartridge.Volume.UUID != "" {
-			uuid := now.Loaded.Cartridge.Volume.UUID
+		if s.Library != nil && now.Loaded != nil && now.Loaded.Cartridge.KnownUUID() != "" {
+			uuid := now.Loaded.Cartridge.KnownUUID()
 			numbers, _ := s.Library.Numbers(context.Background(), []string{uuid})
 			now.Loaded.Tape = numbers[uuid]
 		}

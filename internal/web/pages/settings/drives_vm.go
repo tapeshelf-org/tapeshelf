@@ -467,7 +467,7 @@ func newLimits(d drives.Drive) []string {
 	switch why := d.Refusal(); {
 	case why != "":
 		return []string{why}
-	case d.Loaded != nil && d.Loaded.Foreign && d.Loaded.Cartridge.Content == tape.ContentUnknown:
+	case d.Loaded != nil && (d.Loaded.Foreign || d.Loaded.Cartridge.LabelUUID != "") && d.Loaded.Cartridge.Content == tape.ContentUnknown:
 		return []string{copy.SettingsDriveTapeUnread}
 	}
 	return nil

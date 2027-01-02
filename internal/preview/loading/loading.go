@@ -172,8 +172,8 @@ type checkpoint struct {
 // both proofs is enough: the volume, or the cartridge if the drive cannot say which volume is
 // on it. After mounting, the volume must be the right one in any case.
 func (c *checkpoint) is(t *tape.Tape) bool {
-	if t.Volume.UUID != "" {
-		return t.Volume.UUID == c.UUID
+	if uuid := t.KnownUUID(); uuid != "" {
+		return uuid == c.UUID
 	}
 	return c.Cartridge != "" && t.Cartridge == c.Cartridge && (t.Content == tape.ContentVolume || t.Content == tape.ContentUnknown)
 }
@@ -284,7 +284,7 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 	case w.c.Locked && !in.WriteProtected:
 		return w.wait(ctx, locked(w.tape.ID), nil), w.drive.Eject()
 	}
-	if in.Volume.UUID != "" { // otherwise LTFS says which tape it is
+	if in.KnownUUID() != "" { // otherwise LTFS says which tape it is
 		drives.Uses(w.drive)
 	}
 	v, learned, err := w.Library.MountToRead(ctx, w.drive, *in, w.c.NoEnd)
@@ -338,7 +338,7 @@ func (w *work) wait(ctx context.Context, why string, other *tape.Tape) job.Outco
 	wait := job.Wait{Reason: job.ReasonTape, Tape: w.tape.ID}
 	if other != nil {
 		number := ""
-		if uuid := other.Volume.UUID; uuid != "" {
+		if uuid := other.KnownUUID(); uuid != "" {
 			// It is only for a text, so an error does not matter.
 			numbers, err := w.Library.Numbers(ctx, []string{uuid})
 			if err != nil {

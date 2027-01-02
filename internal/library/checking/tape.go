@@ -102,7 +102,7 @@ func (w *work) open(ctx context.Context, t library.Tape) (v tape.Volume, dead bo
 		return nil, false, w.wait(ctx, w.locked(), nil), w.drive.Eject()
 	}
 	w.unmounted = in.Unmounted
-	if in.Volume.UUID != "" { // otherwise LTFS says which tape it is
+	if in.KnownUUID() != "" { // otherwise LTFS says which tape it is
 		drives.Uses(w.drive)
 	}
 	v, learned, err := w.Library.MountToRead(ctx, w.drive, *in, w.c.NoEnd)

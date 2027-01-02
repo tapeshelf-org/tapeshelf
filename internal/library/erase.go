@@ -85,7 +85,7 @@ func (t *Tx) Cartridge(loaded tape.Tape) Cartridge {
 func (t *Tx) known(loaded tape.Tape) (rows []*gen.Tape) {
 	for _, row := range t.tapes {
 		if row.VolumeUuid != nil && (loaded.Cartridge != "" && row.Cartridge == loaded.Cartridge ||
-			loaded.Volume.UUID != "" && *row.VolumeUuid == loaded.Volume.UUID) {
+			loaded.KnownUUID() != "" && *row.VolumeUuid == loaded.KnownUUID()) {
 			rows = append(rows, row)
 		}
 	}

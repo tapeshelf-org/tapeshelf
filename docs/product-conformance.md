@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of January 2, 2027: 1662 decisions; 1637 with a test, 0 with an issue, 25 not testable here.
+As of January 2, 2027: 1664 decisions; 1639 with a test, 0 with an issue, 25 not testable here.
 
 ## Who it is for
 
@@ -679,6 +679,7 @@ As of January 2, 2027: 1662 decisions; 1637 with a test, 0 with an issue, 25 not
 | What the last proper unmount has left comes back without LTFS and with an open tab, each file compared with its checksum; every file that ever counted is among it. | a file that a check has learned from an interrupted session: `internal/library/checking` `TestACheckClosesATapeThatWasNotUnmounted`; what the last proper unmount has left comes back: `internal/tape/ltfs` `TestDriveReadsTheLastUnmount`; the comparison: `internal/collection/restoring` `TestRestoreFromATapeWithoutAnEnd` |
 | If a power cut during an unmount has taken the index of the index partition, the one of the data partition that the chip names is read. | `internal/tape/ltfs` `TestPowerCutDuringTheUnmount`, `TestIndexOfTheDataPartition`; `internal/tape/fake` `TestNoEndAfterACutInUnmount` |
 | Without a complete index, or if the chip does not show that the one of the data partition is at least as new as the last proper unmount, the tape cannot be read, and the error says why. | `internal/tape/ltfs` `TestWhichIndexIsRead`, `TestIndexOfTheDataPartition`, `TestNoIndexAtAll` |
+| Such a tape is no foreign data: its label says which volume it has, and if the catalog knows that, the pages and the jobs name the tape. Nothing on it is read, written or counted. | `internal/tape/ltfs` `TestOnlyTheLabel`; `internal/tape/noend` `TestATapeKnownByItsLabel`; `internal/collection/archiving` `TestOnlyTheLabelIsLeft`; `internal/library/checking` `TestACheckKnowsTheLabel`; an older agent: `internal/tape/remote` `TestLabelOfAnOlderAgent`; `test/e2e` `TestOnlyTheLabelSaysWhichTapeItIs` |
 | What the interrupted session has written does not count, also if it was synced, and waits again. | `internal/collection/archiving` `TestANewTapeLosesItsEnd`, `TestAnOpenTapeLosesItsEnd` |
 | A job that writes leaves the tape and goes on with a blank one without a question, also if only the drive was without power. | `internal/collection/archiving` `TestANewTapeLosesItsEnd`, `TestAnOpenTapeLosesItsEnd`, `TestTheLastStepLosesTheEnd` |
 | It writes again what had counted on the old tape and only the NAS still has, whatever the threshold says, and the log names what only the old tape has. | `internal/collection/archiving` `TestAnOpenTapeLosesItsEnd`, `TestWhatHadCountedNeedsNoThreshold` |
@@ -715,6 +716,7 @@ As of January 2, 2027: 1662 decisions; 1637 with a test, 0 with an issue, 25 not
 | A cleaning cartridge cleans, and the job asks for its tape again. | `internal/tape/blanktape` `TestCleaningCartridgeInsteadOfATape`; `test/e2e` `TestCleanTheDrive` |
 | Only destroyed or retired tapes may be erased, with the files that exist nowhere else; also a copy of that volume. | `internal/library` `TestWhichTapesMayBeErased`, `TestFilesThatExistNowhereElse`; `test/e2e` `TestEraseATapeThatWasGivenUp` |
 | A retired or foreign tape without an end of data gets the question with ERASE, which says what is wrong with it; a damaged one is never offered. | `internal/tape/blanktape` `TestTapesThatAreAskedAbout` (the cases "without an end of data"), `TestTapesThatAreEjected` (case "damaged, without an end of data"); `internal/web/pages/jobs` `TestInsertFragments` (golden `insert-erase-no-end.html`) |
+| The same holds if only the label of such a tape can be read. | `internal/tape/blanktape` `TestTapesThatAreAskedAbout`, `TestTapesThatAreEjected` (the cases "only its label can be read") |
 | The question also says how many files count as on the NAS although no scan has found their folder since a recovery, and whether the catalog may lack files of the tape. | `internal/catalog` `TestElsewhereNotSeen`; `internal/library` `TestWhatIsLostWithATape`; `internal/recovery` `TestTheQuestionBeforeAnEraseAfterARecovery`; `internal/web/pages/jobs` `TestInsertFragments` (golden `insert-in-doubt.html`) |
 | A tape of another tapeshelf is asked about, named, with a warning that a lost catalog can come from it. | `internal/tape/blanktape` `TestTapesThatAreAskedAbout` (case "a tape of another tapeshelf"); `test/e2e` `TestTapeOfAnotherTapeshelf` |
 | A tape that still moves is not judged; a first look that fails gets a second one, and a tape whose beginning was unreadable once is not blank until it is erased or inserted again. | `internal/tape/ltfs` `TestTapeThatIsStillMoving`, `TestLocateThatDidNotHappen`, `TestSecondLookAtATape`, `TestIdentify`; `internal/tape/scsi` `TestErrors`; `internal/lab` `TestBeginningOfATape` |

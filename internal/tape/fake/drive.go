@@ -326,6 +326,11 @@ func (d *Drive) Status(ctx context.Context) (tape.Status, error) {
 		}
 		if !d.info.Generation.Reads(m.Generation) {
 			st.Tape.Content, st.Tape.Volume, st.Tape.Unmounted = tape.ContentUnknown, tape.VolumeInfo{}, false
+		} else if m.NoIndex {
+			st.Tape.Content, st.Tape.Volume, st.Tape.Unmounted = tape.ContentUnknown, tape.VolumeInfo{}, false
+			if st.Tape.End == tape.EndMissing {
+				st.Tape.LabelUUID = m.Volume.UUID
+			}
 		}
 	}
 	return st, nil
@@ -480,6 +485,9 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 	t := d.tape
 	if t.meta.Content != tape.ContentVolume {
 		return nil, tape.ErrNoVolume
+	}
+	if t.meta.NoIndex {
+		return nil, fmt.Errorf("no index on the tape can be trusted: %w", tape.ErrMedia)
 	}
 	duration := mountTime
 	known := mode == tape.ReadNoEnd || d.end() == tape.EndMissing

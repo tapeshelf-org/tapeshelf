@@ -64,7 +64,7 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 		if n.Locked && !in.WriteProtected {
 			return w.wait(ctx, *n, locked(n.ID), nil), w.drive.Eject()
 		}
-		if in.Volume.UUID != "" { // otherwise LTFS says which tape it is
+		if in.KnownUUID() != "" { // otherwise LTFS says which tape it is
 			drives.Uses(w.drive)
 		}
 		v, learned, err := w.Library.MountToRead(ctx, w.drive, *in, n.NoEnd)
@@ -206,7 +206,7 @@ func (w *work) wait(ctx context.Context, n need, why string, other *tape.Tape) j
 	wait := job.Wait{Reason: job.ReasonTape, Tape: n.ID}
 	if other != nil {
 		number := ""
-		if uuid := other.Volume.UUID; uuid != "" {
+		if uuid := other.KnownUUID(); uuid != "" {
 			// It is only for a text, so an error does not matter.
 			numbers, err := w.Library.Numbers(ctx, []string{uuid})
 			if err != nil {

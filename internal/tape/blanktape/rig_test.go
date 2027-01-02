@@ -335,6 +335,14 @@ func (r *rig) losesEnd(tp *fake.Tape) *fake.Tape {
 	return tp
 }
 
+// onlyLabel is losesEnd for a tape on which no index can be trusted afterwards.
+func (r *rig) onlyLabel(tp *fake.Tape) *fake.Tape {
+	r.t.Helper()
+	r.losesEnd(tp)
+	r.must(tp.LoseIndex())
+	return tp
+}
+
 // insert puts a tape into the empty drive, or in place of an ejected one.
 func (r *rig) insert(tp *fake.Tape) {
 	r.t.Helper()

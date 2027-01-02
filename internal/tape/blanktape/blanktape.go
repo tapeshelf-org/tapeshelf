@@ -191,11 +191,11 @@ func (f *Finder) find(ctx context.Context, run *job.Run, becomes string) (*tape.
 		return nil, out, out.Eject(drive)
 	}
 	if unfit := tape.Unfit(in, drive.Info()); unfit != "" && !worthAsking(in, drive.Info()) {
-		numbers, err := f.library.Numbers(ctx, []string{in.Volume.UUID})
+		numbers, err := f.library.Numbers(ctx, []string{in.KnownUUID()})
 		if err != nil {
 			return nil, job.Outcome{}, err
 		}
-		if number := numbers[in.Volume.UUID]; in.Volume.UUID != "" && number != "" {
+		if number := numbers[in.KnownUUID()]; in.KnownUUID() != "" && number != "" {
 			return another(unfit, number)
 		}
 		return nil, Useless(run, unfit, in, "", becomes), drive.Eject()
@@ -221,9 +221,10 @@ func (f *Finder) find(ctx context.Context, run *job.Run, becomes string) (*tape.
 }
 
 // worthAsking reports whether a tape has data and is one that the drive can identify and that
-// tapeshelf would use. Any other tape is ejected without a question.
+// tapeshelf would use. Any other tape is ejected without a question. The label of LTFS is enough for a tape
+// without an end of data, because all that can be done with such a tape is to erase it.
 func worthAsking(in *tape.Tape, drive tape.DriveInfo) bool {
-	return in.Cartridge != "" && tape.Refusal(drive, in) == "" && (in.Content == tape.ContentVolume || in.Content == tape.ContentOther)
+	return in.Cartridge != "" && tape.Refusal(drive, in) == "" && (in.Content == tape.ContentVolume || in.Content == tape.ContentOther || in.LabelUUID != "")
 }
 
 // Asks reports whether a job that needs a blank tape would ask about this one. It is false for a
@@ -288,9 +289,9 @@ func ask(run *job.Run, wait job.Wait, why, becomes string) job.Outcome {
 func (f *Finder) ask(ctx context.Context, run *job.Run, in *tape.Tape, known library.Cartridge, again bool) (job.Outcome, error) {
 	drive := run.Drive()
 	info := drive.Info()
-	q := Question{Cartridge: in.Cartridge, Content: in.Content.String(), UUID: in.Volume.UUID, Name: in.KnownAs(), Generation: in.Generation, Again: again}
+	q := Question{Cartridge: in.Cartridge, Content: in.Content.String(), UUID: in.KnownUUID(), Name: in.KnownAs(), Generation: in.Generation, Again: again}
 	if t := known.Tape; t != nil {
-		q.NoEnd = t.NoEndAt != nil && t.UUID == in.Volume.UUID
+		q.NoEnd = t.NoEndAt != nil && t.UUID == in.KnownUUID()
 		q.Known = &Known{
 			Tape: t.ID, Condition: t.Condition, OnlyFiles: known.Nowhere.Files, OnlyBytes: known.Nowhere.Bytes,
 			NotSeenFiles: known.NotSeen.Files, NotSeenBytes: known.NotSeen.Bytes, Unknown: known.Unknown,
@@ -418,13 +419,13 @@ func (f *Finder) inside(ctx context.Context, run *job.Run) (*tape.Tape, string, 
 }
 
 func same(a, b *tape.Tape) bool {
-	return a.Cartridge == b.Cartridge && a.Content == b.Content && a.Volume.UUID == b.Volume.UUID && a.WriteProtected == b.WriteProtected
+	return a.Cartridge == b.Cartridge && a.Content == b.Content && a.KnownUUID() == b.KnownUUID() && a.WriteProtected == b.WriteProtected
 }
 
 // about reports whether the question is about a tape. Whether it is the same stay is for the
 // caller.
 func (q *Question) about(in *tape.Tape) bool {
-	return q.Cartridge != "" && in.Cartridge == q.Cartridge && in.Content.String() == q.Content && in.Volume.UUID == q.UUID && !in.WriteProtected
+	return q.Cartridge != "" && in.Cartridge == q.Cartridge && in.Content.String() == q.Content && in.KnownUUID() == q.UUID && !in.WriteProtected
 }
 
 // erase erases the tape about which the user has answered a question, if that tape is still

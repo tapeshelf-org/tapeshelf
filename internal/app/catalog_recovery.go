@@ -146,7 +146,7 @@ func (a *App) foundCatalog(r CatalogRecovery, loaded *drives.Loaded) (*FoundCata
 	in := &loaded.Cartridge
 	f := &FoundCatalog{Kind: FoundUnread, Tape: loaded.Tape, Name: in.Volume.Name, Barcode: in.Volume.Barcode, Known: loaded.Tape != ""}
 	for _, t := range r.Tapes {
-		if t.UUID != "" && t.UUID == in.Volume.UUID {
+		if t.UUID != "" && t.UUID == in.KnownUUID() {
 			f.Tape = t.ID
 		}
 	}

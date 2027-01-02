@@ -317,7 +317,7 @@ func (t *test) format(ctx context.Context) (job.Outcome, error) {
 		// The last call has formatted it and could not store that.
 		return t.formatted(in)
 	}
-	if in != nil && in.Cartridge == t.c.Cartridge && in.Content == tape.ContentOther && !blanktape.Answered(t.run) {
+	if in != nil && in.Cartridge == t.c.Cartridge && (in.Content == tape.ContentOther || in.LabelUUID != "") && !blanktape.Answered(t.run) {
 		// It looks like the last call, but another program may have used the tape
 		// since. Nobody can tell, so it is like every tape that is not blank.
 		if err := t.run.Log("Formatting the tape with the cartridge number %s was interrupted, so it is not blank any more.", in.Cartridge); err != nil {
@@ -400,6 +400,9 @@ func (t *test) mount(ctx context.Context, mode tape.MountMode) (tape.Volume, job
 	in, out, err := t.own(ctx)
 	if in == nil {
 		return nil, out, err
+	}
+	if t.c.UUID != "" && in.LabelUUID == t.c.UUID {
+		return nil, job.Outcome{}, tape.ErrNoEnd
 	}
 	if !t.c.has(in) {
 		return nil, job.Outcome{}, t.foreign("the tape is not the one that tapeshelf has formatted for the test any more")

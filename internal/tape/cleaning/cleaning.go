@@ -184,7 +184,7 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	wait := job.Wait{Reason: job.ReasonCleaning}
 	if in := status.Tape; in != nil {
 		number, name := "", "“"+in.KnownAs()+"”"
-		if l := d.Loaded; l != nil && l.Tape != "" && l.Cartridge.Volume.UUID == in.Volume.UUID {
+		if l := d.Loaded; l != nil && l.Tape != "" && l.Cartridge.KnownUUID() == in.KnownUUID() {
 			number, name = l.Tape, l.Tape+", "+name+","
 		}
 		run.Detail(strings.TrimSpace(job.Another(run.Drive(), &wait, in, number, "The tape "+name+" was in the drive.") + " " + ask))

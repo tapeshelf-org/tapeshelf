@@ -73,6 +73,7 @@ func (r *rig) start() {
 	var err error
 	r.registry, err = drives.Open(r.Context(), log, r.store, r.bus, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{r.drive}, nil })
 	r.must(err)
+	r.registry.Recognize(r.library.Numbers)
 	watcher := noend.Watcher{Log: log, Bus: r.bus, Library: r.library, Drives: r.registry}
 	ctx, cancel := context.WithCancel(r.Context())
 	var running sync.WaitGroup
@@ -184,6 +185,26 @@ func TestATapeOfTheLibrary(t *testing.T) {
 		r.start()
 		if again := r.tape(); !reflect.DeepEqual(again, found) {
 			t.Errorf("after a restart, the tape is %+v, want %+v", again, found)
+		}
+	})
+}
+
+// Only the label says which tape it is. It gets its number and is never foreign, and it does not count any more.
+func TestATapeKnownByItsLabel(t *testing.T) {
+	with(t, false, func(t *testing.T, r *rig) {
+		r.takeOut()
+		jobtest.LoseEnd(t, r.shelf, r.ours)
+		r.must(r.ours.LoseIndex())
+		r.insert(r.ours)
+		in := r.registry.List()[0].Loaded
+		if in == nil || in.Tape != "T001" || in.Foreign || in.LTFS || in.Blank || in.Cartridge.Volume.UUID != "" {
+			t.Errorf("the drive has %+v", in)
+		}
+		if got := r.registry.Volumes(); len(got) > 0 {
+			t.Errorf("the volumes %q can be mounted", got)
+		}
+		if one := r.tape(); one.Condition != library.Damaged || one.NoEndAt == nil {
+			t.Errorf("the tape is %+v", one)
 		}
 	})
 }

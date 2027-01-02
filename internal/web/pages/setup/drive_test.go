@@ -277,6 +277,7 @@ func TestInspect(t *testing.T) {
 		"cannot be read":       {change(func(t *tape.Tape) { t.Content = tape.ContentUnknown }), slotUnreadable},
 		"volume":               {change(func(t *tape.Tape) { t.Content = tape.ContentVolume }), slotUsed},
 		"other data":           {change(func(t *tape.Tape) { t.Content = tape.ContentOther }), slotUsed},
+		"only its label":       {change(func(t *tape.Tape) { t.Content, t.LabelUUID = tape.ContentUnknown, "uuid" }), slotUsed},
 		"of the library":       {numbered, slotUsed},
 		"volume without chip":  {change(func(t *tape.Tape) { t.Content, t.Cartridge = tape.ContentVolume, "" }), slotUsed},
 		"blank and wrong kind": {change(func(t *tape.Tape) { t.Generation, t.WriteProtected = 6, true }), slotRefused},

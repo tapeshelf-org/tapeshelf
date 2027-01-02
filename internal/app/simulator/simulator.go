@@ -300,6 +300,8 @@ const (
 	FaultSmaller TapeFault = "smaller"
 	// FaultNoMount makes a tape that LTFS cannot read.
 	FaultNoMount TapeFault = "no_mount"
+	// FaultNoIndex takes every index from a volume, as a power cut during an unmount can do.
+	FaultNoIndex TapeFault = "no_index"
 	// FaultUnreadable makes a file unreadable from an offset on.
 	FaultUnreadable TapeFault = "unreadable"
 	// FaultCorrupt changes the byte at an offset of a file.
@@ -346,6 +348,8 @@ func (s *Simulator) FailTape(id string, f TapeFault, path string, n int64) error
 		return t.Shrink(n)
 	case FaultNoMount:
 		return t.FailMounts()
+	case FaultNoIndex:
+		return t.LoseIndex()
 	case FaultUnreadable:
 		return t.MakeUnreadable(path, n)
 	case FaultCorrupt:

@@ -35,6 +35,10 @@ func Unfit(t *Tape, drive DriveInfo) string {
 // KnownAs returns what the user may recognise the tape by.
 func (t *Tape) KnownAs() string { return cmp.Or(t.Volume.Name, t.Label, t.Cartridge) }
 
+// KnownUUID returns the UUID by which the catalog knows the tape, or "". The volume need not be readable; see
+// LabelUUID. So it is for naming a tape and for keeping off it, and never a reason to mount or to write.
+func (t *Tape) KnownUUID() string { return cmp.Or(t.Volume.UUID, t.LabelUUID) }
+
 // MediaID is MediaID for this tape.
 func (t *Tape) MediaID() string { return MediaID(t.Generation, t.Variant) }
 

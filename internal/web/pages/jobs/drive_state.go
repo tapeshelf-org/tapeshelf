@@ -105,7 +105,7 @@ func newDrive(d drives.Drive, holder *job.Job, now time.Time, fragment string) D
 	if l := d.Loaded; l != nil {
 		switch {
 		case l.Tape != "":
-			vm.Tape, vm.Code = l.Cartridge.Volume.Name, l.Tape
+			vm.Tape, vm.Code = l.Cartridge.KnownAs(), l.Tape
 		case l.Blank:
 			vm.Tape = copy.JobDriveBlank
 		default:

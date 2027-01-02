@@ -21,6 +21,8 @@ type identity struct {
 	kind scsi.CartridgeKind
 	// doubt is why Content is tape.ContentUnknown, or nil if the drive cannot read the tape at all.
 	doubt error
+	// settled means that the drive has read everything on which doubt is based, so a second look says the same.
+	settled bool
 }
 
 // firstBytes is how much of a block identify reads. A label is shorter, and the name of
@@ -106,8 +108,11 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 			switch {
 			case err != nil:
 				err = fmt.Errorf("%w; the index of the data partition cannot take its place: %w", err, about)
-			case !content.lost || id.End == tape.EndMissing:
-				// Something else is where the index should be, or the tape has no end and nothing more is read.
+			case id.End == tape.EndMissing:
+				// The label says that it is a volume, and a power cut can take the index. Nothing more is read.
+				err, id.settled = fmt.Errorf("the tape has no end of data, and no index that can be trusted: %w", about), true
+			case !content.lost:
+				// Something else is where the index should be.
 			default:
 				// A volume that somebody has used is no foreign data only because its index is not proved.
 				unfinished, failed := content.unfinished()
@@ -124,6 +129,9 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 		}
 	}
 	if err != nil {
+		if id.End == tape.EndMissing {
+			id.LabelUUID = content.uuid
+		}
 		return doubt("beginning of the tape", err)
 	}
 	if id.Content != tape.ContentVolume {

@@ -57,7 +57,7 @@ func (f *facts) see(before *facts) {
 		return
 	}
 	in := &f.loaded.Cartridge
-	now := seen{known: true, inside: true, cartridge: in.Cartridge, volume: in.Volume.UUID}
+	now := seen{known: true, inside: true, cartridge: in.Cartridge, volume: in.KnownUUID()}
 	was := f.seen
 	switch {
 	case !was.known:

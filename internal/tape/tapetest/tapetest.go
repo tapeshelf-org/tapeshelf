@@ -1255,6 +1255,9 @@ func loadedTape(t *testing.T, d tape.Drive) tape.Tape {
 	if st.State != tape.StateLoaded || st.Tape == nil {
 		t.Fatalf("status = %+v, want a loaded tape", st)
 	}
+	if in := st.Tape; in.LabelUUID != "" && (in.Content != tape.ContentUnknown || in.End != tape.EndMissing || in.Volume != (tape.VolumeInfo{})) {
+		t.Errorf("the tape is %+v, and LabelUUID is only for one that has no end and cannot be read", *in)
+	}
 	return *st.Tape
 }
 

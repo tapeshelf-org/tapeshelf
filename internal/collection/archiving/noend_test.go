@@ -490,6 +490,27 @@ func TestTheTapeIsOutsideAfterThePowerCut(t *testing.T) {
 	}
 }
 
+// The cut has taken every index too. The job still knows its tape by the label, and leaves it.
+func TestOnlyTheLabelIsLeft(t *testing.T) {
+	t.Parallel()
+	with(t, 10, func(t *testing.T, r *rig) {
+		g, tp := r.archived()
+		r.put("g/three/large", 600_000)
+		r.scan()
+		id := r.queue(g)
+		r.until(id, job.StepWrite)
+		r.wait(20 * time.Second)
+		r.drive.set(func() { r.drive.lost = tp })
+		r.drive.LoseEnd()
+		found := r.cutPower()
+		r.must(tp.LoseIndex())
+		r.start(found)
+		r.goesOn(id)
+		r.left(id, "T001", library.Damaged)
+		r.nothingLeft(g)
+	})
+}
+
 // A snapshot goes as a full copy on a new tape, whenever its tape loses its end: in the first chain, also if the job
 // was done with the tape, and in that of copy 2.
 func TestTheTapeOfAChainLosesItsEnd(t *testing.T) { chainLosesItsEnd(t, 6) }

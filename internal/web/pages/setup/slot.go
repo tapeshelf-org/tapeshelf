@@ -34,7 +34,7 @@ func inspect(d drives.Drive) slot {
 		return slotEmpty
 	}
 	switch t := l.Cartridge; {
-	case l.Tape != "" || t.Content == tape.ContentVolume || t.Content == tape.ContentOther:
+	case l.Tape != "" || t.Content == tape.ContentVolume || t.Content == tape.ContentOther || t.LabelUUID != "":
 		return slotUsed
 	case d.Refusal() != "" && (t.Generation != 0 || t.Variant != tape.Ordinary):
 		return slotRefused

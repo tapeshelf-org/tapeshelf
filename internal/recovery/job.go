@@ -275,7 +275,7 @@ func (w *work) damaged(in *tape.Tape) (job.Outcome, error) {
 		return job.EndWithWarning(message), err
 	}
 	for _, t := range p.Tapes {
-		if in.Volume.UUID != "" && t.UUID == in.Volume.UUID && t.Has == Wanted {
+		if in.KnownUUID() != "" && t.UUID == in.KnownUUID() && t.Has == Wanted {
 			message = "What " + t.ID + " says about itself cannot be read, so the catalog may lack files that are on it. Nothing more is written to it."
 			return job.EndWithWarning(message), w.goWithout(t.UUID, Damaged)
 		}
