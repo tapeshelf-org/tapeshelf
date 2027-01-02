@@ -4390,6 +4390,8 @@ answer Overview.blank_tapes: always there
 answer Overview.blank_tapes: object
 answer Overview.collections: always there
 answer Overview.collections: integer
+answer Overview.collections_not_scanned: always there
+answer Overview.collections_not_scanned: integer
 answer Overview.first_day: always there
 answer Overview.first_day: boolean
 answer Overview.later_bytes: always there

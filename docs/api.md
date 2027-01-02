@@ -722,6 +722,7 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 
 - **`GET /overview`** is for a script or a widget on a dashboard: numbers and codes, without sentences. [product.md](product.md#what-overview-says), "What Overview says", explains them.
   - `on_tape` is `{bytes, volumes, copies}`; `copies` are those beyond the first of each volume. `waiting` is `{bytes, collections, volumes}`; `volumes` are the new ones in the queue. `later_bytes` stay off tape for now.
+  - `collections_not_scanned` is how many collections, without those that are stopped, have a folder that no scan has gone through yet; its `size_bytes` is `null` in `GET /collections`. Nobody knows what is in it, so `waiting`, `later_bytes` and the blank tapes needed for what waits can be too low. Only if `waiting.bytes` and `collections_not_scanned` are both 0 is it certain that nothing waits.
   - `one_copy` is `{volumes, too_few}`; `too_few` of them are in collections that want more copies. `one_place` is the sum of `GET /exposure`.
   - `blank_tapes` is `{count, for_jobs, for_waiting, for_copies, to_buy, spare}`. `spare` says how many of `to_buy` are only to have one left over. `count` and `to_buy` are `null` if nobody has counted the blank tapes.
   - `missing_copies` are `{volume, copy, from}`, copies that no job makes yet, with the tape that has the files. A copy that a job has begun and that no job finishes is one of them.

@@ -5462,7 +5462,7 @@ components:
 
     Overview:
       type: object
-      required: [first_day, collections, on_tape, waiting, later_bytes, one_copy, one_place, blank_tapes, missing_copies, tape_changes, not_in_collection]
+      required: [first_day, collections, on_tape, waiting, later_bytes, collections_not_scanned, one_copy, one_place, blank_tapes, missing_copies, tape_changes, not_in_collection]
       properties:
         first_day: { type: boolean, description: true from the end of the setup until the first file counts as on tape. }
         collections: { type: integer }
@@ -5485,6 +5485,9 @@ components:
           type: integer
           format: int64
           description: What is not going on tape for now. Those are items that are kept for later, and what collections have that are stopped or for later.
+        collections_not_scanned:
+          type: integer
+          description: "How many collections, without those that are stopped, have a folder that no scan has gone through yet: its `size_bytes` is null in `GET /collections`. Unless it is 0, `waiting`, `later_bytes` and `for_waiting` can be too low, also if they are 0."
         one_copy:
           type: object
           description: The volumes with a single tape that counts.

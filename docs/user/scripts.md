@@ -109,7 +109,7 @@ You should see the new token in `secret`. It is shown only this once. Revoke the
 
 ## Home Assistant
 
-Home Assistant can read tapeshelf with its integration for REST sensors, without an add-on. Give it a token that can only **Read status**, let it get `/api/v1/overview` every few minutes with the header `Authorization: Bearer` and the token, and take the numbers that you want to see: `waiting.bytes` is what is not on tape yet, `one_copy.too_few` how many volumes lack a copy, and `tape_changes` the tapes that you have to insert. `/api/v1/problems?open=true` has the open problems. To start a scan from an automation, use a REST command for `POST /api/v1/scan`, with a token that can **Queue jobs**. For a message on your phone you need none of this: [Notifications](settings.md#notifications) sends it.
+Home Assistant can read tapeshelf with its integration for REST sensors, without an add-on. Give it a token that can only **Read status**, let it get `/api/v1/overview` every few minutes with the header `Authorization: Bearer` and the token, and take the numbers that you want to see: `waiting.bytes` is what is not on tape yet, `collections_not_scanned` how many collections have a folder that was not scanned yet, so that more can wait than that, `one_copy.too_few` how many volumes lack a copy, and `tape_changes` the tapes that you have to insert. `/api/v1/problems?open=true` has the open problems. To start a scan from an automation, use a REST command for `POST /api/v1/scan`, with a token that can **Queue jobs**. For a message on your phone you need none of this: [Notifications](settings.md#notifications) sends it.
 
 ## The reference
 

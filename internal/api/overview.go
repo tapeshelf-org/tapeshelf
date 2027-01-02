@@ -16,6 +16,7 @@ type Overview struct {
 	OnTape        OverviewOnTape  `json:"on_tape"`
 	Waiting       Waiting         `json:"waiting"`
 	LaterBytes    int64           `json:"later_bytes"`
+	NotScanned    int             `json:"collections_not_scanned"`
 	OneCopy       OneCopy         `json:"one_copy"`
 	OnePlace      OnePlace        `json:"one_place"`
 	BlankTapes    OverviewBlank   `json:"blank_tapes"`
@@ -100,6 +101,7 @@ func toOverview(o app.Overview) Overview {
 		OnTape:     OverviewOnTape{o.OnTape, o.Volumes, o.Copies},
 		Waiting:    Waiting{o.Waiting, o.WaitingIn, o.NewVolumes},
 		LaterBytes: o.Later,
+		NotScanned: o.Unscanned,
 		OneCopy:    OneCopy{o.OneCopy, o.ShouldHaveMore},
 		OnePlace:   OnePlace{o.OnlyAtHomeVolumes, o.OnlyAtHome},
 		BlankTapes: OverviewBlank{ForJobs: o.Planned, ForWaiting: o.ForWaiting, ForCopies: o.ForCopies, Spare: o.Spare},

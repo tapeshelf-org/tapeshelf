@@ -82,6 +82,9 @@ func (w *workshop) agrees(when string) Overview {
 			want["waiting"] += c.Stats.WaitingBytes
 			want["waiting in"]++
 		}
+		if c.State != collection.Stopped && slices.ContainsFunc(c.Folders, func(f Folder) bool { return f.SizeBytes == nil }) {
+			want["not scanned"]++
+		}
 	}
 	// The volumes with a tape that counts.
 	type volume struct {
@@ -100,7 +103,7 @@ func (w *workshop) agrees(when string) Overview {
 	c := get[Changes](w, changesURL)
 	want["undecided"], want["undecided folders"] = c.NotInCollection.Bytes, int64(len(c.NotInCollection.Folders)+c.NotInCollection.MoreFolders)
 	got := map[string]int64{
-		"collections": int64(o.Collections), "on tape": o.OnTape.Bytes, "later": o.LaterBytes, "waiting": o.Waiting.Bytes, "waiting in": int64(o.Waiting.Collections),
+		"collections": int64(o.Collections), "on tape": o.OnTape.Bytes, "later": o.LaterBytes, "waiting": o.Waiting.Bytes, "waiting in": int64(o.Waiting.Collections), "not scanned": int64(o.NotScanned),
 		"volumes": int64(o.OnTape.Volumes), "one place": o.OnePlace.Bytes, "volumes in one place": int64(o.OnePlace.Volumes),
 		"undecided": o.Undecided.Bytes, "undecided folders": int64(o.Undecided.Folders),
 	}
@@ -131,13 +134,40 @@ func blankTapes(o Overview) string {
 func TestOverviewOfNothing(t *testing.T) {
 	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
-		w.want(200, `{"first_day":true,"collections":0,"on_tape":{"bytes":0,"volumes":0,"copies":0},"waiting":{"bytes":0,"collections":0,"volumes":0},"later_bytes":0,`+
+		w.want(200, `{"first_day":true,"collections":0,"on_tape":{"bytes":0,"volumes":0,"copies":0},"waiting":{"bytes":0,"collections":0,"volumes":0},"later_bytes":0,"collections_not_scanned":0,`+
 			`"one_copy":{"volumes":0,"too_few":0},"one_place":{"volumes":0,"bytes":0},"blank_tapes":{"count":null,"for_jobs":0,"for_waiting":0,"for_copies":0,"to_buy":null,"spare":0},`+
 			`"missing_copies":[],"tape_changes":[],"not_in_collection":{"folders":0,"files":0,"bytes":0}}`, "GET", overviewURL, "")
 		w.must(w.library.SetBlankTapes(t.Context(), 0))
 		if got := blankTapes(w.agrees("nothing")); got != "0 jobs + 0 waiting + 0 copies, have 0, buy 0, spare 0" {
 			t.Errorf("nobody needs a tape: %s", got)
 		}
+	})
+}
+
+// A script can tell "nothing waits" from "nobody knows yet whether something waits".
+func TestOverviewNotScanned(t *testing.T) {
+	t.Parallel()
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		check := func(when string, want int) {
+			t.Helper()
+			if o := w.agrees(when); o.Waiting != (Waiting{}) || o.NotScanned != want {
+				t.Errorf("%s: %+v waits, and %d collections were not scanned, want %d", when, o.Waiting, o.NotScanned, want)
+			}
+		}
+		// Their folders are empty, and no scan has ended yet.
+		w.waiting(1, "films", "archive")
+		w.waiting(2, "media", "archive")
+		check("two new collections", 2)
+		w.patch("media", `"state":"later"`)
+		check("one is for later", 2)
+		w.patch("media", `"state":"stopped"`)
+		check("one is stopped", 1)
+
+		cat, ctx := catalog.New(w.store), t.Context()
+		scan, err := cat.StartScan(ctx, catalogtest.Now)
+		w.must(err)
+		w.must(cat.FinishScan(ctx, scan, catalogtest.Now, []int64{1}))
+		check("scanned", 0)
 	})
 }
 
