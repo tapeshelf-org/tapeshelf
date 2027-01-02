@@ -49,6 +49,13 @@ if [ "$(cat /var/lib/guest-mhvtl 2> /dev/null)" != "$mhvtl $kernel" ]; then
 	echo "$mhvtl $kernel" > /var/lib/guest-mhvtl
 fi
 
+# mhvtl writes much. What the tests need of the journal is from the last minutes.
+if ! [ -e /etc/systemd/journald.conf.d/size.conf ]; then
+	mkdir -p /etc/systemd/journald.conf.d
+	printf '[Journal]\nSystemMaxUse=200M\n' > /etc/systemd/journald.conf.d/size.conf
+	systemctl restart systemd-journald
+fi
+
 # The first looks like the drive of the first user. The others are of the newest generations,
 # and of the maker of LTFS, which takes another way through it. They have the early warning
 # before the end of a tape, which the first does not have in mhvtl.

@@ -246,8 +246,11 @@ func (m machine) updated(entries, pictures int) {
 		m.must(m.ask("GET", "/collections/films/summary", nil, &s))
 		return s.Running == nil && (string(s.Failure) != "null" || s.Last != nil && s.Last.Files != nil && s.Last.Files.Waiting == 0)
 	})
-	if l := s.Last; string(s.Failure) != "null" || l.Entries != entries || l.LeftOut+l.Without != 0 || l.Files.Ready != pictures {
-		m.t.Fatalf("the exporter has failed with %s, or said %+v with the pictures %+v, want %d entries and %d pictures", s.Failure, l, l.Files, entries, pictures)
+	if string(s.Failure) != "null" {
+		m.t.Fatalf("the exporter has failed with %s", s.Failure)
+	}
+	if l := s.Last; l.Entries != entries || l.LeftOut+l.Without != 0 || l.Files.Ready != pictures {
+		m.t.Fatalf("the exporter said %+v with the pictures %+v, want %d entries and %d pictures", l, l.Files, entries, pictures)
 	}
 }
 

@@ -8,7 +8,7 @@
 #
 # It needs QEMU and no root. It runs on an ARM Mac and on Linux x86-64 with KVM, because
 # without the help of the processor the tests would take hours. Everything is in
-# test/vm/.cache, or in the folder that TAPESHELF_VM_DIR names: 5 GB, and at most 13 GB.
+# test/vm/.cache, or in the folder that TAPESHELF_VM_DIR names: 5 GB, and at most 17 GB.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -109,11 +109,12 @@ up() {
 	if ! running; then
 		if ! [ -f "$dir/$disk" ]; then
 			free=$(df -Pk "$dir" | awk 'NR == 2 { print int($4 / 1000000) }')
-			[ "$free" -ge 20 ] || fail "the disk with $dir has $free GB free, and the VM may need 13 GB"
+			[ "$free" -ge 20 ] || fail "the disk with $dir has $free GB free, and the VM may need 17 GB"
 			download
 			rm -f "$dir"/disk-*.qcow2
-			qemu-img create -q -f qcow2 -b "$image" -F qcow2 "$dir/$disk" 12G
+			qemu-img create -q -f qcow2 -b "$image" -F qcow2 "$dir/$disk" 16G
 		fi
+		qemu-img resize -q "$dir/$disk" 16G # one from before can be smaller; the VM takes the new room when it starts
 		start
 		wait_for_guest
 	fi
